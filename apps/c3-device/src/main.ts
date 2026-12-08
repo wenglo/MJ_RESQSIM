@@ -1,5 +1,5 @@
 import { ControlId, InputSource, Simulator } from '@resqsim/sim-core';
-import { applyCommand, Command, connect, snapshot } from './control';
+import { applyCommand, Command, connect, snapshot, tickTrend } from './control';
 import { buildPanel } from './panel';
 import { FONTS } from './assets/fonts';
 import { AudioEngine } from './audio';
@@ -231,6 +231,7 @@ setInterval(() => { link.send({ snapshot: snapshot(dev) }); panel.refresh(); }, 
 function frame() {
   const t = now();
   sim.tick(t);
+  tickTrend(dev, t);
   for (const c of dev.cues.splice(0)) audio.play(c);
   renderer.draw(t);
   printer.tick(t);

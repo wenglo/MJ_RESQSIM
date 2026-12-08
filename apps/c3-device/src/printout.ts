@@ -168,7 +168,7 @@ export class PrinterView {
   private stub: HTMLCanvasElement;
   private sctx: CanvasRenderingContext2D;
   private preview: HTMLDivElement;
-  private previewJob: Printout | null = null;
+  private previewJob: Printout | null = null; // angezeigter Ausdruck
   /** Lage des Papieraustritts in CSS-Pixeln relativ zum Wrapper; mmToCss = CSS-Pixel je Papier-mm */
   private slot = { left: 0, top: 0, width: 0, mmToCss: 1, maxLen: 200 };
   private screenRect = { left: 0, top: 0, width: 0, height: 0 };
@@ -304,7 +304,8 @@ export class PrinterView {
       if (j.torn) continue;
       if (j.totalMm === null) j.feed(tMs / 1000 - 0.04, running);
       const wasDone = j.finishedAt !== null;
-      if (j.advance(tMs) && !wasDone && j === this.current()) setTimeout(() => { if (!j.torn) this.openPreview(j); }, 700);
+      // fertig: Papier wird automatisch abgerissen und als Vorschau angezeigt
+      if (j.advance(tMs) && !wasDone && j === this.current()) setTimeout(() => { if (!j.torn) { j.torn = true; this.openPreview(j); } }, 700);
     }
     this.drawStub();
   }
@@ -352,12 +353,9 @@ export class PrinterView {
     const note = document.createElement('small');
     note.textContent = 'Vorschau – Simulation';
     const close = document.createElement('button');
-    close.textContent = 'Abreißen ✕';
-    close.addEventListener('click', () => this.closePreview(true));
-    const keep = document.createElement('button');
-    keep.textContent = 'Schließen';
-    keep.addEventListener('click', () => this.closePreview(false));
-    bar.append(title, note, keep, close);
+    close.textContent = 'Schließen ✕';
+    close.addEventListener('click', () => this.closePreview());
+    bar.append(title, note, close);
     const body = document.createElement('div');
     body.className = 'pvBody' + (j.paper.orient === 'curves' ? ' h' : ' v');
     const img = document.createElement('canvas');
@@ -370,9 +368,8 @@ export class PrinterView {
     p.hidden = false;
   }
 
-  closePreview(tear: boolean) {
+  closePreview() {
     this.preview.hidden = true;
-    if (tear && this.previewJob && this.previewJob.finishedAt !== null) this.previewJob.torn = true;
     this.previewJob = null;
   }
 }

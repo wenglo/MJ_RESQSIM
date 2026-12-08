@@ -29,11 +29,19 @@ Network: http://192.168.1.23:5173/
 Windows fragt beim ersten Start evtl. nach der Firewall-Freigabe für Node.js → „Private Netzwerke“ erlauben.
 Ton: Browser geben Audio erst nach dem ersten Tastendruck am Gerät frei (Einschalten genügt).
 
+## Instruktor-App (Tablet/Handy)
+`http://<Network-IP>:5173/instructor.html` – für Tablet quer optimiert, auf dem Handy untereinander.
+- **Links – Szenario-Zustände:** Vorlagen (Tachykardie, Hypoxie, AV-Block III°, VT, VF, Asystolie, PEA, ROSC …) und eigene Zustände (＋ speichern, ✎ löschen). Antippen lädt den Zustand als **Entwurf**.
+- **Mitte – Vitalparameter:** Kacheln mit Drehregler (am Ring ziehen) und −/+ (gedrückt halten = schnell). Rhythmus über ♥/⇄, Puls tastbar/PEA per Chip. 👁 = Sensor angelegt (wirkt sofort). „Erweitert“: VES, ST-Hebung, Artefakte, Pacing-Schwelle, Reaktion auf Schock.
+- Geänderte Werte sind **gelb** markiert („aktuell …“ zeigt den Gerätewert). **Senden** übernimmt den Entwurf mit der eingestellten **Übergangszeit** (Sofort … 2 min, Werte laufen linear); **Verwerfen** verwirft ihn.
+- **Rechts:** Ereignisse vom Gerät (Schocks, Analysen, Alarme, Moduswechsel, Marker), Sensoren/Kabel, Gerät/Module. **Reanimation** (HLW, VF, pVT, Asystolie, PEA, ROSC) wirkt sofort.
+- **Unten:** Szenariozeit (antippen = Start/Stopp), Alarm am Gerät, Marker.
+
 ## Drucker
 Jeder Ausdruck des Geräts (Drucken: Echtzeitausdruck, Drucken lang: Screenshot, Schockprotokoll, LZ-EKG, R-EKG, Protokoll, Trendseite …)
 läuft als Thermopapier aus dem Druckerschacht unten am Gerät und öffnet danach eine Vorschau über dem Display.
 Echtzeitausdruck läuft, bis Drucken erneut gedrückt wird (oder „AutoAus“ im Menü Drucker greift).
-Vorschau: „Schließen“ lässt das Papier hängen (antippen öffnet die Vorschau wieder), „Abreißen“ entfernt es.
+Ist der Ausdruck fertig, wird er automatisch abgerissen und als Vorschau gezeigt. Während des Drucks öffnet Antippen des Papiers die Vorschau.
 Layout des Ausdrucks (Kopfzeile, Raster, Anordnung) ist ANNAHME – am Original-Ausdruck zu verifizieren.
 
 ## Offline-Einzeldatei
