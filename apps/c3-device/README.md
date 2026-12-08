@@ -1,21 +1,34 @@
-# c3-device – corpuls3-Simulation (Prototyp M1)
+# c3-device – corpuls3-Simulation
 
-⚠ **Entwicklungsstand, kein validiertes Simulationsgerät.** Layout, Farben und Positionen sind aus der Gebrauchsanweisung geschätzt. Die Kurven sind Demo-Signale. Siehe `docs/VALIDATION_MATRIX.md`.
+⚠ Ausbildungssimulation, kein Medizinprodukt. Stand und offene Punkte: `docs/PROJECT_STATE.md`, `docs/VALIDATION_MATRIX.md`.
 
-## Starten
+## Einmalig
+Node.js (LTS) installieren, dann im Repo-Ordner:
 ```
 npm install
-npm run dev        # http://localhost:5173, im LAN über die angezeigte IP (z. B. vom iPad)
-npm test           # Unit-Tests sim-core
-npm run build      # Einzeldatei apps/c3-device/dist/index.html (offline lauffähig)
 ```
 
-## Was funktioniert (Quelle GAN V4.3)
-- Ein/Aus mit Sicherheitsabfrage (10-s-Timeout), Notaus ≥ 8 s, Einschalten direkt über AED/Manuell
-- Moduswechsel Monitor / AED / Manuell / Pacer
-- Hauptmenü Ebene 1–2 per Drehrad, Zurück/Home
-- Manuell: Energie 2–200 J, Laden (5 s), Bereit (30 s), Schock (halten), interne Entladung
-- Pacer: DEMAND, 70/min, 0 mA; Frequenz 30–150, Intensität 0–150 mA; Aus mit Rückfrage
-- Monitor lang = invertieren, Alarm lang = Alarm AUS, Ereignis-Taste, Event-Log
+## Monitor im Browser + Instruktor am Handy
+```
+npm run dev
+```
+Vite zeigt zwei Adressen an, z. B.
+```
+Local:   http://localhost:5173/
+Network: http://192.168.1.23:5173/
+```
+- **Monitor (PC/iPad):** `http://<Network-IP>:5173/`
+  – reine Geräteansicht ohne Testpanel: `…/?panel=0`, nur Display (Variante 2): `…/?panel=0&variant=2`
+- **Instruktor (Handy, gleiches WLAN):** `http://<Network-IP>:5173/instructor.html`
 
-Alles Weitere zeigt einen grauen `[SIM] … folgt in Mx`-Hinweis statt erfundenem Verhalten.
+Windows fragt beim ersten Start evtl. nach der Firewall-Freigabe für Node.js → „Private Netzwerke“ erlauben.
+Ton: Browser geben Audio erst nach dem ersten Tastendruck am Gerät frei (Einschalten genügt).
+
+## Offline-Einzeldatei
+```
+npm run build      # → apps/c3-device/dist/index.html (Monitor mit lokalem Testpanel, ohne Handy-Steuerung)
+npm test           # Unit-Tests sim-core
+```
+
+## Tastatur am Monitor
+O Ein/Aus · A/N AED/Analyse · U/L/S Manuell/Laden/Schock (halten) · M/P Monitor/Pacer · X/V Alarm/Ereignis · E/D Einsatz/Drucken · ←/→ Drehrad · Enter Drehrad drücken · Backspace/H Zurück/Home · 1–7 Softkeys

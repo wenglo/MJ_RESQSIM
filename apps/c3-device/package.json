@@ -4,9 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
+    "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview"
   },
-  "dependencies": { "@resqsim/sim-core": "0.1.0" }
+  "dependencies": {
+    "@resqsim/sim-core": "0.1.0"
+  },
+  "devDependencies": {
+    "ws": "^8.18.0",
+    "@types/ws": "^8.5.12",
+    "@types/node": "^22.0.0"
+  }
 }

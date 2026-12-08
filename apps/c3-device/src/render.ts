@@ -62,12 +62,29 @@ export class ScreenRenderer {
   private layoutKey = '';
   private bigCache = new Map<string, HTMLCanvasElement>();
 
-  constructor(canvas: HTMLCanvasElement, private dev: () => Device) {
+  private scale = 1;
+  constructor(private canvas: HTMLCanvasElement, private dev: () => Device) {
     this.ctx = canvas.getContext('2d')!;
     this.wave = document.createElement('canvas');
-    this.wave.width = W;
-    this.wave.height = H;
     this.wctx = this.wave.getContext('2d')!;
+    this.setScale(1);
+  }
+
+  /**
+   * Gezeichnet wird immer im logischen 640×480-Raster des Originals; für scharfe Schrift auf
+   * hochauflösenden Displays (iPad, Handy, 4K) wird intern mit dem Faktor `s` gerendert.
+   */
+  setScale(s: number) {
+    s = Math.max(1, Math.min(4, Math.ceil(s - 0.05)));
+    if (s === this.scale && this.canvas.width === W * s) return;
+    this.scale = s;
+    this.canvas.width = W * s;
+    this.canvas.height = H * s;
+    this.wave.width = W * s;
+    this.wave.height = H * s;
+    this.wctx.setTransform(s, 0, 0, s, 0, 0);
+    this.strips.clear();
+    this.layoutKey = '';
   }
 
   // ─────────── Grundfunktionen ───────────
@@ -88,19 +105,20 @@ export class ScreenRenderer {
     this.ctx.lineWidth = lw;
     this.ctx.strokeRect(x + lw / 2, y + lw / 2, w - lw, h - lw);
   }
-  /** Große Ziffern: DejaVu Sans Condensed Bold, vertikal gestreckt (gemessen: Ziffernhöhe 28 px) */
-  private big(s: string, xRight: number, yMid: number, color: string, size = 31, stretch = 1.22) {
+  /**
+   * Große Ziffern: DejaVu Sans Condensed Bold, schmal und hoch (gemessen S. 52: „60“ = 33 × 28 px).
+   * digitH = Ziffernhöhe in px, xScale = horizontale Stauchung.
+   */
+  private big(s: string, xRight: number, yMid: number, color: string, digitH = 28, xScale = 0.82) {
     const c = this.ctx;
     c.save();
     c.translate(xRight, yMid);
-    // gemessen: „60“ = 33 × 28 px → schmale, hohe Ziffern
-    c.scale(0.82 * stretch / 1.22 * 1.0, 1);
-    size = Math.round(size * 1.2);
-    c.font = `bold ${size}px DVC`;
+    c.scale(xScale, 1);
+    c.font = `bold ${Math.round(digitH / 0.729)}px DVC`;
     c.fillStyle = color;
     c.textAlign = 'right';
-    c.textBaseline = 'middle';
-    c.fillText(s, 0, 1);
+    c.textBaseline = 'alphabetic';
+    c.fillText(s, 0, digitH / 2);
     c.restore();
   }
 
@@ -109,12 +127,14 @@ export class ScreenRenderer {
     const d = this.dev();
     const s = d.s;
     const c = this.ctx;
+    c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     c.imageSmoothingEnabled = false;
     if (s.power === 'off') { this.rect(0, 0, W, H, '#000'); this.layoutKey = ''; return; }
     if (s.power === 'booting') return this.drawBoot(tMs);
     const pal = PAL[s.colors];
     const key = `${s.mode}|${s.colors}|${s.view}|${s.bigView}|${s.panel}|${d.view().curves.join(',')}`;
     if (key !== this.layoutKey) { this.layoutKey = key; this.strips.clear(); this.wctx.clearRect(0, 0, W, H); }
+    this.wctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     this.rect(0, 0, W, H, pal.bg);
     this.drawStatus(d, pal, tMs);
     if (s.bigView && s.mode === 'monitor' && !s.panel) this.drawBigView(d, pal, tMs);
@@ -152,8 +172,8 @@ export class ScreenRenderer {
   private drawSimMark(tMs: number) {
     // Pflicht-Kennzeichnung als Simulationsgerät (Masterprompt §3) – dezent in der Statuszeile
     void tMs;
-    this.rect(160, 4, 46, 16, RED);
-    this.t('SIM', 183, 12.5, '#fff', 'bold 12px DV', 'center');
+    this.rect(190, 5, 30, 15, RED);
+    this.t('SIM', 205, 12.5, '#fff', 'bold 10px DV', 'center');
   }
 
   // ─────────── Status-/Alarmzeile (S. 39 Bild 4-2, S. 29 Bild 3-16) ───────────
@@ -167,7 +187,7 @@ export class ScreenRenderer {
     if (top) {
       this.prioBox(2, 3, top.priority);
       const n = alarms.filter((a) => a.active && !a.acknowledged).length;
-      this.t(`${top.text}${n > 1 ? ` (${n})` : ''}`, 34, 12.5, fg, F.status);
+      this.clipText(`${top.text}${n > 1 ? ` (${n})` : ''}`, 34, 12.5, fg, F.status, 152);
     } else {
       this.t(s.patientName || 'Pat.ID n/a', 4, 12.5, '#000', F.status);
     }
@@ -188,6 +208,13 @@ export class ScreenRenderer {
     const mins = Math.round((Math.min(s.modules.batt.mon, s.modules.batt.defi) / 100) * 520);
     this.t(s.modules.mains ? `${s.modules.batt.mon} %` : `${mins} min`, 436, 12.5, fg, '18px DV');
     this.moduleIcon(d, 548, 12.5, fg, tMs);
+  }
+  private clipText(s: string, x: number, y: number, color: string, font: string, maxW: number) {
+    const c = this.ctx;
+    c.font = font;
+    let txt = s;
+    while (txt.length > 1 && c.measureText(txt).width > maxW) txt = txt.slice(0, -2) + '…';
+    this.t(txt, x, y, color, font);
   }
   private prioBox(x: number, y: number, p: AlarmRecord['priority']) {
     const bg = p === 'high' ? '#c50000' : p === 'medium' ? '#7b7b00' : '#0000a5';
@@ -312,9 +339,9 @@ export class ScreenRenderer {
     const v = this.paramValue(d, id);
     if (id === 'NIBD') {
       const n = d.monitor.nibd;
-      this.big(v.text, x + 96, y + 15, col, 22, 1.25);
-      if (v.sub) this.big(v.sub, x + 78, y + 34, col, 18, 1.2);
-      if (v.stars !== undefined && n.phase === 'idle') this.t('★★★'.slice(0, v.stars) + '☆☆☆'.slice(0, 3 - v.stars), x + 104, y + 35, col, '12px DV', 'right');
+      this.big(v.text, x + 99, y + 14, col, 15, 0.8);
+      if (v.sub) this.big(v.sub, x + 76, y + 33, col, 15, 0.8);
+      if (v.stars !== undefined && n.phase === 'idle') this.t('★★★'.slice(0, v.stars) + '☆☆☆'.slice(0, 3 - v.stars), x + 81, y + 34, col, '12px DV');
       if (n.auto && n.nextAt !== null) {
         const rem = Math.max(0, Math.round(n.nextAt - tMs / 1000));
         this.t(`${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`, x + 3, y + 25, col, F.paramUnit);
@@ -327,7 +354,7 @@ export class ScreenRenderer {
       this.frame(x + 20, y + 35, 40, 9, col);
       this.rect(x + 22, y + 37, Math.round(36 * q), 5, col);
     }
-    this.big(v.text, x + (lim ? w - 22 : w - 6), y + 25, col);
+    this.big(v.text, x + (lim ? w - 25 : w - 6), y + 24, col, 28, v.text.length > 2 ? 0.74 : 0.82);
   }
 
   // ─────────── Kurven ───────────
@@ -363,7 +390,8 @@ export class ScreenRenderer {
       const focused = d.s.focus !== null && items[d.s.focus]?.kind === 'curve' && items[d.s.focus].id === id;
       if (focused) this.rect(0, top, W, h, pal.focus);
       this.sweep(`${id}#${i}`, def, top, h, ts, pal);
-      this.ctx.drawImage(this.wave, 0, top, W, h, 0, top, W, h);
+      const k = this.scale;
+      this.ctx.drawImage(this.wave, 0, top * k, W * k, h * k, 0, top, W, h);
       this.t(def.label, 3, top + 9, pal[def.color], F.curve);
       if (def.ecg) {
         // 1-mV-Eichzacke (S. 51)
@@ -463,7 +491,7 @@ export class ScreenRenderer {
     this.rect(211, y + 10, 190, 85, '#fff');
     const charging = df.phase === 'charging';
     const eCol = df.phase === 'ready' ? RED : charging && Math.floor(tMs / 300) % 2 ? '#ff8080' : RED;
-    this.big(String(d.energy()), 365, y + 52, eCol, 62, 1.18);
+    this.big(String(d.energy()), 365, y + 50, eCol, 56, 0.82);
     this.t('J', 382, y + 70, RED, 'bold 22px DV', 'center');
     // Ladebalken rechts vom Energiefeld (S. 94: schmale Säule)
     this.frame(410, y + 10, 14, 112, '#8b0000');
@@ -522,7 +550,7 @@ export class ScreenRenderer {
       this.t(title, x + 2, y + 24, '#fff', 'bold 18px DV');
       if (active) this.rect(x, y + 38, w, 90, '#fff'); else this.frame(x, y + 38, w, 90, '#fff');
       const col = active ? GREEN : '#fff';
-      this.big(val, x + w - 74, y + 83, col, 50, 1.18);
+      this.big(val, x + w - 74, y + 80, col, 44, 0.82);
       this.t(unit, x + w - 70, y + 96, col, 'bold 24px DV');
     };
     box(191, 170, 'Intensität', String(p.intensityMa), 'mA', p.adjust === 'intensity');
@@ -554,13 +582,13 @@ export class ScreenRenderer {
     this.t('➔', sx - 10, sc(n.initial), '#fff', 'bold 14px DV', 'center');
     if (d.s.nibdView === 'big') {
       const r = n.last;
-      if (n.phase !== 'idle') this.big(String(Math.round(n.cuff)), 520, y + 70, '#fff', 54);
+      if (n.phase !== 'idle') this.big(String(Math.round(n.cuff)), 520, y + 66, '#fff', 46, 0.85);
       else if (r) {
-        this.big(`${r.sys}/${r.dia}`, 560, y + 60, '#fff', 54);
+        this.big(`${r.sys}/${r.dia}`, 560, y + 58, '#fff', 46, 0.85);
         this.t(`(${r.map})`, 410, y + 112, '#fff', 'bold 22px DV', 'right');
         this.t('★★★'.slice(0, r.quality) + '☆☆☆'.slice(0, 3 - r.quality), 420, y + 112, '#fff', 'bold 18px DV');
         this.t(`Letzte: ${r.clock}`, 520, y + 150, '#fff', 'bold 14px DV');
-      } else this.big('---/---', 560, y + 60, '#fff', 54);
+      } else this.big('---/---', 560, y + 58, '#fff', 46, 0.85);
       if (n.error) this.t(n.error, 400, y + 150, '#ffdb3a', 'bold 13px DV', 'center');
     } else {
       n.history.forEach((r, i) => {
@@ -591,7 +619,7 @@ export class ScreenRenderer {
       const col = this.paramColor(id, pal);
       this.t(id, x + 4, y + 12, col, 'bold 15px DV');
       const v = this.paramValue(d, id);
-      this.big(v.text, x + cw - 10, y + ch / 2 + 6, col, id === 'NIBD' ? 34 : 60);
+      this.big(v.text, x + cw - 10, y + ch / 2 + 6, col, id === 'NIBD' ? 30 : 52, 0.82);
       this.rect(x + cw - 2, y, 2, ch, pal.sep);
     });
   }
