@@ -184,7 +184,10 @@ const scenarioName = h('b');
 const devPill = h('div', { class: 'pill', id: 'devPill' });
 const connDot = h('i', { class: 'dot' });
 const connText = h('span', { id: 'connText' });
+const drawerBtn = btn('☰ Szenarien', '', () => document.body.classList.toggle('drawer'), 'Szenario-Zustände einblenden');
+drawerBtn.id = 'drawerBtn';
 top.append(
+  drawerBtn,
   h('div', { class: 'brand' }, h('i', {}, 'R'), 'MJ_RESQSIM', h('small', {}, 'Instruktor · corpuls3-Simulation')),
   h('div', { class: 'pill', id: 'scenarioPill' }, h('span', {}, 'ⓘ'), h('span', {}, 'Zustand:'), scenarioName),
   h('div', { class: 'spacer' }),
@@ -245,7 +248,7 @@ function buildCards() {
     if (pr.user) {
       el.appendChild(btn('✕', 'del', () => { users = users.filter((u) => u !== pr); saveUser(users); buildCards(); }, 'Löschen'));
     }
-    el.addEventListener('click', (e) => { if ((e.target as HTMLElement).classList.contains('del')) return; loadPreset(pr); });
+    el.addEventListener('click', (e) => { if ((e.target as HTMLElement).classList.contains('del')) return; loadPreset(pr); afterPick(); });
     cardEls.push({ name: pr.name, el });
     cardsEl.appendChild(el);
   }
@@ -605,7 +608,51 @@ function openRhythms() {
 }
 
 // ───────────────────────── Start ─────────────────────────
-document.body.append(top, left, main, right, bottom, sheet);
+// ───────────────────────── iPhone/iPad: Navigation, Seitenleiste, Bildschirm wach ─────────────────────────
+/** iPhone: eine Ansicht zur Zeit (Szenarien · Patient · Gerät), per CSS über body[data-view] */
+const nav = h('nav', { id: 'nav' });
+const navBtns: Record<string, HTMLButtonElement> = {};
+function showView(v: 'left' | 'main' | 'right') {
+  document.body.dataset.view = v;
+  for (const [k, b] of Object.entries(navBtns)) b.classList.toggle('on', k === v);
+}
+for (const [id, label] of [['left', 'Szenarien'], ['main', 'Patient'], ['right', 'Gerät']] as const) {
+  navBtns[id] = btn(label, '', () => showView(id)) as HTMLButtonElement;
+  nav.appendChild(navBtns[id]);
+}
+const navBadge = h('span', { class: 'badge' });
+navBtns.main.appendChild(navBadge);
+refreshers.push(() => {
+  const n = Object.keys(draft).filter((k) => k !== 'temp2').length;
+  navBadge.textContent = n ? String(n) : '';
+  navBadge.style.display = n ? '' : 'none';
+});
+const phone = () => matchMedia('(max-width: 699px), (max-height: 500px)').matches;
+/** nach Auswahl eines Zustands: Seitenleiste schließen bzw. auf dem iPhone den Entwurf zeigen */
+function afterPick() {
+  document.body.classList.remove('drawer');
+  if (phone()) showView('main');
+}
+const scrim = h('div', { id: 'scrim' });
+scrim.addEventListener('click', () => document.body.classList.remove('drawer'));
+showView('main');
+
+/** Bildschirm während der Übung nicht abdunkeln (Screen Wake Lock, iOS ab 16.4) */
+type WakeLock = { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> };
+let wakeHeld = false;
+const keepAwake = async () => {
+  const wl = (navigator as unknown as { wakeLock?: WakeLock }).wakeLock;
+  if (!wl || wakeHeld || document.visibilityState !== 'visible') return;
+  try {
+    const lock = await wl.request('screen');
+    wakeHeld = true;
+    (lock as unknown as EventTarget).addEventListener?.('release', () => { wakeHeld = false; });
+  } catch { /* nicht erlaubt (z. B. Energiesparmodus) */ }
+};
+document.addEventListener('pointerdown', () => void keepAwake(), { passive: true });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wakeHeld = false; void keepAwake(); } });
+
+document.body.append(top, nav, left, main, right, bottom, sheet, scrim);
 setTab('vital');
 setRTab('ev');
 buildCards();

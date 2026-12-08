@@ -233,6 +233,7 @@ function frame() {
   sim.tick(t);
   tickTrend(dev, t);
   for (const c of dev.cues.splice(0)) audio.play(c);
+  audio.sync({ ready: dev.s.power === 'on' && dev.s.defi.phase === 'ready', charging: dev.s.defi.phase === 'charging' });
   renderer.draw(t);
   printer.tick(t);
   // Drehrad-Alarmleuchte und Status-LED (GAN S. 30, Tab. A-12)
