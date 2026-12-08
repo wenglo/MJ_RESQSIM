@@ -1,89 +1,285 @@
 /**
- * Gerätefront Variante 1 (Komponente A, SVG). Koordinaten in mm.
+ * Gerätefront (Komponente A, SVG) – Bedienelemente des corpuls3 ohne Gehäuse.
  *
- * ⚠ Positionen GESCHÄTZT aus GAN V4.3 Bild 4-1 (S. 36), nicht vermessen (OPEN_QUESTIONS R-06).
- * Displayausschnitt 171 × 128 mm laut Tab. A-13. Gehäusemaße 305 × 295 mm laut Tab. A-8.
+ * Geometrie und Farben VERMESSEN am Referenzbild der Gerätefront (Herstellergrafik, 1200 × 1200 px,
+ * lokal unter reference/front/, nicht im Git). Einheit „u“ = 1 Pixel dieses Referenzbilds.
+ * Maßstab: Displaybreite 861 u = 171 mm sichtbare Displaybreite (GAN Tab. A-13) → 1 u = 0,1986 mm.
+ *
+ * ABWEICHUNG vom Referenzbild (bewusst): Die Grafik zeigt das Display gestreckt (861 × 622 u, nicht 4:3).
+ * Das Original hat 640 × 480 px auf 171 × 128 mm (4:3). Die Breite wird übernommen, die Höhe auf 4:3
+ * gesetzt (645,75 u) und das Display vertikal zwischen Alarm-/Ereignistaste und Softkeys zentriert.
+ *
+ * Standard: nur Bedienelemente (Display, Tasten, Drehrad, LEDs) auf Schwarz – das Gehäuse kommt aus dem
+ * 3D-Druck. Mit `face` wird zusätzlich die Frontplatte (Mulden, weißes Defi-Feld, Ziffern, Markierungen)
+ * gezeichnet, z. B. für den Betrieb ohne Gehäuse.
  */
 import type { ControlId } from '@resqsim/sim-core';
 
-export const FRONT_MM = { w: 305, h: 295 };
-export const DISPLAY_MM = { x: 47, y: 66, w: 171, h: 128 };
-export const WHEEL = { cx: 261, cy: 131, r: 18 };
+/** mm je Referenzpixel */
+export const MM_PER_U = 171 / 861;
 
-interface KeyDef { id: ControlId; x: number; y: number; w: number; h: number; label: string; fill: string; text?: string }
+export const SCREEN = { x: 35, y: 262.5, w: 861, h: 645.75 };
+export const WHEEL = { cx: 1081.5, cy: 598.5, knob: 103.5, rim: 105, bezel: 112, dimple: { dx: -54.5, dy: 34.5, r: 25 } };
+export const SHOCK = { cx: 1043.5, cy: 443.5, r: 39.5, rim: 42.5 };
+export const LEDS = { mains: { cx: 1137.5, cy: 193, r: 5.5 }, state: { cx: 1137.5, cy: 233, r: 6.5 } };
+/** sichtbarer Ausschnitt ohne Gehäuse */
+const VIEW = { x: 25, y: 176, w: 1178, h: 840 };
 
-const k = (id: ControlId, x: number, y: number, label: string, fill = '#3a3d40', w = 15, h = 10, text = '#fff'): KeyDef => ({ id, x, y, w, h, label, fill, text });
+type Style = 'dark' | 'red' | 'power' | 'print';
+type Band = 'top' | 'bottom';
+type Icon = 'bell' | 'flag' | 'power' | 'back' | 'home' | 'print';
+interface KeyDef { id: ControlId; x: number; y: number; w: number; h: number; style: Style; band: Band; label?: string; labelDe?: string; icon?: Icon }
 
+/** Gemessene Tastenfarben (Körper, Lichtkante, Kontur oben/unten) */
+const STYLE: Record<Style, { body: string; band: string; edgeTop: string; edgeBot: string; text: string }> = {
+  dark: { body: '#404b4f', band: '#6a7378', edgeTop: '#2f383d', edgeBot: '#253034', text: '#f4f7f8' },
+  red: { body: '#e2031e', band: '#ec4c64', edgeTop: '#c8001a', edgeBot: '#c0344e', text: '#ffffff' },
+  power: { body: '#0d8b80', band: '#40a198', edgeTop: '#279c8a', edgeBot: '#008072', text: '#ffffff' },
+  print: { body: '#616264', band: '#959597', edgeTop: '#5a5a5c', edgeBot: '#4f5052', text: '#ffffff' },
+};
+
+const key = (id: ControlId, x: number, y: number, w: number, h: number, style: Style, band: Band, label?: string, labelDe?: string, icon?: Icon): KeyDef =>
+  ({ id, x, y, w, h, style, band, label, labelDe, icon });
+
+/** Tasten – Positionen in u, vermessen (Bounding Box inkl. Kontur) */
 export const KEYS: KeyDef[] = [
-  k('ALARM', 48, 52, '🔔', '#3a3d40', 11, 10),
-  k('EVENT', 63, 52, '⚑', '#3a3d40', 11, 10),
-  k('POWER', 246, 43, '⏻', '#2e8b3a', 17, 12),
-  k('AED', 228, 68, 'AED', '#c8202a'),
-  k('MANUAL', 250, 68, 'Manuell', '#5b5f63'),
-  k('ANALYSE', 228, 81, 'Analyse', '#c8202a'),
-  k('CHARGE', 250, 81, 'Laden', '#5b5f63'),
-  k('MONITOR', 229, 156, 'Monitor', '#3a3d40', 16, 10),
-  k('PACER', 229, 169, 'Pacer', '#3a3d40', 16, 10),
-  k('EINSATZ', 229, 182, 'Einsatz', '#3a3d40', 16, 10),
-  k('BACK', 255, 169, '↩', '#3a3d40', 12, 10),
-  k('HOME', 255, 182, '⌂', '#3a3d40', 12, 10),
-  k('PRINT', 227, 222, '🖶', '#3a3d40', 16, 10),
-  ...(['SK1', 'SK2', 'SK3', 'SK4', 'SK5', 'SK6', 'SK7'] as ControlId[]).map((id, i) => k(id, 52 + i * 23.5, 200, '', '#3a3d40', 18, 8)),
+  key('ALARM', 46, 208, 49, 48, 'dark', 'top', undefined, undefined, 'bell'),
+  key('EVENT', 124, 208, 49, 48, 'dark', 'top', undefined, undefined, 'flag'),
+  key('POWER', 1042, 214, 74, 39, 'power', 'top', undefined, undefined, 'power'),
+  key('AED', 958, 291, 70, 40, 'red', 'bottom', 'AED', 'AED'),
+  key('MANUAL', 1059, 291, 70, 40, 'dark', 'bottom', 'Energy', 'Energie'),
+  key('ANALYSE', 958, 361, 70, 40, 'red', 'bottom', 'Analyse', 'Analyse'),
+  key('CHARGE', 1059, 361, 70, 40, 'dark', 'bottom', 'Charge', 'Laden'),
+  key('MONITOR', 958, 726, 70, 40, 'dark', 'top', 'Monitor', 'Monitor'),
+  key('PACER', 958, 792, 70, 40, 'dark', 'top', 'Pacer', 'Pacer'),
+  key('BACK', 1080, 792, 46, 40, 'dark', 'top', undefined, undefined, 'back'),
+  key('EINSATZ', 958, 858, 70, 40, 'dark', 'top', 'Browser', 'Einsatz'),
+  key('HOME', 1080, 858, 46, 40, 'dark', 'top', undefined, undefined, 'home'),
+  key('PRINT', 958, 968, 70, 39, 'print', 'top', undefined, undefined, 'print'),
+  ...([1, 2, 3, 4, 5, 6, 7] as const).map((n) => key(`SK${n}` as ControlId, 44 + (n - 1) * 128, 930, 75, 39, 'dark', 'top')),
 ];
 
-export function buildFront(svg: SVGSVGElement, displayOnly: boolean) {
-  const ns = 'http://www.w3.org/2000/svg';
+export interface FrontOptions {
+  displayOnly: boolean;
+  /** Frontplatte ohne Außengehäuse mitzeichnen */
+  face: boolean;
+  /** Tastenbeschriftung: 'de' deutsche Tastatur (Standard; ANNAHME, GAN Tab. 4-1), 'en' wie Referenzbild */
+  labels: 'en' | 'de';
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+const FONT = '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif';
+
+export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
   const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent: Element = svg) => {
-    const e = document.createElementNS(ns, tag);
+    const e = document.createElementNS(NS, tag);
     for (const [a, v] of Object.entries(attrs)) e.setAttribute(a, String(v));
     parent.appendChild(e);
     return e;
   };
   svg.innerHTML = '';
-  if (displayOnly) {
-    svg.setAttribute('viewBox', `0 0 ${DISPLAY_MM.w + 8} ${DISPLAY_MM.h + 8}`);
-    el('rect', { x: 0, y: 0, width: DISPLAY_MM.w + 8, height: DISPLAY_MM.h + 8, rx: 3, fill: '#1a1c1e' });
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  if (o.displayOnly) {
+    const m = 6;
+    svg.setAttribute('viewBox', `${SCREEN.x - m} ${SCREEN.y - m} ${SCREEN.w + 2 * m} ${SCREEN.h + 2 * m}`);
+    el('rect', { x: SCREEN.x - m, y: SCREEN.y - m, width: SCREEN.w + 2 * m, height: SCREEN.h + 2 * m, rx: 4, fill: '#1a1c1e' });
+    el('rect', { id: 'screenRect', x: SCREEN.x, y: SCREEN.y, width: SCREEN.w, height: SCREEN.h, fill: '#000' });
     return;
   }
-  svg.setAttribute('viewBox', `0 0 ${FRONT_MM.w} ${FRONT_MM.h}`);
-  el('rect', { x: 0, y: 0, width: FRONT_MM.w, height: FRONT_MM.h, rx: 22, fill: '#1f2224' });
-  el('rect', { x: 8, y: 30, width: FRONT_MM.w - 16, height: FRONT_MM.h - 50, rx: 10, fill: '#4a4e52' });
-  el('rect', { x: 95, y: 6, width: 115, height: 22, rx: 8, fill: '#1f2224', stroke: '#3a3d40' }); // Griff
-  el('rect', { x: DISPLAY_MM.x - 3, y: DISPLAY_MM.y - 3, width: DISPLAY_MM.w + 6, height: DISPLAY_MM.h + 6, fill: '#111' });
-  el('rect', { x: 220, y: 62, width: 50, height: 56, rx: 2, fill: '#2a2d30' }); // Defi-Feld
-  el('rect', { x: 222, y: 150, width: 52, height: 46, rx: 2, fill: '#2a2d30' });
-  el('rect', { x: 95, y: 262, width: 115, height: 14, rx: 2, fill: '#2a2d30' }); // Drucker
-  const note = el('text', { x: 14, y: 290, 'font-size': 5, fill: '#f0b04a' });
-  note.textContent = 'SIMULATION · Front-Layout geschätzt nach GAN Bild 4-1 – nicht vermessen';
+  svg.setAttribute('viewBox', `${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`);
 
+  // ── Verläufe und Strukturen ──
+  const defs = el('defs', {});
+  defs.innerHTML = `
+    <radialGradient id="gKnob" cx="0.64" cy="0.3" r="0.82">
+      <stop offset="0" stop-color="#efefef"/><stop offset="0.45" stop-color="#e6e6e6"/>
+      <stop offset="0.78" stop-color="#d4d4d4"/><stop offset="0.95" stop-color="#c2c2c2"/><stop offset="1" stop-color="#a9a9a9"/>
+    </radialGradient>
+    <linearGradient id="gBezel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9e6e9"/><stop offset="0.5" stop-color="#c4cfd3"/><stop offset="1" stop-color="#c8d5d9"/>
+    </linearGradient>
+    <linearGradient id="gDimple" x1="0.15" y1="0.1" x2="0.85" y2="0.9">
+      <stop offset="0" stop-color="#a6a6a6"/><stop offset="0.35" stop-color="#c4c4c4"/><stop offset="0.75" stop-color="#d8d8d8"/><stop offset="1" stop-color="#e4e4e4"/>
+    </linearGradient>
+    <linearGradient id="gShock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e49ca7"/><stop offset="0.22" stop-color="#cc8186"/><stop offset="0.44" stop-color="#b85357"/>
+      <stop offset="0.46" stop-color="#be2d3e"/><stop offset="0.7" stop-color="#b8182a"/><stop offset="1" stop-color="#af0313"/>
+    </linearGradient>
+    <radialGradient id="gLedOn" cx="0.45" cy="0.4" r="0.6">
+      <stop offset="0" stop-color="#f4ffc4"/><stop offset="0.55" stop-color="#dcf798"/><stop offset="1" stop-color="#c2d68a"/>
+    </radialGradient>
+    <radialGradient id="gLedOff" cx="0.45" cy="0.4" r="0.6">
+      <stop offset="0" stop-color="#7a797e"/><stop offset="0.7" stop-color="#5f5e63"/><stop offset="1" stop-color="#47484c"/>
+    </radialGradient>
+    <filter id="fGrain" x="0" y="0" width="1" height="1">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.17 0" result="a"/>
+      <feComposite in="a" in2="SourceGraphic" operator="in" result="g"/>
+      <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="g"/></feMerge>
+    </filter>
+    <filter id="fDimple" x="-0.2" y="-0.2" width="1.4" height="1.4">
+      <feGaussianBlur stdDeviation="1.2"/>
+    </filter>`;
+
+  // ── Hintergrund: schwarz (Gehäuse aus 3D-Druck) bzw. Frontplatte ──
+  el('rect', { x: VIEW.x - 400, y: VIEW.y - 400, width: VIEW.w + 800, height: VIEW.h + 800, fill: o.face ? '#d6e1e5' : '#000' });
+  if (o.face) buildFace(el);
+
+  // ── Display (Canvas liegt darüber) ──
+  el('rect', { id: 'screenRect', x: SCREEN.x, y: SCREEN.y, width: SCREEN.w, height: SCREEN.h, fill: '#000' });
+
+  // ── Tasten ──
   for (const d of KEYS) {
+    const st = STYLE[d.style];
     const g = el('g', { class: 'key', 'data-control': d.id });
-    el('rect', { x: d.x, y: d.y, width: d.w, height: d.h, rx: 1.5, fill: d.fill, stroke: '#111', 'stroke-width': 0.4 }, g);
-    if (d.label) {
-      const t = el('text', { x: d.x + d.w / 2, y: d.y + d.h / 2 + 1.6, 'font-size': d.label.length > 4 ? 3.3 : 4.5, fill: d.text ?? '#fff', 'text-anchor': 'middle' }, g);
-      t.textContent = d.label;
+    el('rect', { x: d.x, y: d.y, width: d.w, height: d.h, rx: 4.5, fill: st.edgeBot }, g);
+    el('rect', { x: d.x, y: d.y, width: d.w, height: d.h - 1, rx: 4.5, fill: st.edgeTop }, g);
+    el('rect', { class: 'body', x: d.x + 1, y: d.y + 1, width: d.w - 2, height: d.h - 2.5, rx: 3.6, fill: st.body }, g);
+    const by = d.band === 'top' ? d.y + 1.5 : d.y + d.h - 7;
+    el('rect', { class: 'band', x: d.x + 2.5, y: by, width: d.w - 5, height: 4.5, rx: 2.2, fill: st.band }, g);
+    const cx = d.x + d.w / 2;
+    const cy = d.y + d.h / 2;
+    const label = o.labels === 'de' ? d.labelDe : d.label;
+    if (label) {
+      const t = el('text', {
+        x: cx, y: cy + 6, 'text-anchor': 'middle', fill: st.text, 'font-family': FONT,
+        'font-size': label.length > 6 ? 15.6 : 16.5, 'letter-spacing': -0.1,
+      }, g);
+      t.textContent = label;
     }
+    if (d.icon) icon(el, g, d.icon, cx, cy);
   }
-  // Schocktaste (rund)
+
+  // ── Schocktaste (rund, weißer Rand, Herz mit Blitz) ──
   const sg = el('g', { class: 'key', 'data-control': 'SHOCK' });
-  el('circle', { cx: 245, cy: 105, r: 8, fill: '#c8202a', stroke: '#111', 'stroke-width': 0.5 }, sg);
-  const st = el('text', { x: 245, y: 107.5, 'font-size': 7, fill: '#fff', 'text-anchor': 'middle' }, sg);
-  st.textContent = '⚡';
-  // Dreh-/Drückrad mit Alarmleuchte
-  const wg = el('g', { class: 'key', 'data-control': 'ENC', id: 'wheel' });
-  el('circle', { cx: WHEEL.cx, cy: WHEEL.cy, r: WHEEL.r + 2, fill: '#222', id: 'wheelRing' }, wg);
-  el('circle', { cx: WHEEL.cx, cy: WHEEL.cy, r: WHEEL.r, fill: '#c9cbcd', stroke: '#888', 'stroke-width': 0.6 }, wg);
-  el('circle', { cx: WHEEL.cx + 8, cy: WHEEL.cy + 8, r: 3, fill: '#9a9c9e', id: 'wheelDot' }, wg);
-  // LEDs
-  el('circle', { cx: 268, cy: 46, r: 1.5, fill: '#2bd14a', id: 'ledPower' });
-  el('circle', { cx: 268, cy: 51, r: 1.5, fill: '#333', id: 'ledState' });
+  el('circle', { cx: SHOCK.cx, cy: SHOCK.cy, r: SHOCK.rim, fill: '#fbfdfd' }, sg);
+  el('circle', { cx: SHOCK.cx, cy: SHOCK.cy, r: SHOCK.r, fill: '#a8101f' }, sg);
+  el('circle', { class: 'body', cx: SHOCK.cx, cy: SHOCK.cy, r: SHOCK.r - 1.3, fill: 'url(#gShock)' }, sg);
+  // Herz: Breite 54 u (x 1016–1070), Bögen oben y ≈ 424, Spitze y ≈ 471
+  const hx = SHOCK.cx, hy = SHOCK.cy;
+  el('path', {
+    d: `M${hx} ${hy + 27.5} L${hx - 23.5} ${hy + 4} C${hx - 31} ${hy - 4} ${hx - 27} ${hy - 20} ${hx - 14} ${hy - 20.5}
+        C${hx - 7} ${hy - 20.5} ${hx - 2} ${hy - 16} ${hx} ${hy - 11.5} C${hx + 2} ${hy - 16} ${hx + 7} ${hy - 20.5} ${hx + 14} ${hy - 20.5}
+        C${hx + 27} ${hy - 20} ${hx + 31} ${hy - 4} ${hx + 23.5} ${hy + 4} Z`,
+    fill: '#f6fafb',
+  }, sg);
+  el('path', { d: `M${hx + 3.5} ${hy - 14} H${hx + 13} L${hx + 7.5} ${hy + 1} H${hx + 17.5} L${hx - 1} ${hy + 23.5} L${hx + 2.5} ${hy + 8.5} H${hx - 8} Z`, fill: '#b51c2c' }, sg);
+
+  // ── Dreh-/Drückrad mit Alarmleuchte (Lichtring) ──
+  const W = WHEEL;
+  const wg = el('g', { class: 'key wheel', 'data-control': 'ENC', id: 'wheel' });
+  el('circle', { id: 'wheelRing', cx: W.cx, cy: W.cy, r: W.bezel, fill: 'url(#gBezel)' }, wg);
+  el('circle', { cx: W.cx, cy: W.cy, r: W.bezel - 0.8, fill: 'none', stroke: '#f0feff', 'stroke-width': 1.2, 'stroke-dasharray': '120 900', transform: `rotate(-40 ${W.cx} ${W.cy})`, opacity: 0.9 }, wg);
+  el('circle', { cx: W.cx, cy: W.cy, r: W.rim + 0.5, fill: '#6f7071' }, wg);
+  el('circle', { cx: W.cx, cy: W.cy, r: W.rim - 0.6, fill: '#9a9b9c' }, wg);
+  el('circle', { class: 'body', cx: W.cx, cy: W.cy, r: W.knob, fill: 'url(#gKnob)', filter: 'url(#fGrain)' }, wg);
+  const dg = el('g', { id: 'wheelDot' }, wg);
+  const dx = W.cx + W.dimple.dx, dy = W.cy + W.dimple.dy;
+  el('circle', { cx: dx + 1.5, cy: dy + 1.5, r: W.dimple.r + 0.5, fill: '#f4f4f4', opacity: 0.9, filter: 'url(#fDimple)' }, dg);
+  el('circle', { cx: dx, cy: dy, r: W.dimple.r, fill: 'url(#gDimple)' }, dg);
+  el('circle', { cx: dx + 2.2, cy: dy + 2.2, r: W.dimple.r - 3.5, fill: '#d2d2d2', opacity: 0.8, filter: 'url(#fDimple)' }, dg);
+
+  // ── LEDs: Netz/Ladestand (am Steckersymbol) und Betriebszustand (neben Ein/Aus) ──
+  for (const [id, l] of [['ledPower', LEDS.mains], ['ledState', LEDS.state]] as const) {
+    el('circle', { cx: l.cx, cy: l.cy, r: l.r + 1.4, fill: '#8c9093', opacity: 0.6 });
+    el('circle', { id, cx: l.cx, cy: l.cy, r: l.r, fill: 'url(#gLedOff)' });
+  }
 }
 
-/** Lage des Displays in Bildschirmpixeln relativ zum Wrapper. */
-export function displayRect(svg: SVGSVGElement, displayOnly: boolean) {
-  const r = svg.getBoundingClientRect();
-  const vb = svg.viewBox.baseVal;
-  const s = r.width / vb.width;
-  const d = displayOnly ? { x: 4, y: 4 } : DISPLAY_MM;
-  return { left: d.x * s, top: d.y * s, width: DISPLAY_MM.w * s, height: DISPLAY_MM.h * s };
+/** Frontplatte ohne Außengehäuse (Farben/Flächen vermessen) */
+function buildFace(el: (tag: 'rect' | 'text' | 'path', a: Record<string, string | number>, p?: Element) => Element) {
+  const recess = '#8ba3a5';
+  el('rect', { x: 19, y: 241, width: 207, height: 701, rx: 8, fill: recess });
+  el('rect', { x: 19, y: 632, width: 892, height: 310, rx: 8, fill: recess });
+  el('rect', { x: 932, y: 259, width: 223, height: 683, rx: 8, fill: recess });
+  el('rect', { x: 932, y: 570, width: 46, height: 60, fill: '#d6e1e5' }); // Steg links vom Drehrad
+  el('rect', { x: SCREEN.x - 2, y: SCREEN.y - 2, width: SCREEN.w + 4, height: SCREEN.h + 4, fill: '#313b3d' });
+  el('rect', { x: 1001, y: 267, width: 85, height: 190, rx: 11, fill: '#ffffff' }); // weißes Defi-Feld
+  for (const [n, y] of [['1', 319], ['2', 389]] as const) {
+    const t = el('text', { x: 1043.5, y, 'text-anchor': 'middle', fill: '#d0303c', 'font-family': FONT, 'font-weight': 700, 'font-size': 23 });
+    t.textContent = n;
+  }
+  // Softkey-Markierungen
+  for (let i = 0; i < 7; i++) el('rect', { x: 79 + i * 128, y: SCREEN.y + SCREEN.h + 4, width: 6, height: 11, rx: 1.5, fill: '#fffefc' });
+  // Netzstecker-Symbol neben der Netz-LED
+  el('path', { d: 'M1067 189 h6 v-3.5 h4 a6.5 6.5 0 0 1 6.5 6.5 h7 v2 h-7 a6.5 6.5 0 0 1 -6.5 6.5 h-4 v-3.5 h-6 v-2 h6 v-4 h-6 z', fill: '#101214' });
+  const note = el('text', { x: 40, y: 1008, 'font-size': 11, fill: '#5d6f73', 'font-family': FONT });
+  note.textContent = 'MJ_RESQSIM · Ausbildungssimulation – kein Medizinprodukt';
+}
+
+type ElFn = (tag: 'path' | 'circle' | 'rect', a: Record<string, string | number>, p?: Element) => Element;
+function icon(el: ElFn, g: Element, kind: Icon, cx: number, cy: number) {
+  const W = '#f6f8f8';
+  const S = { fill: 'none', stroke: W, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+  switch (kind) {
+    case 'bell': // 16 × 17 u
+      el('path', { d: `M${cx - 8} ${cy + 6} C${cx - 5.5} ${cy + 4} ${cx - 5.5} ${cy + 1} ${cx - 5.5} ${cy - 2} C${cx - 5.5} ${cy - 6.5} ${cx - 3.5} ${cy - 8.5} ${cx} ${cy - 8.5} C${cx + 3.5} ${cy - 8.5} ${cx + 5.5} ${cy - 6.5} ${cx + 5.5} ${cy - 2} C${cx + 5.5} ${cy + 1} ${cx + 5.5} ${cy + 4} ${cx + 8} ${cy + 6} Z`, fill: W }, g);
+      el('circle', { cx, cy: cy - 9.3, r: 1.4, fill: W }, g);
+      el('path', { d: `M${cx - 2} ${cy + 6.5} A2 2 0 0 0 ${cx + 2} ${cy + 6.5} Z`, fill: W }, g);
+      return;
+    case 'flag': // Fahne, Stab schräg
+      el('path', { ...S, d: `M${cx - 7.5} ${cy + 8} L${cx - 0.5} ${cy - 7}`, 'stroke-width': 2.6 }, g);
+      el('path', { d: `M${cx - 1.5} ${cy - 8.5} C${cx + 2} ${cy - 6} ${cx + 4.5} ${cy - 4.2} ${cx + 8.5} ${cy - 5.2} L${cx + 5} ${cy + 2.8} C${cx + 2} ${cy + 3} ${cx} ${cy + 1.2} ${cx - 2.5} ${cy - 0.2} Z`, fill: W }, g);
+      return;
+    case 'power': {
+      const r = 9.7, a = (40 * Math.PI) / 180;
+      const x1 = cx - r * Math.sin(a), x2 = cx + r * Math.sin(a), y = cy + 0.5 - r * Math.cos(a);
+      el('path', { ...S, d: `M${x1} ${y} A${r} ${r} 0 1 0 ${x2} ${y}`, 'stroke-width': 3.6 }, g);
+      el('path', { ...S, d: `M${cx} ${cy - 11} V${cy - 0.5}`, 'stroke-width': 3.6 }, g);
+      return;
+    }
+    case 'back':
+      el('path', { ...S, d: `M${cx - 3} ${cy - 8} H${cx + 5.5} A6.5 6.5 0 0 1 ${cx + 5.5} ${cy + 5} H${cx - 10.5}`, 'stroke-width': 2.1 }, g);
+      el('path', { ...S, d: `M${cx - 5.5} ${cy} L${cx - 10.5} ${cy + 5} L${cx - 5.5} ${cy + 10}`, 'stroke-width': 2.1 }, g);
+      return;
+    case 'home':
+      el('path', { d: `M${cx} ${cy - 10} L${cx + 11} ${cy + 0.5} H${cx + 7.8} V${cy + 9.5} H${cx + 2.6} V${cy + 3.5} H${cx - 2.6} V${cy + 9.5} H${cx - 7.8} V${cy + 0.5} H${cx - 11} Z`, fill: W }, g);
+      return;
+    case 'print':
+      el('path', { d: `M${cx - 6.5} ${cy - 10.5} H${cx + 3} L${cx + 7} ${cy - 6.5} V${cy - 3} H${cx - 6.5} Z`, fill: W }, g);
+      el('path', { d: `M${cx + 3} ${cy - 10.5} V${cy - 6.5} H${cx + 7}`, fill: 'none', stroke: STYLE.print.body, 'stroke-width': 0.9 }, g);
+      el('rect', { x: cx - 12.5, y: cy - 3.5, width: 25, height: 10, rx: 2.5, fill: W }, g);
+      el('rect', { x: cx - 7.5, y: cy + 3.5, width: 15, height: 7, rx: 0.8, fill: W }, g);
+      el('rect', { x: cx - 6.5, y: cy + 3, width: 13, height: 1.4, fill: STYLE.print.body }, g);
+      return;
+  }
+}
+
+/** Drehrad-Stellung (Mulde dreht mit) */
+export function setWheelAngle(svg: SVGSVGElement, deg: number) {
+  svg.querySelector('#wheelDot')?.setAttribute('transform', `rotate(${deg} ${WHEEL.cx} ${WHEEL.cy})`);
+}
+
+/** LEDs: Farbe oder null = aus; Drehrad-Lichtring: Alarmfarbe oder null */
+export function setLights(svg: SVGSVGElement, l: { mains: string | null; state: string | null; wheel: string | null }) {
+  const led = (id: string, c: string | null) => {
+    const e = svg.querySelector(`#${id}`);
+    if (!e) return;
+    const v = c === null ? 'url(#gLedOff)' : c === 'green' ? 'url(#gLedOn)' : c;
+    if (e.getAttribute('fill') !== v) e.setAttribute('fill', v);
+  };
+  led('ledPower', l.mains);
+  led('ledState', l.state);
+  const ring = svg.querySelector('#wheelRing');
+  const v = l.wheel ?? 'url(#gBezel)';
+  if (ring && ring.getAttribute('fill') !== v) ring.setAttribute('fill', v);
+}
+
+/** Maße aller Bedienelemente in mm, bezogen auf die linke obere Ecke des sichtbaren Displays (für die Gehäusekonstruktion). */
+export function frontGeometryMm() {
+  const mm = (v: number) => Math.round(v * MM_PER_U * 100) / 100;
+  const X = (x: number) => mm(x - SCREEN.x);
+  const Y = (y: number) => mm(y - SCREEN.y);
+  return {
+    note: 'Ursprung = linke obere Ecke des sichtbaren Displays; x nach rechts, y nach unten; Werte in mm. Abgeleitet aus Herstellergrafik, am Original nicht vermessen.',
+    mmPerUnit: MM_PER_U,
+    screen: { x: 0, y: 0, w: mm(SCREEN.w), h: mm(SCREEN.h) },
+    keys: KEYS.map((k) => ({ id: k.id, x: X(k.x), y: Y(k.y), w: mm(k.w), h: mm(k.h) })),
+    round: [
+      { id: 'SHOCK', cx: X(SHOCK.cx), cy: Y(SHOCK.cy), r: mm(SHOCK.rim) },
+      { id: 'ENC', cx: X(WHEEL.cx), cy: Y(WHEEL.cy), r: mm(WHEEL.bezel), knobR: mm(WHEEL.knob) },
+      { id: 'LED_MAINS', cx: X(LEDS.mains.cx), cy: Y(LEDS.mains.cy), r: mm(LEDS.mains.r) },
+      { id: 'LED_STATE', cx: X(LEDS.state.cx), cy: Y(LEDS.state.cy), r: mm(LEDS.state.r) },
+    ],
+  };
 }

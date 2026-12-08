@@ -3,7 +3,7 @@ import { applyCommand, Command, connect, snapshot } from './control';
 import { buildPanel } from './panel';
 import { FONTS } from './assets/fonts';
 import { AudioEngine } from './audio';
-import { buildFront, displayRect } from './front';
+import { buildFront, frontGeometryMm, MM_PER_U, setLights, setWheelAngle } from './front';
 import { ScreenRenderer } from './render';
 
 const sim = new Simulator();
@@ -14,7 +14,15 @@ const now = () => performance.now();
 const svg = document.getElementById('front') as unknown as SVGSVGElement;
 const screen = document.getElementById('screen') as HTMLCanvasElement;
 const renderer = new ScreenRenderer(screen, () => dev);
-let displayOnly = new URLSearchParams(location.search).get('variant') === '2';
+const qs = new URLSearchParams(location.search);
+let displayOnly = qs.get('variant') === '2';
+/** Frontplatte zeigen (Betrieb ohne 3D-Gehäuse); Standard: nur Bedienelemente auf Schwarz */
+let face = qs.get('face') === '1';
+const labels: 'en' | 'de' = qs.get('keys') === 'en' ? 'en' : 'de';
+/** Maßstabsgetreue Darstellung: ?ppi=<Pixel pro Zoll des Tablets>, z. B. 264 (iPad Pro) */
+const ppi = Number(qs.get('ppi')) || 0;
+const wrap = document.getElementById('deviceWrap')!;
+if (qs.get('panel') === '0') document.body.classList.add('kiosk');
 
 // ───────── Schriften (DejaVu, eingebettet → offline und auf allen Geräten gleich) ─────────
 async function loadFonts() {
@@ -28,9 +36,18 @@ async function loadFonts() {
 
 // ───────── Front und Displayposition ─────────
 function layout() {
-  buildFront(svg, displayOnly);
+  buildFront(svg, { displayOnly, face, labels });
+  if (ppi) {
+    // 1 mm in CSS-Pixeln = ppi / 25,4 / devicePixelRatio
+    const pxPerMm = ppi / 25.4 / (window.devicePixelRatio || 1);
+    const vb = svg.viewBox.baseVal;
+    svg.style.width = `${vb.width * MM_PER_U * pxPerMm}px`;
+    svg.style.height = `${vb.height * MM_PER_U * pxPerMm}px`;
+  }
   requestAnimationFrame(() => {
-    const r = displayRect(svg, displayOnly);
+    const sr = (svg.querySelector('#screenRect') as SVGGraphicsElement).getBoundingClientRect();
+    const wr = wrap.getBoundingClientRect();
+    const r = { left: sr.left - wr.left, top: sr.top - wr.top, width: sr.width, height: sr.height };
     const st = { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` };
     renderer.setScale((r.width * (window.devicePixelRatio || 1)) / 640);
     Object.assign(screen.style, st);
@@ -48,7 +65,7 @@ function rotate(delta: number, source: InputSource) {
   audio.unlock();
   sim.feed({ kind: 'rotate', delta, t: now(), source });
   rot += delta * 15;
-  svg.querySelector('#wheelDot')?.setAttribute('transform', `rotate(${rot} 261 131)`);
+  setWheelAngle(svg, rot);
 }
 
 function bindFront() {
@@ -87,6 +104,7 @@ function bindFront() {
   wheel.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     wheel.setPointerCapture(e.pointerId);
+    wheel.classList.add('down');
     const c = center();
     lastAng = Math.atan2(e.clientY - c.y, e.clientX - c.x);
     moved = false;
@@ -108,7 +126,9 @@ function bindFront() {
       up('ENC', src);
     }
     lastAng = null;
+    wheel.classList.remove('down');
   });
+  wheel.addEventListener('pointercancel', () => { lastAng = null; wheel.classList.remove('down'); });
 }
 
 // ───────── Tastatur (Entwicklung) ─────────
@@ -151,6 +171,13 @@ const addChk = (label: string, get: () => boolean, set: (v: boolean) => void) =>
 };
 addChk('Ton an', () => audio.enabled, (v) => { audio.enabled = v; });
 addChk('Variante 2 – nur Display', () => displayOnly, (v) => { displayOnly = v; layout(); });
+addChk('Frontplatte zeigen (ohne 3D-Gehäuse)', () => face, (v) => { face = v; layout(); });
+const geoBtn = h('button', {}, 'Front-Maße (mm) als JSON');
+geoBtn.addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(frontGeometryMm(), null, 2)], { type: 'application/json' });
+  (h('a', { download: 'c3sim-front-geometrie-mm.json', href: URL.createObjectURL(blob) }) as HTMLAnchorElement).click();
+});
+loc.appendChild(geoBtn);
 
 const ref = section('Referenzvergleich', false);
 ref.appendChild(h('p', { class: 'note' }, 'Original-Screenshot (640×480, z. B. aus reference/gan-screenshots) halbtransparent über das Display legen.'));
@@ -196,7 +223,6 @@ const link = connect('device', (m) => {
 setInterval(() => { link.send({ snapshot: snapshot(dev) }); panel.refresh(); }, 500);
 
 // ───────── Hauptschleife ─────────
-let lastLed = '';
 function frame() {
   const t = now();
   sim.tick(t);
@@ -210,13 +236,11 @@ function frame() {
     const on = hz === 0 || (t / 1000 * hz) % 1 < 0.4;
     led = on ? (top.priority === 'high' ? '#ff1010' : top.priority === 'medium' ? '#ffd000' : '#30e0e0') : 'none';
   }
-  if (led !== lastLed) {
-    lastLed = led;
-    const ring = svg.querySelector('#wheelRing');
-    ring?.setAttribute('fill', led === 'none' ? '#222' : led);
-  }
-  svg.querySelector('#ledState')?.setAttribute('fill', dev.s.power !== 'off' ? '#2bd14a' : '#333');
-  svg.querySelector('#ledPower')?.setAttribute('fill', dev.s.modules.mains ? '#2bd14a' : '#333');
+  setLights(svg, {
+    wheel: led === 'none' ? null : led,
+    state: dev.s.power !== 'off' ? 'green' : null,
+    mains: dev.s.modules.mains ? 'green' : null,
+  });
   requestAnimationFrame(frame);
 }
 

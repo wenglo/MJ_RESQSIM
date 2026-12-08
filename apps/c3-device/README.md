@@ -18,7 +18,12 @@ Local:   http://localhost:5173/
 Network: http://192.168.1.23:5173/
 ```
 - **Monitor (PC/iPad):** `http://<Network-IP>:5173/`
-  – reine Geräteansicht ohne Testpanel: `…/?panel=0`, nur Display (Variante 2): `…/?panel=0&variant=2`
+  – reine Geräteansicht ohne Testpanel (Tablet): `…/?panel=0` → nur Display, Tasten, Drehrad und LEDs auf Schwarz, bildschirmfüllend (Gehäuse kommt aus dem 3D-Druck)
+  – mit Frontplatte (Betrieb ohne Gehäuse): `…/?panel=0&face=1`
+  – Tasten sind deutsch beschriftet (Energie/Laden/Einsatz); englisch wie im Referenzbild (Energy/Charge/Browser): `&keys=en`
+  – maßstabsgetreu in mm (für die Gehäusekonstruktion): `&ppi=264` (Pixeldichte des Tablets, z. B. iPad Pro 12,9″/13″ = 264). Benötigt ca. 234 × 167 mm Bildfläche.
+  – Maße aller Bedienelemente in mm (Ursprung = Display oben links): Testpanel ► Darstellung / Ton ► „Front-Maße (mm) als JSON“
+  – nur Display (Variante 2): `…/?panel=0&variant=2`
 - **Instruktor (Handy, gleiches WLAN):** `http://<Network-IP>:5173/instructor.html`
 
 Windows fragt beim ersten Start evtl. nach der Firewall-Freigabe für Node.js → „Private Netzwerke“ erlauben.
