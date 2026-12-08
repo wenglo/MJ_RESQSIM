@@ -32,3 +32,11 @@ npm test           # Unit-Tests sim-core
 
 ## Tastatur am Monitor
 O Ein/Aus · A/N AED/Analyse · U/L/S Manuell/Laden/Schock (halten) · M/P Monitor/Pacer · X/V Alarm/Ereignis · E/D Einsatz/Drucken · ←/→ Drehrad · Enter Drehrad drücken · Backspace/H Zurück/Home · 1–7 Softkeys
+
+## Zugriff von außerhalb des WLANs (Test-Tunnel)
+In einem zweiten Terminal, während `npm run dev` läuft:
+```
+npm run tunnel
+```
+Es erscheint eine Adresse `https://<zufall>.trycloudflare.com`. Monitor: diese Adresse, Instruktor: `…/instructor.html`.
+⚠ Die Adresse ist öffentlich erreichbar, solange der Tunnel läuft – nur kurz zum Testen verwenden, danach mit Strg+C beenden.

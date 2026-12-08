@@ -42,6 +42,7 @@ function simRelay(): Plugin {
 // Build: Geräteseite als Einzeldatei (läuft offline, auch per Doppelklick); instructor.html braucht den Server.
 export default defineConfig(({ command }) => ({
   plugins: command === 'build' ? [viteSingleFile()] : [simRelay()],
-  server: { host: true, port: 5173 },
-  preview: { host: true, port: 4173 },
+  // allowedHosts: Zugriff über einen Tunnel (z. B. Cloudflare Quick Tunnel) für Tests außerhalb des WLANs
+  server: { host: true, port: 5173, allowedHosts: ['.trycloudflare.com'] },
+  preview: { host: true, port: 4173, allowedHosts: ['.trycloudflare.com'] },
 }));

@@ -1,12 +1,16 @@
 {
   "name": "mj-resqsim",
   "private": true,
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "dev": "npm run dev -w @resqsim/c3-device",
     "build": "npm run build -w @resqsim/c3-device",
     "test": "npm run test -w @resqsim/sim-core",
-    "typecheck": "tsc -p packages/sim-core && tsc -p apps/c3-device"
+    "typecheck": "tsc -p packages/sim-core && tsc -p apps/c3-device",
+    "tunnel": "npx --yes cloudflared tunnel --url http://localhost:5173"
   },
   "devDependencies": {
     "typescript": "^5.6.0",
