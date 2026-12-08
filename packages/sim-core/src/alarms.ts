@@ -177,6 +177,10 @@ export class AlarmEngine {
   }
 
   /** Parameterfeld invertiert, solange Grenze verletzt (auch nach Bestätigung, GAN S. 29) */
+  /** Priorität des Grenzwertalarms eines Parameters (Tab. A-6) */
+  priorityOf(k: LimitKey): Priority {
+    return PHYSIO[k].prio;
+  }
   violated(k: LimitKey): boolean {
     return [...this.pending.keys()].some((p) => p.startsWith(k + '<') || p.startsWith(k + '>')) && this.history.some((h) => h.key.startsWith(k) && h.active);
   }

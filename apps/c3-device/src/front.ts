@@ -23,11 +23,12 @@ export const WHEEL = { cx: 1081.5, cy: 598.5, knob: 103.5, rim: 105, bezel: 112,
 export const SHOCK = { cx: 1043.5, cy: 443.5, r: 39.5, rim: 42.5 };
 export const LEDS = { mains: { cx: 1137.5, cy: 193, r: 5.5 }, state: { cx: 1137.5, cy: 233, r: 6.5 } };
 /**
- * Druckerschacht unten mittig: Mulde mit gezahnter Abreißkante (Referenzbild x 401–787, y 1019–1050).
+ * Druckerschacht unten: Mulde mit gezahnter Abreißkante. Länge nach Fotos des Geräts Mattsee (x 266–888,
+ * bis unter die rechte Displaykante; Referenzgrafik zeigte nur x 401–787). Papier 106 mm = 534 u.
  * Papier tritt unterhalb der Zähne aus; Papierbreite im Schacht 360 u (Original-Papier 106 mm, Tab. A-15 –
  * die Grafik zeigt den Schacht schmaler, Ausdruck wird auf die Schachtbreite skaliert).
  */
-export const PRINTER = { x: 401, y: 1019, w: 386, h: 33, paperX: 414, paperW: 360, paperY: 1030 };
+export const PRINTER = { x: 266, y: 1019, w: 622, h: 33, paperX: 310, paperW: 534, paperY: 1030 };
 /** sichtbarer Ausschnitt ohne Außengehäuse (inkl. Druckerschacht und Platz für das austretende Papier) */
 const VIEW = { x: 25, y: 176, w: 1178, h: 964 };
 
@@ -147,7 +148,7 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
   el('rect', { x: P.x, y: P.y, width: P.w, height: P.h, rx: 3, fill: 'url(#gBay)' });
   el('rect', { x: P.paperX - 4, y: P.y + 6, width: P.paperW + 8, height: 3, fill: '#2b2c2d' }); // Papierspalt
   const teeth: string[] = [`M${P.x + 2} ${P.y}`, `H${P.x + P.w - 2}`, `V${P.y + 4}`];
-  const n = 15, tw = (P.w - 4) / n;
+  const n = 24, tw = (P.w - 4) / n;
   for (let i = n; i > 0; i--) teeth.push(`L${P.x + 2 + (i - 0.5) * tw} ${P.y + 11}`, `L${P.x + 2 + (i - 1) * tw} ${P.y + 4}`);
   el('path', { d: teeth.join(' ') + ' Z', fill: 'url(#gTear)', stroke: '#8d8d8b', 'stroke-width': 0.6 });
   el('rect', { id: 'paperSlot', x: P.paperX, y: P.paperY, width: P.paperW, height: 1, fill: 'none' });

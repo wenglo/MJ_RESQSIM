@@ -31,3 +31,5 @@ __pycache__/
 # Node
 node_modules/
 dist/
+# Bedienungsanleitung/Herstellerunterlagen im Projektordner: nicht committen
+/*.pdf

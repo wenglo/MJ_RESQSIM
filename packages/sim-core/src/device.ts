@@ -24,6 +24,7 @@ export const METRONOME_MODES: MetronomeMode[] = ['Aus', 'Erw. 30:2', 'Erw. kont.
 /** Akustische / sprachliche Ausgaben für die Audio Engine */
 export type Cue =
   | { k: 'key' }
+  | { k: 'startup' }
   | { k: 'qrs'; pitch: number }
   | { k: 'alarm'; prio: 'high' | 'medium' | 'low' | 'reminder' }
   | { k: 'chargeStart'; ms: number }
@@ -108,15 +109,37 @@ const idxOfEnergy = (j: number) => {
 export interface FocusItem { kind: 'param' | 'curve'; id: string }
 
 /** Inhalt der Kontextmenüs (GAN Bild 4-15/4-16; S. 51) */
-export function ctxItems(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngine): string[] {
+/** Zeilenarten der Parameter-/Kurvenkontextmenüs (GAN S. 51–52, Foto Mattsee) */
+export type CtxRowKind = 'signal' | 'lead' | 'speed' | 'amp' | 'scale' | 'f20' | 'autoCurve' | 'alarm' | 'autoLimits' | 'swToggle' | 'swReset';
+export interface CtxRow { label: string; kind: CtxRowKind; /** mit dem Drehrad veränderbar (Symbol ⊙) */ editable: boolean }
+/** Signalarten einer Kurve (erste Zeile des Kurvenkontextmenüs) */
+export const CURVE_SIGNALS = ['EKG', 'Pleth', 'CO2'] as const;
+/** EKG-Ableitungen (GAN S. 108–114): Auto II/DE, Extremitäten, DE über Therapieelektroden, Brustwand (6-pol.) */
+export const ECG_LEADS = ['II/DE', 'I', 'II', 'III', 'aVR', 'aVL', 'aVF', '-aVR', 'DE', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'] as const;
+/** Parameter, die ein Parameterfeld zeigen kann */
+export const PARAM_POOL = ['HF', 'SpO2', 'PP', 'NIBD', 'MAD', 'CO2', 'AF', 'T1', 'T2', 'Pi'] as const;
+export const curveSignal = (id: string) => (id === 'Pleth' || id === 'CO2' ? id : 'EKG');
+export const leadLabel = (id: string) => (id === 'II/DE' ? 'Auto II/DE' : id);
+
+export function ctxRows(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngine): CtxRow[] {
+  const r = (label: string, kind: CtxRowKind, editable = false): CtxRow => ({ label, kind, editable });
   if (target.kind === 'param') {
-    const lk = paramLimitKey(target.id);
+    const lk = paramLimitKey(target.id === 'MAD' ? 'NIBD' : target.id);
     const on = lk ? alarms.limits[lk].on : true;
-    return [target.id, on ? 'Alarm AUS' : 'Alarm EIN', 'Auto.  Grenzen'];
+    return [r(target.id, 'signal', true), r(on ? 'Alarm AUS' : 'Alarm EIN', 'alarm'), r('Auto.  Grenzen', 'autoLimits')];
   }
-  if (target.id === 'Pleth') return ['Pleth', String(cfg.get('Oximetrie.Einstellungen.speed')), cfg.get('Oximetrie.Einstellungen.autoCurve') ? 'Auto Kurve Ein' : 'Auto Kurve Aus'];
-  if (target.id === 'CO2') return ['CO2', String(cfg.get('CO2.Einstellungen.speed')), String(cfg.get('CO2.Einstellungen.scale'))];
-  return ['EKG', `Auto ${target.id === 'II/DE' ? 'II/DE' : target.id}`, String(cfg.get('EKG.Einstellungen.speed')), String(cfg.get('EKG.Einstellungen.amp')).replace('x', 'x'), cfg.get('EKG.Einstellungen.f20') ? '20-Hz-Filter Aus' : '20-Hz-Filter Ein'];
+  if (target.id === 'Pleth') return [r('Pleth', 'signal', true), r(String(cfg.get('Oximetrie.Einstellungen.speed')), 'speed', true), r(cfg.get('Oximetrie.Einstellungen.autoCurve') ? 'Auto Kurve Aus' : 'Auto Kurve Ein', 'autoCurve')];
+  if (target.id === 'CO2') return [r('CO2', 'signal', true), r(String(cfg.get('CO2.Einstellungen.speed')), 'speed', true), r(String(cfg.get('CO2.Einstellungen.scale')), 'scale', true)];
+  return [
+    r('EKG', 'signal', true),
+    r(leadLabel(target.id), 'lead', true),
+    r(String(cfg.get('EKG.Einstellungen.speed')), 'speed', true),
+    r(String(cfg.get('EKG.Einstellungen.amp')), 'amp', true),
+    r(cfg.get('EKG.Einstellungen.f20') ? '20-Hz-Filter Aus' : '20-Hz-Filter Ein', 'f20'),
+  ];
+}
+export function ctxItems(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngine): string[] {
+  return ctxRows(target, cfg, alarms).map((x) => x.label);
 }
 export function paramLimitKey(id: string): LimitKey | null {
   return ({ HF: 'HF', SpO2: 'SpO2', PP: 'PP', CO2: 'CO2', AF: 'AF', NIBD: 'NIBDsys', T1: 'T1', T2: 'T2' } as Record<string, LimitKey>)[id] ?? null;
@@ -310,6 +333,7 @@ export class Device {
     this.monitor.nibd.mode = String(this.cfg.get('NIBD.Einstellungen.patient')) as NibdMode;
     this.monitor.nibd.initial = NIBD_INITIAL[this.monitor.nibd.mode].def;
     this.monitor.nibd.intervalMin = Number(this.cfg.get('NIBD.Einstellungen.interval'));
+    this.cue({ k: 'startup' }); // Startupton (in der GAN genannt, Klang nicht beschrieben)
     this.log.add(t, 'power.on', { mode });
   }
   private powerOff(t: number, reason: string) {
@@ -332,9 +356,9 @@ export class Device {
 
     switch (c) {
       case 'POWER': {
-        if (s.demo) return this.prompt('demoOff', 'Demo-Modus verlassen - System ausschalten?', ['OK', '', '', '', '', '', 'Abbr.'], t + TIMING.powerOffConfirmTimeoutMs.value);
+        if (s.demo) return this.prompt('demoOff', 'Demo-Modus verlassen - System ausschalten?', ['', '', '', 'OK', '', '', 'Abbr.'], t + TIMING.powerOffConfirmTimeoutMs.value);
         const text = this.pacerActive() ? 'Schrittmacher ausschalten? - System ausschalten?' : 'System ausschalten?';
-        return this.prompt('powerOff', text, ['OK', '', '', '', '', '', 'Abbr.'], t + TIMING.powerOffConfirmTimeoutMs.value);
+        return this.prompt('powerOff', text, ['', '', '', 'OK', '', '', 'Abbr.'], t + TIMING.powerOffConfirmTimeoutMs.value); // OK mittlere Funktionstaste (Foto Mattsee)
       }
       case 'MONITOR': return this.setMode('monitor', t);
       case 'AED': return this.setMode('aed', t);
@@ -773,63 +797,74 @@ export class Device {
     const [kind, id] = o.target.split(':');
     return { kind: kind as 'param' | 'curve', id };
   }
+  ctxRowsFor(o: Extract<Overlay, { k: 'ctx' }>): CtxRow[] {
+    if (o.target === 'param:Stoppuhr') return [{ label: 'Stoppuhr', kind: 'signal', editable: false }, { label: this.s.stopwatch.running ? 'Stopp' : 'Start', kind: 'swToggle', editable: false }, { label: 'Zurücksetzen', kind: 'swReset', editable: false }];
+    return ctxRows(this.ctxTarget(o), this.cfg, this.alarms);
+  }
   ctxList(o: Extract<Overlay, { k: 'ctx' }>) {
-    if (o.target === 'param:Stoppuhr') return ['Stoppuhr', this.s.stopwatch.running ? 'Stopp' : 'Start', 'Zurücksetzen'];
-    return ctxItems(this.ctxTarget(o), this.cfg, this.alarms);
+    return this.ctxRowsFor(o).map((r) => r.label);
   }
   private ctxPress(o: Extract<Overlay, { k: 'ctx' }>, t: number) {
     const target = this.ctxTarget(o);
-    const item = this.ctxList(o)[o.idx];
-    if (target.id === 'Stoppuhr' && o.idx > 0) {
-      const sw = this.s.stopwatch;
-      if (item === 'Start') { sw.running = true; sw.startedAt = t; }
-      else if (item === 'Stopp') { sw.accMs += t - sw.startedAt; sw.running = false; }
-      else { sw.accMs = 0; sw.startedAt = t; }
-      this.log.add(t, 'stopwatch', { action: item });
-      this.s.overlay = null;
-      return;
-    }
-    if (o.idx === 0 || /mm\/s|^x|Auto |^0 - /.test(item)) { o.editing = !o.editing; return; }
-    if (target.kind === 'param') {
-      const lk = paramLimitKey(target.id);
-      if (item.startsWith('Alarm') && lk) {
-        this.alarms.limits[lk].on = !this.alarms.limits[lk].on;
-        this.log.add(t, 'alarm.paramToggle', { param: target.id, on: this.alarms.limits[lk].on });
+    const row = this.ctxRowsFor(o)[o.idx];
+    if (!row) return;
+    // veränderbare Zeile: Drücken startet/beendet die Änderung mit dem Drehrad (GAN S. 52)
+    if (row.editable) { o.editing = !o.editing; return; }
+    const sw = this.s.stopwatch;
+    switch (row.kind) {
+      case 'swToggle':
+        if (sw.running) { sw.accMs += t - sw.startedAt; sw.running = false; } else { sw.running = true; sw.startedAt = t; }
+        this.log.add(t, 'stopwatch', { action: row.label });
+        break;
+      case 'swReset': sw.accMs = 0; sw.startedAt = t; this.log.add(t, 'stopwatch', { action: row.label }); break;
+      case 'alarm': {
+        const lk = paramLimitKey(target.id === 'MAD' ? 'NIBD' : target.id);
+        if (lk) {
+          this.alarms.limits[lk].on = !this.alarms.limits[lk].on;
+          this.log.add(t, 'alarm.paramToggle', { param: target.id, on: this.alarms.limits[lk].on });
+        }
+        break;
       }
-      if (item.startsWith('Auto.')) { this.alarms.autoLimits(this.monitor.measured); this.msg(t, 'Alarmgrenzen gesetzt'); }
-      this.s.overlay = null;
-      return;
+      case 'autoLimits': this.alarms.autoLimits(this.monitor.measured); this.msg(t, 'Alarmgrenzen gesetzt'); break;
+      case 'f20': this.cfg.set('EKG.Einstellungen.f20', !this.cfg.get('EKG.Einstellungen.f20')); break;
+      case 'autoCurve': this.cfg.set('Oximetrie.Einstellungen.autoCurve', !this.cfg.get('Oximetrie.Einstellungen.autoCurve')); break;
     }
-    if (item.includes('20-Hz')) this.cfg.set('EKG.Einstellungen.f20', !this.cfg.get('EKG.Einstellungen.f20'));
     this.s.overlay = null;
   }
-  private ctxRotate(o: Extract<Overlay, { k: 'ctx' }>, delta: number, t: number) {
-    const list = this.ctxList(o);
-    if (!o.editing) { o.idx = Math.max(0, Math.min(list.length - 1, o.idx + delta)); return; }
+  /** Kurve/Parameter im Feld ersetzen (Anwendereinstellung, gilt für den laufenden Einsatz) */
+  private replaceField(o: Extract<Overlay, { k: 'ctx' }>, next: string, t: number) {
     const target = this.ctxTarget(o);
-    const cycle = (key: string, opts: string[]) => {
-      const i = opts.indexOf(String(this.cfg.get(key)));
-      this.cfg.set(key, opts[(i + delta + opts.length) % opts.length]);
-    };
-    const item = list[o.idx];
-    if (o.idx === 0) {
-      // Feld neu belegen (GAN S. 52) – Auswahl aus den bekannten Feldern
-      const pool = target.kind === 'param' ? ['HF', 'SpO2', 'PP', 'NIBD', 'CO2', 'AF', 'T1', 'T2', 'Pi'] : ['II/DE', 'I', 'II', 'III', 'aVR', 'aVL', 'aVF', '-aVR', 'DE', 'Pleth', 'CO2', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
-      const v = { ...this.view() };
-      const arr = target.kind === 'param' ? [...v.params] : [...v.curves];
-      const pos = arr.indexOf(target.id);
-      if (pos < 0) return;
-      const next = pool[(pool.indexOf(target.id) + delta + pool.length) % pool.length];
-      arr[pos] = next;
-      if (target.kind === 'param') v.params = arr; else v.curves = arr;
-      this.applyView(v);
-      o.target = `${target.kind}:${next}`;
-      this.log.add(t, 'view.fieldChange', { from: target.id, to: next });
-      return;
+    const v = { ...this.view() };
+    const arr = target.kind === 'param' ? [...v.params] : [...v.curves];
+    const pos = arr.indexOf(target.id);
+    if (pos < 0 || next === target.id) return;
+    arr[pos] = next;
+    if (target.kind === 'param') v.params = arr; else v.curves = arr;
+    this.applyView(v);
+    o.target = `${target.kind}:${next}`;
+    this.log.add(t, 'view.fieldChange', { from: target.id, to: next });
+  }
+  private ctxRotate(o: Extract<Overlay, { k: 'ctx' }>, delta: number, t: number) {
+    const rows = this.ctxRowsFor(o);
+    if (!o.editing) { o.idx = Math.max(0, Math.min(rows.length - 1, o.idx + delta)); return; }
+    const target = this.ctxTarget(o);
+    const step = <T extends string>(opts: readonly T[], cur: string) => opts[(Math.max(0, opts.indexOf(cur as T)) + delta + opts.length * 4) % opts.length];
+    const cycle = (key: string, opts: string[]) => this.cfg.set(key, step(opts, String(this.cfg.get(key))));
+    const sig = curveSignal(target.id);
+    switch (rows[o.idx]?.kind) {
+      case 'signal':
+        if (target.kind === 'param') return this.replaceField(o, step(PARAM_POOL, target.id), t);
+        {
+          const next = step(CURVE_SIGNALS, sig);
+          return this.replaceField(o, next === 'EKG' ? 'II/DE' : next, t);
+        }
+      case 'lead': return this.replaceField(o, step(ECG_LEADS, target.id), t);
+      case 'speed':
+        if (sig === 'CO2') return cycle('CO2.Einstellungen.speed', ['3,13 mm/s', '6,25 mm/s', '12,5 mm/s']);
+        return cycle(sig === 'Pleth' ? 'Oximetrie.Einstellungen.speed' : 'EKG.Einstellungen.speed', ['12,5 mm/s', '25 mm/s', '50 mm/s']);
+      case 'amp': return cycle('EKG.Einstellungen.amp', ['x0,5', 'x1', 'x2', 'x4']);
+      case 'scale': return cycle('CO2.Einstellungen.scale', ['0 - 40', '0 - 60', '0 - 80', '0 - 100']);
     }
-    if (/mm\/s/.test(item)) cycle(target.id === 'CO2' ? 'CO2.Einstellungen.speed' : target.id === 'Pleth' ? 'Oximetrie.Einstellungen.speed' : 'EKG.Einstellungen.speed', target.id === 'CO2' ? ['3,13 mm/s', '6,25 mm/s', '12,5 mm/s'] : ['12,5 mm/s', '25 mm/s', '50 mm/s']);
-    else if (/^x/.test(item)) cycle('EKG.Einstellungen.amp', ['x0,5', 'x1', 'x2', 'x4']);
-    else if (/^0 - /.test(item)) cycle('CO2.Einstellungen.scale', ['0 - 40', '0 - 60', '0 - 80', '0 - 100']);
   }
   /** Einstellungen des Anwenders gelten nur für den laufenden Einsatz (GAN S. 31) */
   private applyView(v: ViewDef) {

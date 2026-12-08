@@ -3,7 +3,7 @@
  * GAN V4.3 (z. B. S. 42, 51–53, 86–100, 108, 145). Geometrie/Farben siehe LAYOUT.
  * Der Renderer liest nur Zustand, er enthält keine Gerätelogik.
  */
-import { AlarmRecord, Device, dialogById, LIMIT_RANGES, LimitKey, Lead, paramLimitKey, ctxItems, MAIN_MENU } from '@resqsim/sim-core';
+import { AlarmRecord, Device, dialogById, LIMIT_RANGES, LimitKey, Lead, Link, paramLimitKey, MAIN_MENU } from '@resqsim/sim-core';
 
 export const W = 640;
 export const H = 480;
@@ -38,11 +38,14 @@ const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec 
 const nowHms = () => { const n = new Date(); return [n.getHours(), n.getMinutes(), n.getSeconds()].map((x) => String(x).padStart(2, '0')).join(':'); };
 /** Ansicht „Standard“ (Mattsee): Kurven 25–293, vier große Felder 293–456 */
 const BOTTOM = { y: 293, n: 4 };
+/** Breite der Alarmmeldung in der Statuszeile: halbe Bildschirmbreite (Foto Mattsee) */
+const ALARM_W = 320;
 /** Ansicht „Intensiv“ (Mattsee): Kurven links bis x 500, Parameterspalte 500–640 */
 const RIGHT = { x: 500, w: 140, rows: 9 };
 const GREEN = '#00a200';
 const BLUE = '#0000a5';
-const PRIO_BG = { high: '#c50000', medium: '#ffdb3a', low: '#0000a5' } as const;
+/** Alarmfarben: Hintergrund der Alarmmeldung und der betroffenen Parameterfelder, Schrift immer weiß (Foto Mattsee) */
+const PRIO_BG = { high: '#d40000', medium: '#e3d23c', low: '#1ea8dc' } as const;
 
 const F = {
   status: '17px DV',
@@ -189,8 +192,8 @@ export class ScreenRenderer {
   private drawSimMark(tMs: number) {
     // Pflicht-Kennzeichnung als Simulationsgerät (Masterprompt §3) – dezent in der Statuszeile
     void tMs;
-    this.rect(190, 5, 30, 15, RED);
-    this.t('SIM', 205, 12.5, '#fff', 'bold 10px DV', 'center');
+    this.rect(384, 5, 30, 15, RED);
+    this.t('SIM', 399, 12.5, '#fff', 'bold 10px DV', 'center');
   }
 
   // ─────────── Status-/Alarmzeile (S. 39 Bild 4-2, S. 29 Bild 3-16) ───────────
@@ -198,13 +201,18 @@ export class ScreenRenderer {
     const s = d.s;
     const alarms = [...d.alarms.list(), ...d.moduleAlarms()];
     const top = alarms.find((a) => a.active && !a.acknowledged) ?? null;
-    const bg = top ? PRIO_BG[top.priority] : pal.statusBg;
-    this.rect(0, 0, W, 25, bg);
-    const fg = top ? (top.priority !== 'medium' ? '#fff' : '#000') : pal.statusFg;
+    this.rect(0, 0, W, 25, pal.statusBg);
+    const fg = pal.statusFg;
     if (top) {
-      this.prioBox(2, 3, top.priority);
+      // Alarmmeldung über die linke Hälfte der Statuszeile, weiße Schrift auf Alarmfarbe (Foto Mattsee)
+      this.rect(0, 0, ALARM_W, 25, PRIO_BG[top.priority]);
       const n = alarms.filter((a) => a.active && !a.acknowledged).length;
-      this.clipText(`${top.text}${n > 1 ? ` (${n})` : ''}`, 34, 12.5, fg, F.status, 152);
+      this.alarmTriangle(10, 13, '#fff');
+      const marks = top.priority === 'high' ? '!!!' : top.priority === 'medium' ? '!!' : '!';
+      this.t(marks, 19, 13, '#fff', 'bold 16px DV');
+      this.ctx.font = 'bold 16px DV';
+      const mx = 19 + this.ctx.measureText(marks).width + 7;
+      this.clipText(`${top.text}${n > 1 ? ` (${n})` : ''}`, mx, 13, '#fff', F.status, ALARM_W - mx - 4);
     } else {
       this.t(s.patientName || 'Pat.ID n/a', 4, 13, fg, F.status);
     }
@@ -212,9 +220,11 @@ export class ScreenRenderer {
     const showClock = Math.floor(tMs / 5000) % 2 === 0;
     const run = Math.max(0, Math.floor((tMs - s.poweredOnAt) / 1000));
     const runTxt = run >= 3600 ? hms(run) : `${Math.floor(run / 60)}:${String(run % 60).padStart(2, '0')}`;
-    if (showClock) this.clockIcon(236, 13, fg, false); else this.hourglass(236, 13, fg);
-    this.t(showClock ? nowHms() : runTxt, 249, 13, fg, F.status);
-    if (d.alarms.suppressed(tMs / 1000)) this.bellCrossed(214, 13, fg);
+    if (!top) {
+      if (showClock) this.clockIcon(236, 13, fg, false); else this.hourglass(236, 13, fg);
+      this.t(showClock ? nowHms() : runTxt, 249, 13, fg, F.status);
+    }
+    if (d.alarms.suppressed(tMs / 1000)) this.bellCrossed(ALARM_W + 14, 13, fg);
     // Stromversorgung: Netzstecker bzw. Akku mit Restlaufzeit
     if (s.modules.mains) this.plug(452, 13, fg); else this.battery(448, 6, fg, s.modules.batt.mon);
     const mins = Math.round((Math.min(s.modules.batt.mon, s.modules.batt.defi) / 100) * 520);
@@ -240,6 +250,11 @@ export class ScreenRenderer {
     let txt = s;
     while (txt.length > 1 && c.measureText(txt).width > maxW) txt = txt.slice(0, -2) + '…';
     this.t(txt, x, y, color, font);
+  }
+  private alarmTriangle(x: number, y: number, c: string) {
+    const g = this.ctx;
+    g.strokeStyle = c; g.lineWidth = 1.3;
+    g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6.5, y + 5); g.lineTo(x - 6.5, y + 5); g.closePath(); g.stroke();
   }
   private prioBox(x: number, y: number, p: AlarmRecord['priority']) {
     const bg = p === 'high' ? '#c50000' : p === 'medium' ? '#7b7b00' : '#0000a5';
@@ -274,25 +289,64 @@ export class ScreenRenderer {
     const h = Math.round((pct / 100) * 9);
     this.rect(x + 2, y + 12 - h, 4, h, c);
   }
-  /** Verbindungszustand der Module (GAN Tab. 4-2): Monitor–P-Box–Defi, Linie = mechanisch, Wellen = Funk */
-  private moduleIcon(d: Device, x: number, y: number, c: string, tMs: number) {
+  /**
+   * Verbindungszustand der Module (GAN Tab. 4-2, Fotos Mattsee): drei runde Plaketten Monitoreinheit (Person),
+   * Patientenbox (Ring mit Punkt) und Defibrillator/Schrittmacher (Herz mit Blitz). Plakette in Schriftfarbe der
+   * Statuszeile, Motiv in deren Hintergrundfarbe (hell: schwarz/weiß, dunkel: weiß/grau).
+   * Verbindung: Balken = Infrarot (mechanisch), Wellen = Funk, „=“ = Ad-hoc, „X“ = keine Verbindung (Ad-hoc),
+   * ausgegraute Plakette = Modul nicht verfügbar. Wellen/Balken blinken beim Verbindungsaufbau (nicht simuliert).
+   */
+  private moduleIcon(d: Device, _x: number, y: number, fg: string, tMs: number) {
+    void tMs;
     const m = d.s.modules;
+    const pal = PAL[d.s.colors];
+    // Motivfarbe: hell = Hintergrund der Statuszeile, dunkel = dunkelgrau auf weißer Plakette (Foto)
+    const bg = pal.statusFg === '#ffffff' ? '#55585c' : pal.statusBg;
     const g = this.ctx;
-    const circle = (cx: number, glyph: string) => {
-      g.fillStyle = '#000'; g.beginPath(); g.arc(cx, y, 9, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, y, 7, 0, Math.PI * 2); g.fill();
-      this.t(glyph, cx, y + 0.5, '#000', 'bold 11px DV', 'center');
+    const R = 9.5;
+    const cx = [557, 592, 627];
+    const off = (l: Link) => l === 'none' && !m.adhoc;
+    const disc = (x: number, dim: boolean) => {
+      g.fillStyle = dim ? pal.statusBg : fg; g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fill();
+      if (dim) { g.strokeStyle = '#8a8a8a'; g.lineWidth = 1.2; g.stroke(); }
     };
-    const link = (x1: number, x2: number, l: string) => {
-      if (l === 'ir') this.rect(x1, y - 2, x2 - x1, 4, '#000');
-      else if (l === 'radio' && Math.floor(tMs / 500) % 4 !== 0) this.t('(((', (x1 + x2) / 2, y, c, 'bold 9px DV', 'center');
-      else if (l === 'none') this.t('x', (x1 + x2) / 2, y, c, 'bold 12px DV', 'center');
+    const link = (x1: number, x2: number, l: Link, dir: 1 | -1) => {
+      g.fillStyle = fg; g.strokeStyle = fg;
+      if (l === 'ir' && !m.adhoc) { g.fillRect(x1, y - 2.5, x2 - x1, 5); return; }
+      if (l === 'ir' || (l === 'radio' && m.adhoc)) { g.fillRect(x1 + 1, y - 3.5, x2 - x1 - 2, 2); g.fillRect(x1 + 1, y + 1.5, x2 - x1 - 2, 2); return; }
+      if (l === 'radio') {
+        g.lineWidth = 1.3;
+        const mid = (x1 + x2) / 2;
+        for (let k = -1; k <= 1; k++) { const ax = mid + k * 4 + dir * 5; g.beginPath(); g.arc(ax, y, 5.5, dir > 0 ? Math.PI * 0.72 : -Math.PI * 0.28, dir > 0 ? Math.PI * 1.28 : Math.PI * 0.28); g.stroke(); }
+        return;
+      }
+      if (m.adhoc) this.t('X', (x1 + x2) / 2, y + 0.5, fg, 'bold 13px DV', 'center');
     };
-    link(x + 8, x + 37, m.pbox);
-    link(x + 52, x + 76, m.defi);
-    circle(x + 4, '☺');
-    circle(x + 45, '◉');
-    circle(x + 84, '⚡');
+    link(cx[0] + R - 1, cx[1] - R + 1, m.pbox, 1);
+    link(cx[1] + R - 1, cx[2] - R + 1, m.defi, -1);
+    // Monitoreinheit: Person (Kopf + Schultern)
+    disc(cx[0], false);
+    g.fillStyle = bg;
+    g.beginPath(); g.arc(cx[0], y - 3.6, 2.9, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(cx[0] - 6.5, y + 6.2); g.lineTo(cx[0] - 6.5, y + 3); g.quadraticCurveTo(cx[0] - 6, y - 0.4, cx[0] - 2.5, y - 0.4); g.lineTo(cx[0] + 2.5, y - 0.4); g.quadraticCurveTo(cx[0] + 6, y - 0.4, cx[0] + 6.5, y + 3); g.lineTo(cx[0] + 6.5, y + 6.2); g.closePath(); g.fill();
+    // Patientenbox: Ring mit Punkt und Kappe
+    const pOff = off(m.pbox);
+    disc(cx[1], pOff);
+    const pc = pOff ? '#8a8a8a' : bg;
+    g.strokeStyle = pc; g.fillStyle = pc; g.lineWidth = 1.8;
+    g.beginPath(); g.arc(cx[1], y + 1.2, 4.2, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(cx[1], y + 1.2, 1.3, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(cx[1] - 7.2, y - 1.5); g.quadraticCurveTo(cx[1], y - 10.5, cx[1] + 7.2, y - 1.5); g.quadraticCurveTo(cx[1], y - 5.2, cx[1] - 7.2, y - 1.5); g.fill();
+    // Defibrillator/Schrittmacher: Herz mit Blitz
+    const dOff = off(m.defi);
+    disc(cx[2], dOff);
+    const hx = cx[2], hc = dOff ? '#8a8a8a' : bg;
+    g.fillStyle = hc;
+    g.beginPath(); g.arc(hx - 3.4, y - 2.2, 3.9, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(hx + 3.4, y - 2.2, 3.9, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(hx - 7.1, y - 0.6); g.lineTo(hx + 7.1, y - 0.6); g.lineTo(hx, y + 7.2); g.closePath(); g.fill();
+    g.fillStyle = dOff ? pal.statusBg : fg;
+    g.beginPath(); g.moveTo(hx + 1.6, y - 4.5); g.lineTo(hx - 2.6, y + 1); g.lineTo(hx + 0.2, y + 1); g.lineTo(hx - 1.6, y + 5.5); g.lineTo(hx + 2.8, y - 0.6); g.lineTo(hx + 0.1, y - 0.6); g.closePath(); g.fill();
   }
 
   // ─────────── Parameterfelder (S. 51, Bild 6-34) ───────────
@@ -337,7 +391,7 @@ export class ScreenRenderer {
     const lk = paramLimitKey(id);
     let col = this.paramColor(id, pal);
     let bg = focused ? pal.focus : pal.bg;
-    if (lk && d.alarms.violated(lk) && !d.defibMode()) { bg = col; col = pal.bg; }
+    if (lk && d.alarms.violated(lk) && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(lk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
     return { col, bg, lim: lk ? d.alarms.limits[lk] : null };
   }
   private alarmGlyph(d: Device, id: string, x: number, y: number, col: string, size: number) {
@@ -501,7 +555,7 @@ export class ScreenRenderer {
     const violated = lk ? d.alarms.violated(lk) : false;
     let col = this.paramColor(id, pal);
     let bg = focused ? pal.focus : pal.bg;
-    if (violated && !d.defibMode()) { bg = col; col = pal.bg; } // invertiertes Feld bei Alarm (GAN S. 29)
+    if (violated && lk && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(lk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
     this.rect(x, y, w, h, bg);
     const label = id === 'CO2' ? 'CO2' : id;
     this.t(label, x + 3, y + 9, col, F.paramLabel);
@@ -1003,25 +1057,56 @@ export class ScreenRenderer {
     }
   }
 
+  /** Lage eines Kurven-/Parameterfelds in der aktuellen Ansicht (für die Position des Kontextmenüs) */
+  private fieldRect(d: Device, kind: string, id: string): { x: number; y: number; w: number; h: number } {
+    const s = d.s;
+    const v = d.view();
+    const lay = s.mode === 'monitor' && !s.panel && !s.bigView ? v.layout ?? 'top' : 'top';
+    if (kind === 'param') {
+      const i = Math.max(0, v.params.indexOf(id));
+      if (lay === 'bottom') return { x: i * (W / BOTTOM.n), y: BOTTOM.y, w: W / BOTTOM.n, h: LAYOUT.soft.y - BOTTOM.y };
+      if (lay === 'right') { const rh = (LAYOUT.soft.y - 25) / RIGHT.rows; return { x: RIGHT.x, y: 25 + i * rh, w: RIGHT.w, h: rh }; }
+      return { x: i * LAYOUT.params.w, y: LAYOUT.params.y, w: LAYOUT.params.w, h: LAYOUT.params.h };
+    }
+    const ids = s.mode === 'monitor' ? v.curves : v.curves.slice(0, 2);
+    const i = Math.max(0, ids.indexOf(id));
+    const y0 = lay === 'top' ? LAYOUT.curves.y : 25;
+    const y1 = lay === 'bottom' ? BOTTOM.y : lay === 'right' ? LAYOUT.soft.y : s.mode !== 'monitor' || s.panel === 'nibd' ? 263 : LAYOUT.curves.end;
+    const n = Math.max(1, ids.length);
+    const rh = (y1 - y0 - (n - 1) * 2) / n;
+    return { x: 0, y: y0 + i * (rh + 2), w: lay === 'right' ? RIGHT.x : W, h: rh };
+  }
+
+  /** Parameter-/Kurvenkontextmenü (GAN S. 51–52, Foto Mattsee): Zeilen mit ⊙ sind mit dem Drehrad veränderbar */
   private drawCtx(d: Device, pal: Pal) {
     const o = d.s.overlay as Extract<NonNullable<Device['s']['overlay']>, { k: 'ctx' }>;
     const [kind, id] = o.target.split(':');
-    const items = ctxItems({ kind: kind as 'param' | 'curve', id }, d.cfg, d.alarms);
-    const fi = d.focusItems().findIndex((f) => `${f.kind}:${f.id}` === o.target);
-    const v = d.view();
-    let x = 150, y = 34;
-    if (kind === 'param') x = Math.min(640 - 180, (v.params.indexOf(id) * 128) + 40);
-    else { x = 20; y = 73 + Math.max(0, fi - v.params.length) * 96 + 14; }
-    const w = 175, rh = 24;
+    const rows = d.ctxRowsFor(o);
+    const f = this.fieldRect(d, kind, id);
+    const w = 190, rh = 27, h = rows.length * rh;
+    let x: number, y: number;
+    if (kind === 'curve') { x = 44; y = f.y + 15; }
+    else if (f.x >= RIGHT.x) { x = RIGHT.x - w - 4; y = f.y; }
+    else { x = Math.min(W - w - 4, f.x + 10); y = f.y + 15; }
+    y = Math.max(27, Math.min(LAYOUT.soft.y - h - 2, y));
     void pal;
-    items.forEach((it, i) => {
+    rows.forEach((r, i) => {
       const yy = y + i * rh;
-      this.rect(x, yy, w, rh, i === o.idx ? (o.editing ? '#ffdb3a' : '#ffa600') : '#dedbde');
-      this.rect(x, yy + rh - 1, w, 1, '#c5c2c5');
-      this.t(it, x + w / 2, yy + rh / 2, '#000', F.ctx, 'center');
-      if (i === 0 || /mm\/s|^x|Auto II|^0 - /.test(it)) this.t('◎', x + w - 12, yy + rh / 2, '#000', '12px DV', 'center');
+      const sel = i === o.idx;
+      this.rect(x, yy, w, rh, sel ? (o.editing ? '#ffdb3a' : '#f7a12a') : '#d6e6f2');
+      this.rect(x, yy + rh - 1, w, 1, '#aac4d8');
+      this.t(r.label, x + w / 2 - 6, yy + rh / 2 + 1, '#000', '17px DV', 'center');
+      if (r.editable) this.dialIcon(x + w - 17, yy + rh / 2);
     });
-    this.frame(x, y, w, items.length * rh, '#8c8a8c');
+    this.frame(x, y, w, h, '#8aa4b8');
+  }
+  /** Drehrad-Symbol ⊙ (veränderbarer Wert) */
+  private dialIcon(x: number, y: number) {
+    const g = this.ctx;
+    g.strokeStyle = '#000'; g.lineWidth = 1.2;
+    g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#000'; g.beginPath(); g.arc(x - 2, y + 2, 1.8, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(x + 4, y - 7); g.lineTo(x + 7, y - 4); g.stroke();
   }
 
   private drawSkCtx(d: Device, pal: Pal) {

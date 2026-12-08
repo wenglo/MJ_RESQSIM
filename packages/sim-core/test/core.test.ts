@@ -55,7 +55,7 @@ describe('Ein/Aus (GAN S. 47–49)', () => {
     run(sim, 7200, 7200 + TIMING.powerOffConfirmTimeoutMs.value);
     expect(sim.device.s.overlay).toBeNull();
     press(sim, 'POWER', 20000);
-    press(sim, 'SK1', 20500);
+    press(sim, 'SK4', 20500); // OK auf der mittleren Funktionstaste
     expect(sim.device.s.power).toBe('off');
   });
 });
@@ -118,6 +118,31 @@ describe('Ansichten Mattsee', () => {
     Object.assign(sim.device.s, { view: 1, bigView: 'Big4', panel: 'trendGraph', focus: 2, overlay: { k: 'skCtx', which: 'Ansichten', idx: 1 } });
     press(sim, 'HOME', 7000);
     expect(sim.device.s).toMatchObject({ view: 0, bigView: null, panel: null, focus: null, overlay: null, mode: 'monitor' });
+  });
+});
+
+describe('Kurvenkontextmenü (GAN S. 51–52)', () => {
+  const openCurve = (sim: ReturnType<typeof on>, id: string, t: number) => {
+    sim.device.s.focus = sim.device.focusItems().findIndex((f) => f.kind === 'curve' && f.id === id);
+    press(sim, 'ENC', t);
+  };
+  it('erste Zeile „EKG“, Drücken + Drehen wechselt die Signalart', () => {
+    const sim = on();
+    openCurve(sim, 'II/DE', 7000);
+    expect(sim.device.ctxList(sim.device.s.overlay as never)).toEqual(['EKG', 'Auto II/DE', '25 mm/s', 'x1', '20-Hz-Filter Aus']);
+    press(sim, 'ENC', 7200); rot(sim, 1, 7300);
+    expect(sim.device.view().curves[0]).toBe('Pleth');
+    rot(sim, -1, 7400);
+    expect(sim.device.view().curves[0]).toBe('II/DE');
+  });
+  it('zweite Zeile ändert die Ableitung', () => {
+    const sim = on();
+    openCurve(sim, 'II/DE', 7000);
+    rot(sim, 1, 7100); press(sim, 'ENC', 7200); rot(sim, 3, 7300);
+    expect(sim.device.view().curves[0]).toBe('III');
+    expect(sim.device.ctxList(sim.device.s.overlay as never)[1]).toBe('III');
+    press(sim, 'ENC', 7400); // Änderung beenden
+    expect(sim.device.s.overlay).toMatchObject({ k: 'ctx', editing: false });
   });
 });
 
