@@ -22,8 +22,14 @@ export const SCREEN = { x: 35, y: 262.5, w: 861, h: 645.75 };
 export const WHEEL = { cx: 1081.5, cy: 598.5, knob: 103.5, rim: 105, bezel: 112, dimple: { dx: -54.5, dy: 34.5, r: 25 } };
 export const SHOCK = { cx: 1043.5, cy: 443.5, r: 39.5, rim: 42.5 };
 export const LEDS = { mains: { cx: 1137.5, cy: 193, r: 5.5 }, state: { cx: 1137.5, cy: 233, r: 6.5 } };
-/** sichtbarer Ausschnitt ohne Gehäuse */
-const VIEW = { x: 25, y: 176, w: 1178, h: 840 };
+/**
+ * Druckerschacht unten mittig: Mulde mit gezahnter Abreißkante (Referenzbild x 401–787, y 1019–1050).
+ * Papier tritt unterhalb der Zähne aus; Papierbreite im Schacht 360 u (Original-Papier 106 mm, Tab. A-15 –
+ * die Grafik zeigt den Schacht schmaler, Ausdruck wird auf die Schachtbreite skaliert).
+ */
+export const PRINTER = { x: 401, y: 1019, w: 386, h: 33, paperX: 414, paperW: 360, paperY: 1030 };
+/** sichtbarer Ausschnitt ohne Außengehäuse (inkl. Druckerschacht und Platz für das austretende Papier) */
+const VIEW = { x: 25, y: 176, w: 1178, h: 964 };
 
 type Style = 'dark' | 'red' | 'power' | 'print';
 type Band = 'top' | 'bottom';
@@ -52,7 +58,7 @@ export const KEYS: KeyDef[] = [
   key('EVENT', 124, 208, 49, 48, 'dark', 'top', undefined, undefined, 'flag'),
   key('POWER', 1042, 214, 74, 39, 'power', 'top', undefined, undefined, 'power'),
   key('AED', 958, 291, 70, 40, 'red', 'bottom', 'AED', 'AED'),
-  key('MANUAL', 1059, 291, 70, 40, 'dark', 'bottom', 'Energy', 'Energie'),
+  key('MANUAL', 1059, 291, 70, 40, 'dark', 'bottom', 'Energy', 'Manuell'),
   key('ANALYSE', 958, 361, 70, 40, 'red', 'bottom', 'Analyse', 'Analyse'),
   key('CHARGE', 1059, 361, 70, 40, 'dark', 'bottom', 'Charge', 'Laden'),
   key('MONITOR', 958, 726, 70, 40, 'dark', 'top', 'Monitor', 'Monitor'),
@@ -122,6 +128,12 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
       <feComposite in="a" in2="SourceGraphic" operator="in" result="g"/>
       <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="g"/></feMerge>
     </filter>
+    <linearGradient id="gBay" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9c9c9a"/><stop offset="0.3" stop-color="#b3b3b1"/><stop offset="1" stop-color="#c4c4c2"/>
+    </linearGradient>
+    <linearGradient id="gTear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eeeeee"/><stop offset="0.55" stop-color="#c9c9c9"/><stop offset="1" stop-color="#9d9d9d"/>
+    </linearGradient>
     <filter id="fDimple" x="-0.2" y="-0.2" width="1.4" height="1.4">
       <feGaussianBlur stdDeviation="1.2"/>
     </filter>`;
@@ -129,6 +141,16 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
   // ── Hintergrund: schwarz (Gehäuse aus 3D-Druck) bzw. Frontplatte ──
   el('rect', { x: VIEW.x - 2000, y: VIEW.y - 2000, width: VIEW.w + 4000, height: VIEW.h + 4000, fill: o.face ? FACE.plate : '#000' });
   if (o.face) buildFace(el);
+
+  // ── Druckerschacht mit Abreißkante (Papier-Canvas liegt darüber, beginnt unter den Zähnen) ──
+  const P = PRINTER;
+  el('rect', { x: P.x, y: P.y, width: P.w, height: P.h, rx: 3, fill: 'url(#gBay)' });
+  el('rect', { x: P.paperX - 4, y: P.y + 6, width: P.paperW + 8, height: 3, fill: '#2b2c2d' }); // Papierspalt
+  const teeth: string[] = [`M${P.x + 2} ${P.y}`, `H${P.x + P.w - 2}`, `V${P.y + 4}`];
+  const n = 15, tw = (P.w - 4) / n;
+  for (let i = n; i > 0; i--) teeth.push(`L${P.x + 2 + (i - 0.5) * tw} ${P.y + 11}`, `L${P.x + 2 + (i - 1) * tw} ${P.y + 4}`);
+  el('path', { d: teeth.join(' ') + ' Z', fill: 'url(#gTear)', stroke: '#8d8d8b', 'stroke-width': 0.6 });
+  el('rect', { id: 'paperSlot', x: P.paperX, y: P.paperY, width: P.paperW, height: 1, fill: 'none' });
 
   // ── Display (Canvas liegt darüber) ──
   el('rect', { id: 'screenRect', x: SCREEN.x, y: SCREEN.y, width: SCREEN.w, height: SCREEN.h, fill: '#000' });

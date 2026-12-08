@@ -88,7 +88,7 @@ export interface DeviceState {
   pacer: { mode: 'DEMAND' | 'FIX' | 'OVERDRIVE'; rate: number; intensityMa: number; adjust: 'rate' | 'intensity'; on: boolean; paused: boolean; shownPlacement: boolean; modeMenu: boolean };
   metronome: { mode: MetronomeMode; startedAt: number; volume: number; lastIdx: number };
   modules: { pbox: Link; defi: Link; batt: { mon: number; pbox: number; defi: number }; mains: boolean; adhoc: boolean };
-  printer: { running: boolean; paper: boolean; jobs: PrintJob[] };
+  printer: { running: boolean; since: number; paper: boolean; jobs: PrintJob[] };
   rekg: { amp: number; filter: boolean; state: 'preview' | 'acquiring' | 'done' };
   lz: { zoom: number };
   trendSpanMin: number;
@@ -161,7 +161,7 @@ export class Device {
       pacer: { ...PACER.defaults.value, adjust: 'intensity', on: false, paused: false, shownPlacement: false, modeMenu: false },
       metronome: { mode: 'Aus', startedAt: 0, volume: 10, lastIdx: -1 },
       modules: { pbox: 'ir', defi: 'ir', batt: { mon: 92, pbox: 88, defi: 95 }, mains: false, adhoc: false },
-      printer: { running: false, paper: true, jobs: [] },
+      printer: { running: false, since: 0, paper: true, jobs: [] },
       rekg: { amp: 1, filter: false, state: 'preview' }, lz: { zoom: 1 }, trendSpanMin: 0,
     };
   }
@@ -223,6 +223,7 @@ export class Device {
       s.overlay = null;
     }
     this.monitor.tick(ts);
+    this.tickPrinter(t);
     this.tickDefi(t);
     this.tickPacer(t);
     this.tickMetronome(t);
@@ -1263,7 +1264,18 @@ export class Device {
     if (p.running) { p.running = false; this.log.add(t, 'print.stop'); return this.msg(t, 'Druckvorgang abgebrochen'); }
     if (!p.paper) return this.msg(t, 'Papier prüfen');
     p.running = true;
+    p.since = t;
     this.print(t, 'Echtzeitausdruck', String(this.cfg.get('Drucker.Kurven.speed')));
+  }
+  /** Echtzeitausdruck: automatisch beenden nach „AutoAus“ (Drucker - Kurven, GAN S. 162) */
+  private tickPrinter(t: number) {
+    const p = this.s.printer;
+    if (!p.running) return;
+    const sec = parseFloat(String(this.cfg.get('Drucker.Kurven.autoOff')));
+    if (sec > 0 && t - p.since >= sec * 1000) {
+      p.running = false;
+      this.log.add(t, 'print.stop', { reason: 'autoOff' });
+    }
   }
   print(t: number, kind: string, detail: string) {
     const p = this.s.printer;

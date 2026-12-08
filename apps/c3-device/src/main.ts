@@ -3,7 +3,8 @@ import { applyCommand, Command, connect, snapshot } from './control';
 import { buildPanel } from './panel';
 import { FONTS } from './assets/fonts';
 import { AudioEngine } from './audio';
-import { buildFront, frontGeometryMm, MM_PER_U, setLights, setWheelAngle } from './front';
+import { buildFront, frontGeometryMm, MM_PER_U, PRINTER, setLights, setWheelAngle } from './front';
+import { PrinterView } from './printout';
 import { ScreenRenderer } from './render';
 
 const sim = new Simulator();
@@ -23,6 +24,7 @@ const labels: 'en' | 'de' = qs.get('keys') === 'en' ? 'en' : 'de';
 const ppi = Number(qs.get('ppi')) || 0;
 const wrap = document.getElementById('deviceWrap')!;
 if (qs.get('panel') === '0') document.body.classList.add('kiosk');
+const printer = new PrinterView(wrap, () => dev, screen);
 
 // ───────── Schriften (DejaVu, eingebettet → offline und auf allen Geräten gleich) ─────────
 async function loadFonts() {
@@ -51,6 +53,8 @@ function layout() {
     const st = { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` };
     renderer.setScale((r.width * (window.devicePixelRatio || 1)) / 640);
     Object.assign(screen.style, st);
+    const slot = svg.querySelector('#paperSlot') as SVGGraphicsElement | null;
+    if (slot) printer.place(slot.getBoundingClientRect(), r, wr, PRINTER.paperW * MM_PER_U);
     const ov = document.getElementById('refOverlay');
     if (ov) Object.assign(ov.style, st);
   });
@@ -210,6 +214,7 @@ logSec.appendChild(logEl);
 dev.log.onEvent((e) => {
   logEl.prepend(h('div', {}, `${(e.t / 1000).toFixed(1).padStart(7)}s  ${e.type}${e.data ? ' ' + JSON.stringify(e.data) : ''}`));
   while (logEl.childElementCount > 300) logEl.lastElementChild!.remove();
+  if (e.type === 'print') printer.add(String(e.data?.kind), String(e.data?.detail ?? ''), e.t);
   if (e.type === 'print') prnList.prepend(h('div', {}, `${new Date().toLocaleTimeString()}  ${String(e.data?.kind)}  ${String(e.data?.detail ?? '')}`));
 });
 
@@ -228,6 +233,7 @@ function frame() {
   sim.tick(t);
   for (const c of dev.cues.splice(0)) audio.play(c);
   renderer.draw(t);
+  printer.tick(t);
   // Drehrad-Alarmleuchte und Status-LED (GAN S. 30, Tab. A-12)
   const top = dev.alarms.topActive();
   let led = 'none';

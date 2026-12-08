@@ -259,3 +259,22 @@ describe('NIBD (GAN S. 143–149)', () => {
     expect(last).toMatchObject({ sys: 130, dia: 80, map: 97 });
   });
 });
+
+describe('Drucker (GAN S. 162, 204)', () => {
+  it('Echtzeitausdruck: Drucken startet, erneut Drucken stoppt; AutoAus beendet nach eingestellter Zeit', () => {
+    const sim = on();
+    const d = sim.device;
+    let t = 20_000;
+    press(sim, 'PRINT', t); run(sim, t, t + 200);
+    expect(d.s.printer.running).toBe(true);
+    expect(d.s.printer.jobs[0].kind).toBe('Echtzeitausdruck');
+    t += 2000; press(sim, 'PRINT', t); run(sim, t, t + 200);
+    expect(d.s.printer.running).toBe(false);
+    d.cfg.set('Drucker.Kurven.autoOff', '10 s');
+    t += 2000; press(sim, 'PRINT', t); run(sim, t, t + 9_000, 100);
+    expect(d.s.printer.running).toBe(true);
+    run(sim, t + 9_000, t + 11_000, 100);
+    expect(d.s.printer.running).toBe(false);
+    expect(d.log.all().some((e) => e.type === 'print.stop' && e.data?.reason === 'autoOff')).toBe(true);
+  });
+});

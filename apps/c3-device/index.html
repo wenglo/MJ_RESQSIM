@@ -34,6 +34,17 @@
     #dev table { border-collapse: collapse; font-size: 11px; width: 100%; }
     #dev td { padding: 1px 4px; border-bottom: 1px solid #333; }
     #dev kbd { background: #333; border-radius: 3px; padding: 0 4px; font-size: 11px; }
+    #paper { position: absolute; display: none; cursor: pointer; box-shadow: 0 3px 6px rgba(0,0,0,.35); z-index: 2; }
+    #printPreview { position: absolute; z-index: 5; display: flex; flex-direction: column; background: #3a3c3e; border: 2px solid #1c1d1e; box-shadow: 0 6px 24px rgba(0,0,0,.55); font: 14px system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; }
+    #printPreview[hidden] { display: none; }
+    #printPreview .pvBar { display: flex; align-items: center; gap: 10px; padding: 6px 8px; background: #232526; }
+    #printPreview .pvBar span { font-weight: 600; }
+    #printPreview .pvBar small { color: #f0b04a; flex: 1; }
+    #printPreview button { font: inherit; color: #fff; background: #4a4d50; border: 1px solid #666; border-radius: 4px; padding: 6px 12px; }
+    #printPreview .pvBody { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 10px; touch-action: pan-x pan-y; }
+    #printPreview .pvBody canvas { display: block; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+    #printPreview .pvBody.h canvas { height: 100%; width: auto; }
+    #printPreview .pvBody.v canvas { width: 100%; height: auto; }
     .key { cursor: pointer; -webkit-tap-highlight-color: transparent; }
     .key.down:not(.wheel) { transform: translateY(1px); }
     .key.down:not(.wheel) .body, .key.down:not(.wheel) .band { filter: brightness(.78); }
