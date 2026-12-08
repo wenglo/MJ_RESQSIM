@@ -640,7 +640,7 @@ export class ScreenRenderer {
         this.ctx.beginPath(); this.ctx.moveTo(1, zero); this.ctx.lineTo(4, zero); this.ctx.lineTo(4, zero - mv + 8); this.ctx.lineTo(13, zero - mv + 8); this.ctx.lineTo(13, zero); this.ctx.lineTo(16, zero); this.ctx.stroke();
         this.t('1mV', 3, top + h - 6, pal.ecg, '8px DV');
         void base;
-        if (i === 0) this.drawHeartAndMarkers(d, pal, top, h, tMs);
+        if (i === 0) this.drawHeartAndMarkers(d, pal, top, h, tMs, def.label);
       }
       // kein Signal: gestrichelte Nulllinie (EKG/Pleth mittig, CO2 auf der Grundlinie)
       if (def.f(ts) === null) this.dashed(def.scale ? top + h - 4 : top + h / 2, pal[def.color], x1);
@@ -659,13 +659,16 @@ export class ScreenRenderer {
     g.strokeStyle = color; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(30, Math.round(y) + 0.5); g.lineTo(x1 - 12, Math.round(y) + 0.5); g.stroke(); g.setLineDash([]);
   }
 
-  private drawHeartAndMarkers(d: Device, pal: Pal, top: number, h: number, tMs: number) {
+  private drawHeartAndMarkers(d: Device, pal: Pal, top: number, h: number, tMs: number, label: string) {
+    // Herz rechts neben der Ableitungsbeschriftung (GAN Bild 4-2), nie darüber
+    this.ctx.font = F.curve;
+    const hx = Math.max(38, 3 + this.ctx.measureText(label).width + 12);
     const b = d.physio.lastQrs(tMs / 1000);
-    if (b && tMs / 1000 - b.t < 0.18 && d.monitor.measured.hf !== null) this.t('♥', 38, top + 10, pal.ecg, 'bold 16px DV', 'center');
+    if (b && tMs / 1000 - b.t < 0.18 && d.monitor.measured.hf !== null) this.t('♥', hx, top + 10, pal.ecg, 'bold 16px DV', 'center');
     if (d.s.mode === 'pacer' && d.s.pacer.on && d.s.pacer.intensityMa > 0) {
       // „STIM“ blinkt bei Stimulation, steht bei eingeschaltetem, nicht stimulierendem Schrittmacher (GAN S. 87)
       const stim = d.stimulating(tMs);
-      if (!stim || Math.floor(tMs / 400) % 2 === 0) this.t('♥◆STIM', 60, top + 10, pal.ecg, 'bold 12px DV');
+      if (!stim || Math.floor(tMs / 400) % 2 === 0) this.t('♥◆STIM', hx + 14, top + 10, pal.ecg, 'bold 12px DV');
     }
   }
 
@@ -750,7 +753,8 @@ export class ScreenRenderer {
     const cx = 485, cy = y + 66, r = 55;
     const g = this.ctx;
     g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
-    g.fillStyle = RED; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r - 2, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * (rem / cycle)); g.closePath(); g.fill();
+    // Restzeit rot; die abgelaufene Zeit (weiß) wächst von 12 Uhr aus im Uhrzeigersinn
+    if (rem > 0) { g.fillStyle = RED; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r - 2, -Math.PI / 2 + 2 * Math.PI * (1 - rem / cycle), (3 * Math.PI) / 2); g.closePath(); g.fill(); }
     g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r - 1, 0, Math.PI * 2); g.stroke();
     const mmss = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
     this.t(`${mmss(rem)} ⧗`, 628, y + 26, '#fff', 'bold 14px DV', 'right');
