@@ -113,6 +113,12 @@ describe('Ansichten Mattsee', () => {
     expect(sim.device.s.stopwatch.running).toBe(true);
     expect(Math.round(sim.device.stopwatchMs(9200) / 1000)).toBe(2);
   });
+  it('HOME bringt den Startbildschirm (Ansicht Standard, ohne Menü/Panel/Fokus)', () => {
+    const sim = on();
+    Object.assign(sim.device.s, { view: 1, bigView: 'Big4', panel: 'trendGraph', focus: 2, overlay: { k: 'skCtx', which: 'Ansichten', idx: 1 } });
+    press(sim, 'HOME', 7000);
+    expect(sim.device.s).toMatchObject({ view: 0, bigView: null, panel: null, focus: null, overlay: null, mode: 'monitor' });
+  });
 });
 
 describe('Physiologie', () => {

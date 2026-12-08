@@ -358,10 +358,16 @@ export class Device {
         return this.msg(t, 'Protokollausdruck');
       case 'BACK': return this.back(t);
       case 'HOME':
+        // Startbildschirm wie nach dem Hochfahren: Startansicht „Standard“, keine Menüs, Panels oder Fokus.
+        // Der Betriebsmodus (Defi/Schrittmacher) bleibt, damit eine laufende Therapie nicht abbricht.
         s.overlay = null;
         s.focus = null;
-        if (s.mode === 'pacer') s.pacer.modeMenu = false;
-        if (s.panel === 'rekg' || s.panel === 'lz' || s.panel === 'trendGraph' || s.panel === 'trendTable') s.panel = null;
+        s.panel = null;
+        s.bigView = null;
+        s.view = 0;
+        s.nibdView = 'big';
+        s.pacer.modeMenu = false;
+        this.log.add(t, 'display.home');
         return;
       case 'ENC': return this.encoderPress(t);
       default:
