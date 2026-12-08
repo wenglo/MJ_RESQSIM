@@ -1,0 +1,22 @@
+export * from './input';
+export * from './device';
+export * from './events';
+export * from './profile';
+export * from './waveform';
+
+import { Device } from './device';
+import { InputEngine, RawInput } from './input';
+
+/** Bündelt Input Engine und Device State Engine; die Zeit gibt der Aufrufer vor. */
+export class Simulator {
+  readonly input = new InputEngine();
+  readonly device = new Device();
+
+  feed(ev: RawInput) {
+    for (const g of this.input.feed(ev)) this.device.handle(g);
+  }
+  tick(t: number) {
+    for (const g of this.input.tick(t)) this.device.handle(g);
+    this.device.tick(t);
+  }
+}
