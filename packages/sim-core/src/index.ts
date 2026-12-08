@@ -2,12 +2,15 @@ export * from './input';
 export * from './device';
 export * from './events';
 export * from './profile';
-export * from './waveform';
+export * from './physio';
+export * from './monitor';
+export * from './alarms';
+export * from './config';
 
 import { Device } from './device';
 import { InputEngine, RawInput } from './input';
 
-/** Bündelt Input Engine und Device State Engine; die Zeit gibt der Aufrufer vor. */
+/** Bündelt Input Engine und Device State Engine; die Zeit (ms) gibt der Aufrufer vor. */
 export class Simulator {
   readonly input = new InputEngine();
   readonly device = new Device();

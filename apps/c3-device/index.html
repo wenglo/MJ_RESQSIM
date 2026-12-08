@@ -2,28 +2,36 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>MJ_RESQSIM – corpuls3 Simulation (Prototyp M1)</title>
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>MJ_RESQSIM – corpuls3 Simulation</title>
   <style>
-    :root { color-scheme: light; }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; background: #2b2f33; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #e8e8e8; overscroll-behavior: none; }
+    html, body { margin: 0; min-height: 100%; background: #2b2f33; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #e8e8e8; overscroll-behavior: none; }
     body { display: flex; gap: 16px; padding: 16px; align-items: flex-start; justify-content: center; flex-wrap: wrap; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
     #deviceWrap { position: relative; flex: 0 1 auto; }
     #front { display: block; width: min(92vw, 760px); height: auto; }
-    #screen { position: absolute; image-rendering: pixelated; image-rendering: crisp-edges; background: #000; }
-    #dev { width: 320px; background: #1d2023; border: 1px dashed #6b7076; border-radius: 6px; padding: 12px; font-size: 13px; }
-    #dev h2 { font-size: 14px; margin: 0 0 4px; }
-    #dev .note { color: #f0b04a; font-size: 12px; margin: 0 0 10px; }
-    #dev label { display: grid; grid-template-columns: 90px 1fr 44px; align-items: center; gap: 6px; margin: 4px 0; }
+    #screen, #refOverlay { position: absolute; image-rendering: pixelated; image-rendering: crisp-edges; }
+    #screen { background: #000; }
+    #refOverlay { opacity: .5; pointer-events: none; }
+    #refOverlay:not([src]) { display: none; }
+    #dev { width: 340px; max-height: calc(100vh - 32px); overflow: auto; background: #1d2023; border: 1px dashed #6b7076; border-radius: 6px; padding: 10px 12px; font-size: 12.5px; }
+    #dev h2 { font-size: 14px; margin: 0 0 2px; }
+    #dev .note { color: #f0b04a; font-size: 11.5px; margin: 2px 0 8px; }
+    #dev details { border-top: 1px solid #333; padding: 4px 0; }
+    #dev summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+    #dev label { display: grid; grid-template-columns: 112px 1fr 40px; align-items: center; gap: 6px; margin: 3px 0; }
+    #dev label.chk { display: flex; gap: 6px; }
+    #dev label select { grid-column: span 2; }
     #dev output { text-align: right; font-variant-numeric: tabular-nums; }
-    #log { height: 220px; overflow: auto; background: #111; font: 11px/1.35 ui-monospace, Consolas, monospace; padding: 6px; margin-top: 8px; border-radius: 4px; user-select: text; -webkit-user-select: text; }
-    #dev table { border-collapse: collapse; font-size: 11px; width: 100%; margin-top: 8px; }
+    #dev button { margin: 4px 0; background: #3a3f44; color: #eee; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; }
+    #dev .log { max-height: 180px; overflow: auto; background: #111; font: 11px/1.35 ui-monospace, Consolas, monospace; padding: 6px; border-radius: 4px; user-select: text; -webkit-user-select: text; }
+    #dev table { border-collapse: collapse; font-size: 11px; width: 100%; }
     #dev td { padding: 1px 4px; border-bottom: 1px solid #333; }
     #dev kbd { background: #333; border-radius: 3px; padding: 0 4px; font-size: 11px; }
     .key { cursor: pointer; }
-    .key:active rect, .key.down rect, .key.down circle { filter: brightness(1.5); }
+    .key.down rect, .key.down circle { filter: brightness(1.6); }
   </style>
 </head>
 <body>
@@ -32,12 +40,8 @@
     <canvas id="screen" width="640" height="480"></canvas>
   </div>
   <aside id="dev">
-    <h2>Entwicklungs-/Testoberfläche</h2>
-    <p class="note">Nicht Teil der Geräteoberfläche. Vitalwerte sind Demo-Signale (nicht fachlich validiert).</p>
-    <div id="vitals"></div>
-    <label><span>Ansicht</span><select id="variant" style="grid-column: span 2"><option value="1">Variante 1 – virtuelle Front</option><option value="2">Variante 2 – nur Display</option></select></label>
-    <table id="keys"></table>
-    <div id="log"></div>
+    <h2>Instruktor- / Testoberfläche</h2>
+    <p class="note">Nicht Teil der Geräteoberfläche. Steuert den simulierten Patienten, Sensoren und Module.</p>
   </aside>
   <script type="module" src="/src/main.ts"></script>
 </body>
