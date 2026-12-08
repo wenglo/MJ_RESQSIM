@@ -31,7 +31,7 @@ Windows fragt beim ersten Start evtl. nach der Firewall-Freigabe für Node.js �
 Ton: Browser geben Audio erst nach dem ersten Tastendruck am Gerät frei (Einschalten genügt).
 
 ## Instruktor-App (Tablet/Handy)
-`http://<Network-IP>:5173/instructor.html` – auf iPad und iPhone (alle Touch-Geräte) kompakte Ansicht mit Reitern **Szenarien · Patient · Gerät**; am PC drei Spalten. Erzwingen: `?layout=compact` bzw. `?layout=desktop`. Die vier Regler stehen im Raster (iPad quer: 4 nebeneinander, sonst 2 × 2).
+`http://<Network-IP>:5173/instructor.html` – auf iPad und iPhone (alle Touch-Geräte) kompakte Ansicht mit Reitern **Szenarien · Patient · Gerät**; am PC drei Spalten. Erzwingen: `?layout=compact` bzw. `?layout=desktop`. Die vier Regler stehen im 2 × 2-Raster (iPad quer: Regler links, Tasten rechts in der Kachel).
 - **Links – Szenario-Zustände:** Vorlagen (Tachykardie, Hypoxie, AV-Block III°, VT, VF, Asystolie, PEA, ROSC …) und eigene Zustände (＋ speichern, ✎ löschen). Antippen lädt den Zustand als **Entwurf**.
 - **Mitte – Vitalparameter:** Kacheln mit Drehregler (am Ring ziehen; Blutdruck mit zwei Griffen – dunkel = diastolisch, rot = systolisch, der Finger greift den näheren) und −/+ (gedrückt halten = schnell). Rhythmus über ♥/⇄, Puls tastbar/PEA per Chip. 👁 = Sensor angelegt (wirkt sofort). „Erweitert“: VES, ST-Hebung, Artefakte, Pacing-Schwelle, Reaktion auf Schock.
 - Geänderte Werte sind **gelb** markiert („aktuell …“ zeigt den Gerätewert). **Senden** übernimmt den Entwurf mit der eingestellten **Übergangszeit** (Sofort … 2 min, Werte laufen linear); **Verwerfen** verwirft ihn.
