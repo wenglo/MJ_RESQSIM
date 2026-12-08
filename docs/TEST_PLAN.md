@@ -1,0 +1,38 @@
+# TEST_PLAN – Teststrategie corpuls3-Simulation
+
+Stand: 2026-12-08 · Status: Entwurf
+
+## 1. Testebenen
+
+| Ebene | Werkzeug | Gegenstand | Wann |
+|---|---|---|---|
+| Unit | Vitest | Input Engine (Kurz-/Langdruck-Schwellen), Zustandsautomaten (Laden → Bereit → Timeout 30 s), Alarm-Engine (Priorität, Sortierung, Verzögerung), Waveform-Generatoren (Zeitbeziehungen, Frequenz) | jeder Commit |
+| Zustandsübergänge | Vitest, Tabellen aus MENU_TREE/VALIDATION_MATRIX | jede dokumentierte Transition als Testfall (Given Zustand, When Eingabe, Then Zustand + Events) | jeder Commit |
+| Integration | Vitest | Physio → Waveform → Alarm → Event-Log | jeder Commit |
+| E2E | Playwright (Chromium, Firefox, **WebKit**) | Bedienabläufe: Einschalten, Menüpfade, AED komplett, Manuell, Pacer | jeder PR |
+| Visuelle Regression | Playwright-Screenshot des 640 × 480-Canvas + pixelmatch | Vergleich mit freigegebenen Soll-Bildern | jeder PR |
+| **Originalvergleich visuell** | Overlay-Tool im Dev-Panel + pixelmatch gegen CF-Screenshots (R-01) | Position, Farben, Schrift; Ziel: Abweichung pro Ansicht dokumentiert, Schwelle je Ansicht festgelegt | pro Ansicht vor Status „validiert“ |
+| **Originalvergleich akustisch** | Spektrogramm/Onset-Analyse (Python, librosa) Original-Aufnahme vs. Simulation | Frequenz, Dauer, Abstand, Reihenfolge | pro Signal |
+| **Originalvergleich zeitlich** | Video beider Geräte nebeneinander, Frame-Zählung | Ladezeit, Ansagen, Timeouts | pro Ablauf |
+| Hardware | echte iPads (Zielmodell), Windows-Edge/Chrome/Firefox | Vollbild, Audio-Freischaltung, Rotation, Guided Access, HTTPS-Zertifikat | pro Release |
+| Performance | Performance-Overlay im Dev-Panel (fps, Frame-Zeiten, Heap) | Zielwerte aus REQUIREMENTS | pro Release |
+| Langzeit | 4-h-Lauf mit Szenario-Skript | Speicher, Uhr-Drift, Audio-Aussetzer | pro Release |
+| Netzwerk | Server stoppen, WLAN trennen für 5 s / 30 s / 5 min | Weiterlauf, Reconnect, Event-Vollständigkeit | pro Release |
+
+## 2. Hardwaretests (Pflicht vor Abnahme)
+
+| ID | Test | Gerät |
+|---|---|---|
+| B-01 | PWA installieren, Start im Vollbild, keine Browserleisten | iPad-Zielmodell |
+| B-02 | Audio nach dem Einschalt-Tap ohne Verzögerung; Alarmton bei gesperrtem Bildschirm? | iPad |
+| B-03 | HTTPS mit lokaler CA, Service Worker aktiv, offline startbar | iPad, Windows |
+| B-04 | Kalibrierung: Lineal-Testbild 100 mm horizontal/vertikal ± 0,5 mm | iPad im Gehäuse |
+| P-01 | 60 fps bei 6 Kurven + 13 Parametern + Menü offen | iPad |
+| P-02 | Eingabelatenz Touch und Netzwerk-Encoder | iPad + ESP32 |
+
+## 3. Abnahme einer Funktion
+1. Implementiert und Unit-/Zustandstests grün
+2. E2E-Ablauf grün auf WebKit
+3. Visueller, akustischer und zeitlicher Vergleich mit dem Original durchgeführt, Abweichungen in VALIDATION_MATRIX eingetragen
+4. Fachliche Durchsicht durch eine am corpuls3 eingewiesene Person (RS/NFS)
+5. Erst dann Status „Am Originalgerät validiert“

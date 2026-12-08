@@ -16,3 +16,18 @@ _site/
 # counterproductive to check this file into the repository.
 # Details at https://github.com/github/pages-gem/issues/768
 Gemfile.lock
+
+# --- MJ_RESQSIM ---
+# Herstellerunterlagen, Original-Screenshots, Audio, Fonts: NICHT ins Repo (Freigabe ungeklärt, siehe docs/OPEN_QUESTIONS.md Q-031)
+reference/
+# Zugangsdaten (z. B. Kamera) gehören in .env
+.env
+*.env
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+# Node
+node_modules/
+dist/
