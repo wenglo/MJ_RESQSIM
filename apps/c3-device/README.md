@@ -37,6 +37,12 @@ Ton: Browser geben Audio erst nach dem ersten Tastendruck am Gerät frei (Einsch
 - **Rechts:** Ereignisse vom Gerät (Schocks, Analysen, Alarme, Moduswechsel, Marker), Sensoren/Kabel, Gerät/Module. **Reanimation** (HLW, VF, pVT, Asystolie, PEA, ROSC) wirkt sofort.
 - **Unten:** Szenariozeit (antippen = Start/Stopp), Alarm am Gerät, Marker.
 
+## Bildschirm (Konfiguration Mattsee)
+- **Ansichten** (Softkey „Ansichten“): „Standard“ (DEauto + Pleth, vier große Felder HF/SpO2/PP/NIBD unten) und „Intensiv“ (DEauto, III, Pleth, CO2; Spalte rechts mit HF, SpO2, PP, CO2, AF, NIBD, MAD, Uhrzeit, Stoppuhr). Start in „Standard“.
+- **Hell/Dunkel:** Monitor-Taste lang drücken.
+- Alarmgrenzen wie am Gerät: HF/PP 140/40, SpO2 --/90, CO2 50/30, AF 30/8. 20-Hz-Filter ist eingeschaltet.
+- Stoppuhr: Feld mit dem Drehrad wählen, drücken → Start/Stopp/Zurücksetzen.
+
 ## Drucker
 Jeder Ausdruck des Geräts (Drucken: Echtzeitausdruck, Drucken lang: Screenshot, Schockprotokoll, LZ-EKG, R-EKG, Protokoll, Trendseite …)
 läuft als Thermopapier aus dem Druckerschacht unten am Gerät und öffnet danach eine Vorschau über dem Display.

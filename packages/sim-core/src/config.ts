@@ -98,7 +98,7 @@ export const DIALOGS: DialogDef[] = [
         { title: 'Bildschirm', col: 0, fields: [en('speed', 'Geschw.', SPEED_ECG, '25 mm/s'), en('amp', 'Amplitude', ['x0,5', 'x1', 'x2', 'x4'], 'x1'), chk('qrsMark', 'QRS-Marke', true), chk('autoCurve', 'Auto Kurve', false)] },
         { title: 'QRS-/Pulston', col: 0, fields: [chk('toneOn', 'Aktiv', true), chk('dynamic', 'Dynamisch', false), num('volume', 'Lautstärke', 0, 10, 1, 4), en('tone', 'QRS-Ton', TONES, 'Ton 2')] },
         { title: 'Monitoring', locked: true, col: 1, fields: [en('lp', 'Tiefpass', ['25 Hz', '40 Hz', '150 Hz'], '25 Hz'), en('hp', 'Hochpass', ['0,05 Hz', '0,5 Hz'], '0,5 Hz')] },
-        { title: '20-Hz-Filter', col: 1, fields: [chk('f20', 'Aktiv', false)] },
+        { title: '20-Hz-Filter', col: 1, fields: [chk('f20', 'Aktiv', true)] },
         { title: 'Diagnose', locked: true, col: 1, fields: [en('dlp', 'Tiefpass', ['40 Hz', '150 Hz'], '150 Hz')] },
         { title: 'R-EKG-Vorschau', locked: true, col: 1, fields: [chk('preview', '10-s-Vorschau', true)] },
         { title: 'Therapie', locked: true, col: 1, fields: [en('algo', 'Algo.', ['corpuls ACS', 'corpuls S'], 'corpuls ACS')] },
@@ -240,15 +240,16 @@ export const LIMIT_RANGES: Record<string, { low: [number, number]; high: [number
   T2: { low: [30, 40], high: [35, 42], step: 0.1, label: 'T2', unit: '°C' },
 };
 
-/** Vorkonfigurierte Ansichten (GAN Tab. A-7 / Bild 7-5) */
-export interface ViewDef { name: string; curves: string[]; params: string[]; vparams?: string[] }
+/**
+ * Ansichten. Konfiguration des Geräts Mattsee (Fotos 2026-12): „Standard“ mit zwei Kurven und vier
+ * großen Parameterfeldern unten, „Intensiv“ mit vier Kurven und einer Parameterspalte rechts.
+ * layout: 'top' = Parameterzeile oben (GAN-Werkseinstellung, Defi/Schrittmacher),
+ * 'bottom' = große Felder unten, 'right' = Spalte rechts.
+ */
+export interface ViewDef { name: string; curves: string[]; params: string[]; vparams?: string[]; layout?: 'top' | 'bottom' | 'right' }
 export const VIEWS: ViewDef[] = [
-  { name: 'Ansicht 1', curves: ['II/DE', 'III', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] },
-  { name: 'Ansicht 2', curves: ['II/DE', 'III', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'], vparams: ['T1', 'T2'] },
-  { name: 'Ansicht 3', curves: ['II/DE', 'III', 'aVR', 'aVL', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] },
-  { name: 'Ansicht 4', curves: ['II/DE', 'III', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] },
-  { name: 'Ansicht 5', curves: ['II/DE', 'III', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] },
-  { name: 'Ansicht 6', curves: ['II/DE', 'III', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] },
+  { name: 'Standard', layout: 'bottom', curves: ['II/DE', 'Pleth'], params: ['HF', 'SpO2', 'PP', 'NIBD'] },
+  { name: 'Intensiv', layout: 'right', curves: ['II/DE', 'III', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'CO2', 'AF', 'NIBD', 'MAD', 'Uhrzeit', 'Stoppuhr'] },
 ];
 export const VIEW_DEFI: ViewDef = { name: 'Defibrillator', curves: ['II/DE', 'III'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] };
 export const VIEW_PACER: ViewDef = { name: 'Schrittmacher', curves: ['II/DE', 'CO2'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] };

@@ -22,13 +22,13 @@ export interface AlarmRecord {
 export interface Limit { low: number | null; high: number | null; on: boolean }
 export type LimitKey = 'HF' | 'SpO2' | 'PP' | 'CO2' | 'AF' | 'NIBDsys' | 'NIBDdia' | 'T1' | 'T2';
 
-/** Werkseinstellung Alarmgrenzen (GAN Tab. A-6) */
+/** Alarmgrenzen: Konfiguration Gerät Mattsee (Fotos 2026-12); Werkseinstellung siehe GAN Tab. A-6 */
 export const DEFAULT_LIMITS = (): Record<LimitKey, Limit> => ({
-  HF: { low: 50, high: 120, on: true },
+  HF: { low: 40, high: 140, on: true },
   SpO2: { low: 90, high: null, on: true },
-  PP: { low: 50, high: 120, on: true },
+  PP: { low: 40, high: 140, on: true },
   CO2: { low: 30, high: 50, on: true },
-  AF: { low: 8, high: 18, on: true },
+  AF: { low: 8, high: 30, on: true },
   NIBDsys: { low: 80, high: 200, on: true },
   NIBDdia: { low: 40, high: 100, on: true },
   T1: { low: 34, high: 39, on: true },

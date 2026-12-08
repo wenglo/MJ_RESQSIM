@@ -22,15 +22,24 @@ export const LAYOUT = {
   menu: { x: 481, y: 45, row: 30, w: 159 },
 };
 
-type Pal = Record<'bg' | 'statusBg' | 'sep' | 'fg' | 'hf' | 'spo2' | 'nibd' | 'co2' | 'ecg' | 'pleth' | 'bar' | 'barText' | 'focus' | 'menuBg' | 'menuLine' | 'menuSel' | 'dlgBg' | 'temp', string>;
+type Pal = Record<'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' | 'hf' | 'spo2' | 'nibd' | 'co2' | 'ecg' | 'pleth' | 'bar' | 'barText' | 'focus' | 'menuBg' | 'menuLine' | 'menuSel' | 'dlgBg' | 'temp', string>;
+/**
+ * Farben nach den Fotos des Geräts Mattsee (2026-12): hell = „Standard“, dunkel = „Invertiert“
+ * (Umschalten: Monitor-Taste lang). Linien hellblau, Softkey-Leiste dunkelblau bzw. cyan.
+ */
 const PAL: Record<'Standard' | 'Invertiert' | 'Nacht', Pal> = {
-  Standard: { bg: '#ffffff', statusBg: '#dedbde', sep: '#dedbde', fg: '#000000', hf: '#000000', spo2: '#0000a5', nibd: '#c00000', co2: '#7800a0', ecg: '#000000', pleth: '#0000a5', bar: '#0000a5', barText: '#ffffff', focus: '#ffdb3a', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ffa600', dlgBg: '#dedbde', temp: '#000000' },
-  // S. 42: invertierte Darstellung (gemessen)
-  Invertiert: { bg: '#000000', statusBg: '#dedbde', sep: '#636163', fg: '#ffffff', hf: '#7bff7b', spo2: '#7b7dff', nibd: '#f87c78', co2: '#ce7dff', ecg: '#7bff7b', pleth: '#7b7dff', bar: '#0000a5', barText: '#ffffff', focus: '#ffdb3a', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ffa600', dlgBg: '#dedbde', temp: '#ffffff' },
+  Standard: { bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#0b3cc0', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#0b3cc0', bar: '#0a2a9a', barText: '#ffffff', focus: '#ffdb3a', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ffa600', dlgBg: '#dedbde', temp: '#000000' },
+  Invertiert: { bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#0b3c9e', focus: '#ffdb3a', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ffa600', dlgBg: '#dedbde', temp: '#ffffff' },
   // Nacht (NVG) – nicht abgebildet, gedimmt abgeleitet (ANNAHME)
-  Nacht: { bg: '#000000', statusBg: '#303030', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#805000', dlgBg: '#303030', temp: '#a0a0a0' },
+  Nacht: { bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#805000', dlgBg: '#303030', temp: '#a0a0a0' },
 };
 const RED = '#c50000';
+const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+const nowHms = () => { const n = new Date(); return [n.getHours(), n.getMinutes(), n.getSeconds()].map((x) => String(x).padStart(2, '0')).join(':'); };
+/** Ansicht „Standard“ (Mattsee): Kurven 25–293, vier große Felder 293–456 */
+const BOTTOM = { y: 293, n: 4 };
+/** Ansicht „Intensiv“ (Mattsee): Kurven links bis x 500, Parameterspalte 500–640 */
+const RIGHT = { x: 500, w: 140, rows: 9 };
 const GREEN = '#00a200';
 const BLUE = '#0000a5';
 const PRIO_BG = { high: '#c50000', medium: '#ffdb3a', low: '#0000a5' } as const;
@@ -132,13 +141,21 @@ export class ScreenRenderer {
     if (s.power === 'off') { this.rect(0, 0, W, H, '#000'); this.layoutKey = ''; return; }
     if (s.power === 'booting') return this.drawBoot(tMs);
     const pal = PAL[s.colors];
-    const key = `${s.mode}|${s.colors}|${s.view}|${s.bigView}|${s.panel}|${d.view().curves.join(',')}`;
+    const v = d.view();
+    const lay = s.mode === 'monitor' && !s.panel && !s.bigView ? v.layout ?? 'top' : 'top';
+    const key = `${s.mode}|${s.colors}|${s.view}|${s.bigView}|${s.panel}|${lay}|${v.curves.join(',')}`;
     if (key !== this.layoutKey) { this.layoutKey = key; this.strips.clear(); this.wctx.clearRect(0, 0, W, H); }
     this.wctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     this.rect(0, 0, W, H, pal.bg);
     this.drawStatus(d, pal, tMs);
     if (s.bigView && s.mode === 'monitor' && !s.panel) this.drawBigView(d, pal, tMs);
-    else {
+    else if (lay === 'bottom') {
+      this.drawCurves(d, pal, tMs, 25, BOTTOM.y);
+      this.drawParamsBottom(d, pal, tMs);
+    } else if (lay === 'right') {
+      this.drawCurves(d, pal, tMs, 25, LAYOUT.soft.y, RIGHT.x);
+      this.drawParamsRight(d, pal, tMs);
+    } else {
       this.drawParams(d, pal, tMs);
       if (s.mode === 'monitor' && (s.panel === 'trendGraph' || s.panel === 'trendTable')) this.drawTrend(d, pal);
       else if (s.mode === 'monitor' && s.panel === 'rekg') this.drawRekg(d, pal, tMs);
@@ -183,31 +200,39 @@ export class ScreenRenderer {
     const top = alarms.find((a) => a.active && !a.acknowledged) ?? null;
     const bg = top ? PRIO_BG[top.priority] : pal.statusBg;
     this.rect(0, 0, W, 25, bg);
-    const fg = top && top.priority !== 'medium' ? '#fff' : '#000';
+    const fg = top ? (top.priority !== 'medium' ? '#fff' : '#000') : pal.statusFg;
     if (top) {
       this.prioBox(2, 3, top.priority);
       const n = alarms.filter((a) => a.active && !a.acknowledged).length;
       this.clipText(`${top.text}${n > 1 ? ` (${n})` : ''}`, 34, 12.5, fg, F.status, 152);
     } else {
-      this.t(s.patientName || 'Pat.ID n/a', 4, 12.5, '#000', F.status);
+      this.t(s.patientName || 'Pat.ID n/a', 4, 13, fg, F.status);
     }
-    // Uhrzeit und Einsatzzeit im 5-s-Wechsel (GAN S. 39)
+    // Uhrzeit und Einsatzzeit (Sanduhr, m:ss) im 5-s-Wechsel (GAN S. 39, Foto Mattsee)
     const showClock = Math.floor(tMs / 5000) % 2 === 0;
-    const now = new Date();
-    const hms = (sec: number) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((x) => String(x).padStart(2, '0')).join(':');
     const run = Math.max(0, Math.floor((tMs - s.poweredOnAt) / 1000));
-    this.clockIcon(232, 12.5, fg, !showClock);
-    this.t(showClock ? hms(now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) : hms(run), 245, 12.5, fg, '18px DV');
-    if (d.alarms.suppressed(tMs / 1000)) this.bellCrossed(214, 12.5, fg);
-    // Telemetrie / Funk / WLAN / Bluetooth / Akku (Symbole vereinfacht)
-    this.t('▣', 350, 12.5, fg, '13px DV', 'center');
-    this.antenna(370, 12.5, fg);
-    this.wifi(392, 14, fg);
-    this.t('ᛒ', 412, 12.5, fg, 'bold 15px DV', 'center');
-    this.battery(424, 6, fg, s.modules.batt.mon);
+    const runTxt = run >= 3600 ? hms(run) : `${Math.floor(run / 60)}:${String(run % 60).padStart(2, '0')}`;
+    if (showClock) this.clockIcon(236, 13, fg, false); else this.hourglass(236, 13, fg);
+    this.t(showClock ? nowHms() : runTxt, 249, 13, fg, F.status);
+    if (d.alarms.suppressed(tMs / 1000)) this.bellCrossed(214, 13, fg);
+    // Stromversorgung: Netzstecker bzw. Akku mit Restlaufzeit
+    if (s.modules.mains) this.plug(452, 13, fg); else this.battery(448, 6, fg, s.modules.batt.mon);
     const mins = Math.round((Math.min(s.modules.batt.mon, s.modules.batt.defi) / 100) * 520);
-    this.t(s.modules.mains ? `${s.modules.batt.mon} %` : `${mins} min`, 436, 12.5, fg, '18px DV');
+    this.t(s.modules.mains ? `${s.modules.batt.mon} %` : `${mins} min`, 463, 13, fg, F.status);
     this.moduleIcon(d, 548, 12.5, fg, tMs);
+  }
+  private plug(x: number, y: number, c: string) {
+    const g = this.ctx;
+    g.fillStyle = c;
+    g.fillRect(x - 2.5, y - 7, 1.5, 4); g.fillRect(x + 1, y - 7, 1.5, 4);
+    g.beginPath(); g.moveTo(x - 4.5, y - 3); g.lineTo(x + 4.5, y - 3); g.lineTo(x + 4.5, y + 1); g.lineTo(x + 1.5, y + 4); g.lineTo(x - 1.5, y + 4); g.lineTo(x - 4.5, y + 1); g.closePath(); g.fill();
+    g.fillRect(x - 0.75, y + 4, 1.5, 4);
+  }
+  private hourglass(x: number, y: number, c: string) {
+    const g = this.ctx;
+    g.strokeStyle = c; g.fillStyle = c; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(x - 4, y - 6); g.lineTo(x + 4, y - 6); g.lineTo(x - 4, y + 6); g.lineTo(x + 4, y + 6); g.closePath(); g.stroke();
+    g.beginPath(); g.moveTo(x - 2, y + 5); g.lineTo(x + 2, y + 5); g.lineTo(x, y + 2); g.closePath(); g.fill();
   }
   private clipText(s: string, x: number, y: number, color: string, font: string, maxW: number) {
     const c = this.ctx;
@@ -293,6 +318,160 @@ export class ScreenRenderer {
     });
   }
 
+  // ─────────── Ansicht „Standard“: vier große Felder unten (Foto Mattsee) ───────────
+  private drawParamsBottom(d: Device, pal: Pal, tMs: number) {
+    const v = d.view();
+    const items = d.focusItems();
+    const y = BOTTOM.y, h = LAYOUT.soft.y - y, w = W / BOTTOM.n;
+    this.rect(0, y - 1, W, 1, pal.sep);
+    v.params.slice(0, BOTTOM.n).forEach((id, i) => {
+      const x = Math.round(i * w);
+      const focused = d.s.focus !== null && items[d.s.focus]?.kind === 'param' && items[d.s.focus].id === id;
+      this.drawParamBig(d, pal, id, x, y, Math.round(w) - 1, h, focused, tMs);
+      if (i) this.rect(x - 1, y, 1, h, pal.sep);
+    });
+  }
+
+  /** Feldfarbe/-hintergrund inkl. Alarmumkehr (GAN S. 29) */
+  private fieldColors(d: Device, pal: Pal, id: string, focused: boolean) {
+    const lk = paramLimitKey(id);
+    let col = this.paramColor(id, pal);
+    let bg = focused ? pal.focus : pal.bg;
+    if (lk && d.alarms.violated(lk) && !d.defibMode()) { bg = col; col = pal.bg; }
+    return { col, bg, lim: lk ? d.alarms.limits[lk] : null };
+  }
+  private alarmGlyph(d: Device, id: string, x: number, y: number, col: string, size: number) {
+    const lk = paramLimitKey(id === 'MAD' ? 'NIBD' : id);
+    const off = d.defibMode() || (lk ? !d.alarms.limits[lk].on : false);
+    if (off) { this.t('🔕', x, y, col, `${size - 3}px DV`, 'center'); return; }
+    // Alarmsymbol: Dreieck mit Glocke (umrandet)
+    const g = this.ctx;
+    const r = size / 2;
+    g.strokeStyle = col; g.lineWidth = 1.1;
+    g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r * 1.05, y + r * 0.8); g.lineTo(x - r * 1.05, y + r * 0.8); g.closePath(); g.stroke();
+    g.beginPath(); g.arc(x, y + r * 0.15, r * 0.32, Math.PI, 0); g.lineTo(x + r * 0.32, y + r * 0.5); g.lineTo(x - r * 0.32, y + r * 0.5); g.closePath(); g.stroke();
+  }
+  private limits(id: string, lim: { high: number | null; low: number | null } | null, xr: number, y1: number, y2: number, col: string) {
+    if (!lim || id.startsWith('NIBD')) return;
+    const fmt = (v: number | null) => (v === null ? '--' : id.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v));
+    this.t(fmt(lim.high), xr, y1, col, F.limit, 'right');
+    this.t(fmt(lim.low), xr, y2, col, F.limit, 'right');
+  }
+  /** kein Messwert: zwei gefüllte Balken („▬ ▬“) wie am Gerät */
+  private noValue(cx: number, cy: number, bw: number, bh: number, gap: number, col: string) {
+    this.rect(Math.round(cx - gap / 2 - bw), Math.round(cy - bh / 2), bw, bh, col);
+    this.rect(Math.round(cx + gap / 2), Math.round(cy - bh / 2), bw, bh, col);
+  }
+  /** große Ziffern zentriert */
+  private bigC(s: string, cx: number, yMid: number, color: string, digitH: number, xScale = 0.82) {
+    const c = this.ctx;
+    c.font = `bold ${Math.round(digitH / 0.729)}px DVC`;
+    this.big(s, cx + (c.measureText(s).width * xScale) / 2, yMid, color, digitH, xScale);
+  }
+  private stars(q: number | undefined) {
+    const n = q ?? 0;
+    return '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n);
+  }
+  private unitOf(id: string) {
+    return ({ HF: '1/min', SpO2: '%', PP: '1/min', NIBD: 'mmHg', MAD: 'mmHg', CO2: 'mmHg', AF: '1/min', T1: '°C', T2: '°C', Pi: '' } as Record<string, string>)[id] ?? '';
+  }
+
+  private drawParamBig(d: Device, pal: Pal, id: string, x: number, y: number, w: number, h: number, focused: boolean, tMs: number) {
+    const { col, bg, lim } = this.fieldColors(d, pal, id, focused);
+    this.rect(x, y, w, h, bg);
+    this.t(id, x + 6, y + 19, col, 'bold 19px DV');
+    this.t(this.unitOf(id), x + 6, y + 43, col, '9px DV');
+    this.alarmGlyph(d, id, x + w - 11, y + 10, col, 13);
+    this.limits(id, lim, x + w - 6, y + 29, y + 42, col);
+    const cx = x + w / 2, cy = y + 109;
+    const v = this.paramValue(d, id);
+    if (id === 'NIBD') {
+      const n = d.monitor.nibd;
+      this.bigC(v.text, cx - 2, y + 87, col, 28, 0.9);
+      if (v.sub) this.t(v.sub, x + 43, y + 117, col, '19px DV', 'center');
+      if (n.phase === 'idle') this.t(this.stars(v.stars).split('').join(' '), x + 111, y + 117, col, '17px DV', 'center');
+      if (n.auto && n.nextAt !== null) {
+        const rem = Math.max(0, Math.round(n.nextAt - tMs / 1000));
+        this.t(`${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`, x + 6, y + 60, col, '11px DV');
+      }
+      return;
+    }
+    if (id === 'SpO2') {
+      const q = d.monitor.measured.spo2Quality;
+      this.frame(x + 46, y + 38, 60, 9, col);
+      if (q > 0) this.rect(x + 48, y + 40, Math.round(56 * q), 5, col);
+    }
+    if (v.text === '--') this.noValue(cx, cy, 17, 11, 8, col);
+    else this.bigC(v.text, cx, cy - 4, col, 52, 0.82);
+  }
+
+  // ─────────── Ansicht „Intensiv“: Parameterspalte rechts (Foto Mattsee) ───────────
+  private drawParamsRight(d: Device, pal: Pal, tMs: number) {
+    const v = d.view();
+    const items = d.focusItems();
+    const y0 = 25, y1 = LAYOUT.soft.y, x = RIGHT.x;
+    this.rect(x - 1, y0, 1, y1 - y0, pal.sep);
+    const n = RIGHT.rows;
+    v.params.slice(0, n).forEach((id, i) => {
+      const top = Math.round(y0 + ((y1 - y0) * i) / n);
+      const bot = Math.round(y0 + ((y1 - y0) * (i + 1)) / n);
+      const focused = d.s.focus !== null && items[d.s.focus]?.kind === 'param' && items[d.s.focus].id === id;
+      this.drawParamSide(d, pal, id, x, top, RIGHT.w, bot - top - 1, focused, tMs);
+      this.rect(x, bot - 1, RIGHT.w, 1, pal.sep);
+    });
+  }
+
+  private drawParamSide(d: Device, pal: Pal, id: string, x: number, y: number, w: number, h: number, focused: boolean, tMs: number) {
+    const fc = this.fieldColors(d, pal, id === 'MAD' ? 'NIBD' : id, focused);
+    const { bg, lim } = fc;
+    let col = fc.col;
+    if (id === 'Uhrzeit' || id === 'Stoppuhr') col = focused ? '#000' : pal.fg;
+    this.rect(x, y, w, h, bg);
+    const lbl = 'bold 13px DV';
+    const yb = y + h - 7;
+    if (id === 'Uhrzeit' || id === 'Stoppuhr') {
+      this.t(id, x + 5, y + 10, col, lbl);
+      if (id === 'Uhrzeit') this.clockIcon(x + w - 10, y + 10, col, false);
+      else this.clockIcon(x + w - 10, y + 11, col, true);
+      const txt = id === 'Uhrzeit' ? nowHms() : hms(Math.floor(d.stopwatchMs(tMs) / 1000));
+      this.t(txt, x + w / 2 + 6, y + h / 2 + 9, col, 'bold 19px DVC', 'center');
+      return;
+    }
+    this.alarmGlyph(d, id, x + w - 10, y + 9, col, 12);
+    const v = this.paramValue(d, id);
+    if (id === 'NIBD') {
+      const n = d.monitor.nibd;
+      this.t('NIBD', x + 5, y + 10, col, lbl);
+      this.t('mmHg', x + 5, yb, col, '9px DV');
+      this.t(v.text, x + 82, y + 12, col, v.text === '--/--' ? 'bold 13px DV' : 'bold 16px DVC', 'center');
+      if (v.sub) this.t(v.sub, x + 62, y + 32, col, '14px DV', 'center');
+      if (n.phase === 'idle') this.t(this.stars(v.stars), x + w - 4, y + 32, col, '12px DV', 'right');
+      return;
+    }
+    if (id === 'MAD') {
+      const map = d.monitor.nibd.last?.map ?? null;
+      this.t('NIBD☆', x + 5, y + 9, col, 'bold 12px DV');
+      this.t('MAD ☆', x + 5, y + 23, col, 'bold 12px DV');
+      this.t('mmHg☆', x + 5, y + 37, col, '9px DV');
+      if (map === null) this.noValue(x + 77, y + h / 2 + 2, 9, 4, 3, col);
+      else this.big(String(map), x + w - 26, y + h / 2 + 2, col, 21, 0.82);
+      return;
+    }
+    if (id === 'AF') {
+      this.t('AF', x + 5, y + 10, col, lbl);
+      this.t('CO2', x + 5, y + 24, col, lbl);
+    } else this.t(id, x + 5, y + 10, col, lbl);
+    this.t(this.unitOf(id), x + 5, yb, col, '9px DV');
+    if (id === 'SpO2') {
+      const q = d.monitor.measured.spo2Quality;
+      this.frame(x + 18, y + h - 12, 28, 8, col);
+      if (q > 0) this.rect(x + 20, y + h - 10, Math.round(24 * q), 4, col);
+    }
+    this.limits(id, lim, x + w - 3, y + 23, y + 36, col);
+    if (v.text === '--') this.noValue(x + 77, y + h / 2 - 1, 9, 4, 3, col);
+    else this.big(v.text, x + w - 26, y + h / 2, col, 22, v.text.length > 2 ? 0.74 : 0.82);
+  }
+
   private paramValue(d: Device, id: string): { text: string; sub?: string; stars?: number } {
     const m = d.monitor.measured;
     const dash = '--';
@@ -371,11 +550,11 @@ export class ScreenRenderer {
     }
     let lead: Lead = id as Lead;
     let label = id;
-    if (id === 'II/DE') { lead = mon.autoLead(); label = lead === 'DE' ? 'DEauto' : 'IIauto'; if (d.s.mode === 'monitor' && lead === 'II') label = 'II'; }
+    if (id === 'II/DE') { lead = mon.autoLead(); label = lead === 'DE' ? 'DEauto' : 'IIauto'; if (d.s.mode === 'monitor' && lead === 'II') label = 'II'; if (!mon.leadAvailable('II')) label = 'DEauto'; } // ohne EKG-Quelle: „DEauto“ (Foto Mattsee)
     return { label, f: (t) => mon.ecg(lead, t), min: -mvSpan * 0.42, max: mvSpan * 0.58, mmPerS: speed('EKG.Einstellungen.speed'), color: 'ecg', ecg: true };
   }
 
-  private drawCurves(d: Device, pal: Pal, tMs: number, y0: number, y1: number) {
+  private drawCurves(d: Device, pal: Pal, tMs: number, y0: number, y1: number, x1 = W) {
     const v = d.view();
     const ids = d.s.mode === 'monitor' ? v.curves : v.curves.slice(0, 2);
     const n = Math.max(1, ids.length);
@@ -385,14 +564,19 @@ export class ScreenRenderer {
     ids.forEach((id, i) => {
       const top = Math.round(y0 + i * (rowH + 2));
       const h = Math.round(rowH);
-      if (i) this.rect(0, top - 2, W, 2, pal.sep);
+      if (i) this.rect(0, top - 2, x1, 2, pal.sep);
       const def = this.curveDef(d, id);
       const focused = d.s.focus !== null && items[d.s.focus]?.kind === 'curve' && items[d.s.focus].id === id;
-      if (focused) this.rect(0, top, W, h, pal.focus);
-      this.sweep(`${id}#${i}`, def, top, h, ts, pal);
+      if (focused) this.rect(0, top, x1, h, pal.focus);
+      this.sweep(`${id}#${i}`, def, top, h, ts, pal, x1);
       const k = this.scale;
-      this.ctx.drawImage(this.wave, 0, top * k, W * k, h * k, 0, top, W, h);
+      this.ctx.drawImage(this.wave, 0, top * k, x1 * k, h * k, 0, top, x1, h);
       this.t(def.label, 3, top + 9, pal[def.color], F.curve);
+      if (def.ecg && i === 0 && d.cfg.get('EKG.Einstellungen.f20')) {
+        // 20-Hz-Filter aktiv: umrahmte Kennung neben der Ableitung (Foto Mattsee)
+        this.frame(128, top + 2, 38, 16, pal.ecg);
+        this.t('20Hz', 147, top + 10.5, pal.ecg, '12px DV', 'center');
+      }
       if (def.ecg) {
         // 1-mV-Eichzacke (S. 51)
         const mv = h / (def.max - def.min);
@@ -403,8 +587,9 @@ export class ScreenRenderer {
         this.t('1mV', 3, top + h - 6, pal.ecg, '8px DV');
         void base;
         if (i === 0) this.drawHeartAndMarkers(d, pal, top, h, tMs);
-        if (def.f(ts) === null) this.dashed(top + h / 2, pal.ecg);
       }
+      // kein Signal: gestrichelte Nulllinie (EKG/Pleth mittig, CO2 auf der Grundlinie)
+      if (def.f(ts) === null) this.dashed(def.scale ? top + h - 4 : top + h / 2, pal[def.color], x1);
       if (def.scale) {
         const yOf = (val: number) => top + h - 4 - ((val - def.min) / (def.max - def.min)) * (h - 8);
         this.t('mmHg', 3, top + 21, pal.co2, '8px DV');
@@ -415,9 +600,9 @@ export class ScreenRenderer {
     });
   }
 
-  private dashed(y: number, color: string) {
+  private dashed(y: number, color: string, x1 = W) {
     const g = this.ctx;
-    g.strokeStyle = color; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(30, y); g.lineTo(605, y); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = color; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(30, Math.round(y) + 0.5); g.lineTo(x1 - 12, Math.round(y) + 0.5); g.stroke(); g.setLineDash([]);
   }
 
   private drawHeartAndMarkers(d: Device, pal: Pal, top: number, h: number, tMs: number) {
@@ -431,11 +616,11 @@ export class ScreenRenderer {
   }
 
   /** Sweep-Darstellung: zeitbasiert, unabhängig von der Bildrate. Löschbalken vor dem Strahl. */
-  private sweep(key: string, def: ReturnType<ScreenRenderer['curveDef']>, top: number, h: number, ts: number, pal: Pal) {
+  private sweep(key: string, def: ReturnType<ScreenRenderer['curveDef']>, top: number, h: number, ts: number, pal: Pal, x1 = W) {
     let st = this.strips.get(key);
     if (!st) { st = { key, lastX: 30, lastY: null, phase0: ts }; this.strips.set(key, st); this.wctx.clearRect(0, top, W, h); }
     const x0 = 30; // linker Rand (Beschriftung/Eichzacke)
-    const xw = W - x0 - 4;
+    const xw = x1 - x0 - 4;
     const pxPerS = def.mmPerS * PX_PER_MM;
     const xNow = x0 + (((ts - st.phase0) * pxPerS) % xw);
     let steps = Math.round((xNow - st.lastX + xw) % xw);
@@ -448,7 +633,7 @@ export class ScreenRenderer {
     for (let k = 1; k <= steps; k++) {
       const x = x0 + ((st.lastX - x0 + k) % xw);
       const t = ts - (steps - k) / pxPerS;
-      g.clearRect(x, top, 14, h); // Löschlücke (Breite gemessen ≈ 14 px, S. 94)
+      g.clearRect(x, top, Math.min(14, x1 - x), h); // Löschlücke (Breite gemessen ≈ 14 px, S. 94)
       const v = def.f(t);
       if (v === null) { st.lastY = null; continue; }
       const y = Math.max(top + 1, Math.min(top + h - 2, yOf(v)));

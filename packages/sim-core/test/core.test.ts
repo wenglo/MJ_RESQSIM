@@ -89,9 +89,9 @@ describe('Menüs (GAN S. 50–53)', () => {
     press(sim, 'ENC', 7000); press(sim, 'ENC', 7100); press(sim, 'ENC', 7200); // Alarme ► Grenzen
     expect(sim.device.s.overlay).toMatchObject({ k: 'config', id: 'Alarme.Grenzen' });
     press(sim, 'ENC', 7300); rot(sim, 2, 7400); // HF unten +10
-    expect(sim.device.alarms.limits.HF.low).toBe(60);
-    press(sim, 'SK5', 7500); // Abbr.
     expect(sim.device.alarms.limits.HF.low).toBe(50);
+    press(sim, 'SK5', 7500); // Abbr.
+    expect(sim.device.alarms.limits.HF.low).toBe(40);
   });
   it('gesperrte Felder nur für BETREIBER (Code 2-2-2-2)', () => {
     const sim = on();
@@ -99,6 +99,19 @@ describe('Menüs (GAN S. 50–53)', () => {
     expect(sim.device.s.overlay).toMatchObject({ k: 'pin' });
     for (let i = 0; i < 4; i++) press(sim, 'SK3', 7300 + i * 200);
     expect(sim.device.s.user).toBe('BETREIBER');
+  });
+});
+
+describe('Ansichten Mattsee', () => {
+  it('Standard ist Startansicht, Intensiv mit Stoppuhr über das Drehrad', () => {
+    const sim = on();
+    expect(sim.device.view().name).toBe('Standard');
+    sim.device.s.view = 1;
+    expect(sim.device.view().layout).toBe('right');
+    sim.device.s.focus = sim.device.focusItems().findIndex((f) => f.id === 'Stoppuhr');
+    press(sim, 'ENC', 7000); rot(sim, 1, 7100); press(sim, 'ENC', 7200);
+    expect(sim.device.s.stopwatch.running).toBe(true);
+    expect(Math.round(sim.device.stopwatchMs(9200) / 1000)).toBe(2);
   });
 });
 
@@ -129,11 +142,11 @@ describe('Physiologie', () => {
 });
 
 describe('Alarme (GAN S. 28–31, Tab. A-6)', () => {
-  it('HF > 120 nach 5 s Verzögerung, hohe Priorität; im Defi-Modus keine physiologischen Alarme', () => {
+  it('HF > 140 nach 5 s Verzögerung, hohe Priorität; im Defi-Modus keine physiologischen Alarme', () => {
     const sim = on();
-    sim.device.physio.set({ hr: 150 }, 7);
+    sim.device.physio.set({ hr: 170 }, 7);
     run(sim, 7000, 18000, 100);
-    const a = sim.device.alarms.list().find((x) => x.text === 'HF > 120/min');
+    const a = sim.device.alarms.list().find((x) => x.text === 'HF > 140/min');
     expect(a?.priority).toBe('high');
     press(sim, 'MANUAL', 18100);
     sim.device.monitor.setSensors({ pads: 'corpatch' }, 18.2);

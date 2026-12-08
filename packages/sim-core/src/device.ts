@@ -67,6 +67,8 @@ export interface DeviceState {
   nibdView: 'big' | 'trend';
   message: null | { text: string; until: number; sim?: boolean };
   qrsVolume: number; // 0 = aus
+  /** Stoppuhr-Feld der Ansicht „Intensiv“ */
+  stopwatch: { running: boolean; startedAt: number; accMs: number };
   patientName: string;
   /** Laufender Einsatz */
   einsatzNr: number;
@@ -155,12 +157,12 @@ export class Device {
   initial(): DeviceState {
     return {
       power: 'off', bootUntil: 0, mode: 'monitor', poweredOnAt: 0, colors: 'Standard', user: 'STANDARD', locked: null, demo: false,
-      view: 0, bigView: null, focus: null, overlay: null, panel: null, nibdView: 'big', message: null, qrsVolume: 0,
-      patientName: 'Mustermann', einsatzNr: 1,
+      view: 0, bigView: null, focus: null, overlay: null, panel: null, nibdView: 'big', message: null, qrsVolume: 0, stopwatch: { running: false, startedAt: 0, accMs: 0 },
+      patientName: '', einsatzNr: 1,
       defi: { energyIdx: idxOfEnergy(200), phase: 'idle', phaseSince: 0, analysisResult: null, shocks: 0, lastShockAt: null, cprTimerStart: null, sync: 'auto', syncArmedAt: null, shockLocked: false, reminderAt: null, energyByWheel: true, child: false },
       pacer: { ...PACER.defaults.value, adjust: 'intensity', on: false, paused: false, shownPlacement: false, modeMenu: false },
       metronome: { mode: 'Aus', startedAt: 0, volume: 10, lastIdx: -1 },
-      modules: { pbox: 'ir', defi: 'ir', batt: { mon: 92, pbox: 88, defi: 95 }, mains: false, adhoc: false },
+      modules: { pbox: 'ir', defi: 'ir', batt: { mon: 99, pbox: 88, defi: 95 }, mains: true, adhoc: false },
       printer: { running: false, since: 0, paper: true, jobs: [] },
       rekg: { amp: 1, filter: false, state: 'preview' }, lz: { zoom: 1 }, trendSpanMin: 0,
     };
@@ -192,7 +194,12 @@ export class Device {
   focusItems(): FocusItem[] {
     const v = this.view();
     const curves = this.s.mode === 'monitor' ? v.curves : v.curves.slice(1); // erste Defi-Kurve fest (GAN S. 71)
-    return [...v.params.map((id) => ({ kind: 'param' as const, id })), ...(v.vparams ?? []).map((id) => ({ kind: 'param' as const, id })), ...curves.map((id) => ({ kind: 'curve' as const, id }))];
+    return [...v.params.filter((id) => id !== 'Uhrzeit').map((id) => ({ kind: 'param' as const, id })), ...(v.vparams ?? []).map((id) => ({ kind: 'param' as const, id })), ...curves.map((id) => ({ kind: 'curve' as const, id }))];
+  }
+  /** Stoppuhr in ms */
+  stopwatchMs(tMs: number) {
+    const sw = this.s.stopwatch;
+    return sw.accMs + (sw.running ? tMs - sw.startedAt : 0);
   }
   defibMode() {
     return this.s.mode === 'aed' || this.s.mode === 'manual';
@@ -761,11 +768,21 @@ export class Device {
     return { kind: kind as 'param' | 'curve', id };
   }
   ctxList(o: Extract<Overlay, { k: 'ctx' }>) {
+    if (o.target === 'param:Stoppuhr') return ['Stoppuhr', this.s.stopwatch.running ? 'Stopp' : 'Start', 'Zurücksetzen'];
     return ctxItems(this.ctxTarget(o), this.cfg, this.alarms);
   }
   private ctxPress(o: Extract<Overlay, { k: 'ctx' }>, t: number) {
     const target = this.ctxTarget(o);
     const item = this.ctxList(o)[o.idx];
+    if (target.id === 'Stoppuhr' && o.idx > 0) {
+      const sw = this.s.stopwatch;
+      if (item === 'Start') { sw.running = true; sw.startedAt = t; }
+      else if (item === 'Stopp') { sw.accMs += t - sw.startedAt; sw.running = false; }
+      else { sw.accMs = 0; sw.startedAt = t; }
+      this.log.add(t, 'stopwatch', { action: item });
+      this.s.overlay = null;
+      return;
+    }
     if (o.idx === 0 || /mm\/s|^x|Auto |^0 - /.test(item)) { o.editing = !o.editing; return; }
     if (target.kind === 'param') {
       const lk = paramLimitKey(target.id);
