@@ -402,8 +402,14 @@ export class Physiology {
   }
 
   /** Mittlere Kammerfrequenz der letzten n Sekunden (für Detektion durch das Gerät). */
+  /** Auswurf vorhanden? (Puls nur bei organisiertem Rhythmus; sonst nur durch CPR) */
+  perfusing(): boolean {
+    return rhythmDef(this.state.rhythm).organized && this.state.pulse;
+  }
+
   detectedRate(t: number, windowS = 8, perfusingOnly = false): number | null {
     const s = this.state;
+    if (perfusingOnly && !rhythmDef(s.rhythm).organized) return 0;
     if (s.rhythm === 'VF') return Math.round(4.8 * 60 * 0.85); // Flimmerwellen-Zählung
     const bs = this.beatsBetween(t - windowS, t).filter((b) => b.kind !== 'Pblocked' && (!perfusingOnly || b.perfusing));
     if (bs.length < 2) return bs.length === 0 ? 0 : null;

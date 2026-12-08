@@ -128,7 +128,7 @@ export class Monitor {
     const m = this.measured;
     const ecgOk = this.leadAvailable('II') || this.leadAvailable('DE');
     // HF: aus EKG, sonst aus Pulsoximetrie (PP)
-    const perfused = p.pulse || p.cpr;
+    const perfused = this.physio.perfusing() || p.cpr;
     const ppRate = s.spo2 && perfused ? this.physio.detectedRate(t, 8, true) : null;
     if (ecgOk) {
       m.hf = this.physio.state.rhythm === 'ASY' ? 0 : this.physio.detectedRate(t, 8);
@@ -143,7 +143,7 @@ export class Monitor {
     // SpO2: Mittelung (Werkseinstellung 8 s, GAN Anhang D) – exponentiell angenähert
     const spo2Ready = s.spo2 && t - (this.sensorSince.spo2 ?? -99) > 6;
     if (spo2Ready && perfused) {
-      const target = p.cpr && !p.pulse ? Math.min(p.spo2, 75) : p.spo2;
+      const target = p.cpr && !this.physio.perfusing() ? Math.min(p.spo2, 75) : p.spo2;
       const dt = Math.max(0, Math.min(1, t - this.lastTick));
       this.spo2Avg = this.spo2Avg === null ? target : this.spo2Avg + (target - this.spo2Avg) * Math.min(1, dt / 8);
       m.spo2 = Math.round(this.spo2Avg);
@@ -214,7 +214,7 @@ export class Monitor {
     } else if (n.phase === 'deflating') {
       n.cuff = Math.max(0, n.cuff - NIBD_RATES.deflateMmHgPerS * dt);
       const p = this.physio.state;
-      const perfused = p.pulse;
+      const perfused = this.physio.perfusing();
       const sysAboveCuff = p.sys > n.initial;
       if (!perfused && n.cuff < 40) return this.nibdFinish(t, null, 'Kein NIBD-Signal');
       if (sysAboveCuff && perfused) return this.nibdFinish(t, null, 'NIBD außerhalb Meßbereich');

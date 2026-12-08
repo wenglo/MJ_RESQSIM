@@ -281,7 +281,7 @@ export class ScreenRenderer {
       case 'T2': return { text: m.t2 === null ? '--,-' : m.t2.toFixed(1).replace('.', ',') };
       case 'NIBD': {
         const n = d.monitor.nibd;
-        if (n.phase !== 'idle') return { text: `${Math.round(n.cuff)}`, sub: 'mmHg' };
+        if (n.phase !== 'idle') return { text: `${Math.round(n.cuff)}` };
         if (!n.last) return { text: '--/--', sub: '(--)', stars: 0 };
         return { text: `${n.last.sys}/${n.last.dia}`, sub: `(${n.last.map})`, stars: n.last.quality };
       }
@@ -398,7 +398,7 @@ export class ScreenRenderer {
     if (d.s.mode === 'pacer' && d.s.pacer.on && d.s.pacer.intensityMa > 0) {
       // „STIM“ blinkt bei Stimulation, steht bei eingeschaltetem, nicht stimulierendem Schrittmacher (GAN S. 87)
       const stim = d.stimulating(tMs);
-      if (!stim || Math.floor(tMs / 400) % 2 === 0) this.t('◆STIM', 50, top + 10, pal.ecg, 'bold 12px DV');
+      if (!stim || Math.floor(tMs / 400) % 2 === 0) this.t('♥◆STIM', 60, top + 10, pal.ecg, 'bold 12px DV');
     }
   }
 
@@ -743,7 +743,7 @@ export class ScreenRenderer {
     if (o?.k === 'pin') { text = `Code-Eingabe: ${'*'.repeat(o.digits.length)}_`; sim = false; }
     if (s.locked) text = s.locked === 'all' ? 'Alles gesperrt' : 'Touchscreen gesperrt';
     if (!text) return;
-    if (s.mode !== 'monitor' && !o && !sim) return; // In Therapiemodi steht der Hinweis im Panel
+    if (s.mode !== 'monitor' && (!o || o.k === 'skCtx') && !sim) return; // In Therapiemodi steht der Hinweis im Panel
     this.rect(0, LAYOUT.msg.y, W, LAYOUT.msg.h, sim ? '#5a5a5a' : BLUE);
     this.t(text, W / 2, LAYOUT.msg.y + 12, '#fff', sim ? 'bold 12px DV' : F.msg, 'center');
   }

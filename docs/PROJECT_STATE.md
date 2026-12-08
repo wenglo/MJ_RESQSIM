@@ -1,6 +1,6 @@
 # PROJECT_STATE – Projektstand MJ_RESQSIM
 
-**Stand:** 2026-12-08 · **Phase:** 1.1 Referenzanalyse (erster Durchlauf abgeschlossen) · **Code:** noch keiner (bewusst, siehe unten)
+**Stand:** 2026-12-08, 19:10 · **Phase:** M1–M7 in erster Ausbaustufe implementiert, Validierung am Original (M8) offen
 
 ## Zusammenfassung
 - Referenzunterlagen analysiert: GAN V4.3 (385 S.), Produkttraining SW 3.1 (137 Folien), Kurzanleitung Mattsee
@@ -8,7 +8,15 @@
 - **Wichtigster Befund:** Das Original hat 640 × 480 Pixel und kann Screenshots auf die CF-Karte speichern (Drucken lang). Damit sind pixelgenaue Referenzen und automatische Pixelvergleiche möglich. Zusätzlich gibt es einen eingebauten Demo-Modus für Referenzaufnahmen.
 - **Blocker für Phase 1.2:** Referenzgerät nicht identifiziert (SW-Version, Variante, Optionen, Betreiberkonfiguration) → OPEN_QUESTIONS A
 
-## Warum noch kein Code
+## Implementierungsstand (Branch `feature/c3sim-m1-prototype`)
+- **Referenzbasis:** 26 native 640×480-Screenshots und 37 weitere Bildschirmabbildungen aus der GAN, lokal in `reference/` (nicht im Git). Die Gerätesoftware nutzt DejaVu Sans; die Schrift ist eingebettet.
+- **sim-core:** `physio.ts` (14 Rhythmen, 12 Ableitungen + DE, PEA, VES, ST, Artefakte, CPR, Pacing/Capture), `monitor.ts` (Sensoren, HF/PP, SpO₂-Mittelung, NIBD-Ablauf, Trends), `alarms.ts` (Tab. A-6/A-12, Kap. 11.1), `config.ts` (17 Konfigurationsdialoge als Daten), `device.ts` (Menüs, Kontextmenüs, Dialoge, Anwenderebenen, AED nach Anhang H, Manuell/Sync, Pacer, Metronom, CPR-Timer, Module, Drucker, Einsatz, Demo).
+- **c3-device:** Renderer nach vermessenen Screenshots, Audio Engine (Alarmtöne nach Tab. A-12, Sprachansagen per Systemstimme), Instruktor-/Testoberfläche mit Referenz-Overlay.
+- **Tests:** 24 Unit-Tests (`npm test`).
+- **Bekannte Lücken / Annahmen:** Startbildschirm, Tonklang außer Alarmtönen, Sprachaufnahmen, Originalsymbole, Rastung des Drehrads, Softkey-Positionen im Pacer-Modusmenü, Auto-Grenzen-Algorithmus, NIBD-Messdauer, Layouts nicht abgebildeter Dialoge (Oximetrie, CO2, Defi, System, Patient). Alle im Code als ANNAHME markiert.
+- **Nächste Schritte:** M8 – Abgleich am Originalgerät (Verhalten, Timing, Töne), fachliche Abnahme der Rhythmen, iPad-Hardwaretest, visuelle Regressionstests gegen die GAN-Screenshots.
+
+## Ursprüngliche Begründung für den späten Code-Start
 Masterprompt §31 verlangt vor jeder Oberfläche die Referenzanalyse. Die erste belastbare Programmierarbeit (M1 unten) hängt nicht vom Referenzgerät ab und kann sofort nach Freigabe der Architektur (Q-030) beginnen.
 
 ## Entwicklungsplan mit Meilensteinen

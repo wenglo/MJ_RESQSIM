@@ -276,6 +276,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+(window as unknown as { __sim: Simulator }).__sim = sim; // für automatisierte Tests
 loadFonts().finally(() => {
   layout();
   requestAnimationFrame(frame);
