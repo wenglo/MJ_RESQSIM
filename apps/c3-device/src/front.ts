@@ -206,6 +206,9 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
   el('circle', { cx: dx + 1.5, cy: dy + 1.5, r: W.dimple.r + 0.5, fill: '#ffffff', opacity: 0.9, filter: 'url(#fDimple)' }, dg);
   el('circle', { cx: dx, cy: dy, r: W.dimple.r, fill: 'url(#gDimple)' }, dg);
   el('circle', { cx: dx + 2.2, cy: dy + 2.2, r: W.dimple.r - 3.5, fill: '#e6e6e6', opacity: 0.8, filter: 'url(#fDimple)' }, dg);
+  // Alarmleuchte: das ganze Drehrad leuchtet in der Alarmfarbe. „multiply“ färbt den weißen Knopf ein und lässt
+  // Schattierung und Mulde sichtbar.
+  el('circle', { id: 'wheelGlow', cx: W.cx, cy: W.cy, r: W.bezel, fill: 'none', 'pointer-events': 'none', style: 'mix-blend-mode:multiply' }, wg);
 
   // ── LEDs: Netz/Ladestand (am Steckersymbol) und Betriebszustand (neben Ein/Aus) ──
   for (const [id, l] of [['ledPower', LEDS.mains], ['ledState', LEDS.state]] as const) {
@@ -290,6 +293,9 @@ export function setLights(svg: SVGSVGElement, l: { mains: string | null; state: 
   const ring = svg.querySelector('#wheelRing');
   const v = l.wheel ?? 'url(#gBezel)';
   if (ring && ring.getAttribute('fill') !== v) ring.setAttribute('fill', v);
+  const glow = svg.querySelector('#wheelGlow');
+  const g = l.wheel ?? 'none';
+  if (glow && glow.getAttribute('fill') !== g) glow.setAttribute('fill', g);
 }
 
 /** Maße aller Bedienelemente in mm, bezogen auf die linke obere Ecke des sichtbaren Displays (für die Gehäusekonstruktion). */
