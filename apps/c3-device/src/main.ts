@@ -16,8 +16,8 @@ const screen = document.getElementById('screen') as HTMLCanvasElement;
 const renderer = new ScreenRenderer(screen, () => dev);
 const qs = new URLSearchParams(location.search);
 let displayOnly = qs.get('variant') === '2';
-/** Frontplatte zeigen (Betrieb ohne 3D-Gehäuse); Standard: nur Bedienelemente auf Schwarz */
-let face = qs.get('face') === '1';
+/** Frontplatte (Farben wie Original) zeigen; ?face=0 = nur Bedienelemente auf Schwarz */
+let face = qs.get('face') !== '0';
 const labels: 'en' | 'de' = qs.get('keys') === 'en' ? 'en' : 'de';
 /** Maßstabsgetreue Darstellung: ?ppi=<Pixel pro Zoll des Tablets>, z. B. 264 (iPad Pro) */
 const ppi = Number(qs.get('ppi')) || 0;
