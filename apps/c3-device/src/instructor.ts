@@ -272,9 +272,15 @@ const resetBtn = btn('↺ Patient zurücksetzen', 'chip', () => loadPreset(PRESE
 tabBar.append(h('div', { class: 'spacer' }), resetBtn);
 main.appendChild(tabBar);
 
-/** Drehregler (270°) mit Kurvenbild in der Mitte */
-function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true) {
+/**
+ * Drehregler (270°) mit Kurvenbild in der Mitte.
+ * Mit `lo` zwei Griffe auf einer gemeinsamen Skala (Blutdruck: dia … sys); der Finger greift den näheren Griff.
+ */
+function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true, lo?: NumKey) {
   const s = SPEC[k]!;
+  const sl = lo ? SPEC[lo]! : s;
+  const min = Math.min(s.min, sl.min), max = Math.max(s.max, sl.max);
+  const GAP = 5; // Mindestabstand sys – dia
   const svg = svgEl('svg', { viewBox: '0 0 200 200', class: 'dial' });
   const R = 84, A0 = 135, SW = 270;
   const pt = (deg: number, r = R) => [100 + r * Math.cos((deg * Math.PI) / 180), 100 + r * Math.sin((deg * Math.PI) / 180)];
@@ -285,35 +291,54 @@ function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true
   );
   const fill = svgEl('path', { fill: 'none', stroke: 'rgba(214,40,58,.18)', 'stroke-width': 20 });
   const mark = svgEl('path', { fill: 'none', stroke: '#d6283a', 'stroke-width': 22 });
+  const mark2 = svgEl('path', { fill: 'none', stroke: '#8f1622', 'stroke-width': 22 });
   const cur = svgEl('circle', { r: 5, fill: '#6b7178' }); // aktueller Gerätewert
+  const cur2 = svgEl('circle', { r: 5, fill: '#6b7178' });
   const clip = svgEl('clipPath', { id: `c_${k}` });
   clip.appendChild(svgEl('circle', { cx: 100, cy: 100, r: 62 }));
   const img = svgEl('image', { x: 38, y: 70, width: 124, height: 60, preserveAspectRatio: 'none', 'clip-path': `url(#c_${k})` });
   svg.append(fill, mark, cur, clip, svgEl('circle', { cx: 100, cy: 100, r: 62, fill: '#141414' }), img);
-  const frac = (v: number) => Math.max(0, Math.min(1, (v - s.min) / (s.max - s.min)));
+  if (lo) svg.append(mark2, cur2);
+  const ang = (v: number) => A0 + SW * Math.max(0, Math.min(1, (v - min) / (max - min)));
+  const thumb = (el: SVGElement, a: number) => el.setAttribute('d', arc(Math.max(A0, a - 9), Math.min(A0 + SW, a + 9)));
+  const dot = (el: SVGElement, key: NumKey) => {
+    const [cx, cy] = pt(ang(base()[key] as number));
+    el.setAttribute('cx', String(cx)); el.setAttribute('cy', String(cy));
+    el.style.display = pending(key) ? '' : 'none';
+  };
   refreshers.push(() => {
-    const v = val(k) as number;
-    const a = A0 + SW * frac(v);
-    fill.setAttribute('d', arc(A0, Math.max(A0 + 0.5, a)));
-    mark.setAttribute('d', arc(Math.max(A0, a - 9), Math.min(A0 + SW, a + 9)));
-    const [cx, cy] = pt(A0 + SW * frac(base()[k] as number), R);
-    cur.setAttribute('cx', String(cx)); cur.setAttribute('cy', String(cy));
-    cur.style.display = pending(k) ? '' : 'none';
+    const a = ang(val(k) as number);
+    const a0 = lo ? ang(val(lo) as number) : A0;
+    fill.setAttribute('d', arc(a0, Math.max(a0 + 0.5, a)));
+    thumb(mark, a);
+    dot(cur, k);
+    if (lo) { thumb(mark2, a0); dot(cur2, lo); }
     const url = wave();
     if (img.getAttribute('href') !== url) img.setAttribute('href', url);
   });
-  let dragging = false;
-  const fromEvent = (e: PointerEvent) => {
+  let drag: NumKey | null = null;
+  const valueAt = (e: PointerEvent) => {
     const r = svg.getBoundingClientRect();
     const deg = (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI;
     let rel = (deg - A0 + 720) % 360;
     if (rel > SW) rel = rel > SW + (360 - SW) / 2 ? 0 : SW;
-    setDraft(k, clamp(k, s.min + (rel / SW) * (s.max - s.min)) as P[typeof k]);
+    return min + (rel / SW) * (max - min);
   };
-  svg.addEventListener('pointerdown', (e) => { if (!enabled()) return; dragging = true; svg.setPointerCapture(e.pointerId); fromEvent(e); });
-  svg.addEventListener('pointermove', (e) => { if (dragging) fromEvent(e); });
-  svg.addEventListener('pointerup', () => { dragging = false; });
-  svg.addEventListener('pointercancel', () => { dragging = false; });
+  const apply = (key: NumKey, v: number) => {
+    if (lo && key === k) v = Math.max(v, (val(lo) as number) + GAP);
+    if (lo && key === lo) v = Math.min(v, (val(k) as number) - GAP);
+    setDraft(key, clamp(key, v) as P[typeof key]);
+  };
+  svg.addEventListener('pointerdown', (e) => {
+    if (!enabled()) return;
+    const v = valueAt(e);
+    drag = !lo ? k : Math.abs(v - (val(k) as number)) <= Math.abs(v - (val(lo) as number)) ? k : lo;
+    svg.setPointerCapture(e.pointerId);
+    apply(drag, v);
+  });
+  svg.addEventListener('pointermove', (e) => { if (drag) apply(drag, valueAt(e)); });
+  svg.addEventListener('pointerup', () => { drag = null; });
+  svg.addEventListener('pointercancel', () => { drag = null; });
   return svg;
 }
 function stepper(k: NumKey, label = '', enabled: () => boolean = () => true) {
@@ -373,7 +398,7 @@ refreshers.push(() => hfTile.classList.toggle('off', !hasRate()));
 const bpTile = h('section', { class: 'tile' },
   h('div', { class: 'head' }, h('div', { class: 'ttl' }, 'Blutdruck', h('small', {}, 'mmHg (NIBD)')),
     h('div', { class: 'vals' }, valueEl('sys'), valueEl('dia', 'val sub'), nowEl(['sys', 'dia'], (b) => `${b.sys}/${b.dia}`))),
-  h('div', { class: 'dialRow' }, dial('sys', () => waveImage('art', current())), h('div', { class: 'side' }, eye((s) => s.sensors.nibdCuff, (on) => ({ t: 'sensors', p: { nibdCuff: on } }), 'NIBD-Manschette angelegt'))),
+  h('div', { class: 'dialRow' }, dial('sys', () => waveImage('art', current()), () => true, 'dia'), h('div', { class: 'side' }, eye((s) => s.sensors.nibdCuff, (on) => ({ t: 'sensors', p: { nibdCuff: on } }), 'NIBD-Manschette angelegt'))),
   stepper('sys', 'sys'), stepper('dia', 'dia'),
 );
 // SpO2
@@ -627,7 +652,16 @@ refreshers.push(() => {
   navBadge.textContent = n ? String(n) : '';
   navBadge.style.display = n ? '' : 'none';
 });
-const phone = () => matchMedia('(max-width: 699px), (max-height: 500px)').matches;
+/**
+ * Kompakte Ansicht (Reiter Szenarien · Patient · Gerät) auf allen Touch-Geräten – auch iPad, selbst wenn Safari
+ * die Desktop-Website anfordert – und in schmalen Fenstern. Erzwingen: ?layout=compact bzw. ?layout=desktop
+ */
+const layoutParam = new URLSearchParams(location.search).get('layout');
+const compactQuery = matchMedia('(pointer: coarse), (max-width: 699px), (max-height: 500px)');
+const applyLayout = () => document.body.classList.toggle('compact', layoutParam === 'compact' || (layoutParam !== 'desktop' && (compactQuery.matches || navigator.maxTouchPoints > 1)));
+compactQuery.addEventListener('change', applyLayout);
+applyLayout();
+const phone = () => document.body.classList.contains('compact');
 /** nach Auswahl eines Zustands: Seitenleiste schließen bzw. auf dem iPhone den Entwurf zeigen */
 function afterPick() {
   document.body.classList.remove('drawer');

@@ -18,21 +18,22 @@ Local:   http://localhost:5173/
 Network: http://192.168.1.23:5173/
 ```
 - **Monitor (PC/iPad):** `http://<Network-IP>:5173/`
-  – reine Geräteansicht ohne Testpanel (Tablet): `…/?panel=0` → Frontplatte mit Display, Tasten, Drehrad und LEDs in den Farben des Originals, bildschirmfüllend (Außengehäuse kommt aus dem 3D-Druck)
-  – nur Bedienelemente auf Schwarz: `…/?panel=0&face=0`
+  – zeigt nur den Monitor (Frontplatte mit Display, Tasten, Drehrad und LEDs in den Farben des Originals), bildschirmfüllend; Außengehäuse kommt aus dem 3D-Druck. Gesteuert wird ausschließlich über die Instruktor-App.
+  – Testoberfläche für die Entwicklung (Referenz-Overlay, Front-Maße, Ereignisprotokoll): `…/?dev=1`
+  – nur Bedienelemente auf Schwarz: `…/?face=0`
   – Tasten sind deutsch beschriftet (Manuell/Laden/Einsatz); englisch wie im Referenzbild (Energy/Charge/Browser): `&keys=en`
   – maßstabsgetreu in mm (für die Gehäusekonstruktion): `&ppi=264` (Pixeldichte des Tablets, z. B. iPad Pro 12,9″/13″ = 264). Benötigt ca. 234 × 167 mm Bildfläche.
-  – Maße aller Bedienelemente in mm (Ursprung = Display oben links): Testpanel ► Darstellung / Ton ► „Front-Maße (mm) als JSON“
-  – nur Display (Variante 2): `…/?panel=0&variant=2`
+  – Maße aller Bedienelemente in mm (Ursprung = Display oben links): `?dev=1` ► Darstellung / Ton ► „Front-Maße (mm) als JSON“
+  – nur Display (Variante 2): `…/?variant=2`
 - **Instruktor (Handy, gleiches WLAN):** `http://<Network-IP>:5173/instructor.html`
 
 Windows fragt beim ersten Start evtl. nach der Firewall-Freigabe für Node.js → „Private Netzwerke“ erlauben.
 Ton: Browser geben Audio erst nach dem ersten Tastendruck am Gerät frei (Einschalten genügt).
 
 ## Instruktor-App (Tablet/Handy)
-`http://<Network-IP>:5173/instructor.html` – für Tablet quer optimiert, auf dem Handy untereinander.
+`http://<Network-IP>:5173/instructor.html` – auf iPad und iPhone (alle Touch-Geräte) kompakte Ansicht mit Reitern **Szenarien · Patient · Gerät**; am PC drei Spalten. Erzwingen: `?layout=compact` bzw. `?layout=desktop`. Die vier Regler stehen im Raster (iPad quer: 4 nebeneinander, sonst 2 × 2).
 - **Links – Szenario-Zustände:** Vorlagen (Tachykardie, Hypoxie, AV-Block III°, VT, VF, Asystolie, PEA, ROSC …) und eigene Zustände (＋ speichern, ✎ löschen). Antippen lädt den Zustand als **Entwurf**.
-- **Mitte – Vitalparameter:** Kacheln mit Drehregler (am Ring ziehen) und −/+ (gedrückt halten = schnell). Rhythmus über ♥/⇄, Puls tastbar/PEA per Chip. 👁 = Sensor angelegt (wirkt sofort). „Erweitert“: VES, ST-Hebung, Artefakte, Pacing-Schwelle, Reaktion auf Schock.
+- **Mitte – Vitalparameter:** Kacheln mit Drehregler (am Ring ziehen; Blutdruck mit zwei Griffen – dunkel = diastolisch, rot = systolisch, der Finger greift den näheren) und −/+ (gedrückt halten = schnell). Rhythmus über ♥/⇄, Puls tastbar/PEA per Chip. 👁 = Sensor angelegt (wirkt sofort). „Erweitert“: VES, ST-Hebung, Artefakte, Pacing-Schwelle, Reaktion auf Schock.
 - Geänderte Werte sind **gelb** markiert („aktuell …“ zeigt den Gerätewert). **Senden** übernimmt den Entwurf mit der eingestellten **Übergangszeit** (Sofort … 2 min, Werte laufen linear); **Verwerfen** verwirft ihn.
 - **Rechts:** Ereignisse vom Gerät (Schocks, Analysen, Alarme, Moduswechsel, Marker), Sensoren/Kabel, Gerät/Module. **Reanimation** (HLW, VF, pVT, Asystolie, PEA, ROSC) wirkt sofort.
 - **Unten:** Szenariozeit (antippen = Start/Stopp), Alarm am Gerät, Marker.

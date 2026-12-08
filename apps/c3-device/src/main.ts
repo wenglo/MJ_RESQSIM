@@ -23,7 +23,9 @@ const labels: 'en' | 'de' = qs.get('keys') === 'en' ? 'en' : 'de';
 /** Maßstabsgetreue Darstellung: ?ppi=<Pixel pro Zoll des Tablets>, z. B. 264 (iPad Pro) */
 const ppi = Number(qs.get('ppi')) || 0;
 const wrap = document.getElementById('deviceWrap')!;
-if (qs.get('panel') === '0') document.body.classList.add('kiosk');
+/** Nur der Monitor, bildschirmfüllend. Testoberfläche zur Entwicklung: ?dev=1 */
+const devMode = qs.get('dev') === '1';
+if (!devMode) document.body.classList.add('kiosk');
 const printer = new PrinterView(wrap, () => dev, screen);
 
 // ───────── Schriften (DejaVu, eingebettet → offline und auf allen Geräten gleich) ─────────
@@ -155,77 +157,90 @@ window.addEventListener('keyup', (e) => {
   if (c) up(c, 'keyboard');
 });
 
-// ───────── Instruktor-/Testoberfläche (lokal) und Netzwerk-Instruktor ─────────
-const params = new URLSearchParams(location.search);
-const devEl = document.getElementById('dev')!;
-if (params.get('panel') === '0') devEl.remove();
+// ───────── Netzwerk-Instruktor; Testoberfläche nur für die Entwicklung (?dev=1) ─────────
 const localApi = {
   get: () => snapshot(dev),
-  send: (c: Command) => { applyCommand(dev, c, now()); panel.refresh(); },
+  send: (c: Command) => { applyCommand(dev, c, now()); refreshPanel(); },
 };
-const panel = buildPanel(devEl, localApi);
-const { section, h } = panel;
+let refreshPanel = () => {};
+let netStatus = (_text: string) => {};
+const logLines: ((e: { t: number; type: string; data?: Record<string, unknown> }) => void)[] = [];
 
-const loc = section('Darstellung / Ton', false);
-const addChk = (label: string, get: () => boolean, set: (v: boolean) => void) => {
-  const inp = h('input', { type: 'checkbox' }) as HTMLInputElement;
-  inp.checked = get();
-  inp.addEventListener('change', () => set(inp.checked));
-  loc.appendChild(h('label', { class: 'chk' }, inp, label));
-};
-addChk('Ton an', () => audio.enabled, (v) => { audio.enabled = v; });
-addChk('Variante 2 – nur Display', () => displayOnly, (v) => { displayOnly = v; layout(); });
-addChk('Frontplatte zeigen (ohne 3D-Gehäuse)', () => face, (v) => { face = v; layout(); });
-const geoBtn = h('button', {}, 'Front-Maße (mm) als JSON');
-geoBtn.addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(frontGeometryMm(), null, 2)], { type: 'application/json' });
-  (h('a', { download: 'c3sim-front-geometrie-mm.json', href: URL.createObjectURL(blob) }) as HTMLAnchorElement).click();
-});
-loc.appendChild(geoBtn);
+function buildDevTools() {
+  const devEl = document.createElement('aside');
+  devEl.id = 'dev';
+  devEl.innerHTML = '<h2>Instruktor- / Testoberfläche</h2><p class="note">Nur für die Entwicklung (?dev=1). Steuert den simulierten Patienten, Sensoren und Module.</p>';
+  document.body.appendChild(devEl);
+  const panel = buildPanel(devEl, localApi);
+  refreshPanel = () => panel.refresh();
+  const { section, h } = panel;
 
-const ref = section('Referenzvergleich', false);
-ref.appendChild(h('p', { class: 'note' }, 'Original-Screenshot (640×480, z. B. aus reference/gan-screenshots) halbtransparent über das Display legen.'));
-const file = h('input', { type: 'file', accept: 'image/*' }) as HTMLInputElement;
-const overlayImg = h('img', { id: 'refOverlay' }) as HTMLImageElement;
-document.getElementById('deviceWrap')!.appendChild(overlayImg);
-file.addEventListener('change', () => { const f = file.files?.[0]; if (f) overlayImg.src = URL.createObjectURL(f); });
-ref.appendChild(file);
-const op = h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: '0.5' }) as HTMLInputElement;
-op.addEventListener('input', () => { overlayImg.style.opacity = op.value; });
-ref.appendChild(h('label', {}, h('span', {}, 'Deckkraft'), op));
-const saveBtn = h('button', {}, 'Display als PNG speichern');
-saveBtn.addEventListener('click', () => (h('a', { download: `c3sim-${Date.now()}.png`, href: screen.toDataURL('image/png') }) as HTMLAnchorElement).click());
-ref.appendChild(saveBtn);
+  const loc = section('Darstellung / Ton', false);
+  const addChk = (label: string, get: () => boolean, set: (v: boolean) => void) => {
+    const inp = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    inp.checked = get();
+    inp.addEventListener('change', () => set(inp.checked));
+    loc.appendChild(h('label', { class: 'chk' }, inp, label));
+  };
+  addChk('Ton an', () => audio.enabled, (v) => { audio.enabled = v; });
+  addChk('Variante 2 – nur Display', () => displayOnly, (v) => { displayOnly = v; layout(); });
+  addChk('Frontplatte zeigen (ohne 3D-Gehäuse)', () => face, (v) => { face = v; layout(); });
+  const geoBtn = h('button', {}, 'Front-Maße (mm) als JSON');
+  geoBtn.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(frontGeometryMm(), null, 2)], { type: 'application/json' });
+    (h('a', { download: 'c3sim-front-geometrie-mm.json', href: URL.createObjectURL(blob) }) as HTMLAnchorElement).click();
+  });
+  loc.appendChild(geoBtn);
 
-const keys = section('Tastatur', false);
-keys.appendChild(h('table', {}, ...[['O', 'Ein/Aus (≥ 8 s Notaus)'], ['A / N', 'AED / Analyse'], ['U / L / S', 'Manuell / Laden / Schock (halten)'], ['M / P', 'Monitor (lang: Farben) / Pacer'], ['X / V', 'Alarm (lang: Alarm AUS) / Ereignis (lang: Liste)'], ['E / D', 'Einsatz (lang: Übersicht) / Drucken (lang: Screenshot)'], ['← → / Mausrad', 'Drehrad drehen'], ['Enter / Leertaste', 'Drehrad drücken'], ['Backspace / H', 'Zurück / Home (lang: Sperre)'], ['1 … 7', 'Softkeys']].map(([k, d]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, d)))));
+  const ref = section('Referenzvergleich', false);
+  ref.appendChild(h('p', { class: 'note' }, 'Original-Screenshot (640×480, z. B. aus reference/gan-screenshots) halbtransparent über das Display legen.'));
+  const file = h('input', { type: 'file', accept: 'image/*' }) as HTMLInputElement;
+  const overlayImg = h('img', { id: 'refOverlay' }) as HTMLImageElement;
+  wrap.appendChild(overlayImg);
+  file.addEventListener('change', () => { const f = file.files?.[0]; if (f) overlayImg.src = URL.createObjectURL(f); });
+  ref.appendChild(file);
+  const op = h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: '0.5' }) as HTMLInputElement;
+  op.addEventListener('input', () => { overlayImg.style.opacity = op.value; });
+  ref.appendChild(h('label', {}, h('span', {}, 'Deckkraft'), op));
+  const saveBtn = h('button', {}, 'Display als PNG speichern');
+  saveBtn.addEventListener('click', () => (h('a', { download: `c3sim-${Date.now()}.png`, href: screen.toDataURL('image/png') }) as HTMLAnchorElement).click());
+  ref.appendChild(saveBtn);
 
-const net = section('Instruktor per Handy', false);
-const netState = h('p', { class: 'note' }, location.protocol === 'file:' ? 'Nur verfügbar, wenn die Seite über „npm run dev“ geöffnet wird.' : 'Verbinde …');
-net.appendChild(netState);
-net.appendChild(h('p', {}, 'Auf dem Handy (gleiches WLAN) öffnen: ', h('b', {}, `${location.protocol}//${location.hostname === 'localhost' ? '<IP dieses PCs>' : location.hostname}:${location.port}/instructor.html`)));
+  const keys = section('Tastatur', false);
+  keys.appendChild(h('table', {}, ...[['O', 'Ein/Aus (≥ 8 s Notaus)'], ['A / N', 'AED / Analyse'], ['U / L / S', 'Manuell / Laden / Schock (halten)'], ['M / P', 'Monitor (lang: Farben) / Pacer'], ['X / V', 'Alarm (lang: Alarm AUS) / Ereignis (lang: Liste)'], ['E / D', 'Einsatz (lang: Übersicht) / Drucken (lang: Screenshot)'], ['← → / Mausrad', 'Drehrad drehen'], ['Enter / Leertaste', 'Drehrad drücken'], ['Backspace / H', 'Zurück / Home (lang: Sperre)'], ['1 … 7', 'Softkeys']].map(([k, d]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, d)))));
 
-const prn = section('Virtueller Drucker', false);
-const prnList = h('div', { class: 'log' });
-prn.appendChild(prnList);
-const logSec = section('Ereignisprotokoll', false);
-const logEl = h('div', { class: 'log' });
-logSec.appendChild(logEl);
+  const net = section('Instruktor per Handy', false);
+  const netState = h('p', { class: 'note' }, location.protocol === 'file:' ? 'Nur verfügbar, wenn die Seite über „npm run dev“ geöffnet wird.' : 'Verbinde …');
+  net.appendChild(netState);
+  net.appendChild(h('p', {}, 'Auf dem Handy (gleiches WLAN) öffnen: ', h('b', {}, `${location.protocol}//${location.hostname === 'localhost' ? '<IP dieses PCs>' : location.hostname}:${location.port}/instructor.html`)));
+  netStatus = (text) => { netState.textContent = text; };
+
+  const prn = section('Virtueller Drucker', false);
+  const prnList = h('div', { class: 'log' });
+  prn.appendChild(prnList);
+  const logSec = section('Ereignisprotokoll', false);
+  const logEl = h('div', { class: 'log' });
+  logSec.appendChild(logEl);
+  logLines.push((e) => {
+    logEl.prepend(h('div', {}, `${(e.t / 1000).toFixed(1).padStart(7)}s  ${e.type}${e.data ? ' ' + JSON.stringify(e.data) : ''}`));
+    while (logEl.childElementCount > 300) logEl.lastElementChild!.remove();
+    if (e.type === 'print') prnList.prepend(h('div', {}, `${new Date().toLocaleTimeString()}  ${String(e.data?.kind)}  ${String(e.data?.detail ?? '')}`));
+  });
+}
+if (devMode) buildDevTools();
+
 dev.log.onEvent((e) => {
-  logEl.prepend(h('div', {}, `${(e.t / 1000).toFixed(1).padStart(7)}s  ${e.type}${e.data ? ' ' + JSON.stringify(e.data) : ''}`));
-  while (logEl.childElementCount > 300) logEl.lastElementChild!.remove();
   if (e.type === 'print') printer.add(String(e.data?.kind), String(e.data?.detail ?? ''), e.t);
-  if (e.type === 'print') prnList.prepend(h('div', {}, `${new Date().toLocaleTimeString()}  ${String(e.data?.kind)}  ${String(e.data?.detail ?? '')}`));
+  for (const f of logLines) f(e);
 });
 
-// Netzwerk: Befehle vom Handy annehmen, Zustand regelmäßig melden
-let instructors = 0;
+// Netzwerk: Befehle vom Instruktor annehmen, Zustand regelmäßig melden
 const link = connect('device', (m) => {
   const msg = m as { cmd?: Command; peers?: number };
-  if (msg.cmd) { applyCommand(dev, msg.cmd, now()); panel.refresh(); }
-  if (typeof msg.peers === 'number') { instructors = msg.peers; netState.textContent = `Verbunden · ${instructors} Instruktor-Gerät(e)`; }
-}, (ok) => { netState.textContent = ok ? 'Verbunden · warte auf Instruktor' : 'Kein Relay erreichbar (npm run dev?)'; });
-setInterval(() => { link.send({ snapshot: snapshot(dev) }); panel.refresh(); }, 500);
+  if (msg.cmd) { applyCommand(dev, msg.cmd, now()); refreshPanel(); }
+  if (typeof msg.peers === 'number') netStatus(`Verbunden · ${msg.peers} Instruktor-Gerät(e)`);
+}, (ok) => netStatus(ok ? 'Verbunden · warte auf Instruktor' : 'Kein Relay erreichbar (npm run dev?)'));
+setInterval(() => { link.send({ snapshot: snapshot(dev) }); refreshPanel(); }, 500);
 
 // ───────── Hauptschleife ─────────
 function frame() {

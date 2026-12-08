@@ -172,64 +172,97 @@
     .rcard.on { border-color: var(--red); }
     .rcard img { display: block; width: 100%; height: 58px; border-radius: 4px; background: #111; object-fit: cover; margin-bottom: 6px; }
     .rcard small { display: block; color: var(--muted); }
-    /* Umschalter (nur iPhone) und Szenario-Knopf (nur iPad hoch) */
+    /* Umschalter und Szenario-Knopf (nur kompakte Ansicht bzw. schmales Fenster) */
     #nav, #drawerBtn, #scrim { display: none; }
     #drawerBtn { border: 0; background: var(--bar2); color: #fff; border-radius: 8px; padding: 8px 12px; font-size: 15px; white-space: nowrap; }
 
-    /* ── iPad quer, kleinere Modelle (1024–1180 px) ── */
+    /* ── Desktop, kleinere Fenster (1024–1180 px) ── */
     @media (max-width: 1180px) {
-      body { grid-template-columns: 250px minmax(0, 1fr) 280px; }
-      .grid4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      body:not(.compact) { grid-template-columns: 250px minmax(0, 1fr) 280px; }
+      body:not(.compact) .grid4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       #bottom .alarmBox { max-width: 170px; }
       #scenarioPill { max-width: 280px; }
     }
 
-    /* ── iPad hoch (700–1023 px): Patient + Geräte-Spalte, Szenarien als Seitenleiste ── */
-    @media (max-width: 1023px) and (min-width: 700px) and (min-height: 501px) {
-      body { grid-template-columns: minmax(0, 1fr) 290px; grid-template-areas: "top top" "main right" "bottom bottom"; }
-      #drawerBtn { display: block; }
-      #left { position: fixed; z-index: 20; left: 0; top: 0; bottom: 0; width: min(340px, 85vw); padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left);
+    /* ── Desktop, schmales Fenster (700–1023 px): Patient + Geräte-Spalte, Szenarien als Seitenleiste ── */
+    @media (max-width: 1023px) {
+      body:not(.compact) { grid-template-columns: minmax(0, 1fr) 290px; grid-template-areas: "top top" "main right" "bottom bottom"; }
+      body:not(.compact) #drawerBtn { display: block; }
+      body:not(.compact) #left { position: fixed; z-index: 20; left: 0; top: 0; bottom: 0; width: min(340px, 85vw);
         transform: translateX(-105%); transition: transform .22s ease; box-shadow: 4px 0 24px rgba(0,0,0,.25); border-right: 0; }
-      body.drawer #left { transform: none; }
-      #scrim { position: fixed; inset: 0; z-index: 19; background: rgba(20,22,25,.4); }
-      body.drawer #scrim { display: block; }
+      body.drawer:not(.compact) #left { transform: none; }
+      body:not(.compact) #scrim { position: fixed; inset: 0; z-index: 19; background: rgba(20,22,25,.4); }
+      body.drawer:not(.compact) #scrim { display: block; }
       .brand small, #devPill span:not(.alarm) { display: none; }
       #scenarioPill { max-width: none; }
-      .grid4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      body:not(.compact) .grid4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       #bottom .alarmBox { display: none; }
     }
 
-    /* ── iPhone hoch und quer: eine Ansicht zur Zeit ── */
+    /* ── Kompakte Ansicht (iPad, iPhone, alle Touch-Geräte): eine Ansicht zur Zeit ── */
+    body.compact { grid-template-columns: minmax(0, 1fr); grid-template-rows: 54px 50px minmax(0, 1fr) auto; grid-template-areas: "top" "nav" "content" "bottom";
+      padding-left: 0; padding-right: 0; }
+    body.compact #top { padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); gap: 8px; }
+    body.compact .brand small { display: none; }
+    body.compact #nav { grid-area: nav; display: flex; gap: 4px; padding: 5px max(8px, env(safe-area-inset-right)) 5px max(8px, env(safe-area-inset-left)); background: var(--bar2); }
+    body.compact #nav button { flex: 1; border: 0; border-radius: 7px; background: transparent; color: #c9ced4; font-size: 16px; font-weight: 500; position: relative; }
+    body.compact #nav button.on { background: #fff; color: var(--ink); font-weight: 600; }
+    body.compact #nav button .badge { position: absolute; top: 3px; right: 10px; background: var(--amber); color: #3a3000; border-radius: 9px; font-size: 11px; padding: 0 5px; }
+    body.compact #left, body.compact #main, body.compact #right { grid-area: content; border: 0; overflow: auto; -webkit-overflow-scrolling: touch; min-height: 0;
+      padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+    body.compact #main { padding: 10px max(10px, env(safe-area-inset-right)) 14px max(10px, env(safe-area-inset-left)); }
+    body.compact:not([data-view=left]) #left, body.compact:not([data-view=main]) #main, body.compact:not([data-view=right]) #right { display: none; }
+    body.compact #right { display: flex; }
+    body.compact #rightBody { overflow: visible; flex: none; }
+    body.compact #right .cpr { order: -1; }
+    body.compact .cprBtns { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    body.compact .colHead { height: 46px; }
+    /* Szenarien als Kachelraster, Vitalwerte immer 2 × 2 */
+    body.compact .cards { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+    body.compact .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    body.compact .dial { max-width: 230px; }
+    body.compact #sheet { place-items: end stretch; }
+    body.compact #sheet .box { width: 100%; max-height: 92dvh; border-radius: 14px 14px 0 0; padding: 14px max(12px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+    body.compact #bottom { padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+    /* iPad quer: die vier Regler nebeneinander, damit alle ohne Scrollen sichtbar sind */
+    @media (orientation: landscape) and (min-width: 900px) and (min-height: 600px) {
+      body.compact .grid2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
+    /* ── iPhone (schmal oder quer): Leisten und Kacheln verdichten ── */
     @media (max-width: 699px), (max-height: 500px) {
-      body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px 46px minmax(0, 1fr) auto; grid-template-areas: "top" "nav" "content" "bottom";
-        padding-left: 0; padding-right: 0; }
-      #top { padding: 0 max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); gap: 8px; }
-      .brand { font-size: 16px; } .brand i { width: 26px; height: 26px; } .brand small { display: none; }
+      body.compact { grid-template-rows: 48px 46px minmax(0, 1fr) auto; }
+      .brand { font-size: 16px; } .brand i { width: 26px; height: 26px; }
       #scenarioPill, #devPill span:not(.alarm), #connText { display: none; }
       #devPill { padding: 6px 10px; }
       #devPill .alarm { max-width: 38vw; }
-      #nav { grid-area: nav; display: flex; gap: 4px; padding: 5px max(8px, env(safe-area-inset-right)) 5px max(8px, env(safe-area-inset-left)); background: var(--bar2); }
-      #nav button { flex: 1; border: 0; border-radius: 7px; background: transparent; color: #c9ced4; font-size: 15px; font-weight: 500; position: relative; }
-      #nav button.on { background: #fff; color: var(--ink); font-weight: 600; }
-      #nav button .badge { position: absolute; top: 2px; right: 8px; background: var(--amber); color: #3a3000; border-radius: 9px; font-size: 11px; padding: 0 5px; }
-      #left, #main, #right { grid-area: content; border: 0; overflow: auto; -webkit-overflow-scrolling: touch; min-height: 0;
-        padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-      #main { padding: 8px max(8px, env(safe-area-inset-right)) 12px max(8px, env(safe-area-inset-left)); }
-      body:not([data-view=left]) #left, body:not([data-view=main]) #main, body:not([data-view=right]) #right { display: none; }
-      #right { display: flex; }
-      #rightBody { overflow: visible; flex: none; }
-      #right .cpr { order: -1; }
-      .cprBtns { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      #nav button { font-size: 15px !important; }
+      #main { padding: 8px max(6px, env(safe-area-inset-right)) 12px max(6px, env(safe-area-inset-left)) !important; }
       .round i { width: 48px; height: 48px; }
       .round { font-size: 11px; }
-      .colHead { height: 44px; }
       .tabs button { padding: 10px 14px; }
-      .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid2 { gap: 6px; }
+      .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px; }
       .row { grid-template-columns: 1fr 1.2fr 56px; }
-      /* Aktionsleiste: Uhr · Übergang · Verwerfen · Senden, Beschriftungen von Marker/Verwerfen nur als Symbol */
-      #bottom { height: auto; min-height: 60px; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+      /* Vital-Kacheln im 2 × 2-Raster: schmaler Rand, kleinere Tasten */
+      .tile { padding: 8px; min-height: 0; }
+      .tile .ttl { font-size: 15px; }
+      .tile .ttl small { font-size: 11px; }
+      .tile .val { font-size: 22px; }
+      .tile .val.sub { font-size: 17px; }
+      .tile .now { font-size: 11px; }
+      .dialRow { gap: 4px; }
+      .sq { width: 34px; height: 34px; font-size: 16px; }
+      .side { gap: 4px; }
+      .steps { gap: 4px; }
+      .steps button { width: 40px; height: 36px; font-size: 20px; }
+      .steps span { font-size: 12px; }
+      .rhythmBtn { font-size: 12px; padding: 5px 7px; }
+      .chip { font-size: 12px; padding: 5px 8px; }
+      /* Aktionsleiste: Uhr · Übergang · Verwerfen · Senden, Marker/Verwerfen nur als Symbol */
+      #bottom { min-height: 60px; }
       #bottom > * { padding: 6px 8px; }
-      #bottom .alarmBox { display: none; }
       #bottom .clock { min-width: 0; }
       #bottom .clock small { font-size: 11px; }
       #bottom .clock b { font-size: 15px; }
@@ -239,22 +272,16 @@
       #markerBtn, #discard { font-size: 0 !important; min-width: 44px; }
       #markerBtn i, #discard i { font-size: 20px; }
       #send { min-width: 92px; }
-      /* Rhythmusauswahl als Vollbild-Blatt */
-      #sheet { place-items: end stretch; }
-      #sheet .box { width: 100%; max-height: 92dvh; border-radius: 14px 14px 0 0; padding: 14px max(12px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
       .rgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
     }
     @media (max-width: 640px) {
-      .grid2 { grid-template-columns: minmax(0, 1fr); }
-      .cprBtns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .dial { max-width: 170px; }
+      .cprBtns { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
     }
-    /* iPhone quer: wenig Höhe → Kopf und Leisten flacher, Kacheln nebeneinander */
+    /* iPhone quer: wenig Höhe → Kopf und Leisten flacher */
     @media (max-height: 500px) {
-      body { grid-template-rows: 40px 40px minmax(0, 1fr) auto; }
+      body.compact { grid-template-rows: 40px 40px minmax(0, 1fr) auto; }
       #bottom { min-height: 50px; }
-      .dial { max-width: 140px; }
-      .tile { min-height: 0; }
+      .dial { max-width: 150px !important; }
     }
   </style>
 </head>
