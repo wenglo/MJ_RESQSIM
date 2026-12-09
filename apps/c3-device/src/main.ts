@@ -1,4 +1,4 @@
-import { ControlId, InputSource, Simulator } from '@resqsim/sim-core';
+import { ALARM_LED, ControlId, InputSource, Simulator } from '@resqsim/sim-core';
 import { applyCommand, Command, connect, snapshot, tickTrend } from './control';
 import { buildPanel } from './panel';
 import { FONTS } from './assets/fonts';
@@ -73,6 +73,7 @@ let rot = 0;
 function rotate(delta: number, source: InputSource) {
   audio.unlock();
   sim.feed({ kind: 'rotate', delta, t: now(), source });
+  if (dev.s.power === 'on') audio.click(); // Rastklick (mechanisch, Aufnahme Drehrad)
   rot += delta * (360 / DETENTS); // Mulde springt rastend weiter
   setWheelAngle(svg, rot);
   if (source === 'touch') navigator.vibrate?.(4); // spürbares Einrasten, wo unterstützt
@@ -258,16 +259,20 @@ function frame() {
   sim.tick(t);
   tickTrend(dev, t);
   for (const c of dev.cues.splice(0)) audio.play(c);
-  audio.sync({ ready: dev.s.power === 'on' && dev.s.defi.phase === 'ready', charging: dev.s.defi.phase === 'charging' });
+  audio.sync({
+    ready: dev.s.power === 'on' && dev.s.defi.phase === 'ready',
+    charging: dev.s.power === 'on' && dev.isCharging() && !!dev.cfg.get(dev.s.mode === 'aed' ? 'Defi.Einstellungen.chargeToneAed' : 'Defi.Einstellungen.chargeToneMan'),
+    pumping: dev.s.power === 'on' && dev.monitor.nibd.phase === 'inflating',
+    printing: printer.feeding(),
+  });
   renderer.draw(t);
   printer.tick(t);
   // Drehrad-Alarmleuchte und Status-LED (GAN S. 30, Tab. A-12)
   const top = dev.alarms.topActive();
   let led = 'none';
   if (top && dev.s.power === 'on') {
-    const hz = top.priority === 'high' ? 2 : top.priority === 'medium' ? 0.5 : 0;
-    const on = hz === 0 || (t / 1000 * hz) % 1 < 0.4;
-    led = on ? (top.priority === 'high' ? '#ff1010' : top.priority === 'medium' ? '#ffd000' : '#30e0e0') : 'none';
+    const l = ALARM_LED[top.priority];
+    led = t % l.periodMs < l.onMs ? l.color : 'none';
   }
   setLights(svg, {
     wheel: led === 'none' ? null : led,

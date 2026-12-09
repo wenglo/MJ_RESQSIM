@@ -28,10 +28,10 @@ type Pal = Record<'cpr' | 'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' | 'hf' |
  * (Umschalten: Monitor-Taste lang). Linien hellblau, Softkey-Leiste dunkelblau bzw. cyan.
  */
 const PAL: Record<'Standard' | 'Invertiert' | 'Nacht', Pal> = {
-  Standard: { cpr: '#2f7fa8', bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#0b3cc0', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#0b3cc0', bar: '#0a2a9a', barText: '#ffffff', focus: '#ffdb3a', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ffa600', dlgBg: '#dedbde', temp: '#000000' },
-  Invertiert: { cpr: '#7fd0f0', bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#0b3c9e', focus: '#ffdb3a', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ffa600', dlgBg: '#dedbde', temp: '#ffffff' },
+  Standard: { cpr: '#2f7fa8', bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#061e74', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#061e74', bar: '#061e74', barText: '#ffffff', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#000000' },
+  Invertiert: { cpr: '#7fd0f0', bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#0b3c9e', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#ffffff' },
   // Nacht (NVG) – nicht abgebildet, gedimmt abgeleitet (ANNAHME)
-  Nacht: { cpr: '#5a8aa0', bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#805000', dlgBg: '#303030', temp: '#a0a0a0' },
+  Nacht: { cpr: '#5a8aa0', bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#804000', dlgBg: '#303030', temp: '#a0a0a0' },
 };
 const RED = '#c50000';
 const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
@@ -131,6 +131,11 @@ export class ScreenRenderer {
     c.textAlign = 'right';
     c.textBaseline = 'alphabetic';
     c.fillText(s, 0, digitH / 2);
+    // etwas kräftiger als DejaVu Bold (Abgleich Foto): Kontur in derselben Farbe
+    c.strokeStyle = color;
+    c.lineWidth = Math.max(0.8, digitH * 0.045);
+    c.lineJoin = 'round';
+    c.strokeText(s, 0, digitH / 2);
     c.restore();
   }
 
@@ -260,7 +265,7 @@ export class ScreenRenderer {
   // ─────────── Status-/Alarmzeile (S. 39 Bild 4-2, S. 29 Bild 3-16) ───────────
   private drawStatus(d: Device, pal: Pal, tMs: number) {
     const s = d.s;
-    const alarms = [...d.alarms.list(), ...d.moduleAlarms()];
+    const alarms = d.alarms.list(); // enthält die Modul-Systemalarme (quittierbar)
     const top = alarms.find((a) => a.active && !a.acknowledged) ?? null;
     this.rect(0, 0, W, 25, pal.statusBg);
     const fg = pal.statusFg;
@@ -665,15 +670,27 @@ export class ScreenRenderer {
     const mvSpan = 94 / (10 * PX_PER_MM * amp); // Zeilenhöhe in mV
     // CPR-Kurve: Kompressionstiefe nach unten, Zielbereich 5,0–6,0 cm gestrichelt (Foto Mattsee)
     if (id === 'CPR') return { label: 'CPR', f: (t) => { const v = mon.cprDepth(t); return v === null ? null : -v; }, min: -6.75, max: 0, mmPerS: speed('EKG.Einstellungen.speed'), color: 'cpr', ecg: false, depth: [5, 6] };
-    if (id === 'Pleth') return { label: 'Pleth', f: (t) => mon.pleth(t), min: -0.1, max: 1.35, mmPerS: speed('Oximetrie.Einstellungen.speed'), color: 'pleth', ecg: false };
+    if (id === 'Pleth') {
+      // Talpunkte der Pulskurve auf die strichlierte Grundlinie legen: tiefster Wert der letzten 1,5 s abziehen
+      let floor: number | null = null;
+      const f = (t: number) => {
+        const v = mon.pleth(t);
+        if (v === null) return null;
+        if (floor === null) { floor = v; for (let k = 1; k <= 20; k++) floor = Math.min(floor, mon.pleth(t - k * 0.075) ?? floor); }
+        return v - floor;
+      };
+      return { label: 'Pleth', f, min: -0.1, max: 1.35, mmPerS: speed('Oximetrie.Einstellungen.speed'), color: 'pleth', ecg: false };
+    }
     if (id === 'CO2') {
       const sc = String(d.cfg.get('CO2.Einstellungen.scale')).split(' - ').map(Number);
       return { label: 'CO2', f: (t) => mon.co2(t), min: 0, max: (sc[1] || 60) * 1.15, mmPerS: speed('CO2.Einstellungen.speed'), color: 'co2', ecg: false, fill: true, scale: [0, sc[1] === 60 ? 30 : Math.round((sc[1] || 60) / 2)] };
     }
     let lead: Lead = id as Lead;
     let label = id;
-    if (id === 'II/DE') { lead = mon.autoLead(); label = lead === 'DE' ? 'DEauto' : 'IIauto'; if (d.s.mode === 'monitor' && lead === 'II') label = 'II'; if (!mon.leadAvailable('II')) label = 'DEauto'; } // ohne EKG-Quelle: „DEauto“ (Foto Mattsee)
-    return { label, f: (t) => mon.ecg(lead, t), min: -mvSpan * 0.42, max: mvSpan * 0.58, mmPerS: speed('EKG.Einstellungen.speed'), color: 'ecg', ecg: true };
+    // Auto II/DE (Standard beim Start): Beschriftung zeigt immer die automatisch gewählte Ableitung, auch im Monitor-Modus
+    if (id === 'II/DE') { lead = mon.autoLead(); label = lead === 'DE' ? 'DEauto' : 'IIauto'; if (!mon.leadAvailable('II')) label = 'DEauto'; } // ohne EKG-Quelle: „DEauto“ (Foto Mattsee)
+    // isoelektrische Linie in der Zeilenmitte: liegt auf der strichlierten Linie (wie ohne Signal, Foto Mattsee)
+    return { label, f: (t) => mon.ecg(lead, t), min: -mvSpan * 0.5, max: mvSpan * 0.5, mmPerS: speed('EKG.Einstellungen.speed'), color: 'ecg', ecg: true };
   }
 
   private drawCurves(d: Device, pal: Pal, tMs: number, y0: number, y1: number, x1 = W) {
@@ -690,6 +707,7 @@ export class ScreenRenderer {
       const def = this.curveDef(d, id);
       const focused = d.s.focus !== null && items[d.s.focus]?.kind === 'curve' && items[d.s.focus].id === id;
       if (focused) this.rect(0, top, x1, h, pal.focus);
+      this.dashedBase(def, top, h, pal, x1);
       this.sweep(`${id}#${i}`, def, top, h, ts, pal, x1);
       const k = this.scale;
       this.ctx.drawImage(this.wave, 0, top * k, x1 * k, h * k, 0, top, x1, h);
@@ -717,11 +735,8 @@ export class ScreenRenderer {
         for (const dv of def.depth) {
           this.rect(4, Math.round(yOf(dv)), 4, 1, pal[def.color]);
           this.t(dv.toFixed(1).replace('.', ','), 9, yOf(dv), pal[def.color], '8px DV');
-          this.dashed(yOf(dv), pal[def.color], x1);
         }
       }
-      // kein Signal: gestrichelte Nulllinie (EKG/Pleth mittig, CO2 auf der Grundlinie)
-      else if (def.f(ts) === null) this.dashed(def.scale ? top + h - 4 : top + h / 2, pal[def.color], x1);
       if (def.scale) {
         const yOf = (val: number) => top + h - 4 - ((val - def.min) / (def.max - def.min)) * (h - 8);
         this.t('mmHg', 3, top + 21, pal.co2, '8px DV');
@@ -730,11 +745,6 @@ export class ScreenRenderer {
         this.t('0', 16, yOf(0), pal.co2, '8px DV');
       }
     });
-  }
-
-  private dashed(y: number, color: string, x1 = W) {
-    const g = this.ctx;
-    g.strokeStyle = color; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(30, Math.round(y) + 0.5); g.lineTo(x1 - 12, Math.round(y) + 0.5); g.stroke(); g.setLineDash([]);
   }
 
   private drawHeartAndMarkers(d: Device, pal: Pal, top: number, h: number, tMs: number, label: string) {
@@ -750,18 +760,29 @@ export class ScreenRenderer {
     }
   }
 
+  /** Strichlierte Linie unter der Kurve: bleibt immer stehen, auch wenn der Strahl darüberschreibt.
+   *  Lage = Nulllinie der Kurve, damit die Kurve darauf läuft: EKG isoelektrisch (Mitte), Pleth/CO2 Grundlinie;
+   *  CPR: Zielbereich 5,0/6,0 cm (Foto Mattsee). */
+  private dashedBase(def: ReturnType<ScreenRenderer['curveDef']>, top: number, h: number, pal: Pal, x1: number) {
+    const x0 = 30;
+    const yOf = (v: number) => top + h - 4 - ((v - def.min) / (def.max - def.min)) * (h - 8);
+    const ys = def.depth ? def.depth.map((dv) => yOf(-dv)) : [yOf(0)];
+    this.ctx.fillStyle = pal[def.color];
+    for (const ny of ys) for (let x = x0; x < x1 - 4; x += 6) this.ctx.fillRect(x, Math.round(ny), 3, 1);
+  }
+
   /** Sweep-Darstellung: zeitbasiert, unabhängig von der Bildrate. Löschbalken vor dem Strahl. */
   private sweep(key: string, def: ReturnType<ScreenRenderer['curveDef']>, top: number, h: number, ts: number, pal: Pal, x1 = W) {
     let st = this.strips.get(key);
-    if (!st) { st = { key, lastX: 30, lastY: null, phase0: ts }; this.strips.set(key, st); this.wctx.clearRect(0, top, W, h); }
     const x0 = 30; // linker Rand (Beschriftung/Eichzacke)
     const xw = x1 - x0 - 4;
     const pxPerS = def.mmPerS * PX_PER_MM;
+    const yOf = (v: number) => top + h - 4 - ((v - def.min) / (def.max - def.min)) * (h - 8);
+    if (!st) { st = { key, lastX: 30, lastY: null, phase0: ts }; this.strips.set(key, st); this.wctx.clearRect(0, top, W, h); }
     const xNow = x0 + (((ts - st.phase0) * pxPerS) % xw);
     let steps = Math.round((xNow - st.lastX + xw) % xw);
     if (steps > xw / 2) steps = 0;
     const g = this.wctx;
-    const yOf = (v: number) => top + h - 4 - ((v - def.min) / (def.max - def.min)) * (h - 8);
     const color = pal[def.color];
     g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 1.4;
     const d = this.dev();
@@ -770,7 +791,10 @@ export class ScreenRenderer {
       const t = ts - (steps - k) / pxPerS;
       g.clearRect(x, top, Math.min(14, x1 - x), h); // Löschlücke (Breite gemessen ≈ 14 px, S. 94)
       const v = def.f(t);
-      if (v === null) { st.lastY = null; continue; }
+      if (v === null) {
+        st.lastY = null; // kein Signal: nur die strichlierte Linie (dashedBase) bleibt sichtbar
+        continue;
+      }
       const y = Math.max(top + 1, Math.min(top + h - 2, yOf(v)));
       if (def.fill) g.fillRect(x, y, 1, top + h - 4 - y + 1);
       else if (st.lastY !== null && x > x0) { g.beginPath(); g.moveTo(x - 1, st.lastY); g.lineTo(x, y); g.stroke(); }
@@ -843,7 +867,7 @@ export class ScreenRenderer {
     let hint = '';
     if (s.mode === 'aed') {
       hint = df.phase === 'analysing' ? 'Herzrhythmus wird analysiert' : df.phase === 'charging' ? 'Defibrillator wird geladen' : df.phase === 'ready' ? 'Schock abgeben' : df.analysisResult === 'noShock' ? 'Kein Schock empfohlen' : 'Drücke Analyse-Taste';
-      if (d.monitor.sensors.pads === 'none') hint = 'Therapieelektroden anschließen';
+      if (d.monitor.sensors.pads === 'none') hint = 'Therapieelektroden lose';
     } else {
       hint = df.phase === 'charging' ? 'Defibrillator wird geladen' : df.phase === 'ready' ? (df.syncArmedAt !== null ? 'Warte auf R-Zacke …' : 'Bereit zum Schock') : 'Energie wählen/Energie laden';
     }
@@ -877,6 +901,12 @@ export class ScreenRenderer {
     box(191, 170, 'Intensität', String(p.intensityMa), 'mA', p.adjust === 'intensity');
     box(417, 189, 'Frequenz', String(p.rate), '/min', p.adjust === 'rate');
     this.rect(5, y + 142, 630, 1, '#fff');
+    if (d.s.overlay?.k === 'image') return; // dort steht die Bildunterschrift
+    if (p.adjust === null) {
+      // noch nichts gewählt: mittig, ohne Drehrad-Symbol (Foto Mattsee)
+      this.t('Intensität/Frequenz wählen', W / 2, y + 168, '#fff', 'bold 19px DV', 'center');
+      return;
+    }
     const g = this.ctx;
     g.fillStyle = '#fff'; g.beginPath(); g.arc(212, y + 168, 11, 0, Math.PI * 2); g.fill();
     g.fillStyle = GREEN; g.beginPath(); g.arc(208, y + 164, 3, 0, Math.PI * 2); g.fill();
@@ -1020,7 +1050,7 @@ export class ScreenRenderer {
     this.t(`${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`, 6, 197, '#fff', '11px DV');
     this.t(`${25 / d.s.lz.zoom} mm/s`, 60, 197, '#fff', '11px DV');
     this.rect(160, 190, 470, 2, '#888');
-    this.rect(620, 184, 3, 14, '#ffa600');
+    this.rect(620, 184, 3, 14, '#ff8000');
     this.rect(0, 206, W, 249, '#000');
     const ts = tMs / 1000;
     const span = 8 * d.s.lz.zoom;
@@ -1049,6 +1079,7 @@ export class ScreenRenderer {
       if (s.mode === 'aed' || s.mode === 'manual') bg = RED;
       if (s.mode === 'pacer') bg = GREEN;
     }
+    if (s.overlay?.k === 'image' && s.overlay.id === 'pacerPlacement') bg = GREEN; // Foto Mattsee
     this.rect(0, y, W, 24, bg);
     const o = s.overlay;
     const isTabs = o?.k === 'config';
@@ -1067,7 +1098,13 @@ export class ScreenRenderer {
         return;
       }
       let col = pal.barText;
-      if (s.mode === 'pacer' && !o && ((l === 'Intens.' && s.pacer.adjust === 'intensity') || (l === 'Freq.' && s.pacer.adjust === 'rate'))) col = '#c5c2c5';
+      if (s.mode === 'pacer' && !o && (l === 'Intens.' || l === 'Freq.')) {
+        // helle Tastenfelder mit grauer Schrift (Foto Mattsee); gewählte Größe weiß mit grüner Schrift
+        const sel = (l === 'Intens.' && s.pacer.adjust === 'intensity') || (l === 'Freq.' && s.pacer.adjust === 'rate');
+        this.rect(cx - 44, y + 1, 88, 22, sel ? '#fff' : '#e4ebee');
+        this.t(l, cx, y + 12, sel ? GREEN : '#7d8b91', F.soft, 'center');
+        return;
+      }
       if (nibdLocked && l !== 'Schließen') col = '#7b7dc5';
       if (s.panel === 'nibd' && l === 'Interv.' && !d.monitor.nibd.auto) col = '#8a9ad8'; // nur bei Intervallmessung (Foto Mattsee)
       if (l === 'QRS/PT') {
@@ -1088,7 +1125,15 @@ export class ScreenRenderer {
     let text = s.message?.text ?? null;
     let sim = !!s.message?.sim;
     if (o?.k === 'prompt') { text = o.text; sim = false; }
-    if (o?.k === 'pin') { text = `Code-Eingabe: ${'*'.repeat(o.digits.length)}_`; sim = false; }
+    if (o?.k === 'pin') {
+      // Code-Eingabe: hohe blaue Leiste direkt über den Softkeys, weiße Trennlinie (Foto Mattsee)
+      const y = 400;
+      this.rect(0, y, W, LAYOUT.soft.y - y, BLUE);
+      this.rect(0, LAYOUT.soft.y - 3, W, 1, '#fff');
+      const slots = [0, 1, 2, 3].map((i) => (i < o.digits.length ? '*' : '_')).join(' ');
+      this.t(`Code-Eingabe: ${slots}`, W / 2, y + 26, '#fff', 'bold 19px DV', 'center');
+      return;
+    }
     if (s.locked) text = s.locked === 'all' ? 'Alles gesperrt' : 'Touchscreen gesperrt';
     if (!text) return;
     if (s.mode !== 'monitor' && (!o || o.k === 'skCtx') && !sim) return; // In Therapiemodi steht der Hinweis im Panel
@@ -1117,7 +1162,7 @@ export class ScreenRenderer {
     const M = LAYOUT.menu;
     items.forEach((it, i) => {
       const yy = y + i * M.row;
-      this.rect(x, yy, w, M.row, i === sel ? '#ffa600' : '#dedbde');
+      this.rect(x, yy, w, M.row, i === sel ? '#ff8000' : '#dedbde');
       this.rect(x, yy + M.row - 1, w, 1, '#c5c2c5');
       if (arrow) this.t('◂', x + 6, yy + M.row / 2, '#000', '11px DV');
       this.t(it, x + w / 2 + 6, yy + M.row / 2, '#000', F.menu, 'center');
@@ -1174,7 +1219,7 @@ export class ScreenRenderer {
     rows.forEach((r, i) => {
       const yy = y + i * rh;
       const sel = i === o.idx;
-      this.rect(x, yy, w, rh, sel ? (o.editing ? '#ffdb3a' : '#f7a12a') : '#d6e6f2');
+      this.rect(x, yy, w, rh, sel ? (o.editing ? '#ffdb3a' : '#ff8000') : '#d6e6f2');
       this.rect(x, yy + rh - 1, w, 1, '#aac4d8');
       this.t(r.label, x + w / 2 - 6, yy + rh / 2 + 1, '#000', '17px DV', 'center');
       if (r.editable) this.dialIcon(x + w - 17, yy + rh / 2, sel && o.editing);
@@ -1202,7 +1247,7 @@ export class ScreenRenderer {
     void pal;
     items.forEach((it, i) => {
       const yy = y + i * rh;
-      this.rect(x, yy, w, rh, i === o.idx ? '#ffa600' : '#dedbde');
+      this.rect(x, yy, w, rh, i === o.idx ? '#ff8000' : '#dedbde');
       this.rect(x, yy + rh - 1, w, 1, '#c5c2c5');
       this.t(it, x + w / 2, yy + rh / 2, '#000', F.ctx, 'center');
     });
@@ -1242,7 +1287,7 @@ export class ScreenRenderer {
         const yy = y + 20 + i * rh;
         const sel = idx === o.field;
         const locked = g.locked && d.s.user !== 'BETREIBER';
-        if (sel) this.rect(x + 1, yy, cw - 2, rh, o.editing ? '#ffdb3a' : '#ffa600');
+        if (sel) this.rect(x + 1, yy, cw - 2, rh, o.editing ? '#ffdb3a' : '#ff8000');
         const col = locked && !sel ? '#9c9a9c' : '#000';
         this.t(f.label, x + 4, yy + rh / 2, col, F.dlg);
         const val = d.configValue(fields[idx].key);
@@ -1283,7 +1328,7 @@ export class ScreenRenderer {
       (['low', 'high'] as const).forEach((side, j) => {
         const bx = x + (k.startsWith('NIBD') ? 40 : 2) + j * (k.startsWith('NIBD') ? 50 : 70);
         const isSel = sel === i;
-        if (isSel) this.rect(bx, yy - 9, k.startsWith('NIBD') ? 48 : 68, 19, editing ? '#ffdb3a' : '#ffa600');
+        if (isSel) this.rect(bx, yy - 9, k.startsWith('NIBD') ? 48 : 68, 19, editing ? '#ffdb3a' : '#ff8000');
         const v = lim[side];
         const fmt = v === null ? '--' : k.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v);
         this.t(`${side === 'low' ? '⬇' : '⬆'}${fmt}`, bx + 3, yy, '#000', F.dlg);
@@ -1300,7 +1345,7 @@ export class ScreenRenderer {
       this.rect(x, y, 142, 18, '#000');
       this.t(v.name, x + 3, y + 9, '#fff', F.dlgHead);
       this.rect(x, y + 18, 142, 66, '#fff');
-      if (sel === i) this.frame(x, y, 142, 84, '#ffa600', 2);
+      if (sel === i) this.frame(x, y, 142, 84, '#ff8000', 2);
       this.t(i === d.s.view ? '☑' : '☐', x + 134, y + 9, '#fff', '11px DV', 'center');
       const wrap = (s: string, yy: number) => this.t(s, x + 4, yy, '#000', '10px DV');
       wrap(`Kurven: ${v.curves.slice(0, 3).join(', ')},`, y + 28);
@@ -1316,9 +1361,12 @@ export class ScreenRenderer {
     void pal; void tMs;
     this.dialogFrame('Alarmhistorie');
     if (!list.length) { this.t('Keine Alarme', D.x + D.w / 2, D.y + 60, '#000', F.dlg, 'center'); return; }
-    list.slice(0, 8).forEach((a, i) => {
-      const y = D.y + 28 + i * 24;
-      this.rect(D.x + 6, y, D.w - 12, 22, i === 0 ? '#ffa600' : '#dedbde');
+    const sel = (d.s.overlay as { idx?: number } | null)?.idx ?? 0;
+    const first = Math.max(0, Math.min(sel - 7, list.length - 8)); // Auswahl bleibt sichtbar
+    list.slice(first, first + 8).forEach((a, j) => {
+      const i = first + j;
+      const y = D.y + 28 + j * 24;
+      this.rect(D.x + 6, y, D.w - 12, 22, i === sel ? '#ff8000' : '#dedbde');
       this.prioBox(D.x + 8, y + 1, a.priority);
       this.t(a.text, D.x + 42, y + 11, a.sticky ? '#c50000' : a.active ? '#000' : '#666', 'bold 14px DV');
       const dt = new Date(Date.now() - (performance.now() / 1000 - a.since) * 1000);
@@ -1340,7 +1388,7 @@ export class ScreenRenderer {
     this.dialogFrame(title);
     left.forEach((l, i) => {
       const y = D.y + 30 + i * 24;
-      this.rect(D.x + 6, y, D.w - 12, 23, i === sel ? '#ffa600' : '#fff');
+      this.rect(D.x + 6, y, D.w - 12, 23, i === sel ? '#ff8000' : '#fff');
       this.t(l, D.x + 12, y + 12, '#000', '14px DV');
       this.t(right[i] ?? '', D.x + 210, y + 12, '#000', '14px DV');
     });
@@ -1359,7 +1407,7 @@ export class ScreenRenderer {
     const now = new Date();
     for (let i = 0; i < Math.min(6, d.s.einsatzNr); i++) {
       const y = 61 + i * 18;
-      this.rect(0, y, W, 18, i === sel ? '#ffa600' : '#fff');
+      this.rect(0, y, W, 18, i === sel ? '#ff8000' : '#fff');
       const dt = new Date(now.getTime() - i * 86_400_000);
       const id = `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}${String(i).padStart(6, '0')}`;
       this.t(id, xs[0], y + 9, '#000', '11px DV');
@@ -1369,7 +1417,44 @@ export class ScreenRenderer {
     }
   }
 
+  /** Elektrodenplatzierung Schrittmacher (Foto Mattsee): Bild über dem grünen Panel, Unterschrift in der Meldungszeile */
+  private drawPacerPlacement(text: string) {
+    const x = 122, y = 192, w = 384, h = 204;
+    this.rect(x, y, w, h, '#fff');
+    this.frame(x, y, w, h, '#2f8f7a', 1);
+    const g = this.ctx;
+    const X = (f: number) => x + f * w, Y = (f: number) => y + f * h;
+    g.strokeStyle = '#111'; g.lineWidth = 2; g.lineCap = 'round'; g.lineJoin = 'round';
+    // Kopf im Profil (Blick nach links), Ohr, Hals
+    g.beginPath();
+    g.moveTo(X(0.47), Y(0.43)); g.lineTo(X(0.46), Y(0.36));
+    g.quadraticCurveTo(X(0.43), Y(0.35), X(0.43), Y(0.31)); g.lineTo(X(0.42), Y(0.27)); g.lineTo(X(0.405), Y(0.24));
+    g.lineTo(X(0.42), Y(0.215)); g.quadraticCurveTo(X(0.42), Y(0.08), X(0.47), Y(0.045));
+    g.quadraticCurveTo(X(0.56), Y(0.0), X(0.575), Y(0.12)); g.quadraticCurveTo(X(0.58), Y(0.25), X(0.555), Y(0.33));
+    g.lineTo(X(0.565), Y(0.44));
+    g.stroke();
+    g.beginPath(); g.arc(X(0.53), Y(0.2), 6, -1.2, 1.6); g.stroke();
+    // Schultern, Arme, Rumpf
+    g.beginPath(); g.moveTo(X(0.47), Y(0.43)); g.quadraticCurveTo(X(0.3), Y(0.46), X(0.26), Y(0.62)); g.lineTo(X(0.24), Y(0.96)); g.stroke();
+    g.beginPath(); g.moveTo(X(0.565), Y(0.44)); g.quadraticCurveTo(X(0.72), Y(0.46), X(0.75), Y(0.62)); g.lineTo(X(0.78), Y(0.94)); g.stroke();
+    g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(X(0.32), Y(0.72)); g.lineTo(X(0.33), Y(0.97)); g.stroke();
+    g.beginPath(); g.moveTo(X(0.69), Y(0.72)); g.lineTo(X(0.68), Y(0.97)); g.stroke();
+    g.beginPath(); g.moveTo(X(0.36), Y(0.66)); g.quadraticCurveTo(X(0.42), Y(0.72), X(0.47), Y(0.68)); g.stroke();
+    g.beginPath(); g.moveTo(X(0.55), Y(0.68)); g.quadraticCurveTo(X(0.6), Y(0.72), X(0.66), Y(0.66)); g.stroke();
+    // Kabel (gestrichelt) und Rückenelektrode hinten (hellblau, gepunktet umrandet)
+    g.setLineDash([3, 3]); g.lineWidth = 1;
+    g.beginPath(); g.moveTo(X(0.2), Y(0.53)); g.quadraticCurveTo(X(0.4), Y(0.58), X(0.53), Y(0.55)); g.stroke();
+    g.fillStyle = '#c9d6ee'; g.beginPath(); g.ellipse(X(0.535), Y(0.64), w * 0.04, h * 0.085, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.setLineDash([]);
+    // Frontelektrode (rot), überdeckt die Rückenelektrode teilweise
+    g.fillStyle = '#e5261b'; g.beginPath(); g.ellipse(X(0.52), Y(0.78), w * 0.05, h * 0.1, 0, 0, Math.PI * 2); g.fill();
+    g.lineCap = 'butt';
+    this.t(text, W / 2, 264 + 168, '#fff', 'bold 19px DV', 'center');
+  }
+
   private drawImage(d: Device, id: string, text: string) {
+    if (id === 'pacerPlacement') return this.drawPacerPlacement(text);
     // Bildhinweis (S. 88 Bild 5-14, S. 97): Bildfeld weiß, Text auf Modusfarbe
     const x = 60, y = 90, w = 520, h = 340;
     const col = d.s.mode === 'pacer' ? GREEN : RED;

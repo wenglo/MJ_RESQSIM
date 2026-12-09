@@ -18,6 +18,19 @@ const on = () => {
   expect(sim.device.s.power).toBe('on');
   return sim;
 };
+/** Zugangscode „0000“ für den manuellen Defi eingeben (Softkey 1 = Ziffer 0) */
+const enterCode = (sim: Simulator, t: number, code = '0000') => {
+  [...code].forEach((ch, i) => {
+    const d = Number(ch);
+    const ov = sim.device.s.overlay;
+    const page = ov?.k === 'pin' ? ov.page : 0;
+    let tt = t + i * 400;
+    if ((d >= 5 ? 1 : 0) !== page) { press(sim, 'SK6', tt); tt += 200; }
+    press(sim, `SK${(d % 5) + 1}` as ControlId, tt);
+  });
+};
+/** wie on(), manueller Defi schon freigeschaltet (Tests, die nicht die Code-Sperre prüfen) */
+const onUnlocked = () => { const sim = on(); sim.device.s.unlocked.manDefi = true; return sim; };
 const promptText = (sim: Simulator) => (sim.device.s.overlay?.k === 'prompt' ? sim.device.s.overlay.text : null);
 
 describe('Input Engine', () => {
@@ -53,7 +66,7 @@ describe('Ein/Aus (GAN S. 47–49)', () => {
     expect(m.cprRate()).toBeNull();
   });
   it('Defi-Modi zeigen die Defi-Ansicht (DEauto, CO2, CPR; HF, SpO2, CO2, AF, CPR)', () => {
-    const sim = on();
+    const sim = onUnlocked();
     const d = sim.device;
     d.viewDefi = { ...d.viewDefi, curves: ['II/DE', 'Pleth'] };
     press(sim, 'MANUAL', 7000);
@@ -174,13 +187,13 @@ describe('Menüs (GAN S. 50–53)', () => {
     const sim = on();
     const d = sim.device;
     press(sim, 'SK1', 7000); // QRS/PT → Liste mit Lautstärken, oben 10, unten Aus
-    expect(d.skCtxItems('QRS')).toEqual(['10', '8', '6', '4', '2', 'Aus']);
-    expect(d.s.overlay).toMatchObject({ k: 'skCtx', which: 'QRS', idx: 5 });
-    press(sim, 'SK1', 7500); press(sim, 'SK1', 8000); press(sim, 'SK1', 8500); // nach oben: 2, 4, 6
+    expect(d.skCtxItems('QRS')).toEqual(['10', '8', '6', '4', 'Aus']);
+    expect(d.s.overlay).toMatchObject({ k: 'skCtx', which: 'QRS', idx: 4 });
+    press(sim, 'SK1', 7500); press(sim, 'SK1', 8000); // nach oben: 4, 6
     expect(d.s.overlay).toMatchObject({ k: 'skCtx', which: 'QRS', idx: 2 });
-    run(sim, 8700, 10_500);
+    run(sim, 8200, 10_000);
     expect(d.s.overlay).toMatchObject({ k: 'skCtx', idx: 2 }); // noch keine 2 s seit letztem Druck
-    run(sim, 10_550, 10_700);
+    run(sim, 10_050, 10_700);
     expect(d.s.overlay).toBeNull();
     expect(d.s.qrsVolume).toBe(6);
     press(sim, 'SK1', 11_000); // Liste öffnet auf aktueller Lautstärke
@@ -256,7 +269,7 @@ describe('Ansichten Mattsee', () => {
     expect(sim.device.s).toMatchObject({ view: 0, panel: null, focus: null, overlay: null, mode: 'monitor' });
   });
   it('HOME bleibt im Defi- und Schrittmachermodus und schließt nur Menüs', () => {
-    const sim = on();
+    const sim = onUnlocked();
     const d = sim.device;
     press(sim, 'MANUAL', 7000);
     run(sim, 7100, 7500);
@@ -267,7 +280,7 @@ describe('Ansichten Mattsee', () => {
     press(sim, 'PACER', 9000);
     expect(d.s.overlay).toMatchObject({ k: 'image' }); // Elektrodenplatzierung beim ersten Start
     press(sim, 'ENC', 9100);
-    press(sim, 'SK2', 9200); // Modus-Menü
+    press(sim, 'SK4', 9200); // Modus-Menü
     expect(d.s.pacer.modeMenu).toBe(true);
     press(sim, 'HOME', 9500);
     expect(d.s).toMatchObject({ mode: 'pacer', overlay: null });
@@ -343,7 +356,7 @@ describe('Physiologie', () => {
 
 describe('Alarme (GAN S. 28–31, Tab. A-6)', () => {
   it('HF > 140 nach 5 s Verzögerung, hohe Priorität; im Defi-Modus keine physiologischen Alarme', () => {
-    const sim = on();
+    const sim = onUnlocked();
     sim.device.physio.set({ hr: 170 }, 7);
     run(sim, 7000, 18000, 100);
     const a = sim.device.alarms.list().find((x) => x.text === 'HF > 140/min');
@@ -365,6 +378,24 @@ describe('Alarme (GAN S. 28–31, Tab. A-6)', () => {
     run(sim, 13400, 14000, 100);
     expect(sim.device.alarms.topActive()).toBeNull(); // bleibt bestätigt, solange Bedingung besteht
   });
+  it('Drehrad drücken in der Historie quittiert den gewählten Alarm; Systemalarme sind quittierbar', () => {
+    const sim = on();
+    sim.device.monitor.setSensors({ spo2: false }, 7);
+    sim.device.s.printer.paper = false;
+    run(sim, 7000, 13000, 100);
+    const list = sim.device.alarms.list();
+    expect(list.some((a) => a.text === 'Papier prüfen')).toBe(true);
+    press(sim, 'ALARM', 13100);
+    sim.feed({ kind: 'rotate', delta: 1, t: 13200, source: 'test' });
+    const chosen = sim.device.alarms.list()[1];
+    press(sim, 'ENC', 13300);
+    expect(chosen.acknowledged).toBe(true);
+    expect(sim.device.alarms.list()).not.toContain(chosen); // quittiert: aus der Liste verschwunden
+    expect(sim.device.s.overlay?.k).toBe('alarmHistory'); // ein Alarm noch offen
+    press(sim, 'ALARM', 13500);
+    expect(sim.device.alarms.topActive()).toBeNull();
+    expect(sim.device.s.overlay).toBeNull(); // alles quittiert: Historie zu
+  });
 });
 
 describe('AED (GAN S. 70–76, Anhang H)', () => {
@@ -383,6 +414,20 @@ describe('AED (GAN S. 70–76, Anhang H)', () => {
     expect(sim.device.s.defi.phase).toBe('ready');
     press(sim, 'SHOCK', 17600);
     expect(sim.device.s.defi.shocks).toBe(1);
+  });
+  it('ohne Therapieelektroden: Ansage und Meldung „Therapieelektroden lose“', () => {
+    const sim = on();
+    sim.device.monitor.setSensors({ pads: 'none' }, 7);
+    sim.device.cues.splice(0);
+    press(sim, 'AED', 7000);
+    expect(sim.device.cues.some((c) => c.k === 'voice' && c.text === 'Therapieelektroden lose.')).toBe(true);
+    expect(sim.device.s.message?.text).toBe('Therapieelektroden lose');
+  });
+  it('Ladezustand für den Hochladeton auch beim Vorladen während der Analyse', () => {
+    const sim = aed('VF');
+    run(sim, 8100, 12500);
+    expect(sim.device.s.defi.phase).toBe('analysing');
+    expect(sim.device.isCharging()).toBe(true);
   });
   it('SR: Kein Schock empfohlen, Schocktaste gesperrt', () => {
     const sim = aed('SR');
@@ -405,8 +450,38 @@ describe('Manuelle Defibrillation (GAN S. 77–84)', () => {
     expect(e.slice(0, 6)).toEqual([2, 3, 4, 5, 10, 15]);
     expect(e[e.length - 1]).toBe(200);
   });
-  it('Laden → bereit → 30 s → interne Entladung', () => {
+  it('Zugangscode MAN. DEFI: Manuell erst nach „0000“; falscher Code bleibt im bisherigen Modus (GAN S. 180)', () => {
     const sim = on();
+    press(sim, 'MANUAL', 7000);
+    expect(sim.device.s.mode).toBe('monitor');
+    expect(sim.device.s.overlay?.k).toBe('pin');
+    expect(sim.device.softkeyLabels()).toEqual(['0', '1', '2', '3', '4', '→', 'Abbr.']);
+    press(sim, 'SK6', 7200);
+    expect(sim.device.softkeyLabels()).toEqual(['5', '6', '7', '8', '9', '→', 'Abbr.']);
+    press(sim, 'SK6', 7300);
+    enterCode(sim, 7400, '1234');
+    expect(sim.device.s.mode).toBe('monitor');
+    expect(sim.device.s.overlay).toBeNull();
+    press(sim, 'CHARGE', 9500); // auch „Laden“ fragt den Code ab
+    expect(sim.device.s.overlay?.k).toBe('pin');
+    enterCode(sim, 9700);
+    expect(sim.device.s.mode).toBe('manual');
+    press(sim, 'AED', 12000);
+    press(sim, 'MANUAL', 12200); // bis zum Ausschalten freigeschaltet
+    expect(sim.device.s.mode).toBe('manual');
+  });
+  it('Einschalten über Manuell: Monitor, danach Code-Eingabe', () => {
+    const sim = new Simulator();
+    sim.feed({ kind: 'down', control: 'MANUAL', t: 0, source: 'test' });
+    sim.feed({ kind: 'up', control: 'MANUAL', t: 100, source: 'test' });
+    run(sim, 100, 4000, 100);
+    expect(sim.device.s.mode).toBe('monitor');
+    expect(sim.device.s.overlay?.k).toBe('pin');
+    enterCode(sim, 4100);
+    expect(sim.device.s.mode).toBe('manual');
+  });
+  it('Laden → bereit → 30 s → interne Entladung', () => {
+    const sim = onUnlocked();
     sim.device.monitor.setSensors({ pads: 'corpatch' }, 7);
     press(sim, 'MANUAL', 7000);
     press(sim, 'CHARGE', 7200);
@@ -416,7 +491,7 @@ describe('Manuelle Defibrillation (GAN S. 77–84)', () => {
     expect(sim.device.s.defi.phase).toBe('idle');
   });
   it('SYNC: Schock wird auf die nächste R-Zacke synchronisiert', () => {
-    const sim = on();
+    const sim = onUnlocked();
     sim.device.monitor.setSensors({ pads: 'corpatch' }, 7);
     press(sim, 'MANUAL', 7000);
     press(sim, 'SK2', 7100); // Sync: auto → async
@@ -441,7 +516,12 @@ describe('Schrittmacher (GAN S. 85–92)', () => {
     sim.device.monitor.setSensors({ pads: 'corpatch' }, 7);
     sim.device.physio.set({ rhythm: 'AVB3', hr: 35, pacingThresholdMa: 50 }, 7);
     press(sim, 'PACER', 7000);
-    press(sim, 'SK7', 7100); // Platzierungsbild OK
+    press(sim, 'SK4', 7100); // Platzierungsbild OK (mittig)
+    expect(sim.device.softkeyLabels()).toEqual(['', '', 'Intens.', 'Modus', 'Freq.', '', '']);
+    expect(sim.device.s.pacer.adjust).toBeNull(); // „Intensität/Frequenz wählen“
+    rot(sim, 3, 7150);
+    expect(sim.device.s.pacer.intensityMa).toBe(0); // ohne Auswahl ändert das Drehrad nichts
+    press(sim, 'SK3', 7160); // Intens.
     rot(sim, 18, 7200); // 10 mA + 8×5 = 50 mA
     expect(sim.device.s.pacer.intensityMa).toBe(50);
     run(sim, 7300, 15000);

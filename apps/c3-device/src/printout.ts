@@ -198,6 +198,11 @@ export class PrinterView {
   }
 
   private current() { return this.jobs.find((j) => !j.torn) ?? null; }
+  /** Papier läuft gerade aus dem Schacht (Echtzeit oder gespeicherter Ausdruck) – für das Druckergeräusch */
+  feeding() {
+    const j = this.current();
+    return !!j && j.finishedAt === null && j.outMm > 0;
+  }
 
   /** Druckauftrag aus dem Ereignisprotokoll */
   add(kind: string, detail: string, tMs: number) {

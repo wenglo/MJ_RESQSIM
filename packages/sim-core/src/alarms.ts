@@ -53,15 +53,17 @@ export const ALARM_DELAY_S = { physio: 5, electrodes: 30, temperature: 30 };
 
 /** Akustik laut GAN Tab. A-12 */
 export const ALARM_SOUND: Record<Priority | 'reminder', { pulses: number; ms: number; gapMs: number; freqs: number[]; repeatS: number | null }> = {
-  high: { pulses: 10, ms: 90, gapMs: 50, freqs: [523, 659, 784, 1047], repeatS: 10 },
-  medium: { pulses: 3, ms: 130, gapMs: 250, freqs: [523, 659, 784], repeatS: 20 },
+  high: { pulses: 10, ms: 105, gapMs: 28, freqs: [523, 659, 784, 1047], repeatS: 10 }, // Zeiten gemessen (Aufnahme Mattsee), Folge siehe audio.ts
+  medium: { pulses: 3, ms: 190, gapMs: 185, freqs: [523, 659, 784], repeatS: 20 },
   low: { pulses: 2, ms: 190, gapMs: 250, freqs: [523, 659], repeatS: null },
   reminder: { pulses: 1, ms: 110, gapMs: 0, freqs: [3500], repeatS: 60 },
 };
-export const ALARM_LED: Record<Priority, { color: string; hz: number }> = {
-  high: { color: '#ff1010', hz: 2 },
-  medium: { color: '#ffd000', hz: 0.5 },
-  low: { color: '#30e0e0', hz: 0 },
+/** Drehrad-Alarmleuchte: Periode und Leuchtdauer je Blinkzyklus in ms.
+ *  Rot und Gelb aus Videos des Geräts Mattsee (2026-12-09) gemessen; Blau wie Gelb (ANNAHME, Vorgabe Instruktor). */
+export const ALARM_LED: Record<Priority, { color: string; periodMs: number; onMs: number }> = {
+  high: { color: '#ff1010', periodMs: 520, onMs: 230 },
+  medium: { color: '#ffd000', periodMs: 2500, onMs: 1030 },
+  low: { color: '#30e0e0', periodMs: 2500, onMs: 1030 },
 };
 
 export interface AlarmInputs {
@@ -72,6 +74,8 @@ export interface AlarmInputs {
   defibMode: boolean;
   vtvf: boolean;
   apnea: boolean;
+  /** Systemalarme der Module (P-Box, Defi, Akku, Papier, Therapieelektroden): laufen über die Engine, damit sie quittierbar sind */
+  system?: { key: string; text: string; prio: Priority }[];
 }
 
 const RANK: Record<Priority, number> = { high: 3, medium: 2, low: 1 };
@@ -136,6 +140,7 @@ export class AlarmEngine {
     }
     if (!s.spo2) conds.push({ key: 'OXI', text: 'Oxi-Sensor lose', prio: 'medium', type: 'techPatient', delay: ALARM_DELAY_S.physio });
     if (!s.co2) conds.push({ key: 'CO2SEN', text: 'CO2-Sen. lose', prio: 'high', type: 'system', delay: ALARM_DELAY_S.physio });
+    for (const x of i.system ?? []) conds.push({ ...x, type: 'system', delay: 0 });
 
     const now = i.t;
     const activeKeys = new Set<string>();
@@ -163,18 +168,29 @@ export class AlarmEngine {
     // Nicht mehr aktive physiologische Alarme verschwinden ohne Bestätigung nicht (Historie)
   }
 
-  /** Unbestätigte Alarme, sortiert: aktiv vor inaktiv, dann Priorität, dann Zeit absteigend (GAN S. 29). */
+  /** Unbestätigte Alarme, sortiert: aktiv vor inaktiv, dann Priorität, dann Zeit absteigend (GAN S. 29).
+   *  Quittierte Alarme verschwinden aus der Liste (bleiben intern bestätigt, solange die Bedingung besteht). */
   list(): AlarmRecord[] {
     return this.history
-      .filter((h) => !h.acknowledged || h.active)
+      .filter((h) => !h.acknowledged)
       .sort((a, b) => Number(b.active) - Number(a.active) || RANK[b.priority] - RANK[a.priority] || b.since - a.since);
   }
 
-  /** Den obersten Alarm bestätigen (Taste Alarm in der Historie). */
+  /** Den obersten Alarm bestätigen. */
   acknowledgeTop(): AlarmRecord | null {
     const top = this.list().find((a) => !a.sticky && !a.acknowledged) ?? null;
     if (top) top.acknowledged = true;
     return top;
+  }
+
+  /** Den in der Alarmhistorie gewählten Alarm bestätigen (Alarm-Taste oder Drehrad drücken). Ist der gewählte
+   *  schon bestätigt oder nicht bestätigbar, wird der nächste unbestätigte darunter (sonst darüber) bestätigt. */
+  acknowledgeAt(idx: number): AlarmRecord | null {
+    const l = this.list();
+    const ok = (a: AlarmRecord | undefined) => !!a && !a.sticky && !a.acknowledged;
+    const pick = ok(l[idx]) ? l[idx] : l.slice(idx + 1).find(ok) ?? l.slice(0, idx).reverse().find(ok) ?? null;
+    if (pick) pick.acknowledged = true;
+    return pick;
   }
 
   /** Höchste Priorität aktiver, unbestätigter Alarme (für Ton und Drehrad-Leuchte). */

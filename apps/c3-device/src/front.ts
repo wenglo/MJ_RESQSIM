@@ -183,15 +183,18 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
   el('circle', { cx: SHOCK.cx, cy: SHOCK.cy, r: SHOCK.rim, fill: '#fbfdfd' }, sg);
   el('circle', { cx: SHOCK.cx, cy: SHOCK.cy, r: SHOCK.r, fill: '#9a0610' }, sg);
   el('circle', { class: 'body', cx: SHOCK.cx, cy: SHOCK.cy, r: SHOCK.r - 1.3, fill: 'url(#gShock)' }, sg);
-  // Herz: Breite 54 u (x 1016–1070), Bögen oben y ≈ 424, Spitze y ≈ 471
-  const hx = SHOCK.cx, hy = SHOCK.cy;
+  // Herz mit Blitz nach Originalsymbol (Gebrauchsanweisung): breites weißes Herz, roter Zickzack-Blitz von rechts oben nach links unten.
+  // Koordinaten in Einheiten des Originals (Scheibenradius 82), skaliert auf den Tastenradius.
+  const hx = SHOCK.cx, hy = SHOCK.cy, k = (SHOCK.r - 1.3) / 82;
+  const hp = (x: number, y: number) => `${hx + x * k} ${hy + y * k}`;
   el('path', {
-    d: `M${hx} ${hy + 27.5} L${hx - 23.5} ${hy + 4} C${hx - 31} ${hy - 4} ${hx - 27} ${hy - 20} ${hx - 14} ${hy - 20.5}
-        C${hx - 7} ${hy - 20.5} ${hx - 2} ${hy - 16} ${hx} ${hy - 11.5} C${hx + 2} ${hy - 16} ${hx + 7} ${hy - 20.5} ${hx + 14} ${hy - 20.5}
-        C${hx + 27} ${hy - 20} ${hx + 31} ${hy - 4} ${hx + 23.5} ${hy + 4} Z`,
-    fill: '#f6fafb',
+    d: `M${hp(0, 63)} C${hp(-20, 45)} ${hp(-52, 20)} ${hp(-52, -12)} C${hp(-52, -32)} ${hp(-40, -43)} ${hp(-27, -43)}
+        C${hp(-14, -43)} ${hp(-4, -36)} ${hp(0, -27)} C${hp(4, -36)} ${hp(14, -43)} ${hp(27, -43)}
+        C${hp(40, -43)} ${hp(52, -32)} ${hp(52, -12)} C${hp(52, 20)} ${hp(20, 45)} ${hp(0, 63)} Z`,
+    fill: '#ffffff',
   }, sg);
-  el('path', { d: `M${hx + 3.5} ${hy - 14} H${hx + 13} L${hx + 7.5} ${hy + 1} H${hx + 17.5} L${hx - 1} ${hy + 23.5} L${hx + 2.5} ${hy + 8.5} H${hx - 8} Z`, fill: '#c4101a' }, sg);
+  const bolt: [number, number][] = [[9, -29], [28, -29], [11, 5], [24, 5], [-23, 47], [-9, 15], [-22, 15]];
+  el('path', { d: bolt.map(([x, y], i) => `${i ? 'L' : 'M'}${hp(x, y)}`).join(' ') + ' Z', fill: '#e2231a' }, sg);
 
   // ── Dreh-/Drückrad mit Alarmleuchte (Lichtring) ──
   const W = WHEEL;
@@ -238,8 +241,6 @@ function buildFace(el: (tag: 'rect' | 'text' | 'path', a: Record<string, string 
   for (let i = 0; i < 7; i++) el('rect', { x: 79 + i * 128, y: SCREEN.y + SCREEN.h + 4, width: 6, height: 11, rx: 1.5, fill: FACE.mark });
   // Netzstecker-Symbol neben der Netz-LED
   el('path', { d: 'M1067 189 h6 v-3.5 h4 a6.5 6.5 0 0 1 6.5 6.5 h7 v2 h-7 a6.5 6.5 0 0 1 -6.5 6.5 h-4 v-3.5 h-6 v-2 h6 v-4 h-6 z', fill: '#101214' });
-  const note = el('text', { x: 40, y: 1008, 'font-size': 11, fill: '#8a8a88', 'font-family': FONT });
-  note.textContent = 'MJ_RESQSIM · Ausbildungssimulation – kein Medizinprodukt';
 }
 
 type ElFn = (tag: 'path' | 'circle' | 'rect', a: Record<string, string | number>, p?: Element) => Element;

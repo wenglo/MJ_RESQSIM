@@ -159,7 +159,7 @@ export const DIALOGS: DialogDef[] = [
         { title: 'Auto Energie AED', locked: true, col: 1, fields: [num('aedErw', 'Erw.', 2, 200, 5, 200, 'J'), num('aedKind', 'Kind', 2, 200, 5, 50, 'J'), chk('aedLocked', 'Gesperrt', true)] },
         { title: 'Analyse AED', locked: true, col: 1, fields: [chk('autostart', 'Autostart', false)] },
         { title: 'Schock-Protokoll', locked: true, col: 1, fields: [chk('shockPrint', 'Aktiv', true)] },
-        { title: 'Hochladeton', locked: true, col: 2, fields: [chk('chargeToneAed', 'AED', false), chk('chargeToneMan', 'Man. Defi.', false)] },
+        { title: 'Hochladeton', locked: true, col: 2, fields: [chk('chargeToneAed', 'AED', true), chk('chargeToneMan', 'Man. Defi.', true)] /* Gerät Mattsee: Hochladeton an (Aufnahme) */ },
         { title: 'Aufzeichnung', locked: true, col: 2, fields: [chk('recAed', 'AED', false), chk('recMan', 'Man. Defi.', false)] },
         { title: 'Diskonn.-Signal', locked: true, col: 2, fields: [chk('disc', 'Aktiv', false), num('discVol', 'Lautstärke', 0, 10, 1, 7), en('discTone', 'Ton', TONES, 'Ton 1')] },
       ],
@@ -188,7 +188,7 @@ export const DIALOGS: DialogDef[] = [
         { title: 'System', locked: true, col: 0, fields: [en('lang', 'Sprache', ['Deutsch', 'Englisch'], 'Deutsch'), chk('dst', 'Autom. Sommerz.', false)] },
         { title: 'Bildschirm', col: 0, fields: [num('bright', 'Helligkeit', 1, 10, 1, 7), num('save', 'Sparbetrieb', 1, 10, 1, 3), en('saveAfter', 'Sparb. nach', ['1 min', '5 min', '10 min', 'Aus'], '5 min'), en('colors', 'Farben', ['Standard', 'Invertiert', 'Nacht'], 'Standard')] },
         { title: 'Manuelles Ereignis', locked: true, col: 1, fields: [chk('audio', 'Tonaufzeichnung', false), chk('shot', 'Screenshot', false)] },
-        { title: 'Zugriffsrecht', locked: true, col: 1, fields: [chk('manDefiPin', 'Man. Defi.', false), chk('pacerPin', 'Schrittm.', false)] },
+        { title: 'Zugriffsrecht', locked: true, col: 1, fields: [chk('manDefiPin', 'Man. Defi.', true), chk('pacerPin', 'Schrittm.', false)] },
         { title: 'Netzfilter', locked: true, col: 2, fields: [en('mains', 'Frequenz', ['50 Hz', '60 Hz'], '50 Hz')] },
       ],
     }],
@@ -253,7 +253,7 @@ export const VIEWS: ViewDef[] = [
 ];
 /** Defi-Modi (AED/Manuell): Foto Mattsee 2026-12 – DEauto, CO2, CPR; HF, SpO2, CO2, AF, CPR-Frequenz */
 export const VIEW_DEFI: ViewDef = { name: 'Defibrillator', curves: ['II/DE', 'CO2', 'CPR'], params: ['HF', 'SpO2', 'CO2', 'AF', 'CPR'] };
-export const VIEW_PACER: ViewDef = { name: 'Schrittmacher', curves: ['II/DE', 'CO2'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] };
+export const VIEW_PACER: ViewDef = { name: 'Schrittmacher', curves: ['II/DE', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'CO2', 'AF'] }; // Foto Mattsee
 
 /** Vorkonfigurierte Ereignisse (GAN Bild 7-24 S. 180, Beispielkonfiguration) */
 export const EVENTS_PRESET = ['Allgemein', 'Adrenalin', 'Intubation', 'O2', 'Sedierung', 'Bikarbonat', 'Morphin', 'Glukose'];
