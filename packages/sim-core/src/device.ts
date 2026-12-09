@@ -37,7 +37,7 @@ export type Cue =
 export type Overlay =
   | { k: 'mainMenu'; idx: number; sub: number | null; subIdx: number }
   | { k: 'ctx'; target: string; idx: number; editing: boolean }
-  | { k: 'skCtx'; which: 'QRS' | 'Ansichten' | 'Trend' | 'Metronom'; idx: number }
+  | { k: 'skCtx'; which: SkList; idx: number; /** automatische Übernahme der Auswahl (2 s ohne Bedienung) */ until: number }
   | { k: 'config'; id: string; tab: number; field: number; editing: boolean; scroll: number }
   | { k: 'alarmHistory'; idx: number }
   | { k: 'prompt'; id: 'powerOff' | 'pacerOff' | 'pacerPause' | 'pacerResume' | 'pacerFix' | 'demoOff' | 'lock'; text: string; keys: string[]; until: number | null }
@@ -61,7 +61,6 @@ export interface DeviceState {
   locked: null | 'all' | 'touch';
   demo: boolean;
   view: number;
-  bigView: null | 'Big4' | 'Big6' | 'Big8';
   focus: number | null;
   overlay: Overlay | null;
   panel: Panel;
@@ -89,7 +88,7 @@ export interface DeviceState {
     child: boolean;
   };
   pacer: { mode: 'DEMAND' | 'FIX' | 'OVERDRIVE'; rate: number; intensityMa: number; adjust: 'rate' | 'intensity'; on: boolean; paused: boolean; shownPlacement: boolean; modeMenu: boolean };
-  metronome: { mode: MetronomeMode; startedAt: number; volume: number; lastIdx: number };
+  metronome: { mode: MetronomeMode; startedAt: number; lastIdx: number };
   modules: { pbox: Link; defi: Link; batt: { mon: number; pbox: number; defi: number }; mains: boolean; adhoc: boolean };
   printer: { running: boolean; since: number; paper: boolean; jobs: PrintJob[] };
   rekg: { amp: number; filter: boolean; state: 'preview' | 'acquiring' | 'done' };
@@ -98,6 +97,15 @@ export interface DeviceState {
 }
 
 const MENU = MAIN_MENU.value;
+export type SkList = 'QRS' | 'Ansichten' | 'Trend' | 'Metronom';
+/** Softkeys, die eine Auswahlliste öffnen; erneuter Druck springt in der Liste weiter */
+const SK_LISTS: Record<string, SkList> = { 'QRS/PT': 'QRS', Ansichten: 'Ansichten', Trend: 'Trend', Metronom: 'Metronom' };
+/** Auswahl in Softkey-Listen wird nach 2 s ohne Bedienung übernommen */
+const SK_LIST_TIMEOUT_MS = 2000;
+/** QRS/PT-Lautstärken (0 = aus) */
+const QRS_STEPS = [0, 2, 4, 6, 8, 10];
+/** Auswahl in Listen/Menüs: über das Ende hinaus wieder von vorn, vor dem Anfang wieder am Ende */
+const wrap = (v: number, n: number) => (n <= 0 ? 0 : ((v % n) + n) % n);
 const ENERGY = ENERGY_STEPS_J.value;
 const idxOfEnergy = (j: number) => {
   let best = 0;
@@ -197,11 +205,11 @@ export class Device {
   initial(): DeviceState {
     return {
       power: 'off', bootUntil: 0, mode: 'monitor', poweredOnAt: 0, colors: 'Standard', user: 'STANDARD', locked: null, demo: false,
-      view: 0, bigView: null, focus: null, overlay: null, panel: null, nibdView: 'big', message: null, qrsVolume: 0, stopwatch: { running: false, startedAt: 0, accMs: 0 },
+      view: 0, focus: null, overlay: null, panel: null, nibdView: 'big', message: null, qrsVolume: 0, stopwatch: { running: false, startedAt: 0, accMs: 0 },
       patientName: '', einsatzNr: 1,
       defi: { energyIdx: idxOfEnergy(200), phase: 'idle', phaseSince: 0, analysisResult: null, shocks: 0, lastShockAt: null, cprTimerStart: null, sync: 'auto', syncArmedAt: null, shockLocked: false, reminderAt: null, energyByWheel: true, child: false },
       pacer: { ...PACER.defaults.value, adjust: 'intensity', on: false, paused: false, shownPlacement: false, modeMenu: false },
-      metronome: { mode: 'Aus', startedAt: 0, volume: 10, lastIdx: -1 },
+      metronome: { mode: 'Aus', startedAt: 0, lastIdx: -1 },
       modules: { pbox: 'ir', defi: 'ir', batt: { mon: 99, pbox: 88, defi: 95 }, mains: true, adhoc: false },
       printer: { running: false, since: 0, paper: true, jobs: [] },
       rekg: { amp: 1, filter: false, state: 'preview' }, lz: { zoom: 1 }, trendSpanMin: 0,
@@ -264,6 +272,7 @@ export class Device {
       if (s.mode === 'aed') this.enterAed(t);
     }
     if (s.message && t >= s.message.until) s.message = null;
+    if (s.overlay?.k === 'skCtx' && t >= s.overlay.until) this.skCtxPress(s.overlay, t);
     const o = s.overlay;
     if (o?.k === 'prompt' && o.until !== null && t >= o.until) {
       if (o.id === 'pacerFix') { this.log.add(t, 'pacer.fixPromptTimeout'); }
@@ -406,7 +415,6 @@ export class Device {
         s.overlay = null;
         s.focus = null;
         s.panel = null;
-        s.bigView = null;
         s.view = 0;
         s.nibdView = 'big';
         s.pacer.modeMenu = false;
@@ -618,16 +626,16 @@ export class Device {
     const clamp = (v: number, n: number) => Math.max(0, Math.min(n - 1, v));
     if (o?.k === 'prompt' || o?.k === 'pin' || o?.k === 'image') return;
     if (o?.k === 'mainMenu') {
-      if (o.sub === null) o.idx = clamp(o.idx + delta, MENU.length);
-      else o.subIdx = clamp(o.subIdx + delta, MENU[o.sub].children.length);
+      if (o.sub === null) o.idx = wrap(o.idx + delta, MENU.length);
+      else o.subIdx = wrap(o.subIdx + delta, MENU[o.sub].children.length);
       return;
     }
     if (o?.k === 'ctx') return this.ctxRotate(o, delta, t);
-    if (o?.k === 'skCtx') { o.idx = clamp(o.idx + delta, this.skCtxItems(o.which).length); return; }
+    if (o?.k === 'skCtx') { o.idx = wrap(o.idx + delta, this.skCtxItems(o.which).length); o.until = t + SK_LIST_TIMEOUT_MS; return; }
     if (o?.k === 'config') return this.configRotate(o, delta, t);
-    if (o?.k === 'alarmHistory') { o.idx = clamp(o.idx + delta, Math.max(1, this.alarms.list().length)); return; }
-    if (o?.k === 'eventList') { o.idx = clamp(o.idx + delta, EVENTS_PRESET.length); return; }
-    if (o?.k === 'einsatz') { o.idx = clamp(o.idx + delta, 6); return; }
+    if (o?.k === 'alarmHistory') { o.idx = wrap(o.idx + delta, Math.max(1, this.alarms.list().length)); return; }
+    if (o?.k === 'eventList') { o.idx = wrap(o.idx + delta, EVENTS_PRESET.length); return; }
+    if (o?.k === 'einsatz') { o.idx = wrap(o.idx + delta, 6); return; }
     if (s.mode === 'manual' && s.defi.energyByWheel && (s.defi.phase === 'idle' || s.defi.phase === 'ready')) {
       if (s.defi.phase === 'ready') this.discharge(t, 'energyChange'); // ANNAHME
       s.defi.energyIdx = clamp(s.defi.energyIdx + delta, ENERGY.length);
@@ -769,7 +777,7 @@ export class Device {
 
   private configRotate(o: Extract<Overlay, { k: 'config' }>, delta: number, t: number) {
     const fields = this.configFields(o);
-    if (!o.editing) { o.field = Math.max(0, Math.min(fields.length - 1, o.field + delta)); return; }
+    if (!o.editing) { o.field = wrap(o.field + delta, fields.length); return; }
     const f = fields[o.field];
     const k = f.field.kind;
     const cur = this.configValue(f.key);
@@ -865,7 +873,7 @@ export class Device {
   }
   private ctxRotate(o: Extract<Overlay, { k: 'ctx' }>, delta: number, t: number) {
     const rows = this.ctxRowsFor(o);
-    if (!o.editing) { o.idx = Math.max(0, Math.min(rows.length - 1, o.idx + delta)); return; }
+    if (!o.editing) { o.idx = wrap(o.idx + delta, rows.length); return; }
     const target = this.ctxTarget(o);
     const step = <T extends string>(opts: readonly T[], cur: string) => opts[(Math.max(0, opts.indexOf(cur as T)) + delta + opts.length * 4) % opts.length];
     const cycle = (key: string, opts: string[]) => this.cfg.set(key, step(opts, String(this.cfg.get(key))));
@@ -980,7 +988,12 @@ export class Device {
       else this.notYet(t, `Einsatz-Übersicht [${label}]`);
       return;
     }
-    if (o?.k === 'skCtx') s.overlay = null;
+    if (o?.k === 'skCtx') {
+      // gleicher Softkey erneut: in der Liste weiterspringen; Übernahme per Drehrad oder nach 2 s
+      // QRS/PT steht umgekehrt (unten „Aus“): erneuter Druck geht nach oben = lauter
+      if (SK_LISTS[label] === o.which) { o.idx = wrap(o.idx + (o.which === 'QRS' ? -1 : 1), this.skCtxItems(o.which).length); o.until = t + SK_LIST_TIMEOUT_MS; return; }
+      s.overlay = null;
+    }
     switch (s.mode) {
       case 'monitor': return this.softkeyMonitor(label, t);
       case 'aed': case 'manual': return this.softkeyDefi(label, t);
@@ -988,24 +1001,29 @@ export class Device {
     }
   }
 
-  skCtxItems(which: 'QRS' | 'Ansichten' | 'Trend' | 'Metronom'): string[] {
-    if (which === 'QRS') return ['Aus', ...Array.from({ length: 10 }, (_, i) => `Lautst. ${i + 1}`)];
-    if (which === 'Ansichten') return [...this.views.map((v) => v.name), 'Big4', 'Big6', 'Big8'];
+  private openSkList(which: SkList, idx: number, t: number) {
+    this.s.overlay = { k: 'skCtx', which, idx: Math.max(0, idx), until: t + SK_LIST_TIMEOUT_MS };
+  }
+  skCtxItems(which: SkList): string[] {
+    // QRS/PT: oben laut, unten „Aus“, in Zweierschritten
+    if (which === 'QRS') return [...QRS_STEPS].reverse().map((v) => (v ? String(v) : 'Aus'));
+    if (which === 'Ansichten') return this.views.map((v) => v.name);
     if (which === 'Trend') return ['Grafik', 'Tabelle'];
-    return [`Lautst. ${this.s.metronome.volume}`, 'Kind kont.', 'Kind 15:2', 'Kind 30:2', 'Erw. kont.', 'Erw. 30:2', 'Aus'];
+    return ['Kind kont.', 'Kind 15:2', 'Kind 30:2', 'Erw. kont.', 'Erw. 30:2', 'Aus'];
   }
   private skCtxPress(o: Extract<Overlay, { k: 'skCtx' }>, t: number) {
     const s = this.s;
     const item = this.skCtxItems(o.which)[o.idx];
     s.overlay = null;
     if (o.which === 'Ansichten') {
-      if (item.startsWith('Big')) s.bigView = item as 'Big4';
-      else { s.bigView = null; s.view = this.views.findIndex((v) => v.name === item); }
+      s.view = this.views.findIndex((v) => v.name === item);
       this.log.add(t, 'view.select', { view: item });
     } else if (o.which === 'Trend') s.panel = item === 'Grafik' ? 'trendGraph' : 'trendTable';
-    else if (o.which === 'QRS') s.qrsVolume = item === 'Aus' ? 0 : Number(item.split(' ')[1]);
+    else if (o.which === 'QRS') {
+      s.qrsVolume = item === 'Aus' ? 0 : Number(item);
+      this.log.add(t, 'qrs.volume', { v: s.qrsVolume });
+    }
     else if (o.which === 'Metronom') {
-      if (item.startsWith('Lautst.')) { s.metronome.volume = s.metronome.volume % 10 + 1; s.overlay = { ...o }; return; }
       this.setMetronome(item as MetronomeMode, t);
     }
   }
@@ -1034,14 +1052,10 @@ export class Device {
       return;
     }
     switch (label) {
-      case 'QRS/PT':
-        // mehrmaliges Drücken schaltet die Lautstärke durch (GAN S. 50)
-        if (s.overlay?.k === 'skCtx' && s.overlay.which === 'QRS') return;
-        s.qrsVolume = s.qrsVolume >= 10 ? 0 : s.qrsVolume === 0 ? 4 : s.qrsVolume + 2;
-        this.log.add(t, 'qrs.volume', { v: s.qrsVolume });
-        return this.msg(t, s.qrsVolume ? `QRS/PT Lautstärke ${s.qrsVolume}` : 'QRS/PT Aus');
-      case 'Ansichten': s.overlay = { k: 'skCtx', which: 'Ansichten', idx: s.view }; return;
-      case 'Trend': s.overlay = { k: 'skCtx', which: 'Trend', idx: 0 }; return;
+      // Liste mit Lautstärken; erneuter Druck springt weiter (GAN S. 50)
+      case 'QRS/PT': return this.openSkList('QRS', this.skCtxItems('QRS').indexOf(s.qrsVolume ? String(s.qrsVolume) : 'Aus'), t);
+      case 'Ansichten': return this.openSkList('Ansichten', s.view, t);
+      case 'Trend': return this.openSkList('Trend', s.panel === 'trendTable' ? 1 : 0, t);
       case 'Kurven': s.panel = null; return;
       case 'LZ-EKG': s.panel = 'lz'; return;
       case 'R-EKG':
@@ -1082,7 +1096,7 @@ export class Device {
     const s = this.s;
     const d = s.defi;
     switch (label) {
-      case 'Metronom': s.overlay = { k: 'skCtx', which: 'Metronom', idx: this.skCtxItems('Metronom').indexOf(s.metronome.mode) }; return;
+      case 'Metronom': return this.openSkList('Metronom', this.skCtxItems('Metronom').indexOf(s.metronome.mode), t);
       case 'Energie': d.energyByWheel = true; return;
       case 'Sync': {
         const autoAllowed = !!this.cfg.get('Defi.Einstellungen.autoSync');

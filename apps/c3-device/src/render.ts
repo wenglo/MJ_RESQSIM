@@ -145,14 +145,13 @@ export class ScreenRenderer {
     if (s.power === 'booting') return this.drawBoot(tMs);
     const pal = PAL[s.colors];
     const v = d.view();
-    const lay = s.mode === 'monitor' && !s.panel && !s.bigView ? v.layout ?? 'top' : 'top';
-    const key = `${s.mode}|${s.colors}|${s.view}|${s.bigView}|${s.panel}|${lay}|${v.curves.join(',')}`;
+    const lay = s.mode === 'monitor' && !s.panel ? v.layout ?? 'top' : 'top';
+    const key = `${s.mode}|${s.colors}|${s.view}|${s.panel}|${lay}|${v.curves.join(',')}`;
     if (key !== this.layoutKey) { this.layoutKey = key; this.strips.clear(); this.wctx.clearRect(0, 0, W, H); }
     this.wctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     this.rect(0, 0, W, H, pal.bg);
     this.drawStatus(d, pal, tMs);
-    if (s.bigView && s.mode === 'monitor' && !s.panel) this.drawBigView(d, pal, tMs);
-    else if (lay === 'bottom') {
+    if (lay === 'bottom') {
       this.drawCurves(d, pal, tMs, 25, BOTTOM.y);
       this.drawParamsBottom(d, pal, tMs);
     } else if (lay === 'right') {
@@ -849,24 +848,6 @@ export class ScreenRenderer {
     this.t(`${n.intervalMin} min`, LAYOUT.soft.slot * 2.5, y + 182, '#fff', '12px DV', 'center');
   }
 
-  // ─────────── Big View (Vital View Big4/6/8, S. 160) ───────────
-  private drawBigView(d: Device, pal: Pal, tMs: number) {
-    const n = d.s.bigView === 'Big4' ? 4 : d.s.bigView === 'Big6' ? 6 : 8;
-    const ids = ['HF', 'SpO2', 'PP', 'CO2', 'NIBD', 'AF', 'T1', 'Pi'].slice(0, n);
-    this.drawCurves(d, pal, tMs, 27, 160);
-    const cols = 4, rows = Math.ceil(n / cols);
-    const cw = W / cols, ch = (455 - 162) / rows;
-    ids.forEach((id, i) => {
-      const x = (i % cols) * cw, y = 162 + Math.floor(i / cols) * ch;
-      this.rect(x, y, cw - 2, ch - 2, pal.bg);
-      const col = this.paramColor(id, pal);
-      this.t(id, x + 4, y + 12, col, 'bold 15px DV');
-      const v = this.paramValue(d, id);
-      this.big(v.text, x + cw - 10, y + ch / 2 + 6, col, id === 'NIBD' ? 30 : 52, 0.82);
-      this.rect(x + cw - 2, y, 2, ch, pal.sep);
-    });
-  }
-
   // ─────────── Trend (S. 108) ───────────
   private drawTrend(d: Device, pal: Pal) {
     const tr = d.monitor.trend;
@@ -1065,7 +1046,7 @@ export class ScreenRenderer {
   private fieldRect(d: Device, kind: string, id: string): { x: number; y: number; w: number; h: number } {
     const s = d.s;
     const v = d.view();
-    const lay = s.mode === 'monitor' && !s.panel && !s.bigView ? v.layout ?? 'top' : 'top';
+    const lay = s.mode === 'monitor' && !s.panel ? v.layout ?? 'top' : 'top';
     if (kind === 'param') {
       const i = Math.max(0, v.params.indexOf(id));
       if (lay === 'bottom') return { x: i * (W / BOTTOM.n), y: BOTTOM.y, w: W / BOTTOM.n, h: LAYOUT.soft.y - BOTTOM.y };

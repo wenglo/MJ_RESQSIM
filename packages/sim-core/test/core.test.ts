@@ -127,6 +127,52 @@ describe('Menüs (GAN S. 50–53)', () => {
     press(sim, 'ENC', 7300);
     expect(sim.device.alarms.limits.PP.on).toBe(false);
   });
+  it('Softkey-Liste: erneuter Druck springt weiter, Drehrad-Druck übernimmt', () => {
+    const sim = on();
+    const d = sim.device;
+    press(sim, 'SK2', 7000); // Ansichten
+    expect(d.skCtxItems('Ansichten')).toEqual(['Standard', 'Intensiv']);
+    expect(d.s.overlay).toMatchObject({ k: 'skCtx', which: 'Ansichten', idx: 0 });
+    press(sim, 'SK2', 7300);
+    expect(d.s.overlay).toMatchObject({ k: 'skCtx', which: 'Ansichten', idx: 1 });
+    press(sim, 'ENC', 7600);
+    expect(d.s.overlay).toBeNull();
+    expect(d.s.view).toBe(1);
+  });
+  it('Softkey-Liste: Auswahl wird nach 2 s ohne Bedienung übernommen', () => {
+    const sim = on();
+    const d = sim.device;
+    press(sim, 'SK1', 7000); // QRS/PT → Liste mit Lautstärken, oben 10, unten Aus
+    expect(d.skCtxItems('QRS')).toEqual(['10', '8', '6', '4', '2', 'Aus']);
+    expect(d.s.overlay).toMatchObject({ k: 'skCtx', which: 'QRS', idx: 5 });
+    press(sim, 'SK1', 7500); press(sim, 'SK1', 8000); press(sim, 'SK1', 8500); // nach oben: 2, 4, 6
+    expect(d.s.overlay).toMatchObject({ k: 'skCtx', which: 'QRS', idx: 2 });
+    run(sim, 8700, 10_500);
+    expect(d.s.overlay).toMatchObject({ k: 'skCtx', idx: 2 }); // noch keine 2 s seit letztem Druck
+    run(sim, 10_550, 10_700);
+    expect(d.s.overlay).toBeNull();
+    expect(d.s.qrsVolume).toBe(6);
+    press(sim, 'SK1', 11_000); // Liste öffnet auf aktueller Lautstärke
+    expect(d.s.overlay).toMatchObject({ k: 'skCtx', which: 'QRS', idx: 2 });
+  });
+  it('Listen laufen mit dem Drehrad um: nach dem Ende wieder oben, vor dem Anfang wieder unten', () => {
+    const sim = on();
+    const d = sim.device;
+    press(sim, 'ENC', 7000); // Hauptmenü
+    expect(d.s.overlay).toMatchObject({ k: 'mainMenu', idx: 0 });
+    rot(sim, -1, 7100);
+    const n = (d.s.overlay as { idx: number }).idx + 1;
+    expect(n).toBeGreaterThan(1);
+    rot(sim, 1, 7200);
+    expect(d.s.overlay).toMatchObject({ idx: 0 });
+    press(sim, 'SK7', 7300); d.s.overlay = null;
+    rot(sim, 1, 7400); press(sim, 'ENC', 7500); // Kontextmenü HF (3 Zeilen)
+    expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 0 });
+    rot(sim, -1, 7600);
+    expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 2 });
+    rot(sim, 1, 7700);
+    expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 0 });
+  });
   it('Parameterfeld wechseln überspringt Parameter, die schon angezeigt werden', () => {
     const sim = on();
     const d = sim.device;
@@ -174,9 +220,9 @@ describe('Ansichten Mattsee', () => {
   });
   it('HOME bringt den Startbildschirm (Ansicht Standard, ohne Menü/Panel/Fokus)', () => {
     const sim = on();
-    Object.assign(sim.device.s, { view: 1, bigView: 'Big4', panel: 'trendGraph', focus: 2, overlay: { k: 'skCtx', which: 'Ansichten', idx: 1 } });
+    Object.assign(sim.device.s, { view: 1, panel: 'trendGraph', focus: 2, overlay: { k: 'skCtx', which: 'Ansichten', idx: 1, until: Infinity } });
     press(sim, 'HOME', 7000);
-    expect(sim.device.s).toMatchObject({ view: 0, bigView: null, panel: null, focus: null, overlay: null, mode: 'monitor' });
+    expect(sim.device.s).toMatchObject({ view: 0, panel: null, focus: null, overlay: null, mode: 'monitor' });
   });
 });
 
