@@ -1,0 +1,96 @@
+"""Öffentlicher Zugang über einen Cloudflare Quick Tunnel – startet automatisch mit dem Hub.
+
+Die zufällige Adresse (https://….trycloudflare.com) wird ausgelesen und weitergegeben:
+Konsole, data/public-url.txt, Debriefer-Seite (mit QR-Code) und optional ein Webhook (RESQSIM_URL_WEBHOOK).
+Zugriffe über den Tunnel brauchen den Zugangsschlüssel (?key=…), das lokale Netz nicht.
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+import shutil
+from pathlib import Path
+from typing import Awaitable, Callable
+
+import httpx
+
+URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+
+def share_links(base: str, key: str) -> dict[str, str]:
+    return {
+        "audience": f"{base}/audience.html?key={key}",
+        "debrief": f"{base}/debrief.html?key={key}",
+        "instructor": f"{base}/instructor.html?key={key}",
+        "monitor": f"{base}/?key={key}",
+    }
+
+
+async def post_webhook(url: str, text: str) -> None:
+    """ntfy (Klartext), Discord ({content}), Teams/Power Automate/Slack ({text})."""
+    if "discord.com" in url:
+        kw = {"json": {"content": text}}
+    elif any(h in url for h in ("office.com", "logic.azure", "powerplatform", "hooks.slack.com")):
+        kw = {"json": {"text": text}}
+    else:
+        kw = {"content": text.encode("utf-8"), "headers": {"Title": "MJ_RESQSIM online", "Tags": "ambulance"}}
+    try:
+        async with httpx.AsyncClient(timeout=10) as cl:
+            await cl.post(url, **kw)
+    except Exception as e:
+        print(f"[tunnel] Webhook fehlgeschlagen: {e}")
+
+
+class Tunnel:
+    def __init__(self, cloudflared: str | None, port: int, data_dir: Path,
+                 on_url: Callable[[str | None, str | None], Awaitable[None]]) -> None:
+        self.cloudflared = cloudflared
+        self.port = port
+        self.url_file = data_dir / "public-url.txt"
+        self.on_url = on_url
+        self.url: str | None = None
+        self.proc: asyncio.subprocess.Process | None = None
+        self._stop = False
+
+    def _cmd(self) -> list[str] | None:
+        # http2 (TCP) statt QUIC: viele WLANs/Firmennetze sperren UDP – dann käme der Tunnel nie zustande
+        args = ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://localhost:{self.port}"]
+        if self.cloudflared:
+            return [self.cloudflared, *args]
+        npx = shutil.which("npx")
+        return [npx, "--yes", "cloudflared", *args] if npx else None
+
+    async def run(self) -> None:
+        cmd = self._cmd()
+        if not cmd:
+            print("[tunnel] cloudflared nicht gefunden – kein öffentlicher Zugang (winget install Cloudflare.cloudflared)")
+            return
+        while not self._stop:
+            self.proc = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+            assert self.proc.stderr
+            pending: str | None = None
+            async for raw in self.proc.stderr:
+                line = raw.decode("utf-8", "replace")
+                m = URL_RE.search(line)
+                if m:
+                    pending = m.group(0)
+                if "port 7844" in line and not self.url:
+                    await self.on_url(None, "Das Netzwerk sperrt ausgehend Port 7844 (nötig für den Cloudflare-Tunnel). "
+                                            "Anderes Netz/Hotspot verwenden oder Port in der Firewall freigeben.")
+                # erst weitergeben, wenn Cloudflare die Verbindung bestätigt hat (vorher: Fehler 530)
+                if pending and "Registered tunnel connection" in line and pending != self.url:
+                    self.url = pending
+                    self.url_file.write_text(self.url, encoding="utf-8")
+                    await self.on_url(self.url, None)
+            await self.proc.wait()
+            self.url = None
+            await self.on_url(None, "Tunnel beendet – Neustart …")
+            if not self._stop:
+                print("[tunnel] beendet – Neustart in 10 s")
+                await asyncio.sleep(10)
+
+    def stop(self) -> None:
+        self._stop = True
+        if self.proc and self.proc.returncode is None:
+            self.proc.terminate()

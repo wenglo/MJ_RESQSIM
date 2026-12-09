@@ -1,0 +1,51 @@
+/* Publikum + Debriefing: dunkle Bühne, Kacheln im Raster oder mit Fokusbild */
+:root { --bg: #0d0f11; --panel: #1b1f23; --panel2: #23282d; --line: #343a40; --ink: #e9ecef; --muted: #8a939b;
+  --red: #e0313f; --green: #2fbf62; --amber: #f2c94c; --blue: #3d82f0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+  font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a.btn { color: inherit; text-decoration: none; }
+
+.stageWrap { position: relative; min-width: 0; min-height: 0; }
+.stage { position: absolute; inset: 0; display: grid; gap: 6px; padding: 6px; }
+.tile { position: relative; background: #000; border-radius: 6px; overflow: hidden; min-width: 0; min-height: 0;
+  outline: 2px solid transparent; transition: outline-color .15s; }
+.tile video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+.tile .label { position: absolute; left: 8px; top: 6px; padding: 2px 8px; border-radius: 4px; background: rgba(0,0,0,.6);
+  font-size: 13px; font-weight: 600; pointer-events: none; }
+.tile .state { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 15px; pointer-events: none; }
+.tile[data-state="live"] .state { display: none; }
+.tile .snd { position: absolute; right: 6px; top: 4px; border: 0; background: rgba(0,0,0,.55); border-radius: 4px;
+  padding: 1px 6px; font-size: 15px; opacity: .5; }
+.tile.audible .snd { opacity: 1; background: var(--blue); }
+.tile.noaudio:not([data-id="monitor"]) .snd { display: none; }
+.tile.big { outline-color: var(--amber); }
+
+/* Vitalwerte des Monitors (aus dem Relay): kleine Leiste unten; groß, wenn kein Spiegelbild läuft */
+.vitals { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 4px; padding: 4px 6px; flex-wrap: wrap;
+  background: linear-gradient(transparent, rgba(0,0,0,.85)); pointer-events: none; }
+.vitals:empty { display: none; }
+.vitals .v { display: flex; align-items: baseline; gap: 4px; padding: 1px 6px; border-radius: 4px; background: rgba(0,0,0,.5); }
+.vitals small { color: var(--muted); font-size: 11px; }
+.vitals b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.vitals i { color: var(--muted); font-size: 10px; font-style: normal; }
+.vitals .hf b { color: #39e75f; } .vitals .spo2 b { color: #4fc3ff; } .vitals .co2 b { color: #f5d742; } .vitals .af b { color: #f5f5f5; }
+.vitals .alarm { background: var(--red); font-weight: 700; animation: blink 1s steps(2) infinite; }
+.vitals .off { color: var(--muted); }
+.stage.monitor-novideo .tile[data-id="monitor"] .state { display: none; }
+.stage.monitor-novideo .tile[data-id="monitor"] .vitals { top: 0; align-content: center; justify-content: center; gap: 10px;
+  background: #050607; }
+.stage.monitor-novideo .tile[data-id="monitor"] .vitals .v { flex-direction: column; align-items: center; min-width: 22%; padding: 6px 10px; }
+.stage.monitor-novideo .tile[data-id="monitor"] .vitals b { font-size: clamp(22px, 5vw, 64px); }
+.stage.monitor-novideo .tile[data-id="monitor"] .vitals .alarm { width: 100%; text-align: center; font-size: clamp(16px, 2.4vw, 30px); }
+@keyframes blink { 50% { opacity: .55; } }
+
+.banner { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: 80%; padding: 10px 26px;
+  background: rgba(10,12,14,.88); border-left: 5px solid var(--red); border-radius: 6px; font-size: clamp(18px, 2.6vw, 40px);
+  font-weight: 650; text-align: center; box-shadow: 0 6px 30px rgba(0,0,0,.6); }
+.banner[hidden] { display: none; }
+
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px; background: var(--panel2); font-size: 12px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+.dot.ok { background: var(--green); } .dot.bad { background: var(--red); } .dot.wait { background: var(--amber); }

@@ -6,14 +6,16 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:web": "vite build --mode web"
   },
   "dependencies": {
-    "@resqsim/sim-core": "0.1.0"
+    "@resqsim/sim-core": "0.1.0",
+    "hls.js": "^1.7.5"
   },
   "devDependencies": {
-    "ws": "^8.18.0",
+    "@types/node": "^22.0.0",
     "@types/ws": "^8.5.12",
-    "@types/node": "^22.0.0"
+    "ws": "^8.18.0"
   }
 }

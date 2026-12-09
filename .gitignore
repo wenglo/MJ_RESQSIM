@@ -33,3 +33,9 @@ node_modules/
 dist/
 # Bedienungsanleitung/Herstellerunterlagen im Projektordner: nicht committen
 /*.pdf
+# Hub: lokale Daten (Kameras inkl. Zugangsdaten, Zugangsschlüssel, Aufnahmen, Logs)
+apps/resqsim-hub/data/
+# Gebaute Weboberfläche
+apps/c3-device/dist-web/
+# Notebook mit Kamera-Zugangsdaten
+main.ipynb

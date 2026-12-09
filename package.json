@@ -10,7 +10,9 @@
     "build": "npm run build -w @resqsim/c3-device",
     "test": "npm run test -w @resqsim/sim-core",
     "typecheck": "tsc -p packages/sim-core && tsc -p apps/c3-device",
-    "tunnel": "npx --yes cloudflared tunnel --url http://localhost:5173"
+    "tunnel": "npx --yes cloudflared tunnel --url http://localhost:5173",
+    "build:web": "npm run build:web -w @resqsim/c3-device",
+    "start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-resqsim.ps1"
   },
   "devDependencies": {
     "typescript": "^5.6.0",

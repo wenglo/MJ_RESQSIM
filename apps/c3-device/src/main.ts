@@ -6,6 +6,7 @@ import { AudioEngine } from './audio';
 import { buildFront, frontGeometryMm, MM_PER_U, PRINTER, setLights, setWheelAngle } from './front';
 import { PrinterView } from './printout';
 import { ScreenRenderer } from './render';
+import { startMirror } from './av/mirror';
 
 const sim = new Simulator();
 const dev = sim.device;
@@ -271,4 +272,5 @@ function frame() {
 loadFonts().finally(() => {
   layout();
   requestAnimationFrame(frame);
+  void startMirror(screen, audio); // Display fürs Debriefing an den Hub senden
 });

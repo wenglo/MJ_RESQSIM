@@ -1,0 +1,107 @@
+"""WebSocket-Relays.
+
+/sim  – gleiche Logik wie bisher in vite.config.ts: Befehle Instruktor → Gerät, Zustand Gerät → Instruktoren.
+        Neu: Rolle 'viewer' (Publikum/Debriefing) bekommt den Zustand, darf aber keine Befehle senden.
+/hub  – Bühnenzustand der Publikumsansicht (Layout, Fokus, Einblendung), Kamera- und Tunnelstatus.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+from fastapi import WebSocket, WebSocketDisconnect
+
+
+class SimRelay:
+    def __init__(self) -> None:
+        self.roles: dict[WebSocket, str] = {}
+        self.last_snapshot: Any = None
+
+    async def _send(self, role: str | tuple[str, ...], msg: Any) -> None:
+        data = json.dumps(msg)
+        roles = (role,) if isinstance(role, str) else role
+        for ws, r in list(self.roles.items()):
+            if r in roles:
+                try:
+                    await ws.send_text(data)
+                except Exception:
+                    self.roles.pop(ws, None)
+
+    async def _peers(self) -> None:
+        n = sum(1 for r in self.roles.values() if r == "instructor")
+        await self._send("device", {"peers": n})
+
+    async def handle(self, ws: WebSocket) -> None:
+        await ws.accept()
+        try:
+            while True:
+                raw = await ws.receive_text()
+                try:
+                    m = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(m, dict):
+                    continue
+                if m.get("hello"):
+                    self.roles[ws] = str(m["hello"])
+                    await self._peers()
+                    if self.roles[ws] == "viewer" and self.last_snapshot is not None:
+                        await ws.send_text(json.dumps({"snapshot": self.last_snapshot}))
+                    continue
+                role = self.roles.get(ws)
+                if m.get("cmd") is not None and role == "instructor":
+                    await self._send("device", {"cmd": m["cmd"]})
+                if m.get("snapshot") is not None and role == "device":
+                    self.last_snapshot = m["snapshot"]
+                    await self._send(("instructor", "viewer"), {"snapshot": m["snapshot"]})
+        except WebSocketDisconnect:
+            pass
+        finally:
+            self.roles.pop(ws, None)
+            await self._peers()
+
+
+class HubChannel:
+    """Status für Publikum und Debriefer. Der Bühnenzustand wird nur vom Debriefer gesetzt."""
+
+    def __init__(self) -> None:
+        self.clients: set[WebSocket] = set()
+        self.stage: dict[str, Any] = {"layout": "grid", "focus": None, "banner": "", "audio": "monitor"}
+        self.status: dict[str, Any] = {}
+        self._lock = asyncio.Lock()
+
+    def snapshot(self) -> dict[str, Any]:
+        return {"stage": self.stage, **self.status}
+
+    async def broadcast(self) -> None:
+        data = json.dumps(self.snapshot())
+        for ws in list(self.clients):
+            try:
+                await ws.send_text(data)
+            except Exception:
+                self.clients.discard(ws)
+
+    async def set_status(self, **kw: Any) -> None:
+        self.status.update(kw)
+        await self.broadcast()
+
+    async def set_stage(self, patch: dict[str, Any]) -> dict[str, Any]:
+        async with self._lock:
+            for k in ("layout", "focus", "banner", "audio"):
+                if k in patch:
+                    self.stage[k] = patch[k]
+        await self.broadcast()
+        return self.stage
+
+    async def handle(self, ws: WebSocket) -> None:
+        await ws.accept()
+        self.clients.add(ws)
+        try:
+            await ws.send_text(json.dumps(self.snapshot()))
+            while True:
+                await ws.receive_text()  # nur Keepalive; Änderungen laufen über die REST-API
+        except WebSocketDisconnect:
+            pass
+        finally:
+            self.clients.discard(ws)

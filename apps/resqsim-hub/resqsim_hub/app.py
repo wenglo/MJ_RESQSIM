@@ -1,0 +1,299 @@
+"""FastAPI-App: Seiten, Relay, Kamera-API, Medien-Proxy zu MediaMTX, Tunnel."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import html
+from http.cookies import SimpleCookie
+from typing import Any
+from urllib.parse import parse_qs
+
+import httpx
+import segno
+from fastapi import Body, FastAPI, HTTPException, Request, WebSocket
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from . import cameras as camlib
+from .cameras import Camera, CameraStore
+from .media import MediaServer
+from .relay import HubChannel, SimRelay
+from .settings import DATA_DIR, WEB_DIR, Settings
+from .tunnel import Tunnel, post_webhook, share_links
+
+KEY_COOKIE = "resqsim_key"
+
+
+class TunnelGuard:
+    """Zugriffe über den Tunnel (Cloudflare setzt cf-connecting-ip) brauchen den Zugangsschlüssel.
+
+    ?key=… in der Adresse setzt ein Cookie; danach gilt es für Seiten, API, Medien und WebSockets.
+    Das lokale Netz bleibt ohne Schlüssel erreichbar.
+    """
+
+    def __init__(self, app: ASGIApp, key: str) -> None:
+        self.app = app
+        self.key = key
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
+        if "cf-connecting-ip" not in headers:
+            return await self.app(scope, receive, send)
+        cookies = SimpleCookie(headers.get("cookie", ""))
+        if KEY_COOKIE in cookies and cookies[KEY_COOKIE].value == self.key:
+            return await self.app(scope, receive, send)
+        q = parse_qs(scope.get("query_string", b"").decode())
+        if q.get("key", [""])[0] == self.key:
+            if scope["type"] == "websocket":
+                return await self.app(scope, receive, send)
+
+            async def send_with_cookie(msg: dict) -> None:
+                if msg["type"] == "http.response.start":
+                    msg.setdefault("headers", []).append(
+                        (b"set-cookie", f"{KEY_COOKIE}={self.key}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax".encode()))
+                await send(msg)
+
+            return await self.app(scope, receive, send_with_cookie)
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 4401})
+            return
+        page = DENIED_PAGE.encode()
+        await send({"type": "http.response.start", "status": 401,
+                    "headers": [(b"content-type", b"text/html; charset=utf-8"), (b"content-length", str(len(page)).encode())]})
+        await send({"type": "http.response.body", "body": page})
+
+
+DENIED_PAGE = """<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>MJ_RESQSIM – Zugang</title><body style="font-family:system-ui;background:#16191c;color:#eee;display:grid;place-items:center;height:100vh;margin:0">
+<form style="background:#22262a;padding:24px 28px;border-radius:10px;max-width:340px">
+<h2 style="margin-top:0">MJ_RESQSIM</h2><p>Für den Zugriff von außen wird der Zugangsschlüssel benötigt.
+Er steht in der Debriefer-Ansicht bzw. im geteilten Link.</p>
+<input name="key" placeholder="Zugangsschlüssel" autofocus style="width:100%;padding:8px;font-size:16px;box-sizing:border-box">
+<button style="margin-top:10px;padding:8px 14px;font-size:16px">Öffnen</button></form></body></html>"""
+
+
+def create_app(settings: Settings) -> FastAPI:
+    store = CameraStore(DATA_DIR / "cameras.json")
+    media = MediaServer(settings, DATA_DIR)
+    relay = SimRelay()
+    hub = HubChannel()
+    http = httpx.AsyncClient(timeout=httpx.Timeout(15, read=None))
+    tasks: list[asyncio.Task] = []
+
+    async def on_tunnel_url(url: str | None, error: str | None) -> None:
+        links = share_links(url, settings.access_key) if url else None
+        await hub.set_status(tunnel={"url": url, "links": links, "enabled": True, "error": error})
+        if url:
+            print(f"\n[tunnel] Öffentlich erreichbar: {url}")
+            print(f"[tunnel] Publikum:  {links['audience']}")
+            print(f"[tunnel] Debriefer: {links['debrief']}\n")
+            if settings.url_webhook:
+                await post_webhook(settings.url_webhook,
+                                   f"MJ_RESQSIM ist online.\nPublikum: {links['audience']}\nDebriefer: {links['debrief']}\n"
+                                   f"Instruktor: {links['instructor']}")
+
+    tunnel = Tunnel(settings.cloudflared, settings.port, DATA_DIR, on_tunnel_url) if settings.tunnel else None
+
+    async def push_cameras() -> None:
+        await hub.set_status(cameras=[c.public() for c in store.cameras])
+
+    async def apply_cameras() -> None:
+        media.write_config(store.cameras)
+        await push_cameras()
+
+    async def status_loop() -> None:
+        last: Any = None
+        while True:
+            st = await media.paths_status()
+            if st != last:
+                last = st
+                await hub.set_status(streams=st)
+            await asyncio.sleep(2)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI):
+        media.write_config(store.cameras)
+        hub.status.update(
+            cameras=[c.public() for c in store.cameras], streams={},
+            tunnel={"url": None, "links": None, "enabled": settings.tunnel},
+            tools={"ffmpeg": bool(settings.ffmpeg), "mediamtx": bool(settings.mediamtx), "cloudflared": bool(settings.cloudflared)},
+        )
+        tasks.append(asyncio.create_task(media.supervise()))
+        tasks.append(asyncio.create_task(status_loop()))
+        if tunnel:
+            tasks.append(asyncio.create_task(tunnel.run()))
+        yield
+        if tunnel:
+            tunnel.stop()
+        media.stop()
+        for t in tasks:
+            t.cancel()
+        await http.aclose()
+
+    app = FastAPI(title="MJ_RESQSIM Hub", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+    # ───────── WebSockets ─────────
+    @app.websocket("/sim")
+    async def ws_sim(ws: WebSocket) -> None:
+        await relay.handle(ws)
+
+    @app.websocket("/hub")
+    async def ws_hub(ws: WebSocket) -> None:
+        await hub.handle(ws)
+
+    # ───────── Info / Bühne ─────────
+    @app.get("/api/info")
+    async def info(request: Request) -> dict[str, Any]:
+        return {
+            "remote": "cf-connecting-ip" in request.headers,
+            "lan": [f"http://{ip}:{settings.port}" for ip in camlib.local_ipv4()],
+            "accessKey": settings.access_key if "cf-connecting-ip" not in request.headers else None,
+            **hub.snapshot(),
+        }
+
+    @app.post("/api/stage")
+    async def set_stage(patch: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        return await hub.set_stage(patch)
+
+    @app.get("/api/qr/{which}.svg")
+    async def qr(which: str) -> Response:
+        links = (hub.status.get("tunnel") or {}).get("links") or {}
+        if which not in links:
+            raise HTTPException(404, "Kein Tunnel aktiv")
+        svg = segno.make(links[which], error="m").svg_inline(scale=6, dark="#000", light="#fff", border=2)
+        return Response(svg, media_type="image/svg+xml")
+
+    # ───────── Kameras ─────────
+    @app.get("/api/cameras")
+    async def list_cameras() -> list[dict[str, Any]]:
+        return [c.public() for c in store.cameras]
+
+    @app.get("/api/cameras/discover")
+    async def discover() -> list[dict[str, Any]]:
+        known = {c.ip for c in store.cameras}
+        found = await run_in_threadpool(camlib.discover)
+        for d in found:
+            d["known"] = d["host"] in known
+        return found
+
+    @app.post("/api/cameras/probe")
+    async def probe(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        ip = str(body.get("ip", "")).strip()
+        if not ip:
+            raise HTTPException(400, "IP-Adresse fehlt")
+        port = int(body.get("port") or 80)
+        user, pw = str(body.get("user", "")), str(body.get("password", ""))
+        if not pw and body.get("id"):  # bestehende Kamera erneut abfragen: gespeichertes Passwort verwenden
+            old = store.get(str(body["id"]))
+            pw = old.password if old else ""
+        try:
+            res = await run_in_threadpool(camlib.probe_onvif, ip, port, user, pw)
+        except Exception as e:
+            raise HTTPException(502, str(e) if isinstance(e, RuntimeError) else f"ONVIF-Abfrage fehlgeschlagen: {e}") from e
+        for p in res["profiles"]:
+            if p.get("uri"):
+                p["uri"] = camlib.strip_credentials(p["uri"])
+        return res
+
+    @app.post("/api/cameras")
+    async def save_camera(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        """Kamera anlegen/ändern. ONVIF: ip, port, user, password (+ optional live/record-Profil-URIs aus probe).
+        RTSP direkt: kind='rtsp', rtsp_live (und optional rtsp_record)."""
+        cam_id = str(body.get("id") or "") or store.free_id()
+        old = store.get(cam_id)
+        kind = str(body.get("kind") or "onvif")
+        pw = str(body.get("password") or (old.password if old else ""))
+        user = str(body.get("user") or "")
+        cam = Camera(id=cam_id, name=str(body.get("name") or (old.name if old else "") or f"Kamera {cam_id[3:]}"),
+                     kind=kind, ip=str(body.get("ip") or ""), onvif_port=int(body.get("port") or 80), user=user, password=pw)
+        try:
+            if kind == "onvif":
+                res = await run_in_threadpool(camlib.probe_onvif, cam.ip, cam.onvif_port, user, pw)
+                live = str(body.get("live") or res["live"]["uri"])
+                rec = str(body.get("record") or res["record"]["uri"])
+                cam.info = res["info"]
+                cam.rtsp_live = camlib.with_credentials(live, user, pw)
+                cam.rtsp_record = camlib.with_credentials(rec, user, pw)
+            elif kind == "rtsp":
+                live = str(body.get("rtsp_live") or "")
+                if not live.startswith("rtsp"):
+                    raise HTTPException(400, "RTSP-Adresse fehlt")
+                cam.rtsp_live = camlib.with_credentials(live, user, pw)
+                cam.rtsp_record = camlib.with_credentials(str(body.get("rtsp_record") or live), user, pw)
+            elif kind == "test":
+                cam.info = {"model": "Testbild (ffmpeg)"}
+            store.upsert(cam)
+        except HTTPException:
+            raise
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        except Exception as e:
+            raise HTTPException(502, f"Kamera nicht erreichbar: {e}") from e
+        await apply_cameras()
+        return cam.public()
+
+    @app.patch("/api/cameras/{cam_id}")
+    async def rename_camera(cam_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        cam = store.get(cam_id)
+        if not cam:
+            raise HTTPException(404, "Unbekannte Kamera")
+        if "name" in body:
+            cam.name = str(body["name"])[:40]
+        store.save()
+        await push_cameras()
+        return cam.public()
+
+    @app.delete("/api/cameras/{cam_id}")
+    async def delete_camera(cam_id: str) -> dict[str, bool]:
+        store.remove(cam_id)
+        if hub.stage.get("focus") == cam_id:
+            await hub.set_stage({"focus": None})
+        await apply_cameras()
+        return {"ok": True}
+
+    @app.post("/api/cameras/order")
+    async def order_cameras(ids: list[str] = Body(...)) -> dict[str, bool]:
+        store.reorder(ids)
+        await apply_cameras()
+        return {"ok": True}
+
+    # ───────── Medien-Proxy (MediaMTX hört nur auf 127.0.0.1) ─────────
+    async def proxy(request: Request, upstream: str, prefix: str) -> Response:
+        body = await request.body()
+        headers = {k: v for k, v in request.headers.items()
+                   if k.lower() in ("content-type", "if-match", "accept", "range")}
+        req = http.build_request(request.method, upstream, content=body, headers=headers, params=request.query_params)
+        try:
+            r = await http.send(req, stream=True)
+        except httpx.HTTPError:
+            return JSONResponse({"error": "Medienserver nicht erreichbar"}, status_code=502)
+        out = {k: v for k, v in r.headers.items()
+               if k.lower() in ("content-type", "location", "link", "etag", "accept-patch", "cache-control",
+                                "access-control-expose-headers", "id")}
+        if "location" in out and out["location"].startswith("/"):
+            out["location"] = prefix + out["location"]
+        return StreamingResponse(r.aiter_raw(), status_code=r.status_code, headers=out, background=BackgroundTask(r.aclose))
+
+    @app.api_route("/media/webrtc/{rest:path}", methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"])
+    async def webrtc_proxy(rest: str, request: Request) -> Response:
+        return await proxy(request, f"http://127.0.0.1:{settings.webrtc_port}/{rest}", "/media/webrtc")
+
+    @app.api_route("/media/hls/{rest:path}", methods=["GET"])
+    async def hls_proxy(rest: str, request: Request) -> Response:
+        return await proxy(request, f"http://127.0.0.1:{settings.hls_port}/{rest}", "/media/hls")
+
+    # ───────── Seiten ─────────
+    if WEB_DIR.exists():
+        app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    else:
+        @app.get("/")
+        async def no_build() -> HTMLResponse:
+            return HTMLResponse(f"<h2>Weboberfläche fehlt</h2><p>Zuerst bauen: <code>npm run build:web</code> "
+                                f"(erwartet in {html.escape(str(WEB_DIR))})</p>", status_code=503)
+
+    return TunnelGuard(app, settings.access_key)  # type: ignore[return-value]

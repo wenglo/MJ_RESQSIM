@@ -1,0 +1,43 @@
+/** Verbindung zum Hub: Bühnenzustand, Kameras, Streamstatus, Tunnel (WebSocket /hub) + REST-Helfer. */
+
+export interface CameraInfo {
+  id: string; name: string; kind: 'onvif' | 'rtsp' | 'test'; ip: string; onvif_port: number; user: string;
+  rtsp_live: string; rtsp_record: string; info: Record<string, string>;
+}
+export interface StreamStatus { ready: boolean; tracks: string[]; readers: number }
+export interface StageState { layout: 'grid' | 'focus'; focus: string | null; banner: string; audio: string | null }
+export interface HubState {
+  stage: StageState;
+  cameras: CameraInfo[];
+  streams: Record<string, StreamStatus>;
+  tunnel: { url: string | null; links: Record<string, string> | null; enabled?: boolean; error?: string | null };
+  tools: { ffmpeg: boolean; mediamtx: boolean; cloudflared: boolean };
+}
+
+export function connectHub(onState: (s: HubState) => void, onConn?: (ok: boolean) => void) {
+  const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/hub`;
+  const go = () => {
+    const ws = new WebSocket(url);
+    ws.onopen = () => onConn?.(true);
+    ws.onmessage = (e) => { try { onState(JSON.parse(String(e.data))); } catch { /* ignorieren */ } };
+    ws.onclose = () => { onConn?.(false); setTimeout(go, 2000); };
+    ws.onerror = () => ws.close();
+    const ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 25000);
+    ws.addEventListener('close', () => clearInterval(ping));
+  };
+  go();
+}
+
+export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const r = await fetch(path, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text();
+  if (!r.ok) throw new Error((data as { detail?: string })?.detail ?? `HTTP ${r.status}`);
+  return data as T;
+}
+
+export interface HubInfo extends HubState { remote: boolean; lan: string[]; accessKey: string | null }
+export const getInfo = () => api<HubInfo>('/api/info');

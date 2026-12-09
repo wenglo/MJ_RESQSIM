@@ -1,0 +1,83 @@
+# resqsim-hub – ein Server für alles (Monitor, Instruktor, Publikum, Debriefing, Kameras)
+
+Läuft auf dem Sim-Laptop im lokalen Netz. Er liefert alle Seiten aus, stellt den Relay `/sim` bereit
+(ersetzt den Vite-Relay), holt die IP-Kameras ab, empfängt die Monitor-Spiegelung und öffnet auf Wunsch
+einen öffentlichen Zugang über einen Cloudflare-Tunnel.
+
+⚠ Ausbildungssimulation, kein Medizinprodukt. Aufnahmen/Übertragungen von Personen nur mit deren Einwilligung.
+
+## Starten
+Doppelklick auf **`RESQSIM starten.cmd`** im Repo-Ordner (oder `npm start`). Das Skript
+1. prüft Node, Python, ffmpeg, MediaMTX, cloudflared und installiert Fehlendes per `winget`,
+2. richtet `apps/resqsim-hub/.venv` ein (Python-Pakete aus `requirements.txt`),
+3. baut die Weboberfläche (`npm run build:web` → `apps/c3-device/dist-web`),
+4. startet den Hub, öffnet die Debriefer-Ansicht und startet den Tunnel.
+
+Optionen: `RESQSIM starten.cmd -NoTunnel`, `-NoBrowser`, `-Port 8080`.
+Manuell: `cd apps/resqsim-hub && .venv\Scripts\python -m resqsim_hub [--no-tunnel] [--open] [--port 8000]`.
+
+Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und MediaMTX → **Private Netzwerke** erlauben
+(Port 8000 für die Seiten, 8189 UDP/TCP für die Videoübertragung im WLAN).
+
+## Seiten (Adresse steht beim Start in der Konsole)
+| Seite | Adresse | Wer |
+|---|---|---|
+| Monitor | `http://<IP>:8000/` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) |
+| Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
+| Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
+| Debriefer | `/debrief.html` | gleiche Bühne + Steuerung |
+
+### Debriefer-Ansicht
+- **Kachel anklicken** = Großbild für alle (nochmal klicken = zurück zum Raster). Gelber Rahmen = Großbild.
+- **Ton**: welche Quelle das Publikum hört (Monitor-Töne oder eine Kamera); 🔈 auf der Kachel schaltet direkt um.
+  „hier mithören“ spielt den Ton auch beim Debriefer.
+- **Einblendung**: Text unten im Bild, z. B. „Szene 1 – Übergabe“.
+- **Kameras** (max. 5):
+  - *IP-Kamera (ONVIF)*: IP, ONVIF-Port (oft 80, 8000 oder 8080), Benutzer, Passwort → „Verbinden & prüfen“ zeigt Modell und
+    Profile; der kleinste Stream wird für die Live-Kachel gewählt, der größte für die Aufnahme. „Speichern“.
+  - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery und übernimmt IP/Port.
+  - *RTSP-Adresse*: für Kameras ohne ONVIF.
+  - *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
+- **Zugang**: öffentliche Adresse mit QR-Code (Publikum) und Links für Debriefer/Instruktor; die Adressen im lokalen Netz.
+- **Ereignisse vom Monitor**: Schocks, Analysen, Alarme … (Grundlage für die Szenen-Marker im nächsten Schritt).
+
+## Öffentlicher Zugang (Tunnel)
+Beim Start öffnet der Hub automatisch einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
+`https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Debriefer-Ansicht (mit QR-Code)
+und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, Teams/Power Automate, Slack).
+- Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht in den geteilten Links als `?key=…`, danach Cookie für 30 Tage).
+  Im lokalen Netz geht es ohne Schlüssel. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
+- Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).
+- Der Tunnel braucht ausgehend **Port 7844** (TCP). Manche Firmen-/Uni-WLANs sperren ihn → Hinweis in der Debriefer-Ansicht;
+  dann Handy-Hotspot oder Freigabe in der Firewall.
+- Die Adresse ändert sich bei jedem Start. Feste Adresse: benannter Cloudflare-Tunnel mit eigener Domain (später).
+- Vercel geht für den Hub nicht: dort laufen nur kurzlebige Funktionen, ohne Dauer-WebSockets, ohne ffmpeg/MediaMTX und ohne
+  Zugriff auf die Kameras im lokalen Netz.
+
+## Aufbau
+```
+IP-Kameras ──RTSP──► MediaMTX ──WebRTC (WHEP)──► Browser im WLAN
+                         │    └─HLS──────────────► Browser über Tunnel
+Monitor-Tablet ──WHIP──► │  (Pfad „monitor“: Display 800×600 + Gerätetöne)
+                         ▲ nur 127.0.0.1 (+ UDP/TCP 8189 für WebRTC)
+Hub (FastAPI, Port 8000): Seiten · /sim Relay · /hub Bühne · /api Kameras · /media → MediaMTX · Zugangsschutz
+cloudflared ──► öffentlicher Zugang zum Hub
+```
+- `resqsim_hub/app.py` – Routen, Medien-Proxy, Zugangsschutz für den Tunnel
+- `resqsim_hub/relay.py` – `/sim` (wie bisher, + Rolle `viewer`) und `/hub` (Bühnenzustand, Kamera-/Stream-/Tunnelstatus)
+- `resqsim_hub/cameras.py` – Kameraliste `data/cameras.json`, ONVIF-Abfrage, Suche
+- `resqsim_hub/media.py` – MediaMTX-Konfiguration (`data/mediamtx.json`, wird bei Änderungen automatisch neu geladen) und Prozess
+- `resqsim_hub/tunnel.py` – cloudflared, Adresse auslesen und weitergeben
+- Web: `apps/c3-device/audience.html`, `debrief.html`, `src/av/*`
+
+`data/` (Kameras inkl. Passwörter, Schlüssel, Logs) ist lokal und nicht im Repo.
+
+## Entwicklung
+Hub mit `--no-tunnel` starten, dann `npm run dev` (Vite, Port 5173) – `/media`, `/api`, `/hub` werden an den Hub
+(`RESQSIM_HUB`, Standard `http://localhost:8000`) weitergereicht. Nach Änderungen an der Weboberfläche für den Hub:
+`npm run build:web`.
+
+## Nächste Schritte
+- **M2** Aufnahme: alle Kameras + Monitor-Spiegel zeitgleich (ffmpeg `-c copy`, Mainstream) + Ereignisprotokoll; Live-Marker.
+- **M3** Szenen: Start/Ende + Titel auf einer gemeinsamen Zeitleiste, Wiedergabe für Publikum und Simulanten.
+- **M4** Export als MP4, Szenen-Bibliothek, automatisches Löschen nach X Tagen.

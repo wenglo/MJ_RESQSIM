@@ -1,0 +1,59 @@
+﻿# MJ_RESQSIM starten: prüft/installiert alles Nötige, baut die Weboberfläche und startet den Hub
+# (Monitor, Instruktor, Publikum, Debriefing, Kameras, öffentlicher Tunnel).
+# Aufruf: Doppelklick auf "RESQSIM starten.cmd" oder "npm start". Optionen: -NoTunnel -NoBrowser -Port 8000
+param([switch]$NoTunnel, [switch]$NoBrowser, [int]$Port = 0)
+$ErrorActionPreference = 'Stop'
+$Root = Split-Path -Parent $PSScriptRoot
+$Hub = Join-Path $Root 'apps\resqsim-hub'
+Set-Location $Root
+
+function Step($t) { Write-Host "`n» $t" -ForegroundColor Cyan }
+function Have($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
+function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
+function Find-Exe($name, $extra) {
+  if (Have $name) { return $true }
+  foreach ($p in $extra) { if (Test-Path $p) { return $true } }
+  $wg = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
+  return [bool](Get-ChildItem $wg -Recurse -Filter "$name.exe" -ErrorAction SilentlyContinue | Select-Object -First 1)
+}
+function Ensure-Tool($name, $wingetId, $extra = @()) {
+  if (Find-Exe $name $extra) { return }
+  Write-Host "  $name fehlt – installiere ($wingetId) …"
+  winget install --id $wingetId -e --silent --accept-source-agreements --accept-package-agreements | Out-Host
+  Refresh-Path
+}
+
+Step 'Programme prüfen'
+if (-not (Have 'node')) { Ensure-Tool 'node' 'OpenJS.NodeJS.LTS' }
+if (-not (Have 'python')) { Ensure-Tool 'python' 'Python.Python.3.12' }
+Ensure-Tool 'ffmpeg' 'Gyan.FFmpeg'
+Ensure-Tool 'mediamtx' 'bluenviron.mediamtx'
+Ensure-Tool 'cloudflared' 'Cloudflare.cloudflared' @("${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe", "$env:ProgramFiles\cloudflared\cloudflared.exe")
+
+Step 'Node-Pakete'
+if (-not (Test-Path (Join-Path $Root 'node_modules'))) { npm install | Out-Host }
+
+Step 'Python-Umgebung'
+$Venv = Join-Path $Hub '.venv'
+$Py = Join-Path $Venv 'Scripts\python.exe'
+if (-not (Test-Path $Py)) { python -m venv $Venv }
+$Req = Join-Path $Hub 'requirements.txt'
+$Stamp = Join-Path $Venv '.req-hash'
+$hash = (Get-FileHash $Req).Hash
+if (-not (Test-Path $Stamp) -or (Get-Content $Stamp) -ne $hash) {
+  & $Py -m pip install --disable-pip-version-check -q -r $Req
+  if ($LASTEXITCODE -ne 0) { throw 'pip install fehlgeschlagen' }
+  Set-Content $Stamp $hash
+}
+
+Step 'Weboberfläche bauen'
+npm run build:web --silent | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Build fehlgeschlagen (npm run build:web)' }
+
+Step 'Hub starten (Beenden mit Strg+C)'
+$hubArgs = @('-m', 'resqsim_hub')
+if ($NoTunnel) { $hubArgs += '--no-tunnel' }
+if (-not $NoBrowser) { $hubArgs += '--open' }
+if ($Port) { $hubArgs += @('--port', $Port) }
+Set-Location $Hub
+& $Py @hubArgs

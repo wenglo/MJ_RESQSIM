@@ -2,6 +2,7 @@ import { defineConfig, Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { Server } from 'node:http';
+import { resolve } from 'node:path';
 
 /**
  * Lokaler Relay für die Instruktorensteuerung (Masterprompt §8/§22):
@@ -39,10 +40,23 @@ function simRelay(): Plugin {
   };
 }
 
+/** Seiten für den Hub (apps/resqsim-hub) bzw. Cloudflare: alle Seiten, normale Assets */
+const PAGES = {
+  index: resolve(__dirname, 'index.html'),
+  instructor: resolve(__dirname, 'instructor.html'),
+  audience: resolve(__dirname, 'audience.html'),
+  debrief: resolve(__dirname, 'debrief.html'),
+};
+/** Im Dev-Modus Medien/API/Bühne an einen laufenden Hub weiterreichen (python -m resqsim_hub) */
+const HUB = process.env.RESQSIM_HUB ?? 'http://localhost:8000';
+const hubProxy = { '/media': HUB, '/api': HUB, '/hub': { target: HUB.replace(/^http/, 'ws'), ws: true } };
+
 // Build: Geräteseite als Einzeldatei (läuft offline, auch per Doppelklick); instructor.html braucht den Server.
-export default defineConfig(({ command }) => ({
-  plugins: command === 'build' ? [viteSingleFile()] : [simRelay()],
+// build:web (--mode web): alle Seiten nach dist-web – die liefert der Hub aus.
+export default defineConfig(({ command, mode }) => ({
+  plugins: command === 'build' ? (mode === 'web' ? [] : [viteSingleFile()]) : [simRelay()],
+  build: mode === 'web' ? { outDir: 'dist-web', emptyOutDir: true, chunkSizeWarningLimit: 700, rollupOptions: { input: PAGES } } : {},
   // allowedHosts: Zugriff über einen Tunnel (z. B. Cloudflare Quick Tunnel) für Tests außerhalb des WLANs
-  server: { host: true, port: 5173, allowedHosts: ['.trycloudflare.com'] },
+  server: { host: true, port: 5173, allowedHosts: ['.trycloudflare.com'], proxy: hubProxy },
   preview: { host: true, port: 4173, allowedHosts: ['.trycloudflare.com'] },
 }));
