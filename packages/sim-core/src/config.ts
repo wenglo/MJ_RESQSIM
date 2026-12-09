@@ -260,6 +260,11 @@ export const EVENTS_PRESET = ['Allgemein', 'Adrenalin', 'Intubation', 'O2', 'Sed
 export class ConfigStore {
   private v = new Map<string, string | number | boolean | null>();
   constructor() {
+    this.reset();
+  }
+  /** Werkseinstellungen (Konfiguration wie beim ersten Hochfahren) */
+  reset() {
+    this.v = new Map();
     for (const d of DIALOGS) for (const t of d.tabs) for (const g of t.groups) for (const f of g.fields) this.v.set(`${d.id}.${f.id}`, f.def);
   }
   get<T extends string | number | boolean | null>(key: string): T {

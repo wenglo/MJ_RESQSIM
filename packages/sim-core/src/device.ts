@@ -177,6 +177,23 @@ export class Device {
   viewDefi: ViewDef = { ...VIEW_DEFI, curves: [...VIEW_DEFI.curves], params: [...VIEW_DEFI.params] };
   viewPacer: ViewDef = { ...VIEW_PACER, curves: [...VIEW_PACER.curves], params: [...VIEW_PACER.params] };
 
+  /** Neustart = wie erstes Hochfahren: alles, was am Gerät eingestellt oder gespeichert wurde, auf Ausgangszustand
+   *  (Konfiguration, Alarme, Ansichten, Einsatzdaten). Läuft beim Ausschalten.
+   *  Vorgaben des Instruktors (Patient, Sensoren, Szenario, Module/Akkus/Netz, Papier) bleiben. */
+  private resetAll() {
+    this.cfg.reset();
+    this.alarms.reset();
+    this.monitor.reset();
+    this.views = VIEWS.map((v) => ({ ...v, curves: [...v.curves], params: [...v.params] }));
+    this.viewDefi = { ...VIEW_DEFI, curves: [...VIEW_DEFI.curves], params: [...VIEW_DEFI.params] };
+    this.viewPacer = { ...VIEW_PACER, curves: [...VIEW_PACER.curves], params: [...VIEW_PACER.params] };
+    this.scheduled = [];
+    this.lastAlarmSound.clear();
+    this.lastQrsBeat = -1;
+    this.cfgBackup = null;
+    this.limitsBackup = null;
+  }
+
   initial(): DeviceState {
     return {
       power: 'off', bootUntil: 0, mode: 'monitor', poweredOnAt: 0, colors: 'Standard', user: 'STANDARD', locked: null, demo: false,
@@ -323,13 +340,12 @@ export class Device {
   }
 
   private powerOn(t: number, mode: Mode) {
-    const name = this.s.patientName;
-    const nr = this.s.einsatzNr + (this.s.poweredOnAt ? 1 : 0);
-    this.s = { ...this.initial(), power: 'booting', mode, poweredOnAt: t, patientName: name, einsatzNr: nr };
+    // Gerät wurde beim Ausschalten zurückgesetzt; Instruktor-Vorgaben (Module, Akkus, Papier) bleiben
+    const init = this.initial();
+    this.s = { ...init, power: 'booting', mode, poweredOnAt: t, modules: this.s.modules, printer: { ...init.printer, paper: this.s.printer.paper } };
     // Hochfahrzeit: „verkürzt sich“ beim Start über AED/Manuell (GAN S. 47, 71) – Dauer ANNAHME
     this.s.bootUntil = t + (mode === 'monitor' ? 6000 : 3500);
     this.s.defi.energyIdx = idxOfEnergy(Number(this.cfg.get('Defi.Einstellungen.manErw')) || 200);
-    this.alarms.history = [];
     this.monitor.nibd.mode = String(this.cfg.get('NIBD.Einstellungen.patient')) as NibdMode;
     this.monitor.nibd.initial = NIBD_INITIAL[this.monitor.nibd.mode].def;
     this.monitor.nibd.intervalMin = Number(this.cfg.get('NIBD.Einstellungen.interval'));
@@ -340,9 +356,12 @@ export class Device {
     this.log.add(t, 'power.off', { reason });
     this.physio.setPacing({ active: false, rate: 70, ma: 0, demand: true }, t / 1000);
     this.cue({ k: 'stopAll' });
-    const keep = { patientName: this.s.patientName, einsatzNr: this.s.einsatzNr, poweredOnAt: this.s.poweredOnAt };
-    this.s = { ...this.initial(), ...keep };
     this.monitor.nibdStop(t / 1000);
+    // Ausschalten = Werkszustand: nächstes Einschalten wie das erste Hochfahren
+    this.resetAll();
+    const init = this.initial();
+    const m = this.s.modules;
+    this.s = { ...init, modules: { ...init.modules, pbox: m.pbox, defi: m.defi, batt: m.batt, mains: m.mains }, printer: { ...init.printer, paper: this.s.printer.paper } };
   }
 
   private prompt(id: Extract<Overlay, { k: 'prompt' }>['id'], text: string, keys: string[], until: number | null = null) {

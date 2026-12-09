@@ -86,6 +86,19 @@ export class Monitor {
 
   constructor(private physio: Physiology, private clock: () => string = () => '') {}
 
+  /** Gerätedaten verwerfen (NIBD, Trends, Messwerte); Sensoren gibt der Instruktor vor und bleiben. */
+  reset() {
+    this.nibd = {
+      phase: 'idle', cuff: 0, mode: 'Erw.', initial: NIBD_INITIAL['Erw.'].def, auto: false, intervalMin: 5,
+      nextAt: null, last: null, history: [], lockUntil: 0, error: null,
+    };
+    this.measured = { hf: null, hfSource: null, spo2: null, pp: null, pi: null, etco2: null, af: null, t1: null, t2: null, spo2Quality: 0 };
+    this.trend = [];
+    this.spo2Avg = null;
+    this.lastTrend = -Infinity;
+    this.lastNibdT = null;
+  }
+
   setSensors(p: Partial<Sensors>, t: number) {
     if (p.spo2 && !this.sensors.spo2) this.sensorSince.spo2 = t;
     if (p.co2 && !this.sensors.co2) this.sensorSince.co2 = t;

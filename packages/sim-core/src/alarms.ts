@@ -86,6 +86,16 @@ export class AlarmEngine {
   private pending = new Map<string, number>();
   onRaise?: (a: AlarmRecord) => void;
 
+  /** Zustand wie beim ersten Hochfahren (Grenzen, Unterdrückung, Historie) */
+  reset() {
+    this.limits = DEFAULT_LIMITS();
+    this.vtvfAlarm = true;
+    this.suppressedUntil = 0;
+    this.suppressS = 120;
+    this.history = [];
+    this.pending.clear();
+  }
+
   suppressed(t: number) {
     return t < this.suppressedUntil;
   }

@@ -58,6 +58,49 @@ describe('Ein/Aus (GAN S. 47–49)', () => {
     press(sim, 'SK4', 20500); // OK auf der mittleren Funktionstaste
     expect(sim.device.s.power).toBe('off');
   });
+  it('Neustart setzt das Gerät wie beim ersten Hochfahren zurück, Instruktor-Vorgaben bleiben', () => {
+    const sim = on();
+    const d = sim.device;
+    const cfg0 = d.cfg.snapshot();
+    const views0 = JSON.stringify(d.views);
+    d.cfg.set('Drucker.Kurven.autoOff', '10 s');
+    d.alarms.limits.HF.low = 55;
+    d.alarms.limits.PP.on = false;
+    d.alarms.suppressedUntil = Infinity;
+    d.views[0] = { ...d.views[0], name: 'Geändert' };
+    d.monitor.nibd.auto = true;
+    d.monitor.trend.push({ t: 1, hf: 80, spo2: 97, pp: 80, etco2: 38, af: 12, sys: 120, dia: 80, map: 93 });
+    d.physio.set({ rhythm: 'VF' }, 6.5);
+    d.monitor.setSensors({ pads: 'corpatch', temp1: true }, 6.5);
+    d.shockOutcome = { rhythm: 'SR', pulse: true };
+    d.s.patientName = 'Muster';
+    d.s.modules.adhoc = true;
+    d.s.modules.mains = false;
+    press(sim, 'POWER', 7000);
+    press(sim, 'SK4', 7500);
+    expect(d.s.power).toBe('off');
+    d.s.modules.batt.mon = 20; // Instruktor ändert bei ausgeschaltetem Gerät
+    press(sim, 'POWER', 9000);
+    run(sim, 9200, 15500, 100);
+    expect(d.s.power).toBe('on');
+    expect(d.cfg.snapshot()).toEqual(cfg0);
+    expect(d.alarms.limits.HF.low).toBe(40);
+    expect(d.alarms.limits.PP.on).toBe(true);
+    expect(d.alarms.suppressedUntil).toBe(0);
+    expect(JSON.stringify(d.views)).toBe(views0);
+    expect(d.monitor.nibd.auto).toBe(false);
+    expect(d.monitor.trend.every((x) => x.t >= 9)).toBe(true);
+    expect(d.s.patientName).toBe('');
+    expect(d.s.einsatzNr).toBe(1);
+    expect(d.s.modules.adhoc).toBe(false);
+    // Instruktor-Vorgaben bleiben
+    expect(d.physio.state.rhythm).toBe('VF');
+    expect(d.monitor.sensors.pads).toBe('corpatch');
+    expect(d.monitor.sensors.temp1).toBe(true);
+    expect(d.shockOutcome).toEqual({ rhythm: 'SR', pulse: true });
+    expect(d.s.modules.mains).toBe(false);
+    expect(d.s.modules.batt.mon).toBe(20);
+  });
 });
 
 describe('Menüs (GAN S. 50–53)', () => {
