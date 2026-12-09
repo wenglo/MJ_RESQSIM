@@ -133,7 +133,9 @@ export function play(video: HTMLVideoElement, path: string, onState: (s: StreamS
 }
 
 /** MediaStream per WHIP auf einen Pfad veröffentlichen (H.264 bevorzugt → später verlustfrei aufzeichenbar). */
-export function publish(stream: MediaStream, path: string, onState?: (ok: boolean) => void) {
+export interface PublishOptions { maxBitrate?: number; degradation?: RTCDegradationPreference }
+
+export function publish(stream: MediaStream, path: string, onState?: (ok: boolean) => void, opts: PublishOptions = {}) {
   let closed = false;
   let pc: RTCPeerConnection | null = null;
   let session: string | null = null;
@@ -142,6 +144,7 @@ export function publish(stream: MediaStream, path: string, onState?: (ok: boolea
     if (closed) return;
     const p = new RTCPeerConnection();
     pc = p;
+    const videoSenders: RTCRtpSender[] = [];
     for (const track of stream.getTracks()) {
       const tr = p.addTransceiver(track, { direction: 'sendonly', streams: [stream] });
       if (track.kind === 'video' && 'setCodecPreferences' in tr && RTCRtpSender.getCapabilities) {
@@ -149,10 +152,20 @@ export function publish(stream: MediaStream, path: string, onState?: (ok: boolea
         const h264 = codecs.filter((c) => c.mimeType === 'video/H264');
         if (h264.length) tr.setCodecPreferences([...h264, ...codecs.filter((c) => c.mimeType !== 'video/H264')]);
       }
+      if (track.kind === 'video' && (opts.maxBitrate || opts.degradation)) videoSenders.push(tr.sender);
     }
     try {
       session = await negotiate(p, `${BASE}/webrtc/${path}/whip`);
       if (!(await connected(p, 8000))) throw new Error('ICE');
+      for (const sender of videoSenders) {
+        try {
+          const prm = sender.getParameters();
+          if (!prm.encodings?.length) prm.encodings = [{}];
+          if (opts.maxBitrate) prm.encodings[0].maxBitrate = opts.maxBitrate;
+          if (opts.degradation) (prm as RTCRtpSendParameters & { degradationPreference?: string }).degradationPreference = opts.degradation;
+          await sender.setParameters(prm);
+        } catch { /* Browser kann es nicht – Standard behalten */ }
+      }
       onState?.(true);
       p.addEventListener('connectionstatechange', () => {
         if (pc === p && (p.connectionState === 'failed' || p.connectionState === 'disconnected')) restart();

@@ -7,13 +7,30 @@ einen öffentlichen Zugang über einen Cloudflare-Tunnel.
 ⚠ Ausbildungssimulation, kein Medizinprodukt. Aufnahmen/Übertragungen von Personen nur mit deren Einwilligung.
 
 ## Starten
-Doppelklick auf **`RESQSIM starten.cmd`** im Repo-Ordner (oder `npm start`). Das Skript
+Doppelklick auf **`RESQSIM_starten.cmd`** im Repo-Ordner (oder `npm start`). Das Skript
 1. prüft Node, Python, ffmpeg, MediaMTX, cloudflared und installiert Fehlendes per `winget`,
 2. richtet `apps/resqsim-hub/.venv` ein (Python-Pakete aus `requirements.txt`),
 3. baut die Weboberfläche (`npm run build:web` → `apps/c3-device/dist-web`),
 4. startet den Hub, öffnet die Debriefer-Ansicht und startet den Tunnel.
 
-Optionen: `RESQSIM starten.cmd -NoTunnel`, `-NoBrowser`, `-Port 8080`.
+Optionen: `RESQSIM_starten.cmd -NoTunnel`, `-NoBrowser`, `-Port 8080`.
+
+## Beenden
+Im Startfenster **Strg+C** – oder Doppelklick auf **`RESQSIM_beenden.cmd`** (bzw. `npm run stop`). Das Skript stoppt eine laufende
+Aufnahme regulär (Dateien werden fertiggestellt) und beendet dann Hub, MediaMTX, Tunnel und die Aufnahme-ffmpeg von RESQSIM.
+Wichtig, wenn das Startfenster einfach geschlossen wurde: dann laufen MediaMTX und Tunnel sonst im Hintergrund weiter.
+
+## Netzwerk / Firewall
+Alle Geräte (Laptop, Monitor-iPad, Instruktor-Handy, Kameras) müssen im **selben lokalen Netz** sein, ohne Client-Isolation
+(kein Gäste-WLAN). Am stabilsten mit eigenem Router, Laptop und Kameras per Kabel; ein Handy-Hotspot geht zum Testen, ruckelt aber.
+Windows blockt eingehende Verbindungen in Netzen vom Typ „Öffentlich“ – einmalig in einer **Administrator-PowerShell** freigeben
+(nur für Geräte im lokalen Netz):
+```powershell
+New-NetFirewallRule -DisplayName "RESQSIM Hub (TCP 8000)" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress LocalSubnet -Action Allow -Profile Any
+New-NetFirewallRule -DisplayName "RESQSIM WebRTC (UDP 8189)" -Direction Inbound -Protocol UDP -LocalPort 8189 -RemoteAddress LocalSubnet -Action Allow -Profile Any
+New-NetFirewallRule -DisplayName "RESQSIM WebRTC (TCP 8189)" -Direction Inbound -Protocol TCP -LocalPort 8189 -RemoteAddress LocalSubnet -Action Allow -Profile Any
+```
+Entfernen: `Remove-NetFirewallRule -DisplayName "RESQSIM*"`.
 Manuell: `cd apps/resqsim-hub && .venv\Scripts\python -m resqsim_hub [--no-tunnel] [--open] [--port 8000]`.
 
 Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und MediaMTX → **Private Netzwerke** erlauben

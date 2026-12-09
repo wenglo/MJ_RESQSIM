@@ -235,7 +235,7 @@ def create_app(settings: Settings) -> FastAPI:
         links = (hub.status.get("tunnel") or {}).get("links") or {}
         if which not in links:
             raise HTTPException(404, "Kein Tunnel aktiv")
-        svg = segno.make(links[which], error="m").svg_inline(scale=6, dark="#000", light="#fff", border=2)
+        svg = segno.make(links[which], error="m").svg_inline(scale=6, dark="#000", light="#fff", border=4, omitsize=True)
         return Response(svg, media_type="image/svg+xml")
 
     # ───────── Benachrichtigung (Link aufs Handy) ─────────
@@ -277,7 +277,7 @@ def create_app(settings: Settings) -> FastAPI:
         r = notifier.get(rid)
         if not r or r.kind != "ntfy":
             raise HTTPException(404, "Kein ntfy-Empfänger")
-        svg = segno.make(r.public()["subscribe"], error="m").svg_inline(scale=5, dark="#000", light="#fff", border=2)
+        svg = segno.make(r.public()["subscribe"], error="m").svg_inline(scale=5, dark="#000", light="#fff", border=4, omitsize=True)
         return Response(svg, media_type="image/svg+xml")
 
     @app.post("/api/notify/{rid}/send")

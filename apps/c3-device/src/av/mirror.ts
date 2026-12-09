@@ -22,7 +22,9 @@ export async function startMirror(screen: HTMLCanvasElement, audio: AudioEngine)
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
   setInterval(() => ctx.drawImage(screen, 0, 0, c.width, c.height), 1000 / 15);
-  const stream = c.captureStream(15);
-  for (const t of audio.tap()?.getAudioTracks() ?? []) stream.addTrack(t);
-  publish(stream, 'monitor');
+  // Safari übernimmt nachträglich per addTrack angehängte Spuren eines Canvas-Streams nicht → neuer Stream aus beiden
+  const video = c.captureStream(15).getVideoTracks();
+  const stream = new MediaStream([...video, ...(audio.tap()?.getAudioTracks() ?? [])]);
+  // Monitorbild: Schärfe vor Bildrate, Bitrate begrenzt (schwache WLANs/Hotspots)
+  publish(stream, 'monitor', undefined, { maxBitrate: 700_000, degradation: 'maintain-resolution' });
 }
