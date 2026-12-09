@@ -41,6 +41,17 @@ describe('Input Engine', () => {
 });
 
 describe('Ein/Aus (GAN S. 47–49)', () => {
+  it('CPR-Frequenz und -Tiefe nur mit CPR-Sensor und laufenden Kompressionen', () => {
+    const sim = on();
+    const m = sim.device.monitor;
+    sim.device.physio.set({ cpr: true, cprRate: 110 }, 7);
+    expect(m.cprRate()).toBeNull();
+    m.setSensors({ cprSensor: true }, 7);
+    expect(m.cprRate()).toBe(110);
+    expect(m.cprDepth(7.2)).not.toBeNull();
+    sim.device.physio.set({ cpr: false }, 8);
+    expect(m.cprRate()).toBeNull();
+  });
   it('Defi-Modi zeigen die Defi-Ansicht (DEauto, CO2, CPR; HF, SpO2, CO2, AF, CPR)', () => {
     const sim = on();
     const d = sim.device;

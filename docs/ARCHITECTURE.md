@@ -112,7 +112,7 @@ Netz: dedizierter WLAN-Router/Access Point für die Simulation (eigene SSID, kei
 | **Mikrocontroller (ESP32-S3) → WLAN → WebSocket zum Server bzw. Gerät** | browserunabhängig, bidirektional (**LED-Ausgänge** für Alarmleuchte, Status-LEDs, Lade-LED), beliebig viele Tasten, präzise Zeitstempel | WLAN-Latenz (typisch < 20 ms, *messen*), Stromversorgung im Gehäuse | **Empfehlung** |
 | USB-HID-Tastatur (RP2040/ESP32-S3) per USB-C | sehr geringe Latenz, kein Netz | nur Eingabe, keine LED-Rückmeldung; Safari-Tastencodes eingeschränkt (*F13–F24 zu testen*); Lightning-iPad braucht Adapter | Fallback |
 | Bluetooth-HID | kabellos | wie USB-HID, plus Pairing-Probleme | nicht empfohlen |
-| Rotary Encoder (inkremental mit Taster, z. B. 20–24 Rasten) | Original-Haptik | Rastenzahl des Originals unbekannt → Q-013 | Komponente |
+| Rotary Encoder (inkremental mit Taster, 16 Rasten) | Original-Haptik | Original: 16 Rasten pro Umdrehung (Q-013 geklärt) | Komponente |
 
 **Architekturfolge:** Die Input Engine hat von Beginn an eine `source`-Abstraktion (`touch | mouse | keyboard | hid | net`). Die Device State Engine erzeugt `OutputEvents` (LED-Farben, Blinkmuster laut Tab. A-12) für die virtuelle Front *und* für Hardware.
 

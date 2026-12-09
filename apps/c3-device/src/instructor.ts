@@ -521,6 +521,7 @@ sw(sen, 'SpO₂-Sensor', (s) => s.sensors.spo2, (v) => ({ t: 'sensors', p: { spo
 sw(sen, 'CO₂-Sensor', (s) => s.sensors.co2, (v) => ({ t: 'sensors', p: { co2: v } }));
 sw(sen, 'NIBD-Manschette', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }));
 sw(sen, 'Temperatursonden T1/T2', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v, temp2: v } }));
+sw(sen, 'CPR-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }));
 rPages.sen = sen;
 
 // Gerät

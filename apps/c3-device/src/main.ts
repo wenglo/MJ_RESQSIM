@@ -66,12 +66,16 @@ window.addEventListener('resize', layout);
 
 const down = (control: ControlId, source: InputSource) => { audio.unlock(); sim.feed({ kind: 'down', control, t: now(), source }); };
 const up = (control: ControlId, source: InputSource) => sim.feed({ kind: 'up', control, t: now(), source });
+/** Drehrad: 16 Rasten pro Umdrehung (am Originalgerät gezählt) */
+const DETENTS = 16;
+const DETENT_RAD = (2 * Math.PI) / DETENTS;
 let rot = 0;
 function rotate(delta: number, source: InputSource) {
   audio.unlock();
   sim.feed({ kind: 'rotate', delta, t: now(), source });
-  rot += delta * 15;
+  rot += delta * (360 / DETENTS); // Mulde springt rastend weiter
   setWheelAngle(svg, rot);
+  if (source === 'touch') navigator.vibrate?.(4); // spürbares Einrasten, wo unterstützt
 }
 
 function bindFront() {
@@ -122,8 +126,14 @@ function bindFront() {
     let da = a - lastAng;
     if (da > Math.PI) da -= 2 * Math.PI;
     if (da < -Math.PI) da += 2 * Math.PI;
-    const step = Math.PI / 10; // 20 Rasten/Umdrehung (ANNAHME, V-ENC-01)
-    if (Math.abs(da) >= step) { rotate(Math.sign(da), e.pointerType === 'touch' ? 'touch' : 'mouse'); lastAng = a; moved = true; }
+    // je volle Raste (22,5°) ein Schritt; Rest bleibt für die nächste Raste erhalten
+    while (Math.abs(da) >= DETENT_RAD) {
+      const dir = Math.sign(da);
+      rotate(dir, e.pointerType === 'touch' ? 'touch' : 'mouse');
+      lastAng += dir * DETENT_RAD;
+      da -= dir * DETENT_RAD;
+      moved = true;
+    }
   });
   wheel.addEventListener('pointerup', (e) => {
     if (!moved && lastAng !== null) {

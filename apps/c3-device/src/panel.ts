@@ -122,6 +122,7 @@ export function buildPanel(root: HTMLElement, api: PanelApi, opts: { compact?: b
   check(sen, 'CO2-Sensor', (s) => s.sensors.co2, (v) => ({ t: 'sensors', p: { co2: v } }));
   check(sen, 'NIBD-Manschette', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }));
   check(sen, 'Temperatur T1/T2', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v, temp2: v } }));
+  check(sen, 'CPR-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }));
 
   // ─── Module ───
   const mod = section('Module / Gerät', !opts.compact);

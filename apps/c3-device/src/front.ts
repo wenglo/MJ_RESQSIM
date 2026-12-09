@@ -226,6 +226,9 @@ function buildFace(el: (tag: 'rect' | 'text' | 'path', a: Record<string, string 
   el('rect', { x: 932, y: 259, width: 223, height: 683, rx: 8, fill: recess });
   el('rect', { x: 932, y: 570, width: 46, height: 60, fill: FACE.plate }); // Steg links vom Drehrad
   el('rect', { x: SCREEN.x - 2, y: SCREEN.y - 2, width: SCREEN.w + 4, height: SCREEN.h + 4, fill: FACE.frame });
+  // Schriftzug „corpuls³“ über der rechten Displaykante (Foto Mattsee 2026-12)
+  const brand = el('text', { x: SCREEN.x + SCREEN.w - 4, y: SCREEN.y - 11, 'text-anchor': 'end', fill: '#34373a', 'font-family': FONT, 'font-weight': 700, 'font-size': 30, 'letter-spacing': 0.3 });
+  brand.innerHTML = 'corpuls<tspan dy="-11" font-size="17">3</tspan>';
   el('rect', { x: 1001, y: 267, width: 85, height: 190, rx: 11, fill: FACE.strip }); // weißes Defi-Feld
   for (const [n, y] of [['1', 319], ['2', 389]] as const) {
     const t = el('text', { x: 1043.5, y, 'text-anchor': 'middle', fill: FACE.digit, 'font-family': FONT, 'font-weight': 700, 'font-size': 23 });
