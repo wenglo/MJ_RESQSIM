@@ -17,7 +17,7 @@
  *    Bereitton: Grundton 1378 Hz mit starkem 2. Oberton (2756 Hz, +10 dB), Dauerton bis zum Schock.
  *  - NIBD-Pumpe: Brummen, Grundton 75,5 Hz, stärkster Anteil 151 Hz. Drucker: breites Rauschen, Schwerpunkte 500–800 Hz und 3,7 kHz.
  *  - Drehrad: mechanische Rastklicks beim Drehen, 5–20 ms, dumpf 120–260 Hz plus heller Anschlag > 12 kHz (kein Piepton).
- * Nicht aufgenommen (ANNAHME): Metronom, niedrige Priorität (Folge nach Tab. A-12). Sprachansagen: männliche deutsche Systemstimme wie in der Aufnahme (Web Speech API, Auswahl siehe pickVoice).
+ * Nicht aufgenommen (ANNAHME): Metronom, niedrige Priorität (Folge nach Tab. A-12). Sprachansagen: Aufnahmen des Geräts (public/voice, siehe VOICE_FILES); ohne Aufnahme männliche Systemstimme (pickVoice).
  * iOS/iPadOS: AudioContext muss durch eine Benutzergeste entsperrt werden → unlock() beim ersten Tastendruck.
  */
 import { Cue } from '@resqsim/sim-core';
@@ -241,15 +241,70 @@ export class AudioEngine {
         if (c.type === 'compHigh') return this.tone(1500, 0, 0.05, 0.2, 0.02); // letzte 5 Töne vor der Beatmung höher (GAN, Metronom)
         if (c.type === 'ventIn') return this.tone(600, 0, 0.5, 0.14, 0.08);
         return this.tone(450, 0, 0.5, 0.14, 0.08);
-      case 'voice': return this.say(c.text);
+      case 'voice': return this.voice(c.text);
       case 'stopAll':
         this.stopCharge();
         this.stopReady();
         this.pump?.stop(); this.pump = null;
         this.printer?.stop(); this.printer = null;
-        if ('speechSynthesis' in window) speechSynthesis.cancel();
+        this.stopVoice();
         return;
     }
+  }
+
+  /** Ansagen aus der Aufnahme des Geräts Mattsee (public/voice). Ohne Aufnahme: männliche Systemstimme. */
+  private static readonly VOICE_FILES: Record<string, string> = {
+    'Therapieelektroden lose.': 'elektroden-lose.wav',
+    'Patienten nicht berühren. Herzrhythmus wird analysiert.': 'nicht-beruehren-analyse.wav',
+    'Kein Schock empfohlen.': 'kein-schock.wav',
+    'Drücke Analyse-Taste.': 'druecke-analyse-taste.wav',
+    'HLW durchführen.': 'hlw.wav',
+  };
+  private voiceBuf = new Map<string, Promise<AudioBuffer | null>>();
+  private voiceQueue: string[] = [];
+  private voiceSrc: AudioBufferSourceNode | null = null;
+  private voiceBusy = false;
+  private loadVoice(file: string) {
+    let p = this.voiceBuf.get(file);
+    if (!p) {
+      const ctx = this.ctx;
+      p = ctx
+        ? fetch(new URL(`voice/${file}`, document.baseURI)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((b) => ctx.decodeAudioData(b)).catch(() => null)
+        : Promise.resolve(null);
+      if (ctx) this.voiceBuf.set(file, p);
+    }
+    return p;
+  }
+  /** Ansagen nacheinander abspielen (z. B. „Kein Schock empfohlen.“ → „HLW durchführen.“) */
+  private voice(text: string) {
+    this.voiceQueue.push(text);
+    if (!this.voiceBusy) void this.nextVoice();
+  }
+  private async nextVoice() {
+    const text = this.voiceQueue.shift();
+    if (text === undefined) { this.voiceBusy = false; return; }
+    this.voiceBusy = true;
+    const file = AudioEngine.VOICE_FILES[text];
+    const buf = file && this.ctx && this.master ? await this.loadVoice(file) : null;
+    if (!buf || !this.ctx || !this.master) {
+      this.say(text);
+      this.voiceBusy = false;
+      return void this.nextVoice();
+    }
+    const src = this.ctx.createBufferSource();
+    const g = this.ctx.createGain(); g.gain.value = 1.0;
+    src.buffer = buf;
+    src.connect(g).connect(this.master);
+    src.onended = () => { if (this.voiceSrc === src) this.voiceSrc = null; void this.nextVoice(); };
+    this.voiceSrc = src;
+    src.start();
+  }
+  private stopVoice() {
+    this.voiceQueue = [];
+    const src = this.voiceSrc; this.voiceSrc = null;
+    if (src) { src.onended = null; try { src.stop(); } catch { /* schon beendet */ } }
+    this.voiceBusy = false;
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
   }
 
   /** Sprachansage mit männlicher Stimme wie in der Aufnahme (Gerät Mattsee). Die Web Speech API kennt kein

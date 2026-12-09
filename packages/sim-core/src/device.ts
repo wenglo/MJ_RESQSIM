@@ -1238,6 +1238,7 @@ export class Device {
           this.msg(t, 'Schock empfohlen');
         } else {
           this.cue({ k: 'voice', text: 'Kein Schock empfohlen.' });
+          this.cue({ k: 'voice', text: 'HLW durchführen.' }); // GAN Meldungstabelle; Ansage aus der Aufnahme
           d.phase = 'idle';
           d.shockLocked = true;
           d.cprTimerStart = t;
@@ -1320,7 +1321,10 @@ export class Device {
     d.lastShockAt = t;
     d.cprTimerStart = t;
     this.cue({ k: 'shock' });
-    this.msg(t, 'Schock abgegeben');
+    if (s.mode === 'aed') {
+      this.msg(t, 'Schock abgegeben - HLW'); // GAN Meldungstabelle
+      this.cue({ k: 'voice', text: 'HLW durchführen.' });
+    } else this.msg(t, 'Schock abgegeben');
     this.log.add(t, 'defi.shock', { energyJ: this.energy(), n: d.shocks, synced, mode: s.mode, simulated: true });
     if (this.cfg.get('Defi.Einstellungen.shockPrint')) this.print(t, 'Schockprotokoll', `${this.energy()} J · Schock ${d.shocks} · ${synced ? 'SYNC' : 'ASYNC'}`);
     if (s.mode === 'manual' && this.cfg.get('Defi.Einstellungen.reminder')) {

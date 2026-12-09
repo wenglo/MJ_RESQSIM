@@ -33,3 +33,5 @@ node_modules/
 dist/
 # Bedienungsanleitung/Herstellerunterlagen im Projektordner: nicht committen
 /*.pdf
+# Rohaufnahmen des Geräts (Quelle für public/voice): nicht committen
+/audio/
