@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import html
+import time
 from http.cookies import SimpleCookie
 from typing import Any
 from urllib.parse import parse_qs
@@ -20,6 +21,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from . import cameras as camlib
 from .cameras import Camera, CameraStore
 from .media import MediaServer
+from .notify import Notifier
 from .relay import HubChannel, SimRelay
 from .settings import DATA_DIR, WEB_DIR, Settings
 from .tunnel import Tunnel, post_webhook, share_links
@@ -82,6 +84,9 @@ def create_app(settings: Settings) -> FastAPI:
     media = MediaServer(settings, DATA_DIR)
     relay = SimRelay()
     hub = HubChannel()
+    notifier = Notifier(DATA_DIR / "notify.json")
+    #: letztes Sendeergebnis je Empfänger (nur im Speicher; nicht an das Publikum verteilt)
+    sent: dict[str, dict[str, Any]] = {}
     http = httpx.AsyncClient(timeout=httpx.Timeout(15, read=None))
     tasks: list[asyncio.Task] = []
 
@@ -92,12 +97,31 @@ def create_app(settings: Settings) -> FastAPI:
             print(f"\n[tunnel] Öffentlich erreichbar: {url}")
             print(f"[tunnel] Publikum:  {links['audience']}")
             print(f"[tunnel] Debriefer: {links['debrief']}\n")
+            for r in notifier.recipients:  # Link automatisch aufs Handy
+                if r.auto:
+                    await send_to(r.id)
             if settings.url_webhook:
                 await post_webhook(settings.url_webhook,
                                    f"MJ_RESQSIM ist online.\nPublikum: {links['audience']}\nDebriefer: {links['debrief']}\n"
                                    f"Instruktor: {links['instructor']}")
 
     tunnel = Tunnel(settings.cloudflared, settings.port, DATA_DIR, on_tunnel_url) if settings.tunnel else None
+
+    async def send_to(rid: str) -> dict[str, Any]:
+        r = notifier.get(rid)
+        links = (hub.status.get("tunnel") or {}).get("links")
+        if not r:
+            raise HTTPException(404, "Unbekannter Empfänger")
+        if not links:
+            raise HTTPException(409, "Noch keine öffentliche Adresse (Tunnel nicht aktiv).")
+        try:
+            await notifier.send(r, links)
+            res = {"ok": True, "at": time.time(), "url": links["audience"]}
+        except Exception as e:
+            res = {"ok": False, "at": time.time(), "error": str(e)}
+            print(f"[notify] {r.label or r.phone or r.kind}: {e}")
+        sent[rid] = res
+        return res
 
     async def push_cameras() -> None:
         await hub.set_status(cameras=[c.public() for c in store.cameras])
@@ -167,6 +191,52 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(404, "Kein Tunnel aktiv")
         svg = segno.make(links[which], error="m").svg_inline(scale=6, dark="#000", light="#fff", border=2)
         return Response(svg, media_type="image/svg+xml")
+
+    # ───────── Benachrichtigung (Link aufs Handy) ─────────
+    @app.get("/api/notify")
+    async def list_notify() -> list[dict[str, Any]]:
+        return [{**r.public(), "last": sent.get(r.id)} for r in notifier.recipients]
+
+    @app.post("/api/notify")
+    async def add_notify(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        try:
+            r = notifier.add(body)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        res = None
+        if (hub.status.get("tunnel") or {}).get("links"):
+            res = await send_to(r.id)  # gleich mit der aktuellen Adresse senden
+        return {**r.public(), "last": res}
+
+    @app.patch("/api/notify/{rid}")
+    async def patch_notify(rid: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        r = notifier.get(rid)
+        if not r:
+            raise HTTPException(404, "Unbekannter Empfänger")
+        if "auto" in body:
+            r.auto = bool(body["auto"])
+        if body.get("role") in ("team", "publikum"):
+            r.role = body["role"]
+        notifier.save()
+        return {**r.public(), "last": sent.get(rid)}
+
+    @app.delete("/api/notify/{rid}")
+    async def delete_notify(rid: str) -> dict[str, bool]:
+        notifier.remove(rid)
+        sent.pop(rid, None)
+        return {"ok": True}
+
+    @app.get("/api/notify/{rid}/qr.svg")
+    async def notify_qr(rid: str) -> Response:
+        r = notifier.get(rid)
+        if not r or r.kind != "ntfy":
+            raise HTTPException(404, "Kein ntfy-Empfänger")
+        svg = segno.make(r.public()["subscribe"], error="m").svg_inline(scale=5, dark="#000", light="#fff", border=2)
+        return Response(svg, media_type="image/svg+xml")
+
+    @app.post("/api/notify/{rid}/send")
+    async def send_notify(rid: str) -> dict[str, Any]:
+        return await send_to(rid)
 
     # ───────── Kameras ─────────
     @app.get("/api/cameras")

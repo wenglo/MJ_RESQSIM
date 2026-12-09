@@ -9,22 +9,8 @@ import './av.css';
 import { connect, Snapshot } from '../control';
 import { api, CameraInfo, connectHub, getInfo, HubInfo, HubState, StageState } from './hub';
 import { escapeHtml, Stage } from './stage';
-
-type Attrs = Record<string, string | boolean | undefined>;
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === false) continue;
-    el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const k of kids) if (k !== null) el.append(k);
-  return el;
-}
-const btn = (label: string, onClick: () => void, cls = 'btn', title?: string) => {
-  const b = h('button', { class: cls, title }, label);
-  b.addEventListener('click', onClick);
-  return b;
-};
+import { btn, h } from './dom';
+import { buildNotify } from './notify-ui';
 
 const side = document.getElementById('side')!;
 const conn = document.getElementById('conn')!;
@@ -278,7 +264,8 @@ function renderEvents(s: Snapshot) {
     `<div class="${e.level}"><time>${new Date(e.at).toLocaleTimeString('de-AT')}</time>${escapeHtml(e.text)}</div>`).join('') || '<div class="note">–</div>';
 }
 
-side.append(secStage, secCams, secNet, secEvents);
+const notify = buildNotify();
+side.append(secStage, secCams, secNet, notify.el, secEvents);
 
 // ───────── Zustand vom Hub ─────────
 function renderStageControls() {
@@ -304,6 +291,7 @@ function apply(s: HubState) {
   renderStageControls();
   renderCams();
   renderNet();
+  notify.setTunnel(s.tunnel.url);
 }
 
 async function main() {
