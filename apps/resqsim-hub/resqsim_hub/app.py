@@ -231,8 +231,14 @@ def create_app(settings: Settings) -> FastAPI:
         return await hub.set_stage(patch)
 
     @app.get("/api/qr/{which}.svg")
-    async def qr(which: str) -> Response:
-        links = (hub.status.get("tunnel") or {}).get("links") or {}
+    async def qr(which: str, base: str | None = None) -> Response:
+        """QR-Code für einen der Zugangslinks: öffentlich (Tunnel) oder – mit ?base= – für eine eigene LAN-Adresse."""
+        if base:
+            if base not in [f"http://{ip}:{settings.port}" for ip in camlib.local_ipv4()]:
+                raise HTTPException(400, "unbekannte Adresse")
+            links = {k: v.replace(f"?key={settings.access_key}", "") for k, v in share_links(base, settings.access_key).items()}
+        else:
+            links = (hub.status.get("tunnel") or {}).get("links") or {}
         if which not in links:
             raise HTTPException(404, "Kein Tunnel aktiv")
         svg = segno.make(links[which], error="m").svg_inline(scale=6, dark="#000", light="#fff", border=4, omitsize=True)

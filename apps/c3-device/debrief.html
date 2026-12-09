@@ -44,6 +44,23 @@
     .links a { color: #8fc1ff; word-break: break-all; }
     .qr { background: #fff; border-radius: 8px; padding: 6px; width: 170px; height: 170px; display: block; margin: 6px 0; }
     .qr svg { width: 100%; height: 100%; }
+    .scope { margin: 8px 0; }
+    .links-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+    .link-tile { position: relative; border: 1px solid var(--line); border-radius: 10px; background: #15191d; transition: border-color .15s, background .15s; }
+    .link-tile:hover, .link-tile.sel { border-color: var(--blue); background: #172231; }
+    .link-tile > a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px 10px; color: var(--ink); text-decoration: none; text-align: center; }
+    .link-tile .ico { width: 34px; height: 34px; color: #8fc1ff; margin-bottom: 4px; }
+    .link-tile .ico svg { width: 100%; height: 100%; }
+    .link-tile b { font-size: 13.5px; }
+    .link-tile small { color: var(--muted); font-size: 11px; }
+    .link-acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; opacity: .55; }
+    .link-tile:hover .link-acts, .link-tile.sel .link-acts { opacity: 1; }
+    .link-acts .mini { border: 1px solid var(--line); background: #1d232a; border-radius: 5px; font-size: 12px; width: 22px; height: 22px; padding: 0; color: var(--ink); cursor: pointer; }
+    .link-acts .mini.on { color: #8fc1ff; border-color: var(--blue); }
+    .qr-box { display: flex; flex-direction: column; align-items: center; margin: 4px 0 8px; }
+    .qr-box .qr { width: 190px; height: 190px; }
+    .qr-box .url { word-break: break-all; text-align: center; font-size: 11px; }
+    .lan-sel { padding: 1px 4px; font-size: 12px; }
     .qr.small { width: 130px; height: 130px; }
     details summary { cursor: pointer; margin: 4px 0; }
     [hidden] { display: none !important; }
