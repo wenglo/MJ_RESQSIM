@@ -869,15 +869,33 @@ export class Device {
     const target = this.ctxTarget(o);
     const step = <T extends string>(opts: readonly T[], cur: string) => opts[(Math.max(0, opts.indexOf(cur as T)) + delta + opts.length * 4) % opts.length];
     const cycle = (key: string, opts: string[]) => this.cfg.set(key, step(opts, String(this.cfg.get(key))));
+    // Werte, die schon in einem anderen Feld der Ansicht stehen, überspringen – sonst stünde z. B. SpO2 doppelt
+    // und spätere Änderungen träfen das andere Feld
+    const v = this.view();
+    const taken = new Set((target.kind === 'param' ? [...v.params, ...(v.vparams ?? [])] : v.curves).filter((x) => x !== target.id));
+    const stepFree = <T extends string>(opts: readonly T[], cur: string, map: (x: T) => string = (x) => x): T | null => {
+      const dir = Math.sign(delta);
+      let i = Math.max(0, opts.indexOf(cur as T));
+      for (let n = Math.abs(delta), guard = 0; n > 0 && guard < opts.length * Math.abs(delta) + opts.length; guard++) {
+        i = (i + dir + opts.length) % opts.length;
+        if (opts[i] === cur) return null;
+        if (!taken.has(map(opts[i]))) n--;
+      }
+      return taken.has(map(opts[i])) ? null : opts[i];
+    };
     const sig = curveSignal(target.id);
     switch (rows[o.idx]?.kind) {
       case 'signal':
-        if (target.kind === 'param') return this.replaceField(o, step(PARAM_POOL, target.id), t);
+        if (target.kind === 'param') { const n = stepFree(PARAM_POOL, target.id); return n ? this.replaceField(o, n, t) : undefined; }
         {
-          const next = step(CURVE_SIGNALS, sig);
-          return this.replaceField(o, next === 'EKG' ? 'II/DE' : next, t);
+          const asCurve = (x: string) => (x === 'EKG' ? 'II/DE' : x);
+          // EKG ist frei, solange irgendeine Ableitung frei ist; dann die erste freie nehmen
+          const freeLead = ECG_LEADS.find((l) => !taken.has(l));
+          const next = stepFree(CURVE_SIGNALS, sig, (x) => (x === 'EKG' ? (freeLead ?? 'II/DE') : x));
+          if (!next) return;
+          return this.replaceField(o, next === 'EKG' ? (freeLead ?? asCurve(next)) : next, t);
         }
-      case 'lead': return this.replaceField(o, step(ECG_LEADS, target.id), t);
+      case 'lead': { const n = stepFree(ECG_LEADS, target.id); return n ? this.replaceField(o, n, t) : undefined; }
       case 'speed':
         if (sig === 'CO2') return cycle('CO2.Einstellungen.speed', ['3,13 mm/s', '6,25 mm/s', '12,5 mm/s']);
         return cycle(sig === 'Pleth' ? 'Oximetrie.Einstellungen.speed' : 'EKG.Einstellungen.speed', ['12,5 mm/s', '25 mm/s', '50 mm/s']);

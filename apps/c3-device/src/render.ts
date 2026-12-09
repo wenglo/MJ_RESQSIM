@@ -1100,16 +1100,18 @@ export class ScreenRenderer {
       this.rect(x, yy, w, rh, sel ? (o.editing ? '#ffdb3a' : '#f7a12a') : '#d6e6f2');
       this.rect(x, yy + rh - 1, w, 1, '#aac4d8');
       this.t(r.label, x + w / 2 - 6, yy + rh / 2 + 1, '#000', '17px DV', 'center');
-      if (r.editable) this.dialIcon(x + w - 17, yy + rh / 2);
+      if (r.editable) this.dialIcon(x + w - 17, yy + rh / 2, sel && o.editing);
     });
     this.frame(x, y, w, h, '#8aa4b8');
   }
-  /** Drehrad-Symbol ⊙ (veränderbarer Wert) */
-  private dialIcon(x: number, y: number) {
+  /** Drehrad-Symbol ⊙ (veränderbarer Wert); gefüllt, solange der Wert mit dem Drehrad geändert wird */
+  private dialIcon(x: number, y: number, active = false) {
     const g = this.ctx;
-    g.strokeStyle = '#000'; g.lineWidth = 1.2;
-    g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#000'; g.beginPath(); g.arc(x - 2, y + 2, 1.8, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#000'; g.lineWidth = 1.2; g.fillStyle = '#000';
+    g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2);
+    if (active) { g.fill(); return; }
+    g.stroke();
+    g.beginPath(); g.arc(x - 2, y + 2, 1.8, 0, Math.PI * 2); g.fill();
     g.beginPath(); g.moveTo(x + 4, y - 7); g.lineTo(x + 7, y - 4); g.stroke();
   }
 

@@ -127,6 +127,22 @@ describe('Menüs (GAN S. 50–53)', () => {
     press(sim, 'ENC', 7300);
     expect(sim.device.alarms.limits.PP.on).toBe(false);
   });
+  it('Parameterfeld wechseln überspringt Parameter, die schon angezeigt werden', () => {
+    const sim = on();
+    const d = sim.device;
+    rot(sim, 1, 7000); // Fokus auf HF
+    expect(d.focusItems()[d.s.focus!]).toEqual({ kind: 'param', id: 'HF' });
+    press(sim, 'ENC', 7100); // Kontextmenü HF
+    press(sim, 'ENC', 7200); // Zeile „HF“ bearbeiten
+    expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 0, editing: true });
+    rot(sim, 1, 7300); // nächster freier Parameter: SpO2, PP, NIBD sind belegt → MAD
+    expect(d.views[0].params).toEqual(['MAD', 'SpO2', 'PP', 'NIBD']);
+    rot(sim, -1, 7400); // zurück: über NIBD, PP, SpO2 hinweg zu HF
+    expect(d.views[0].params).toEqual(['HF', 'SpO2', 'PP', 'NIBD']);
+    rot(sim, -1, 7500); // rückwärts vor HF: Pi
+    expect(d.views[0].params).toEqual(['Pi', 'SpO2', 'PP', 'NIBD']);
+    expect(new Set(d.views[0].params).size).toBe(4);
+  });
   it('Konfigurationsdialog: Grenzwert ändern, [Abbr.] verwirft, [OK] übernimmt', () => {
     const sim = on();
     press(sim, 'ENC', 7000); press(sim, 'ENC', 7100); press(sim, 'ENC', 7200); // Alarme ► Grenzen
@@ -174,7 +190,7 @@ describe('Kurvenkontextmenü (GAN S. 51–52)', () => {
     openCurve(sim, 'II/DE', 7000);
     expect(sim.device.ctxList(sim.device.s.overlay as never)).toEqual(['EKG', 'Auto II/DE', '25 mm/s', 'x1', '20-Hz-Filter Aus']);
     press(sim, 'ENC', 7200); rot(sim, 1, 7300);
-    expect(sim.device.view().curves[0]).toBe('Pleth');
+    expect(sim.device.view().curves[0]).toBe('CO2'); // Pleth ist schon zweite Kurve → übersprungen
     rot(sim, -1, 7400);
     expect(sim.device.view().curves[0]).toBe('II/DE');
   });
