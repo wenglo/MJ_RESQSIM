@@ -41,6 +41,14 @@ describe('Input Engine', () => {
 });
 
 describe('Ein/Aus (GAN S. 47–49)', () => {
+  it('Defi-Modi zeigen die Defi-Ansicht (DEauto, CO2, CPR; HF, SpO2, CO2, AF, CPR)', () => {
+    const sim = on();
+    const d = sim.device;
+    d.viewDefi = { ...d.viewDefi, curves: ['II/DE', 'Pleth'] };
+    press(sim, 'MANUAL', 7000);
+    expect(d.view().curves).toEqual(['II/DE', 'CO2', 'CPR']);
+    expect(d.view().params).toEqual(['HF', 'SpO2', 'CO2', 'AF', 'CPR']);
+  });
   it('Einschalten über AED startet im AED-Modus', () => {
     const sim = new Simulator();
     press(sim, 'AED', 0);
@@ -57,6 +65,18 @@ describe('Ein/Aus (GAN S. 47–49)', () => {
     press(sim, 'POWER', 20000);
     press(sim, 'SK4', 20500); // OK auf der mittleren Funktionstaste
     expect(sim.device.s.power).toBe('off');
+  });
+  it('Herunterfahren: Ausschaltbildschirm 3 s, währenddessen kein Einschalten', () => {
+    const sim = on();
+    const d = sim.device;
+    press(sim, 'POWER', 7000);
+    press(sim, 'SK4', 7500);
+    expect(d.s.power).toBe('off');
+    expect(d.s.shutdownUntil).toBe(7600 + TIMING.shutdownMs.value);
+    press(sim, 'POWER', 9000);
+    expect(d.s.power).toBe('off');
+    press(sim, 'POWER', 11_000);
+    expect(d.s.power).toBe('booting');
   });
   it('Neustart setzt das Gerät wie beim ersten Hochfahren zurück, Instruktor-Vorgaben bleiben', () => {
     const sim = on();
@@ -80,8 +100,8 @@ describe('Ein/Aus (GAN S. 47–49)', () => {
     press(sim, 'SK4', 7500);
     expect(d.s.power).toBe('off');
     d.s.modules.batt.mon = 20; // Instruktor ändert bei ausgeschaltetem Gerät
-    press(sim, 'POWER', 9000);
-    run(sim, 9200, 15500, 100);
+    press(sim, 'POWER', 11_000); // nach dem Herunterfahren (3 s)
+    run(sim, 11_200, 17_500, 100);
     expect(d.s.power).toBe('on');
     expect(d.cfg.snapshot()).toEqual(cfg0);
     expect(d.alarms.limits.HF.low).toBe(40);
@@ -89,7 +109,7 @@ describe('Ein/Aus (GAN S. 47–49)', () => {
     expect(d.alarms.suppressedUntil).toBe(0);
     expect(JSON.stringify(d.views)).toBe(views0);
     expect(d.monitor.nibd.auto).toBe(false);
-    expect(d.monitor.trend.every((x) => x.t >= 9)).toBe(true);
+    expect(d.monitor.trend.every((x) => x.t >= 11)).toBe(true);
     expect(d.s.patientName).toBe('');
     expect(d.s.einsatzNr).toBe(1);
     expect(d.s.modules.adhoc).toBe(false);
@@ -185,8 +205,8 @@ describe('Menüs (GAN S. 50–53)', () => {
     expect(d.views[0].params).toEqual(['MAD', 'SpO2', 'PP', 'NIBD']);
     rot(sim, -1, 7400); // zurück: über NIBD, PP, SpO2 hinweg zu HF
     expect(d.views[0].params).toEqual(['HF', 'SpO2', 'PP', 'NIBD']);
-    rot(sim, -1, 7500); // rückwärts vor HF: Pi
-    expect(d.views[0].params).toEqual(['Pi', 'SpO2', 'PP', 'NIBD']);
+    rot(sim, -1, 7500); // rückwärts vor HF: letzter der Liste (CPR)
+    expect(d.views[0].params).toEqual(['CPR', 'SpO2', 'PP', 'NIBD']);
     expect(new Set(d.views[0].params).size).toBe(4);
   });
   it('Konfigurationsdialog: Grenzwert ändern, [Abbr.] verwirft, [OK] übernimmt', () => {

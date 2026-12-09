@@ -135,7 +135,7 @@ export const DIALOGS: DialogDef[] = [
       label: 'Einst.', groups: [
         { title: 'Automatisch', locked: true, col: 0, fields: [num('interval', 'Intervall', 1, 60, 1, 5, 'min'), chk('active', 'Aktiv', false)] },
         { title: 'Anfangsmodus', col: 0, fields: [en('patient', 'Patient', ['Erw.', 'Kind', 'Neonat'], 'Erw.')] },
-        { title: 'Initialdruck', locked: true, col: 1, fields: [num('erw', 'Erw.', 120, 280, 10, 180, 'mmHg'), num('kind', 'Kind', 80, 170, 10, 120, 'mmHg'), num('neo', 'Neonat', 60, 140, 10, 90, 'mmHg')] },
+        { title: 'Initialdruck', locked: true, col: 1, fields: [num('erw', 'Erw.', 120, 280, 10, 160, 'mmHg'), num('kind', 'Kind', 80, 170, 10, 120, 'mmHg'), num('neo', 'Neonat', 60, 140, 10, 90, 'mmHg')] },
         { title: 'RMT', col: 1, fields: [chk('rmt', 'Aktiv', true)] },
       ],
     }],
@@ -251,7 +251,8 @@ export const VIEWS: ViewDef[] = [
   { name: 'Standard', layout: 'bottom', curves: ['II/DE', 'Pleth'], params: ['HF', 'SpO2', 'PP', 'NIBD'] },
   { name: 'Intensiv', layout: 'right', curves: ['II/DE', 'III', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'CO2', 'AF', 'NIBD', 'MAD', 'Uhrzeit', 'Stoppuhr'] },
 ];
-export const VIEW_DEFI: ViewDef = { name: 'Defibrillator', curves: ['II/DE', 'III'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] };
+/** Defi-Modi (AED/Manuell): Foto Mattsee 2026-12 – DEauto, CO2, CPR; HF, SpO2, CO2, AF, CPR-Frequenz */
+export const VIEW_DEFI: ViewDef = { name: 'Defibrillator', curves: ['II/DE', 'CO2', 'CPR'], params: ['HF', 'SpO2', 'CO2', 'AF', 'CPR'] };
 export const VIEW_PACER: ViewDef = { name: 'Schrittmacher', curves: ['II/DE', 'CO2'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] };
 
 /** Vorkonfigurierte Ereignisse (GAN Bild 7-24 S. 180, Beispielkonfiguration) */

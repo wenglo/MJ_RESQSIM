@@ -54,6 +54,8 @@ export interface PrintJob { t: number; kind: string; detail: string }
 export interface DeviceState {
   power: 'off' | 'booting' | 'on';
   bootUntil: number;
+  /** Herunterfahren: Ausschaltbildschirm bis zu diesem Zeitpunkt, Gerät nimmt keine Eingaben an */
+  shutdownUntil: number;
   mode: Mode;
   poweredOnAt: number;
   colors: 'Standard' | 'Invertiert' | 'Nacht';
@@ -121,12 +123,12 @@ export interface FocusItem { kind: 'param' | 'curve'; id: string }
 export type CtxRowKind = 'signal' | 'lead' | 'speed' | 'amp' | 'scale' | 'f20' | 'autoCurve' | 'alarm' | 'autoLimits' | 'swToggle' | 'swReset';
 export interface CtxRow { label: string; kind: CtxRowKind; /** mit dem Drehrad veränderbar (Symbol ⊙) */ editable: boolean }
 /** Signalarten einer Kurve (erste Zeile des Kurvenkontextmenüs) */
-export const CURVE_SIGNALS = ['EKG', 'Pleth', 'CO2'] as const;
+export const CURVE_SIGNALS = ['EKG', 'Pleth', 'CO2', 'CPR'] as const;
 /** EKG-Ableitungen (GAN S. 108–114): Auto II/DE, Extremitäten, DE über Therapieelektroden, Brustwand (6-pol.) */
 export const ECG_LEADS = ['II/DE', 'I', 'II', 'III', 'aVR', 'aVL', 'aVF', '-aVR', 'DE', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'] as const;
 /** Parameter, die ein Parameterfeld zeigen kann */
-export const PARAM_POOL = ['HF', 'SpO2', 'PP', 'NIBD', 'MAD', 'CO2', 'AF', 'T1', 'T2', 'Pi'] as const;
-export const curveSignal = (id: string) => (id === 'Pleth' || id === 'CO2' ? id : 'EKG');
+export const PARAM_POOL = ['HF', 'SpO2', 'PP', 'NIBD', 'MAD', 'CO2', 'AF', 'T1', 'T2', 'Pi', 'CPR'] as const;
+export const curveSignal = (id: string) => (id === 'Pleth' || id === 'CO2' || id === 'CPR' ? id : 'EKG');
 export const leadLabel = (id: string) => (id === 'II/DE' ? 'Auto II/DE' : id);
 
 export function ctxRows(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngine): CtxRow[] {
@@ -137,6 +139,7 @@ export function ctxRows(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngine
     return [r(target.id, 'signal', true), r(on ? 'Alarm AUS' : 'Alarm EIN', 'alarm'), r('Auto.  Grenzen', 'autoLimits')];
   }
   if (target.id === 'Pleth') return [r('Pleth', 'signal', true), r(String(cfg.get('Oximetrie.Einstellungen.speed')), 'speed', true), r(cfg.get('Oximetrie.Einstellungen.autoCurve') ? 'Auto Kurve Aus' : 'Auto Kurve Ein', 'autoCurve')];
+  if (target.id === 'CPR') return [r('CPR', 'signal', true)];
   if (target.id === 'CO2') return [r('CO2', 'signal', true), r(String(cfg.get('CO2.Einstellungen.speed')), 'speed', true), r(String(cfg.get('CO2.Einstellungen.scale')), 'scale', true)];
   return [
     r('EKG', 'signal', true),
@@ -204,7 +207,7 @@ export class Device {
 
   initial(): DeviceState {
     return {
-      power: 'off', bootUntil: 0, mode: 'monitor', poweredOnAt: 0, colors: 'Standard', user: 'STANDARD', locked: null, demo: false,
+      power: 'off', bootUntil: 0, shutdownUntil: 0, mode: 'monitor', poweredOnAt: 0, colors: 'Standard', user: 'STANDARD', locked: null, demo: false,
       view: 0, focus: null, overlay: null, panel: null, nibdView: 'big', message: null, qrsVolume: 0, stopwatch: { running: false, startedAt: 0, accMs: 0 },
       patientName: '', einsatzNr: 1,
       defi: { energyIdx: idxOfEnergy(200), phase: 'idle', phaseSince: 0, analysisResult: null, shocks: 0, lastShockAt: null, cprTimerStart: null, sync: 'auto', syncArmedAt: null, shockLocked: false, reminderAt: null, energyByWheel: true, child: false },
@@ -325,6 +328,7 @@ export class Device {
     const t = g.t;
     this.nowMs = Math.max(this.nowMs, t);
     if (s.power === 'off') {
+      if (t < s.shutdownUntil) return; // fährt noch herunter
       if (g.kind === 'short' && g.control === 'POWER') return this.powerOn(t, 'monitor');
       if (g.kind === 'press' && g.control === 'AED') return this.powerOn(t, 'aed');
       if (g.kind === 'press' && g.control === 'MANUAL') return this.powerOn(t, 'manual');
@@ -371,6 +375,8 @@ export class Device {
     const init = this.initial();
     const m = this.s.modules;
     this.s = { ...init, modules: { ...init.modules, pbox: m.pbox, defi: m.defi, batt: m.batt, mains: m.mains }, printer: { ...init.printer, paper: this.s.printer.paper } };
+    // Ausschaltbildschirm „Shutdown…“ (Foto Mattsee); Dauer ANNAHME
+    this.s.shutdownUntil = t + TIMING.shutdownMs.value;
   }
 
   /** HOME: Startbildschirm des aktuellen Modus – keine Menüs, Panels oder Fokus; im Monitor Ansicht „Standard“.
@@ -522,11 +528,14 @@ export class Device {
     if (m === 'manual' && s.mode !== 'manual' && this.cfg.get('System.Einstellungen.manDefiPin')) {
       s.overlay = { k: 'pin', purpose: 'manDefi', digits: [], page: 0 };
     }
+    const wasDefi = s.mode === 'aed' || s.mode === 'manual';
     s.mode = m;
     s.overlay = s.overlay?.k === 'pin' ? s.overlay : null;
     s.panel = null;
     s.focus = null;
     this.log.add(t, 'mode.change', { mode: m });
+    // Wechsel in die Defi-Modi: Kurven und Parameter der Defi-Ansicht (Foto Mattsee)
+    if ((m === 'aed' || m === 'manual') && !wasDefi) this.viewDefi = { ...VIEW_DEFI, curves: [...VIEW_DEFI.curves], params: [...VIEW_DEFI.params] };
     if (m === 'aed') this.enterAed(t);
     if (m === 'manual') {
       s.defi.energyByWheel = true;
@@ -1086,6 +1095,7 @@ export class Device {
       }
       case 'Initial': this.nibdInitialEdit = !this.nibdInitialEdit; return;
       case 'Interv.': {
+        if (!n.auto) return; // nur bei Intervallmessung bedienbar (ausgegraut, Foto Mattsee)
         const opts = [1, 2, 3, 5, 10, 15, 30, 60];
         n.intervalMin = opts[(opts.indexOf(n.intervalMin) + 1) % opts.length] ?? 5;
         return;

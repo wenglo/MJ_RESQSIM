@@ -22,16 +22,16 @@ export const LAYOUT = {
   menu: { x: 481, y: 45, row: 30, w: 159 },
 };
 
-type Pal = Record<'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' | 'hf' | 'spo2' | 'nibd' | 'co2' | 'ecg' | 'pleth' | 'bar' | 'barText' | 'focus' | 'menuBg' | 'menuLine' | 'menuSel' | 'dlgBg' | 'temp', string>;
+type Pal = Record<'cpr' | 'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' | 'hf' | 'spo2' | 'nibd' | 'co2' | 'ecg' | 'pleth' | 'bar' | 'barText' | 'focus' | 'menuBg' | 'menuLine' | 'menuSel' | 'dlgBg' | 'temp', string>;
 /**
  * Farben nach den Fotos des Geräts Mattsee (2026-12): hell = „Standard“, dunkel = „Invertiert“
  * (Umschalten: Monitor-Taste lang). Linien hellblau, Softkey-Leiste dunkelblau bzw. cyan.
  */
 const PAL: Record<'Standard' | 'Invertiert' | 'Nacht', Pal> = {
-  Standard: { bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#0b3cc0', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#0b3cc0', bar: '#0a2a9a', barText: '#ffffff', focus: '#ffdb3a', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ffa600', dlgBg: '#dedbde', temp: '#000000' },
-  Invertiert: { bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#0b3c9e', focus: '#ffdb3a', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ffa600', dlgBg: '#dedbde', temp: '#ffffff' },
+  Standard: { cpr: '#2f7fa8', bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#0b3cc0', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#0b3cc0', bar: '#0a2a9a', barText: '#ffffff', focus: '#ffdb3a', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ffa600', dlgBg: '#dedbde', temp: '#000000' },
+  Invertiert: { cpr: '#7fd0f0', bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#0b3c9e', focus: '#ffdb3a', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ffa600', dlgBg: '#dedbde', temp: '#ffffff' },
   // Nacht (NVG) – nicht abgebildet, gedimmt abgeleitet (ANNAHME)
-  Nacht: { bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#805000', dlgBg: '#303030', temp: '#a0a0a0' },
+  Nacht: { cpr: '#5a8aa0', bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#805000', dlgBg: '#303030', temp: '#a0a0a0' },
 };
 const RED = '#c50000';
 const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
@@ -141,7 +141,12 @@ export class ScreenRenderer {
     const c = this.ctx;
     c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     c.imageSmoothingEnabled = false;
-    if (s.power === 'off') { this.rect(0, 0, W, H, '#000'); this.layoutKey = ''; return; }
+    if (s.power === 'off') {
+      this.layoutKey = '';
+      if (tMs < s.shutdownUntil) return this.drawShutdown();
+      this.rect(0, 0, W, H, '#000');
+      return;
+    }
     if (s.power === 'booting') return this.drawBoot(tMs);
     const pal = PAL[s.colors];
     const v = d.view();
@@ -177,17 +182,74 @@ export class ScreenRenderer {
   }
 
   /** Startbildschirm: nicht dokumentiert (V-BOOT-01) → neutrale Darstellung */
+  // ─────────── Ein-/Ausschaltbildschirm (Fotos Mattsee 2026-12) ───────────
+  /** Einschalten: Logo rot, unten links Startmeldungen mit Sanduhr */
   private drawBoot(tMs: number) {
     const d = this.dev();
-    this.rect(0, 0, W, H, '#dedbde');
-    this.t('corpuls3', W / 2, 200, '#000', 'bold 40px DV', 'center');
-    this.t('SIMULATION', W / 2, 250, RED, 'bold 18px DV', 'center');
-    const p = Math.min(1, 1 - (d.s.bootUntil - tMs) / 6000);
-    this.frame(220, 300, 200, 12, '#000');
-    this.rect(222, 302, 196 * p, 8, '#0000a5');
-    this.t('[SIM] Startbildschirm nicht in GAN dokumentiert', W / 2, 455, '#666', '10px DV', 'center');
+    const mode = { monitor: 'Monitor mode', aed: 'AED mode', manual: 'Manual mode', pacer: 'Pacer mode' }[d.s.mode]; // AED/Manuell: Wortlaut ANNAHME
+    this.splash('#c8102e', ['Starting System', mode, 'Performing Self-Test...']);
+    this.drawSimMark(tMs);
   }
-
+  /** Ausschalten: Logo grau, unten links „Shutdown...“ mit Sanduhr */
+  private drawShutdown() {
+    this.splash('#6b6f73', ['Shutdown...']);
+  }
+  private splash(logo: string, lines: string[]) {
+    const g = this.ctx;
+    const bg = g.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#f1f5f8');
+    bg.addColorStop(0.5, '#e4edf3');
+    bg.addColorStop(1, '#eef3f6');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    this.logo(W / 2, 228, logo);
+    const lh = 12, y0 = H - 8 - (lines.length - 1) * lh;
+    lines.forEach((l, i) => this.t(l, 6, y0 + i * lh, '#333', '10px DV', 'left'));
+    const last = lines[lines.length - 1];
+    g.font = '10px DV';
+    this.hourglass(6 + g.measureText(last).width + 12, H - 9, '#333');
+    this.t('© GS Elektromedizinische Geräte GmbH', W - 6, H - 8, '#333', '10px DV', 'right');
+  }
+  /** Schriftzug „corpuls“ mit den drei Kreissymbolen Monitor, Patient, Defibrillation */
+  private logo(cx: number, cy: number, color: string) {
+    const g = this.ctx;
+    const r = 15, gap = 4, font = 'bold 30px DV';
+    g.font = font;
+    const tw = g.measureText('corpuls').width;
+    const total = tw + 12 + 3 * (2 * r) + 2 * gap;
+    const x0 = cx - total / 2;
+    this.t('corpuls', x0, cy + 1, '#111', font, 'left');
+    const c1 = x0 + tw + 12 + r, c2 = c1 + 2 * r + gap, c3 = c2 + 2 * r + gap;
+    const disc = (x: number) => { g.fillStyle = color; g.beginPath(); g.arc(x, cy, r, 0, Math.PI * 2); g.fill(); };
+    g.save();
+    // Monitor: stilisiertes Auge
+    disc(c1);
+    g.fillStyle = '#fff';
+    g.beginPath(); g.ellipse(c1, cy - 1, r * 0.8, r * 0.5, 0, Math.PI, 0); g.quadraticCurveTo(c1, cy + r * 0.55, c1 - r * 0.8, cy - 1); g.fill();
+    g.fillStyle = color; g.beginPath(); g.arc(c1, cy - 1, r * 0.3, 0, Math.PI * 2); g.fill();
+    // Patient: Kopf und Schultern
+    disc(c2);
+    g.fillStyle = '#fff';
+    g.beginPath(); g.arc(c2, cy - r * 0.35, r * 0.3, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(c2, cy, r, 0, Math.PI * 2); g.clip();
+    g.beginPath(); g.ellipse(c2, cy + r * 0.62, r * 0.55, r * 0.5, 0, 0, Math.PI * 2); g.fill();
+    g.restore(); g.save();
+    // Defibrillation: Herz mit Blitz
+    disc(c3);
+    const hx = c3, hy = cy, s = r * 0.62;
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.moveTo(hx, hy + s * 0.95);
+    g.bezierCurveTo(hx - s * 1.5, hy - s * 0.1, hx - s * 0.9, hy - s * 1.25, hx, hy - s * 0.45);
+    g.bezierCurveTo(hx + s * 0.9, hy - s * 1.25, hx + s * 1.5, hy - s * 0.1, hx, hy + s * 0.95);
+    g.fill();
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(hx + s * 0.25, hy - s * 0.6); g.lineTo(hx - s * 0.35, hy + s * 0.1); g.lineTo(hx, hy + s * 0.1);
+    g.lineTo(hx - s * 0.2, hy + s * 0.65); g.lineTo(hx + s * 0.4, hy - s * 0.1); g.lineTo(hx + s * 0.05, hy - s * 0.1);
+    g.closePath(); g.fill();
+    g.restore();
+  }
   private drawSimMark(tMs: number) {
     // Pflicht-Kennzeichnung als Simulationsgerät (Masterprompt §3) – dezent in der Statuszeile
     void tMs;
@@ -354,6 +416,7 @@ export class ScreenRenderer {
     if (id === 'SpO2' || id === 'PP' || id === 'Pi') return pal.spo2;
     if (id.startsWith('NIBD')) return pal.nibd;
     if (id === 'CO2' || id === 'AF') return pal.co2;
+    if (id === 'CPR') return pal.cpr;
     return pal.temp;
   }
 
@@ -535,12 +598,12 @@ export class ScreenRenderer {
       case 'PP': return { text: num(m.pp) };
       case 'CO2': return { text: num(m.etco2) };
       case 'AF': return { text: num(m.af) };
+      case 'CPR': return { text: num(d.monitor.cprRate()) };
       case 'Pi': return { text: m.pi === null ? dash : m.pi.toFixed(1).replace('.', ',') };
       case 'T1': return { text: m.t1 === null ? '--,-' : m.t1.toFixed(1).replace('.', ',') };
       case 'T2': return { text: m.t2 === null ? '--,-' : m.t2.toFixed(1).replace('.', ',') };
       case 'NIBD': {
         const n = d.monitor.nibd;
-        if (n.phase !== 'idle') return { text: `${Math.round(n.cuff)}` };
         if (!n.last) return { text: '--/--', sub: '(--)', stars: 0 };
         return { text: `${n.last.sys}/${n.last.dia}`, sub: `(${n.last.map})`, stars: n.last.quality };
       }
@@ -556,13 +619,17 @@ export class ScreenRenderer {
     let bg = focused ? pal.focus : pal.bg;
     if (violated && lk && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(lk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
     this.rect(x, y, w, h, bg);
-    const label = id === 'CO2' ? 'CO2' : id;
+    // zweizeilige Beschriftung: „AF / CO2“ (AF aus der Kapnografie), „CPR / Freq.“ (Foto Mattsee)
+    const label = id === 'CPR' ? 'CPR' : id;
     this.t(label, x + 3, y + 9, col, F.paramLabel);
-    const unit = { HF: '1/min', SpO2: '%', PP: '1/min', NIBD: 'mmHg', CO2: 'mmHg', AF: '1/min', T1: '°C', T2: '°C', Pi: '' }[id] ?? '';
+    if (id === 'AF') this.t('CO2', x + 3, y + 23, col, F.paramLabel);
+    if (id === 'CPR') this.t('Freq.', x + 3, y + 23, col, F.paramLabel);
+    const unit = { HF: '1/min', SpO2: '%', PP: '1/min', NIBD: 'mmHg', CO2: 'mmHg', AF: '1/min', T1: '°C', T2: '°C', Pi: '', CPR: '1/min' }[id] ?? '';
     this.t(unit, x + 3, y + 40, col, F.paramUnit);
     // Alarmsymbol: Glocke / durchgestrichen im Defi-Modus oder bei Alarm AUS
     const off = d.defibMode() || (lim ? !lim.on : false);
-    this.t(off ? '🔕' : '△', x + w - 12, y + 9, col, off ? '11px DV' : 'bold 14px DV', 'center');
+    if (id === 'CPR') this.t('100', x + w - 4, y + 39, col, F.limit, 'right'); // Zielfrequenz (Foto Mattsee), kein Alarm
+    else this.t(off ? '🔕' : '△', x + w - 12, y + 9, col, off ? '11px DV' : 'bold 14px DV', 'center');
     if (lim && !id.startsWith('NIBD')) {
       const fmt = (v: number | null) => (v === null ? '--' : id.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v));
       this.t(fmt(lim.high), x + w - 4, y + 24, col, F.limit, 'right');
@@ -590,12 +657,14 @@ export class ScreenRenderer {
   }
 
   // ─────────── Kurven ───────────
-  private curveDef(d: Device, id: string): { label: string; f: (ts: number) => number | null; min: number; max: number; mmPerS: number; color: keyof Pal; ecg: boolean; fill?: boolean; scale?: [number, number] } {
+  private curveDef(d: Device, id: string): { label: string; f: (ts: number) => number | null; min: number; max: number; mmPerS: number; color: keyof Pal; ecg: boolean; fill?: boolean; scale?: [number, number]; depth?: number[] } {
     const mon = d.monitor;
     const speed = (k: string) => parseFloat(String(d.cfg.get(k)).replace(',', '.')) || 25;
     const ampTxt = String(d.cfg.get('EKG.Einstellungen.amp')).replace('x', '').replace(',', '.');
     const amp = d.defibMode() ? 1 : Number(ampTxt) || 1; // Defi: 10 mm/mV fest (GAN S. 71)
     const mvSpan = 94 / (10 * PX_PER_MM * amp); // Zeilenhöhe in mV
+    // CPR-Kurve: Kompressionstiefe nach unten, Zielbereich 5,0–6,0 cm gestrichelt (Foto Mattsee)
+    if (id === 'CPR') return { label: 'CPR', f: (t) => { const v = mon.cprDepth(t); return v === null ? null : -v; }, min: -6.75, max: 0, mmPerS: speed('EKG.Einstellungen.speed'), color: 'cpr', ecg: false, depth: [5, 6] };
     if (id === 'Pleth') return { label: 'Pleth', f: (t) => mon.pleth(t), min: -0.1, max: 1.35, mmPerS: speed('Oximetrie.Einstellungen.speed'), color: 'pleth', ecg: false };
     if (id === 'CO2') {
       const sc = String(d.cfg.get('CO2.Einstellungen.scale')).split(' - ').map(Number);
@@ -609,7 +678,7 @@ export class ScreenRenderer {
 
   private drawCurves(d: Device, pal: Pal, tMs: number, y0: number, y1: number, x1 = W) {
     const v = d.view();
-    const ids = d.s.mode === 'monitor' ? v.curves : v.curves.slice(0, 2);
+    const ids = d.s.mode === 'monitor' ? v.curves : v.curves.slice(0, 3);
     const n = Math.max(1, ids.length);
     const rowH = (y1 - y0 - (n - 1) * 2) / n;
     const items = d.focusItems();
@@ -641,8 +710,18 @@ export class ScreenRenderer {
         void base;
         if (i === 0) this.drawHeartAndMarkers(d, pal, top, h, tMs, def.label);
       }
+      if (def.depth) {
+        const yOf = (val: number) => top + h - 4 - ((-val - def.min) / (def.max - def.min)) * (h - 8);
+        this.t('cm', 6, top + 21, pal[def.color], '8px DV');
+        this.rect(4, top + 26, 1, yOf(def.depth[def.depth.length - 1]) - top - 26, pal[def.color]);
+        for (const dv of def.depth) {
+          this.rect(4, Math.round(yOf(dv)), 4, 1, pal[def.color]);
+          this.t(dv.toFixed(1).replace('.', ','), 9, yOf(dv), pal[def.color], '8px DV');
+          this.dashed(yOf(dv), pal[def.color], x1);
+        }
+      }
       // kein Signal: gestrichelte Nulllinie (EKG/Pleth mittig, CO2 auf der Grundlinie)
-      if (def.f(ts) === null) this.dashed(def.scale ? top + h - 4 : top + h / 2, pal[def.color], x1);
+      else if (def.f(ts) === null) this.dashed(def.scale ? top + h - 4 : top + h / 2, pal[def.color], x1);
       if (def.scale) {
         const yOf = (val: number) => top + h - 4 - ((val - def.min) / (def.max - def.min)) * (h - 8);
         this.t('mmHg', 3, top + 21, pal.co2, '8px DV');
@@ -804,28 +883,38 @@ export class ScreenRenderer {
     this.t(p.adjust === 'intensity' ? 'Intensität wählen' : 'Frequenz wählen', 232, y + 168, '#fff', 'bold 19px DV');
   }
 
-  // ─────────── NIBD-Panel (S. 145, Bild 6-31/6-32) ───────────
+  // ─────────── NIBD-Panel (S. 145, Bild 6-31/6-32; Foto Mattsee 2026-12) ───────────
   private drawNibdPanel(d: Device, pal: Pal, tMs: number) {
     const n = d.monitor.nibd;
     const y = 264;
+    const slot = LAYOUT.soft.slot;
     void pal;
     this.rect(0, y, W, 192, BLUE);
-    this.t('NIBD', 8, y + 28, '#fff', 'bold 20px DV');
-    this.t('mmHg', 8, y + 58, '#fff', '14px DV');
-    this.rect(8, y + 80, 36, 18, BLUE); this.frame(8, y + 80, 36, 18, '#fff');
-    this.t('RMT', 26, y + 89, '#fff', 'bold 11px DV', 'center');
-    this.t(n.mode, 10, y + 172, '#fff', 'bold 14px DV');
-    this.t(String(n.initial), 90, y + 172, '#fff', d.nibdInitialEdit ? 'bold 16px DV' : '14px DV', 'right');
-    // Druckskala mit aktuellem Manschettendruck und Pfeil für Drucklimit
-    const sx = 110, sy0 = y + 155, sy1 = y + 12, sc = (v: number) => sy0 - (v / 300) * (sy0 - sy1);
-    this.frame(sx, sy1, 38, sy0 - sy1, '#fff');
-    this.rect(sx + 2, sc(n.cuff), 34, sy0 - sc(n.cuff), '#fff');
-    for (const v of [0, 100, 200, 300]) this.t(String(v), sx + 42, sc(v), '#fff', '10px DV');
-    this.t('➔', sx - 10, sc(n.initial), '#fff', 'bold 14px DV', 'center');
+    this.t('NIBD', 12, y + 25, '#fff', 'bold 22px DV');
+    this.t('mmHg', 12, y + 66, '#fff', 'bold 15px DV');
+    // Druckskala: zwei senkrechte Linien, Querstriche bei 0/100/200/300 mit Beschriftung rechts
+    const xl = 112, xr = 153, sy0 = y + 135, sy1 = y + 15, sc = (v: number) => sy0 - (v / 300) * (sy0 - sy1);
+    if (n.cuff > 0) this.rect(xl, sc(Math.min(300, n.cuff)), xr - xl, sy0 - sc(Math.min(300, n.cuff)), '#fff'); // aktueller Manschettendruck
+    this.rect(xl, sy1, 1.5, sy0 - sy1, '#fff');
+    this.rect(xr, sy1, 1.5, sy0 - sy1, '#fff');
+    for (const v of [0, 100, 200, 300]) {
+      this.rect(xl - 3, sc(v) - 0.75, xr - xl + 11, 1.5, '#fff');
+      this.t(String(v), xr + 9, sc(v), '#fff', '10px DV');
+    }
+    this.nibdArrow(99, sc(n.initial)); // Pfeil auf Höhe des Initialdrucks
+    // Werte über den Softkeys: Patientengruppe über [Modus], Initialdruck über [Initial]
+    this.t(n.mode, slot * 0.5, y + 177, '#fff', 'bold 17px DV', 'center');
+    if (d.nibdInitialEdit) { this.rect(slot * 1.5 - 30, y + 166, 60, 22, '#fff'); this.t(String(n.initial), slot * 1.5, y + 177, BLUE, 'bold 17px DV', 'center'); }
+    else this.t(String(n.initial), slot * 1.5, y + 177, '#fff', 'bold 17px DV', 'center');
+    if (n.auto) {
+      this.t(`${n.intervalMin} min`, slot * 2.5, y + 177, '#fff', 'bold 15px DV', 'center');
+      const rem = n.nextAt === null ? null : Math.max(0, Math.round(n.nextAt - tMs / 1000));
+      this.t(rem === null ? '--:--' : `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`, slot * 3.5, y + 177, '#fff', 'bold 15px DV', 'center');
+    }
     if (d.s.nibdView === 'big') {
       const r = n.last;
-      if (n.phase !== 'idle') this.big(String(Math.round(n.cuff)), 520, y + 66, '#fff', 46, 0.85);
-      else if (r) {
+      // während der Messung bleibt die Anzeige unverändert (kein mitlaufender Manschettendruck), dann der neue Wert
+      if (r) {
         this.big(`${r.sys}/${r.dia}`, 560, y + 58, '#fff', 46, 0.85);
         this.t(`(${r.map})`, 410, y + 112, '#fff', 'bold 22px DV', 'right');
         this.t('★★★'.slice(0, r.quality) + '☆☆☆'.slice(0, 3 - r.quality), 420, y + 112, '#fff', 'bold 18px DV');
@@ -833,19 +922,25 @@ export class ScreenRenderer {
       } else this.big('---/---', 560, y + 58, '#fff', 46, 0.85);
       if (n.error) this.t(n.error, 400, y + 150, '#ffdb3a', 'bold 13px DV', 'center');
     } else {
-      n.history.forEach((r, i) => {
-        const yy = y + 22 + i * 26;
-        this.t(`${r.sys} / ${r.dia}`, 440, yy, '#fff', 'bold 17px DV', 'right');
-        this.t(`(${r.map})`, 500, yy, '#fff', 'bold 17px DV', 'right');
-        this.t('★★★'.slice(0, r.quality), 520, yy, '#fff', '14px DV');
-        this.t(r.clock, 630, yy, '#fff', '14px DV', 'right');
-      });
+      // Wechselansicht: die letzten 5 Messungen – oben die letzte groß, darunter 4 kleinere (Foto Mattsee)
+      const row = (i: number, yy: number, font: string) => {
+        const r = n.history[i];
+        this.t(r ? `${r.sys} / ${r.dia}` : '-- / --', 310, yy, '#fff', font, 'center');
+        this.t(r ? `(${r.map})` : '(--)', 420, yy, '#fff', font, 'center');
+        this.t(r ? r.clock : '--:--', 574, yy, '#fff', font, 'center');
+      };
+      row(0, y + 26, 'bold 20px DV');
+      this.rect(239, y + 43, 355, 2, '#fff');
+      for (let i = 1; i < 5; i++) row(i, y + 59 + (i - 1) * 23, 'bold 15px DV');
     }
-    if (n.auto) {
-      const rem = n.nextAt === null ? null : Math.max(0, Math.round(n.nextAt - tMs / 1000));
-      this.t(rem === null ? '----' : `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`, LAYOUT.soft.slot * 3.5, y + 182, '#fff', '12px DV', 'center');
-    }
-    this.t(`${n.intervalMin} min`, LAYOUT.soft.slot * 2.5, y + 182, '#fff', '12px DV', 'center');
+  }
+  /** weißer Blockpfeil nach rechts (Initialdruck an der Skala) */
+  private nibdArrow(x: number, y: number) {
+    const g = this.ctx;
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.moveTo(x - 11, y - 4); g.lineTo(x, y - 4); g.lineTo(x, y - 9); g.lineTo(x + 10, y); g.lineTo(x, y + 9); g.lineTo(x, y + 4); g.lineTo(x - 11, y + 4);
+    g.closePath(); g.fill();
   }
 
   // ─────────── Trend (S. 108) ───────────
@@ -974,6 +1069,7 @@ export class ScreenRenderer {
       let col = pal.barText;
       if (s.mode === 'pacer' && !o && ((l === 'Intens.' && s.pacer.adjust === 'intensity') || (l === 'Freq.' && s.pacer.adjust === 'rate'))) col = '#c5c2c5';
       if (nibdLocked && l !== 'Schließen') col = '#7b7dc5';
+      if (s.panel === 'nibd' && l === 'Interv.' && !d.monitor.nibd.auto) col = '#8a9ad8'; // nur bei Intervallmessung (Foto Mattsee)
       if (l === 'QRS/PT') {
         this.t('QRS/PT', cx - 6, y + 12, col, F.soft, 'center');
         this.t(s.qrsVolume ? '🔊' : '🔇', cx + 32, y + 12, col, '11px DV', 'center');

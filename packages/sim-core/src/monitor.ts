@@ -47,7 +47,7 @@ export interface NibdState {
 
 /** GAN S. 143–149: Initialdruck je Modus und Einstellbereiche */
 export const NIBD_INITIAL: Record<NibdMode, { def: number; min: number; max: number }> = {
-  'Erw.': { def: 180, min: 120, max: 280 },
+  'Erw.': { def: 160, min: 120, max: 280 }, // Initialdruck Erwachsene 160 mmHg (Foto Mattsee)
   Kind: { def: 120, min: 80, max: 170 },
   Neonat: { def: 90, min: 60, max: 140 },
 };
@@ -86,6 +86,17 @@ export class Monitor {
 
   constructor(private physio: Physiology, private clock: () => string = () => '') {}
 
+  /** CPR-Sensor: Kompressionsfrequenz (null ohne Sensor oder ohne Kompressionen) */
+  cprRate(): number | null {
+    const p = this.physio.state;
+    return this.sensors.cprSensor && p.cpr ? Math.round(p.cprRate) : null;
+  }
+  /** CPR-Sensor: Kompressionstiefe in cm (null ohne Sensor oder ohne Kompressionen); Tiefe 5,5 cm ANNAHME */
+  cprDepth(t: number): number | null {
+    const p = this.physio.state;
+    if (!this.sensors.cprSensor || !p.cpr) return null;
+    return 5.5 * (0.5 - 0.5 * Math.cos(2 * Math.PI * (p.cprRate / 60) * t));
+  }
   /** Gerätedaten verwerfen (NIBD, Trends, Messwerte); Sensoren gibt der Instruktor vor und bleiben. */
   reset() {
     this.nibd = {
