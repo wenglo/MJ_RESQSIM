@@ -12,13 +12,7 @@
     header input:hover, header input:focus { border-color: var(--line); background: #121518; }
     header .meta { color: var(--muted); font-size: 12.5px; }
     header .sp { flex: 1; }
-    #vids { grid-area: vid; position: relative; display: grid; gap: 6px; padding: 6px; min-height: 0; }
-    .rv { position: relative; background: #000; border-radius: 6px; overflow: hidden; min-height: 0; cursor: pointer; outline: 2px solid transparent; }
-    .rv.big { outline-color: var(--amber); }
-    .rv video { width: 100%; height: 100%; object-fit: contain; display: block; }
-    .rv .label { position: absolute; left: 8px; top: 6px; padding: 2px 8px; border-radius: 4px; background: rgba(0,0,0,.6); font-size: 13px; font-weight: 600; }
-    .rv .gap { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); background: #000; }
-    .rv .gap[hidden] { display: none; }
+    #vids { grid-area: vid; position: relative; min-height: 0; }
     aside { grid-area: side; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px 12px; }
     aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 6px 0 8px; display: flex; gap: 8px; align-items: center; }
     aside h2 .sp { flex: 1; }
@@ -55,6 +49,28 @@
     #tl .hover { position: absolute; top: 2px; padding: 0 4px; font: 11px ui-monospace, Consolas, monospace; background: #000; border-radius: 3px; pointer-events: none; transform: translateX(-50%); }
     #tl .scale { position: absolute; bottom: 2px; font: 10px ui-monospace, Consolas, monospace; color: var(--muted); transform: translateX(-50%); pointer-events: none; }
     .err { color: #ff8a93; padding: 20px; }
+    #follow.on { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+    #audState.replay { background: #5a3a12; color: #ffd27a; }
+    .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .btn:disabled { opacity: .45; cursor: default; }
+    .btn.danger { color: #ff8a93; }
+    #tl { height: 74px; }
+    #tl .band { position: absolute; top: 0; bottom: 0; background: rgba(61,130,240,.16); border-left: 2px solid #3d82f0; border-right: 2px solid #3d82f0; pointer-events: none; }
+    #tl .band.cur { background: rgba(242,201,76,.2); border-color: var(--amber); }
+    #tl .band span { position: absolute; left: 3px; bottom: 12px; font-size: 10.5px; white-space: nowrap; color: #b9d2ff; overflow: hidden; max-width: calc(100% - 4px); }
+    #tl .tick { top: 0; }
+    #tl .inout { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed #7fe0a0; pointer-events: none; }
+    #tl .inout.out { border-color: #ff8a93; }
+    .sl .sc { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; padding: 5px 4px; border-radius: 6px; }
+    .sl .sc.cur { background: #3a3218; }
+    .sl .meta { min-width: 0; } .sl .meta b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+    .sl .meta small { color: var(--muted); font: 11.5px ui-monospace, Consolas, monospace; }
+    .sl .acts { display: flex; gap: 2px; }
+    .ml .m { grid-template-columns: 46px 1fr auto; }
+    .ml .macts { display: flex; gap: 2px; opacity: 0; }
+    .ml .m:hover .macts { opacity: 1; }
+    .mini { border: 1px solid var(--line); background: var(--panel2); border-radius: 4px; font-size: 11px; padding: 0 5px; color: var(--ink); }
+    .mini.del { color: #ff8a93; }
     @media (max-width: 900px) {
       body { grid-template-columns: 1fr; grid-template-rows: 46px 45vh auto 1fr; grid-template-areas: "top" "vid" "bar" "side"; overflow: auto; height: auto; }
     }
@@ -66,7 +82,9 @@
     <input id="title" maxlength="80" title="Titel ändern" />
     <span class="meta" id="meta"></span>
     <span class="sp"></span>
-    <span class="note">Leertaste ▶/❚❚ · ←/→ 5 s · M/G/V/F Marker</span>
+    <span class="pill" id="audState">Publikum sieht: Live</span>
+    <button class="btn" id="follow" title="Wiedergabe auf der Publikumsansicht mitlaufen lassen">○ Dem Publikum zeigen</button>
+    <button class="btn" id="live" disabled title="Publikum wieder auf die Live-Bilder schalten">Zurück zu Live</button>
   </header>
   <div id="vids"></div>
   <aside id="side"></aside>
@@ -78,6 +96,7 @@
       <span class="time" id="time">0:00 / 0:00</span>
       <select id="rate" title="Geschwindigkeit"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
       <span class="sp"></span>
+      <span class="note">Leertaste ▶/❚❚ · ←/→ 5 s · I/O Szene · M/G/V/F Marker</span>
       <span class="note">Ton:</span><select id="audio"></select>
     </div>
     <div id="tl"></div>

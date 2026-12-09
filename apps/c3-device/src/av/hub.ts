@@ -5,9 +5,17 @@ export interface CameraInfo {
   rtsp_live: string; rtsp_record: string; info: Record<string, string>;
 }
 export interface StreamStatus { ready: boolean; tracks: string[]; readers: number }
-export interface StageState { layout: 'grid' | 'focus'; focus: string | null; banner: string; audio: string | null }
+export interface ReplayState {
+  rec: string; scene: string | null; title: string; g0: number; wall: number; playing: boolean; rate: number;
+  start: number | null; end: number | null; focus: string | null; audio: string | null;
+}
+export interface StageState {
+  layout: 'grid' | 'focus'; focus: string | null; banner: string; audio: string | null;
+  mode?: 'live' | 'replay'; replay?: ReplayState | null;
+}
 export interface HubState {
   stage: StageState;
+  server_ms?: number;
   cameras: CameraInfo[];
   streams: Record<string, StreamStatus>;
   tunnel: { url: string | null; links: Record<string, string> | null; enabled?: boolean; error?: string | null };

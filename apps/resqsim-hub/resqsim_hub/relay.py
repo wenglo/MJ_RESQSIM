@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Any, Callable
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -70,12 +71,15 @@ class HubChannel:
 
     def __init__(self) -> None:
         self.clients: set[WebSocket] = set()
-        self.stage: dict[str, Any] = {"layout": "grid", "focus": None, "banner": "", "audio": "monitor"}
+        # mode: live | replay. replay: {rec, scene, title, g0, wall, playing, rate, start, end, focus, audio}
+        self.stage: dict[str, Any] = {"layout": "grid", "focus": None, "banner": "", "audio": "monitor",
+                                      "mode": "live", "replay": None}
         self.status: dict[str, Any] = {}
         self._lock = asyncio.Lock()
 
     def snapshot(self) -> dict[str, Any]:
-        return {"stage": self.stage, **self.status}
+        # server_ms: Uhrabgleich für die synchrone Wiedergabe beim Publikum
+        return {"stage": self.stage, "server_ms": int(time.time() * 1000), **self.status}
 
     async def broadcast(self) -> None:
         data = json.dumps(self.snapshot())
@@ -91,9 +95,14 @@ class HubChannel:
 
     async def set_stage(self, patch: dict[str, Any]) -> dict[str, Any]:
         async with self._lock:
-            for k in ("layout", "focus", "banner", "audio"):
+            for k in ("layout", "focus", "banner", "audio", "mode", "replay"):
                 if k in patch:
                     self.stage[k] = patch[k]
+            if self.stage.get("mode") != "replay":
+                self.stage["mode"], self.stage["replay"] = "live", None
+            elif isinstance(self.stage.get("replay"), dict):
+                # „wall“ setzt der Server: Zeitpunkt, zu dem die Position g0 galt
+                self.stage["replay"]["wall"] = int(time.time() * 1000)
         await self.broadcast()
         return self.stage
 

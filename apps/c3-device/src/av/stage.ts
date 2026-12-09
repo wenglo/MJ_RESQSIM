@@ -74,6 +74,7 @@ export class Stage {
 
   /** Kameraliste / Streamstatus / Bühnenzustand vom Hub übernehmen */
   update(h: HubState) {
+    this.lastHub = h;
     const wanted = new Map<string, string>([[MONITOR, 'Monitor']]);
     for (const c of h.cameras) wanted.set(c.id, c.name);
     for (const [id, t] of this.tiles) {
@@ -83,7 +84,7 @@ export class Stage {
       const t = this.ensureTile(id, name);
       const ready = h.streams[id]?.ready ?? false;
       t.el.classList.toggle('noaudio', !(h.streams[id]?.tracks ?? []).some((x) => /opus|g711|pcm|g722|mpeg-?4 ?audio|aac/i.test(x)));
-      if (ready && !t.player) {
+      if (ready && !t.player && !this.suspended) {
         t.player = play(t.video, id, (s) => this.setTileState(t, s), this.opts.remote);
       } else if (!ready && t.player) {
         t.player.close();
@@ -128,6 +129,17 @@ export class Stage {
 
   private applyAudio() {
     for (const [id, t] of this.tiles) t.video.muted = !(this.soundEnabled && id === this.stage.audio);
+  }
+
+  private suspended = false;
+  private lastHub: HubState | null = null;
+  /** Live-Bilder anhalten (z. B. während das Publikum eine Wiederholung sieht) – spart Bandbreite */
+  suspend(on: boolean) {
+    if (on === this.suspended) return;
+    this.suspended = on;
+    this.el.hidden = on;
+    for (const t of this.tiles.values()) { t.player?.close(); t.player = null; }
+    if (!on && this.lastHub) this.update(this.lastHub);
   }
 
   /** über den Tunnel geöffnet → HLS; vor dem ersten update() setzen */

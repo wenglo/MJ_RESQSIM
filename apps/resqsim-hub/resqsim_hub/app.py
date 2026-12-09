@@ -323,6 +323,8 @@ def create_app(settings: Settings) -> FastAPI:
             recorder.delete(sid)
         except Exception as e:
             raise rec_error(e) from e
+        if (hub.stage.get("replay") or {}).get("rec") == sid:
+            await hub.set_stage({"mode": "live"})
         return {"ok": True}
 
     @app.post("/api/recordings/{sid}/markers")
@@ -338,6 +340,36 @@ def create_app(settings: Settings) -> FastAPI:
     async def recording_delete_marker(sid: str, mid: str) -> dict[str, bool]:
         try:
             await recorder.delete_marker(sid, mid)
+        except Exception as e:
+            raise rec_error(e) from e
+        return {"ok": True}
+
+    @app.post("/api/recordings/{sid}/scenes")
+    async def scene_add(sid: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        try:
+            return recorder.add_scene(sid, str(body.get("title") or ""), body.get("start_s", 0), body.get("end_s", 0)).__dict__
+        except Exception as e:
+            raise rec_error(e) from e
+
+    @app.patch("/api/recordings/{sid}/scenes/{scid}")
+    async def scene_patch(sid: str, scid: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        try:
+            return recorder.update_scene(sid, scid, body).__dict__
+        except Exception as e:
+            raise rec_error(e) from e
+
+    @app.delete("/api/recordings/{sid}/scenes/{scid}")
+    async def scene_delete(sid: str, scid: str) -> dict[str, bool]:
+        try:
+            recorder.delete_scene(sid, scid)
+        except Exception as e:
+            raise rec_error(e) from e
+        return {"ok": True}
+
+    @app.post("/api/recordings/{sid}/scenes/order")
+    async def scene_order(sid: str, ids: list[str] = Body(...)) -> dict[str, bool]:
+        try:
+            recorder.order_scenes(sid, [str(i) for i in ids])
         except Exception as e:
             raise rec_error(e) from e
         return {"ok": True}

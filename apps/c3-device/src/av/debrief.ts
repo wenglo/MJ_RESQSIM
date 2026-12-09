@@ -45,7 +45,9 @@ listen.addEventListener('change', () => stage.enableSound(listen.checked));
 const bannerIn = h('input', { placeholder: 'Einblendung, z. B. „Szene 1 – Übergabe“', maxlength: '120' }) as HTMLInputElement;
 const showBanner = () => void setStage({ banner: bannerIn.value.trim() });
 bannerIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') showBanner(); });
+const replayInfo = h('div', { class: 'replay-info', hidden: true });
 secStage.append(
+  replayInfo,
   h('div', { class: 'row' }, h('div', { class: 'seg' }, segGrid, segFocus), h('span', { class: 'note' }, 'Kachel anklicken = Großbild für alle')),
   h('div', { class: 'row' }, h('span', { class: 'note' }, 'Ton:'), audioSel, h('label', { class: 'note', title: 'Ton der gewählten Quelle auch hier abspielen' }, listen, ' hier mithören')),
   h('div', { class: 'row' }, bannerIn),
@@ -283,6 +285,17 @@ function renderStageControls() {
   }
   audioSel.value = s.audio ?? '';
   if (document.activeElement !== bannerIn && s.banner) bannerIn.value = s.banner;
+  const r = s.mode === 'replay' ? s.replay : null;
+  replayInfo.hidden = !r;
+  if (r && replayInfo.dataset.sig !== `${r.rec}|${r.title}`) {
+    replayInfo.dataset.sig = `${r.rec}|${r.title}`;
+    replayInfo.replaceChildren(
+      h('span', {}, `↺ Publikum sieht Wiederholung: ${r.title}`),
+      h('a', { class: 'btn small', href: `/review.html?id=${encodeURIComponent(r.rec)}`, target: '_blank', rel: 'noopener' }, 'Steuerung'),
+      btn('Zurück zu Live', () => void setStage({ mode: 'live' }), 'btn small primary'),
+    );
+  }
+  if (!r) replayInfo.dataset.sig = '';
   const mon = state.streams.monitor;
   monState.innerHTML = `<i class="dot ${mon?.ready ? 'ok' : 'bad'}"></i> Monitor${mon?.ready ? '-Spiegel live' : ': kein Bild'}`;
 }

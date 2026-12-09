@@ -26,7 +26,7 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 | Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
 | Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
 | Debriefer | `/debrief.html` | gleiche Bühne + Steuerung |
-| Aufnahme ansehen | `/review.html?id=…` | aus der Aufnahmeliste im Debriefer |
+| Aufnahme ansehen, Szenen | `/review.html?id=…` | aus der Aufnahmeliste im Debriefer; steuert die Wiederholung beim Publikum |
 
 ### Debriefer-Ansicht
 - **Aufnahme**: Titel eingeben → „● Aufnahme starten“. Aufgenommen wird alles, was gerade Bild hat (Monitor-Spiegel und
@@ -47,6 +47,18 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 - **Zugang**: öffentliche Adresse mit QR-Code (Publikum) und Links für Debriefer/Instruktor; die Adressen im lokalen Netz.
 - **Link aufs Handy**: Empfänger, die bei jedem Start automatisch die öffentliche Adresse bekommen (siehe unten).
 - **Ereignisse vom Monitor**: Schocks, Analysen, Alarme … (Grundlage für die Szenen-Marker im nächsten Schritt).
+
+## Szenen schneiden und dem Publikum zeigen (`review.html`)
+- **Szene anlegen**: an die Stelle spulen → **I** (Start) → weiter → **O** (Ende) → Titel → „Szene speichern“.
+  Schneller: an einem Marker „＋ Szene“ (10 s davor bis 20 s danach). Geschnitten wird nichts – eine Szene ist nur Start, Ende
+  und Titel, daher sofort fertig und jederzeit änderbar.
+- **Szenen bearbeiten**: ▶ abspielen (stoppt am Ende), ✎ umbenennen, ⟦ / ⟧ Start/Ende auf die aktuelle Position, ↑ Reihenfolge,
+  ✕ löschen. „▶ Alle“ spielt alle Szenen nacheinander.
+- **Dem Publikum zeigen**: oben „○ Dem Publikum zeigen“ → „● Publikum folgt“. Ab dann läuft auf der Publikumsansicht
+  (Beamer, auch über den Tunnel) genau das mit, was hier passiert: Szene, Position, Abspielen/Pause, Geschwindigkeit,
+  Großbild (Klick auf ein Video) und Tonquelle; oben rechts steht „↺ Wiederholung · <Szenentitel>“, unten ein Fortschrittsbalken.
+  Die Live-Bilder sind währenddessen pausiert. **„Zurück zu Live“** (hier oder in der Debriefer-Ansicht) schaltet zurück.
+- So können Publikum und Simulanten die Szenen direkt nach dem Szenario gemeinsam ansehen.
 
 ## Aufnahmen ansehen (`review.html`)
 Alle Spuren laufen synchron auf einer Zeitleiste. Raute = eigener Marker, Strich = Geräte-Ereignis, graue Balken = wann welche
@@ -107,5 +119,4 @@ Hub mit `--no-tunnel` starten, dann `npm run dev` (Vite, Port 5173) – `/media`
 `npm run build:web`.
 
 ## Nächste Schritte
-- **M3** Szenen: Start/Ende + Titel auf einer gemeinsamen Zeitleiste, Wiedergabe für Publikum und Simulanten.
 - **M4** Export als MP4, Szenen-Bibliothek, automatisches Löschen nach X Tagen.

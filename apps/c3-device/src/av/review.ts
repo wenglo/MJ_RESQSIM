@@ -1,16 +1,16 @@
 /**
- * Aufnahme ansehen: alle Spuren synchron auf einer Zeitleiste, Marker anspringen, Marker nachträglich setzen/löschen.
- * Zeitbasis: Sekunden ab Aufnahmebeginn (g). Jede Spur besteht aus Teilen mit eigener Startzeit; Lücken werden angezeigt.
- * Die Uhr läuft unabhängig von den Videos; Videos, die mehr als 0,35 s abweichen, werden nachgezogen.
+ * Aufnahme ansehen, Szenen schneiden, dem Publikum zeigen.
+ *  - Alle Spuren synchron (ReplayView), Zeitleiste mit Markern, Szenen und Spurabdeckung.
+ *  - Szenen: Start (I) / Ende (O) an der Abspielposition, Titel; aus Marker (−10 s … +20 s); umbenennen, nachjustieren,
+ *    sortieren, löschen; einzeln oder alle nacheinander abspielen.
+ *  - „Publikum folgt“: Position, Abspielen/Pause, Geschwindigkeit, Großbild, Ton und Szenentitel gehen an die
+ *    Publikumsansicht; „Zurück zu Live“ beendet die Wiedergabe dort.
  */
 import './av.css';
-import { api } from './hub';
+import { api, connectHub, HubState } from './hub';
 import { btn, h } from './dom';
 import { fmtDur, MarkerInfo, MARKER_TYPES } from './recording-ui';
-
-interface Part { file: string; start_ms: number | null; duration_s: number | null }
-interface Track { id: string; name: string; parts: Part[] }
-interface Session { id: string; title: string; started_ms: number; stopped_ms: number; state: string; tracks: Track[]; markers: MarkerInfo[] }
+import { ReplayView, Scene, Session } from './replay';
 
 const id = new URLSearchParams(location.search).get('id') ?? '';
 const vids = document.getElementById('vids')!;
@@ -22,105 +22,120 @@ const rateSel = document.getElementById('rate') as HTMLSelectElement;
 const audioSel = document.getElementById('audio') as HTMLSelectElement;
 const titleIn = document.getElementById('title') as HTMLInputElement;
 const metaEl = document.getElementById('meta')!;
+const followBtn = document.getElementById('follow') as HTMLButtonElement;
+const liveBtn = document.getElementById('live') as HTMLButtonElement;
+const audState = document.getElementById('audState')!;
 
-const PREROLL = 5; // Sprung zu einem Marker: so viele Sekunden davor beginnen
+const PREROLL = 5;
+const SCENE_FROM_MARKER = [-10, 20];
 
 let S: Session;
-let T = 0; // Gesamtdauer in s
+let view: ReplayView;
+let T = 0;
 const clock = { playing: false, g0: 0, wall0: 0, rate: 1 };
 const now = () => (clock.playing ? clock.g0 + ((performance.now() - clock.wall0) / 1000) * clock.rate : clock.g0);
-
-interface TV { t: Track; el: HTMLElement; video: HTMLVideoElement; gap: HTMLElement; parts: { file: string; o: number; d: number }[]; cur: string; ready: boolean }
-let tvs: TV[] = [];
-let focus: string | null = null;
+/** laufende Szene (Wiedergabe endet an deren Ende) und Warteschlange für „Alle Szenen“ */
+let range: Scene | null = null;
+let queue: string[] = [];
+let follow = false;
 let showDevice = true;
 
-function seek(g: number) {
+// ───────── Uhr & Publikum ─────────
+let pushTimer: ReturnType<typeof setTimeout> | undefined;
+function pushRemote(immediate = false) {
+  if (!follow) return;
+  clearTimeout(pushTimer);
+  const send = () => void api('/api/stage', 'POST', {
+    mode: 'replay',
+    replay: {
+      rec: S.id, scene: range?.id ?? null, title: range ? range.title : S.title,
+      g0: now(), playing: clock.playing, rate: clock.rate,
+      start: range?.start_s ?? null, end: range?.end_s ?? null,
+      focus: view.getFocus(), audio: audioSel.value || null,
+    },
+  }).catch((e) => console.warn(e));
+  if (immediate) send(); else pushTimer = setTimeout(send, 120);
+}
+
+function seek(g: number, keepRange = false) {
+  if (!keepRange && range && (g < range.start_s - 0.01 || g > range.end_s)) { range = null; queue = []; renderScenes(); }
   clock.g0 = Math.max(0, Math.min(T, g));
   clock.wall0 = performance.now();
-  for (const tv of tvs) tv.ready && syncOne(tv, true);
+  pushRemote();
 }
 function setPlaying(p: boolean) {
-  clock.g0 = now();
+  let g = Math.min(now(), range ? range.end_s : T, T);
+  if (p && range && g >= range.end_s - 0.05) g = range.start_s; // Szene zu Ende → von vorn
+  if (p && !range && g >= T - 0.05) g = 0;
+  clock.g0 = g;
   clock.wall0 = performance.now();
   clock.playing = p;
   playBtn.textContent = p ? '❚❚' : '▶';
-  if (!p) for (const tv of tvs) tv.video.pause();
+  pushRemote(true);
 }
 
-function syncOne(tv: TV, force = false) {
-  const g = now();
-  const p = tv.parts.find((x) => g >= x.o && g < x.o + x.d);
-  tv.gap.hidden = !!p;
-  if (!p) { tv.video.pause(); return; }
-  const url = `/api/recordings/${encodeURIComponent(S.id)}/files/${p.file}`;
-  if (tv.cur !== p.file) {
-    tv.cur = p.file;
-    tv.ready = false;
-    tv.video.src = url;
-    tv.video.addEventListener('loadedmetadata', () => { tv.ready = true; syncOne(tv, true); }, { once: true });
-    return;
-  }
-  if (!tv.ready) return;
-  const want = g - p.o;
-  if (force || Math.abs(tv.video.currentTime - want) > 0.35) tv.video.currentTime = want;
-  tv.video.playbackRate = clock.rate;
-  if (clock.playing && tv.video.paused) void tv.video.play().catch(() => {});
-  if (!clock.playing && !tv.video.paused) tv.video.pause();
+function playScene(sc: Scene, all = false) {
+  range = sc;
+  if (!all) queue = [];
+  clock.g0 = sc.start_s;
+  clock.wall0 = performance.now();
+  clock.playing = true;
+  playBtn.textContent = '❚❚';
+  renderScenes();
+  pushRemote(true);
+}
+function playAll() {
+  if (!S.scenes.length) return;
+  queue = S.scenes.slice(1).map((s) => s.id);
+  playScene(S.scenes[0], true);
 }
 
-function layout() {
-  const n = tvs.length;
-  for (const tv of tvs) { tv.el.classList.toggle('big', tv.t.id === focus); tv.el.style.gridArea = ''; }
-  if (focus && n > 1) {
-    const rows = n - 1;
-    vids.style.gridTemplateColumns = '3fr 1fr';
-    vids.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
-    tvs.find((x) => x.t.id === focus)!.el.style.gridArea = `1 / 1 / ${rows + 1} / 2`;
-  } else {
-    const cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
-    vids.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-    vids.style.gridTemplateRows = `repeat(${Math.ceil(n / cols)}, 1fr)`;
-  }
+followBtn.addEventListener('click', () => {
+  follow = !follow;
+  followBtn.classList.toggle('on', follow);
+  followBtn.textContent = follow ? '● Publikum folgt' : '○ Dem Publikum zeigen';
+  if (follow) pushRemote(true);
+});
+liveBtn.addEventListener('click', () => {
+  follow = false;
+  followBtn.classList.remove('on');
+  followBtn.textContent = '○ Dem Publikum zeigen';
+  void api('/api/stage', 'POST', { mode: 'live' });
+});
+function onHub(st: HubState) {
+  const r = st.stage.replay;
+  const replayHere = st.stage.mode === 'replay' && r?.rec === S?.id;
+  audState.textContent = st.stage.mode === 'replay'
+    ? `Publikum sieht: Wiederholung${r?.title ? ` „${r.title}“` : ''}${replayHere ? '' : ' (andere Aufnahme)'}`
+    : 'Publikum sieht: Live';
+  audState.classList.toggle('replay', st.stage.mode === 'replay');
+  liveBtn.disabled = st.stage.mode !== 'replay';
 }
-
-function buildVideos() {
-  vids.replaceChildren();
-  tvs = S.tracks.map((t) => {
-    const video = document.createElement('video');
-    video.preload = 'auto';
-    video.playsInline = true;
-    video.muted = true;
-    const gap = h('div', { class: 'gap' }, 'keine Aufnahme in diesem Abschnitt');
-    const el = h('div', { class: 'rv' }, video, h('div', { class: 'label' }, t.name), gap);
-    el.addEventListener('click', () => { focus = focus === t.id ? null : t.id; layout(); });
-    vids.append(el);
-    const parts = t.parts.filter((p) => p.start_ms !== null).map((p) => ({
-      file: p.file, o: (p.start_ms! - S.started_ms) / 1000, d: p.duration_s ?? T,
-    }));
-    return { t, el, video, gap, parts, cur: '', ready: false };
-  });
-  layout();
-  audioSel.replaceChildren(h('option', { value: '' }, '– aus –'), ...S.tracks.map((t) => h('option', { value: t.id }, t.name)));
-  audioSel.value = S.tracks.find((t) => t.id === 'monitor')?.id ?? S.tracks[0]?.id ?? '';
-  applyAudio();
-}
-function applyAudio() { for (const tv of tvs) tv.video.muted = tv.t.id !== audioSel.value; }
 
 // ───────── Zeitleiste ─────────
 const head = h('div', { class: 'head' });
 const hover = h('div', { class: 'hover', hidden: true });
+const pct = (g: number) => `${(g / T) * 100}%`;
 function buildTimeline() {
   const items: HTMLElement[] = [];
-  const laneH = Math.min(6, 28 / Math.max(1, tvs.length));
-  tvs.forEach((tv, i) => {
-    const lane = h('div', { class: 'lane', title: tv.t.name });
-    lane.style.top = `${30 + i * (laneH + 2)}px`;
+  for (const [i, sc] of S.scenes.entries()) {
+    const band = h('div', { class: `band${range?.id === sc.id ? ' cur' : ''}`, title: sc.title }, h('span', {}, `${i + 1}. ${sc.title}`));
+    band.style.left = pct(sc.start_s);
+    band.style.width = pct(sc.end_s - sc.start_s);
+    items.push(band);
+  }
+  const tracks = S.tracks;
+  const laneH = Math.min(6, 26 / Math.max(1, tracks.length));
+  tracks.forEach((t, i) => {
+    const lane = h('div', { class: 'lane', title: t.name });
+    lane.style.top = `${34 + i * (laneH + 2)}px`;
     lane.style.height = `${laneH}px`;
-    for (const p of tv.parts) {
+    for (const p of t.parts) {
+      if (p.start_ms === null) continue;
+      const o = (p.start_ms - S.started_ms) / 1000;
       const seg = h('i');
-      seg.style.left = `${(p.o / T) * 100}%`;
-      seg.style.width = `${(p.d / T) * 100}%`;
+      seg.style.left = pct(o);
+      seg.style.width = pct(p.duration_s ?? T - o);
       lane.append(seg);
     }
     items.push(lane);
@@ -128,13 +143,15 @@ function buildTimeline() {
   for (const m of S.markers) {
     if (m.kind === 'device' && !showDevice) continue;
     const tick = h('div', { class: `tick ${m.kind} m-${m.level}`, title: `${fmtDur((m.t - S.started_ms) / 1000)}  ${m.label}` });
-    tick.style.left = `${((m.t - S.started_ms) / 1000 / T) * 100}%`;
+    tick.style.left = pct((m.t - S.started_ms) / 1000);
     items.push(tick);
   }
+  if (markIn !== null) { const x = h('div', { class: 'inout', title: 'Start' }); x.style.left = pct(markIn); items.push(x); }
+  if (markOut !== null) { const x = h('div', { class: 'inout out', title: 'Ende' }); x.style.left = pct(markOut); items.push(x); }
   const step = T > 1800 ? 300 : T > 600 ? 120 : T > 180 ? 60 : T > 60 ? 15 : 5;
   for (let s = step; s < T; s += step) {
     const sc = h('div', { class: 'scale' }, fmtDur(s));
-    sc.style.left = `${(s / T) * 100}%`;
+    sc.style.left = pct(s);
     items.push(sc);
   }
   tl.replaceChildren(...items, head, hover);
@@ -149,18 +166,81 @@ tl.addEventListener('pointermove', (e) => {
   const g = posToG(e);
   hover.hidden = false;
   hover.textContent = fmtDur(g);
-  hover.style.left = `${(g / T) * 100}%`;
+  hover.style.left = pct(g);
   if (dragging) seek(g);
 });
-tl.addEventListener('pointerup', () => { dragging = false; });
+tl.addEventListener('pointerup', () => { dragging = false; pushRemote(true); });
 tl.addEventListener('pointerleave', () => { hover.hidden = true; });
 
-// ───────── Marker-Liste ─────────
+// ───────── Szenen ─────────
+let markIn: number | null = null;
+let markOut: number | null = null;
+const sceneTitle = h('input', { placeholder: 'Titel der Szene, z. B. „Übergabe“', maxlength: '80' }) as HTMLInputElement;
+const inBtn = btn('', () => { markIn = now(); if (markOut !== null && markOut <= markIn) markOut = null; renderInOut(); }, 'btn', 'Start auf Abspielposition (Taste I)');
+const outBtn = btn('', () => { markOut = now(); if (markIn !== null && markIn >= markOut) markIn = null; renderInOut(); }, 'btn', 'Ende auf Abspielposition (Taste O)');
+const saveScene = btn('Szene speichern', () => void createScene(), 'btn primary');
+const sceneMsg = h('div');
+const sceneList = h('div', { class: 'sl' });
+function renderInOut() {
+  inBtn.textContent = `⟦ Start ${markIn !== null ? fmtDur(markIn) : '(I)'}`;
+  outBtn.textContent = `Ende ${markOut !== null ? fmtDur(markOut) : '(O)'} ⟧`;
+  saveScene.disabled = markIn === null || markOut === null;
+  buildTimeline();
+}
+async function createScene(title?: string, a = markIn, b = markOut) {
+  if (a === null || b === null) return;
+  try {
+    const sc = await api<Scene>(`/api/recordings/${S.id}/scenes`, 'POST', { title: title ?? sceneTitle.value, start_s: a, end_s: b });
+    S.scenes.push(sc);
+    if (title === undefined) { sceneTitle.value = ''; markIn = markOut = null; }
+    sceneMsg.replaceChildren();
+    renderInOut();
+    renderScenes();
+  } catch (e) { sceneMsg.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
+}
+async function patchScene(sc: Scene, patch: Partial<Scene>) {
+  try {
+    Object.assign(sc, await api<Scene>(`/api/recordings/${S.id}/scenes/${sc.id}`, 'PATCH', patch));
+    renderScenes();
+    if (range?.id === sc.id) pushRemote(true);
+  } catch (e) { alert((e as Error).message); }
+}
+function renderScenes() {
+  sceneList.replaceChildren(...(S.scenes.length ? S.scenes.map((sc, i) => {
+    const move = (d: number) => {
+      const j = i + d;
+      if (j < 0 || j >= S.scenes.length) return;
+      [S.scenes[i], S.scenes[j]] = [S.scenes[j], S.scenes[i]];
+      void api(`/api/recordings/${S.id}/scenes/order`, 'POST', S.scenes.map((x) => x.id));
+      renderScenes();
+    };
+    const row = h('div', { class: `sc${range?.id === sc.id ? ' cur' : ''}` },
+      btn('▶', () => playScene(sc), 'btn small', 'Szene abspielen'),
+      h('div', { class: 'meta' }, h('b', {}, `${i + 1}. ${sc.title}`),
+        h('small', {}, `${fmtDur(sc.start_s)} – ${fmtDur(sc.end_s)} · ${fmtDur(sc.end_s - sc.start_s)}`)),
+      h('div', { class: 'acts' },
+        btn('✎', () => { const t = prompt('Titel der Szene', sc.title); if (t && t.trim()) void patchScene(sc, { title: t.trim() }); }, 'btn small', 'umbenennen'),
+        btn('⟦', () => void patchScene(sc, { start_s: now() }), 'btn small', 'Start auf Abspielposition'),
+        btn('⟧', () => void patchScene(sc, { end_s: now() }), 'btn small', 'Ende auf Abspielposition'),
+        btn('↑', () => move(-1), 'btn small', 'nach vorn'),
+        btn('✕', () => {
+          if (!confirm(`Szene „${sc.title}“ löschen?`)) return;
+          void api(`/api/recordings/${S.id}/scenes/${sc.id}`, 'DELETE').then(() => {
+            S.scenes = S.scenes.filter((x) => x.id !== sc.id);
+            if (range?.id === sc.id) range = null;
+            renderScenes();
+          });
+        }, 'btn small danger', 'löschen')));
+    return row;
+  }) : [h('div', { class: 'note' }, 'Noch keine Szene. Start (I) und Ende (O) an der Abspielposition setzen oder „＋ Szene“ an einem Marker.')]));
+  buildTimeline();
+}
+
+// ───────── Marker ─────────
 const mlist = h('div', { class: 'ml' });
 const freeText = h('input', { placeholder: 'Marker mit Text an dieser Stelle (Enter)', maxlength: '120' }) as HTMLInputElement;
 const devChk = h('input', { type: 'checkbox', checked: true }) as HTMLInputElement;
 devChk.addEventListener('change', () => { showDevice = devChk.checked; renderMarkers(); buildTimeline(); });
-
 async function addMarker(level: string, label?: string) {
   const t = Math.round(S.started_ms + now() * 1000);
   try {
@@ -174,22 +254,23 @@ async function addMarker(level: string, label?: string) {
 freeText.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && freeText.value.trim()) { void addMarker('info', freeText.value.trim()); freeText.value = ''; }
 });
-
 let curMarker = '';
 function renderMarkers() {
   const ms = S.markers.filter((m) => showDevice || m.kind !== 'device');
   mlist.replaceChildren(...(ms.length ? ms.map((m) => {
     const g = (m.t - S.started_ms) / 1000;
-    const del = m.kind === 'manual' ? btn('✕', () => {
-      void api(`/api/recordings/${S.id}/markers/${m.id}`, 'DELETE').then(() => {
-        S.markers = S.markers.filter((x) => x.id !== m.id);
-        renderMarkers();
-        buildTimeline();
-      });
-    }, 'del', 'Marker löschen') : h('span');
-    del.addEventListener('click', (e) => e.stopPropagation());
+    const acts = h('span', { class: 'macts' },
+      btn('＋ Szene', () => void createScene(m.label, Math.max(0, g + SCENE_FROM_MARKER[0]), Math.min(T, g + SCENE_FROM_MARKER[1])), 'mini', 'Szene 10 s davor bis 20 s danach'),
+      m.kind === 'manual' ? btn('✕', () => {
+        void api(`/api/recordings/${S.id}/markers/${m.id}`, 'DELETE').then(() => {
+          S.markers = S.markers.filter((x) => x.id !== m.id);
+          renderMarkers();
+          buildTimeline();
+        });
+      }, 'mini del', 'Marker löschen') : '');
+    acts.addEventListener('click', (e) => e.stopPropagation());
     const row = h('div', { class: `m m-${m.level} ${m.kind}`, 'data-id': m.id, title: `Abspielen ab ${PREROLL} s davor` },
-      h('time', {}, fmtDur(g)), h('span', {}, `${m.kind === 'device' ? '⚡' : MARKER_TYPES[m.level]?.icon ?? '◆'} ${m.label}`), del);
+      h('time', {}, fmtDur(g)), h('span', {}, `${m.kind === 'device' ? '⚡' : MARKER_TYPES[m.level]?.icon ?? '◆'} ${m.label}`), acts);
     row.addEventListener('click', () => { seek(g - PREROLL); setPlaying(true); });
     return row;
   }) : [h('div', { class: 'note' }, 'Keine Marker.')]));
@@ -199,13 +280,19 @@ function buildSide() {
   const btns = h('div', { class: 'row' });
   for (const [level, m] of Object.entries(MARKER_TYPES)) btns.append(btn(`${m.icon} ${m.label}`, () => void addMarker(level), `btn mk mk-${level}`, `Taste ${m.key?.toUpperCase()}`));
   side.replaceChildren(
+    h('h2', {}, 'Szenen', h('span', { class: 'sp' }), btn('▶ Alle', playAll, 'btn small', 'alle Szenen nacheinander abspielen')),
+    sceneList,
+    h('div', { class: 'row' }, sceneTitle),
+    h('div', { class: 'row' }, inBtn, outBtn, saveScene),
+    sceneMsg,
     h('h2', {}, 'Marker', h('span', { class: 'sp' }), h('label', { class: 'note' }, devChk, ' Geräte-Ereignisse')),
     mlist,
-    h('h2', {}, 'An aktueller Stelle markieren'),
-    btns,
+    h('div', { class: 'row' }, btns),
     h('div', { class: 'row' }, freeText),
-    h('p', { class: 'note' }, `Klick auf einen Marker spielt ab ${PREROLL} s davor. Klick auf ein Video = groß. Szenen schneiden und dem Publikum zeigen folgt im nächsten Schritt (M3).`),
+    h('p', { class: 'note' }, `Klick auf einen Marker spielt ab ${PREROLL} s davor. Klick auf ein Video = groß (auch beim Publikum, wenn es folgt).`),
   );
+  renderInOut();
+  renderScenes();
   renderMarkers();
 }
 
@@ -213,27 +300,39 @@ function buildSide() {
 playBtn.addEventListener('click', () => setPlaying(!clock.playing));
 document.getElementById('back')!.addEventListener('click', () => seek(now() - 10));
 document.getElementById('fwd')!.addEventListener('click', () => seek(now() + 10));
-rateSel.addEventListener('change', () => { clock.g0 = now(); clock.wall0 = performance.now(); clock.rate = Number(rateSel.value); });
-audioSel.addEventListener('change', applyAudio);
-titleIn.addEventListener('change', () => void api(`/api/recordings/${S.id}`, 'PATCH', { title: titleIn.value }).then(() => { document.title = `${titleIn.value} – MJ_RESQSIM`; }));
+rateSel.addEventListener('change', () => { clock.g0 = now(); clock.wall0 = performance.now(); clock.rate = Number(rateSel.value); pushRemote(true); });
+audioSel.addEventListener('change', () => { view.setAudio(audioSel.value || null); pushRemote(true); });
+titleIn.addEventListener('change', () => void api(`/api/recordings/${S.id}`, 'PATCH', { title: titleIn.value }).then(() => {
+  S.title = titleIn.value;
+  document.title = `${titleIn.value} – MJ_RESQSIM`;
+  pushRemote();
+}));
 titleIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') titleIn.blur(); });
 document.addEventListener('keydown', (e) => {
   const tag = (e.target as HTMLElement).tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
   if (e.key === ' ') { e.preventDefault(); setPlaying(!clock.playing); return; }
   if (e.key === 'ArrowLeft') { e.preventDefault(); seek(now() - 5); return; }
   if (e.key === 'ArrowRight') { e.preventDefault(); seek(now() + 5); return; }
-  const lvl = Object.entries(MARKER_TYPES).find(([, m]) => m.key === e.key.toLowerCase())?.[0];
+  if (k === 'i') { e.preventDefault(); inBtn.click(); return; }
+  if (k === 'o') { e.preventDefault(); outBtn.click(); return; }
+  const lvl = Object.entries(MARKER_TYPES).find(([, m]) => m.key === k)?.[0];
   if (lvl) { e.preventDefault(); void addMarker(lvl); }
 });
 
 function frame() {
   let g = now();
-  if (g >= T && clock.playing) { setPlaying(false); clock.g0 = T; g = T; }
-  for (const tv of tvs) syncOne(tv);
-  head.style.left = `${(g / T) * 100}%`;
-  timeEl.textContent = `${fmtDur(g)} / ${fmtDur(T)}`;
-  // aktuellen Marker in der Liste hervorheben
+  if (range && clock.playing && g >= range.end_s) {
+    const nid = queue.shift();
+    const next = nid ? S.scenes.find((s) => s.id === nid) : undefined;
+    if (next) { playScene(next, true); g = now(); }
+    else { setPlaying(false); g = now(); }
+  }
+  if (g >= T && clock.playing) { setPlaying(false); g = now(); }
+  view.sync(g, clock.playing, clock.rate);
+  head.style.left = pct(g);
+  timeEl.textContent = `${fmtDur(g)} / ${fmtDur(T)}${range ? ` · Szene „${range.title}“` : ''}`;
   const last = S.markers.filter((m) => (showDevice || m.kind !== 'device') && (m.t - S.started_ms) / 1000 <= g + 0.2).pop();
   if ((last?.id ?? '') !== curMarker) {
     curMarker = last?.id ?? '';
@@ -254,15 +353,17 @@ async function main() {
     vids.replaceChildren(h('div', { class: 'err' }, 'Die Aufnahme wird noch fertiggestellt – bitte gleich neu laden.'));
     return;
   }
-  // Dauer: bis zum Ende der längsten Spur (mind. bis zum Stopp)
-  T = Math.max((S.stopped_ms - S.started_ms) / 1000, ...S.tracks.flatMap((t) => t.parts.map((p) =>
-    p.start_ms !== null ? (p.start_ms - S.started_ms) / 1000 + (p.duration_s ?? 0) : 0)));
+  S.scenes ??= [];
+  view = new ReplayView(vids, S, { onTileClick: (tid) => { view.setFocus(view.getFocus() === tid ? null : tid); pushRemote(true); } });
+  T = view.T;
   titleIn.value = S.title;
   document.title = `${S.title} – MJ_RESQSIM`;
   metaEl.textContent = `${new Date(S.started_ms).toLocaleString('de-AT')} · ${fmtDur(T)} · ${S.tracks.length} Spur(en)`;
-  buildVideos();
-  buildTimeline();
+  audioSel.replaceChildren(h('option', { value: '' }, '– aus –'), ...S.tracks.map((t) => h('option', { value: t.id }, t.name)));
+  audioSel.value = S.tracks.find((t) => t.id === 'monitor')?.id ?? S.tracks[0]?.id ?? '';
+  view.setAudio(audioSel.value || null, true);
   buildSide();
+  connectHub(onHub);
   requestAnimationFrame(frame);
 }
 void main();

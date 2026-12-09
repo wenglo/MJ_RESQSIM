@@ -54,6 +54,14 @@ class Marker:
 
 
 @dataclass
+class Scene:
+    id: str
+    title: str
+    start_s: float                   # Sekunden ab Aufnahmebeginn
+    end_s: float
+
+
+@dataclass
 class Session:
     id: str
     title: str
@@ -62,10 +70,12 @@ class Session:
     state: str = "recording"         # recording | finalizing | ready
     tracks: list[Track] = field(default_factory=list)
     markers: list[Marker] = field(default_factory=list)
+    scenes: list[Scene] = field(default_factory=list)
 
     @staticmethod
     def from_json(d: dict[str, Any]) -> "Session":
-        s = Session(**{k: v for k, v in d.items() if k not in ("tracks", "markers")})
+        s = Session(**{k: v for k, v in d.items() if k not in ("tracks", "markers", "scenes")})
+        s.scenes = [Scene(**x) for x in d.get("scenes", [])]
         s.tracks = [Track(**{**t, "parts": [Part(**p) for p in t.get("parts", [])]}) for t in d.get("tracks", [])]
         s.markers = [Marker(**m) for m in d.get("markers", [])]
         return s
@@ -74,7 +84,7 @@ class Session:
         end = self.stopped_ms or NOW_MS()
         return {"id": self.id, "title": self.title, "started_ms": self.started_ms, "stopped_ms": self.stopped_ms,
                 "state": self.state, "duration_s": round((end - self.started_ms) / 1000, 1),
-                "tracks": [t.name for t in self.tracks], "markers": len(self.markers)}
+                "tracks": [t.name for t in self.tracks], "markers": len(self.markers), "scenes": len(self.scenes)}
 
 
 class _Proc:
@@ -331,6 +341,45 @@ class Recorder:
         s.markers = [m for m in s.markers if m.id != mid]
         self.save(s)
         await self.on_change()
+
+    # ───────── Szenen ─────────
+    @staticmethod
+    def _scene_range(start: Any, end: Any) -> tuple[float, float]:
+        a, b = round(max(0.0, float(start)), 2), round(max(0.0, float(end)), 2)
+        if b - a < 1:
+            raise ValueError("Eine Szene muss mindestens 1 s lang sein (Ende nach dem Start).")
+        return a, b
+
+    def add_scene(self, sid: str, title: str, start: Any, end: Any) -> Scene:
+        s = self.load(sid)
+        a, b = self._scene_range(start, end)
+        sc = Scene(id=secrets.token_hex(4), title=title.strip()[:80] or f"Szene {len(s.scenes) + 1}", start_s=a, end_s=b)
+        s.scenes.append(sc)
+        self.save(s)
+        return sc
+
+    def update_scene(self, sid: str, scid: str, patch: dict[str, Any]) -> Scene:
+        s = self.load(sid)
+        sc = next((x for x in s.scenes if x.id == scid), None)
+        if not sc:
+            raise KeyError(scid)
+        if "title" in patch:
+            sc.title = str(patch["title"]).strip()[:80] or sc.title
+        if "start_s" in patch or "end_s" in patch:
+            sc.start_s, sc.end_s = self._scene_range(patch.get("start_s", sc.start_s), patch.get("end_s", sc.end_s))
+        self.save(s)
+        return sc
+
+    def delete_scene(self, sid: str, scid: str) -> None:
+        s = self.load(sid)
+        s.scenes = [x for x in s.scenes if x.id != scid]
+        self.save(s)
+
+    def order_scenes(self, sid: str, ids: list[str]) -> None:
+        s = self.load(sid)
+        pos = {x: i for i, x in enumerate(ids)}
+        s.scenes.sort(key=lambda x: pos.get(x.id, 999))
+        self.save(s)
 
     def ingest_snapshot(self, snap: dict[str, Any]) -> None:
         """Ereignisse vom Monitor während der Aufnahme als Marker übernehmen."""
