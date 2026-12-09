@@ -159,7 +159,7 @@ def create_app(settings: Settings) -> FastAPI:
             res = {"ok": True, "at": time.time(), "url": links["audience"]}
         except Exception as e:
             res = {"ok": False, "at": time.time(), "error": str(e)}
-            print(f"[notify] {r.label or r.phone or r.kind}: {e}")
+            print(f"[notify] {r.label or r.topic}: {e}")
         sent[rid] = res
         return res
 

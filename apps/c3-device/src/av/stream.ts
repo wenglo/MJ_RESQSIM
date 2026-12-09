@@ -49,7 +49,7 @@ export interface Player { close(): void; readonly mode: 'webrtc' | 'hls' | null 
  * Stream eines MediaMTX-Pfads in ein <video> spielen.
  * preferHls: über den Tunnel gleich HLS nehmen (WebRTC-Medien erreichen das lokale Netz von außen nicht).
  */
-export function play(video: HTMLVideoElement, path: string, onState: (s: StreamState) => void, preferHls = false): Player {
+export function play(video: HTMLVideoElement, path: string, onState: (s: StreamState) => void, preferHls = false, audioOnly = false): Player {
   let closed = false;
   let pc: RTCPeerConnection | null = null;
   let session: string | null = null;
@@ -77,7 +77,8 @@ export function play(video: HTMLVideoElement, path: string, onState: (s: StreamS
     mode = 'webrtc';
     const p = new RTCPeerConnection();
     pc = p;
-    p.addTransceiver('video', { direction: 'recvonly' });
+    // Nur-Ton-Quellen (Mikrofone) ohne Videospur: ein <video> wartet sonst auf das erste Bild und spielt auch keinen Ton
+    if (!audioOnly) p.addTransceiver('video', { direction: 'recvonly' });
     p.addTransceiver('audio', { direction: 'recvonly' });
     const ms = new MediaStream();
     p.ontrack = (e) => { ms.addTrack(e.track); video.srcObject = ms; void video.play().catch(() => {}); };

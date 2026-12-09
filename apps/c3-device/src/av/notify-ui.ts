@@ -1,17 +1,15 @@
 /**
  * „Link aufs Handy“: Empfänger verwalten, die bei jedem Start (sobald der Tunnel steht) die öffentliche Adresse bekommen.
- * WhatsApp (Nummer + CallMeBot-Key) oder ntfy-App (Push, keine Nummer nötig).
+ * Über die ntfy-App (Push, kostenlos, keine Telefonnummer nötig).
  */
 import { api } from './hub';
 import { btn, h } from './dom';
 
 interface Recipient {
-  id: string; kind: 'whatsapp' | 'ntfy'; label: string; phone: string; topic: string; subscribe?: string;
+  id: string; kind: 'ntfy'; label: string; topic: string; subscribe?: string;
   role: 'team' | 'publikum'; auto: boolean;
   last: null | { ok: boolean; at: number; error?: string };
 }
-
-const CALLMEBOT_HELP = 'https://www.callmebot.com/blog/free-api-whatsapp-messages/';
 
 export function buildNotify() {
   const list = h('div');
@@ -51,14 +49,13 @@ export function buildNotify() {
     sendBtn.disabled = !tunnelUrl;
     const parts: (Node | string)[] = [
       h('div', { class: 'cam' },
-        h('span', {}, r.kind === 'whatsapp' ? '💬' : '🔔'),
-        h('div', { class: 'meta' }, h('b', {}, r.label || (r.kind === 'whatsapp' ? r.phone : 'ntfy-App')),
-          h('small', {}, r.kind === 'whatsapp' ? `WhatsApp ${r.phone}` : `ntfy · Thema ${r.topic}`), status),
+        h('span', {}, '🔔'),
+        h('div', { class: 'meta' }, h('b', {}, r.label || 'ntfy-App'), h('small', {}, `ntfy · Thema ${r.topic}`), status),
         h('div', { class: 'acts' }, sendBtn,
           btn('✕', () => { if (confirm('Empfänger entfernen?')) void api(`/api/notify/${r.id}`, 'DELETE').then(refresh); }, 'btn small danger', 'entfernen'))),
       h('div', { class: 'row' }, role, h('label', { class: 'note' }, auto, ' automatisch bei jedem Start')),
     ];
-    if (r.kind === 'ntfy' && r.subscribe) {
+    if (r.subscribe) {
       const qr = h('div', { class: 'qr small', title: 'Mit dem Handy scannen → in der ntfy-App abonnieren' });
       fetch(`/api/notify/${r.id}/qr.svg`).then((x) => x.text()).then((svg) => { if (svg.startsWith('<svg')) qr.innerHTML = svg; }).catch(() => {});
       parts.push(h('details', {}, h('summary', { class: 'note' }, 'Am Handy einrichten'),
@@ -69,56 +66,34 @@ export function buildNotify() {
   }
 
   // ───────── Formular ─────────
-  let kind: 'whatsapp' | 'ntfy' = 'whatsapp';
   const form = h('div', { class: 'form', hidden: true });
-  const seg = h('div', { class: 'seg' });
   const fLabel = h('input', { placeholder: 'z. B. Markus' }) as HTMLInputElement;
-  const fPhone = h('input', { type: 'tel', placeholder: '+43 664 1234567', autocomplete: 'tel' }) as HTMLInputElement;
-  const fKey = h('input', { placeholder: 'API-Key von CallMeBot', autocomplete: 'off' }) as HTMLInputElement;
   const fRole = h('select');
   for (const [v, l] of [['team', 'Team (alle Links)'], ['publikum', 'Publikum (nur Zuschauen)']]) fRole.append(h('option', { value: v }, l));
   const fAuto = h('input', { type: 'checkbox', checked: true }) as HTMLInputElement;
-  const rowPhone = h('label', { class: 'f' }, h('span', {}, 'Handynummer'), fPhone);
-  const rowKey = h('label', { class: 'f' }, h('span', {}, 'API-Key'), fKey);
-  const helpWa = h('div', { class: 'note' }, 'Einmalig am Handy: dem CallMeBot-Kontakt per WhatsApp die Freigabe-Nachricht schicken – ',
-    h('a', { href: CALLMEBOT_HELP, target: '_blank', rel: 'noopener' }, 'Anleitung mit aktueller Nummer'),
-    '. Die Antwort enthält den API-Key.');
   const helpNtfy = h('div', { class: 'note' }, 'Es wird ein geheimes Thema erzeugt. Danach am Handy die ntfy-App installieren und das Thema abonnieren (QR-Code erscheint in der Liste).');
   const formMsg = h('div');
   const saveBtn = btn('Speichern', () => void save(), 'btn primary');
 
-  function setKind(k: typeof kind) {
-    kind = k;
-    for (const b of Array.from(seg.children)) b.classList.toggle('on', (b as HTMLElement).dataset.k === k);
-    rowPhone.hidden = rowKey.hidden = helpWa.hidden = k !== 'whatsapp';
-    helpNtfy.hidden = k !== 'ntfy';
-  }
-  for (const [k, l] of [['whatsapp', 'WhatsApp'], ['ntfy', 'ntfy-App (Push)']] as const) {
-    const b = btn(l, () => setKind(k));
-    b.dataset.k = k;
-    seg.append(b);
-  }
   form.append(
-    h('div', { class: 'row' }, seg),
     h('label', { class: 'f' }, h('span', {}, 'Name'), fLabel),
-    rowPhone, rowKey, helpWa, helpNtfy,
+    helpNtfy,
     h('label', { class: 'f' }, h('span', {}, 'bekommt'), fRole),
     h('label', { class: 'note' }, fAuto, ' bei jedem Start automatisch senden'),
-    h('div', { class: 'note' }, 'Hinweis: Die Nachricht enthält den Link mit Zugangsschlüssel und läuft über den jeweiligen Dienst.'),
+    h('div', { class: 'note' }, 'Hinweis: Die Nachricht enthält den Link mit Zugangsschlüssel und läuft über ntfy.sh.'),
     formMsg,
     h('div', { class: 'row' }, saveBtn, btn('Abbrechen', () => { form.hidden = true; })),
   );
-  setKind('whatsapp');
 
   async function save() {
     saveBtn.disabled = true;
     formMsg.replaceChildren();
     try {
       const r = await api<Recipient>('/api/notify', 'POST', {
-        kind, label: fLabel.value.trim(), phone: fPhone.value, apikey: fKey.value, role: fRole.value, auto: fAuto.checked,
+        kind: 'ntfy', label: fLabel.value.trim(), role: fRole.value, auto: fAuto.checked,
       });
       form.hidden = true;
-      fLabel.value = fPhone.value = fKey.value = '';
+      fLabel.value = '';
       show(r.last ? (r.last.ok ? 'Gespeichert und Link gesendet.' : `Gespeichert, aber Senden fehlgeschlagen: ${r.last.error}`)
         : 'Gespeichert. Der Link wird geschickt, sobald der Tunnel steht.', r.last && !r.last.ok ? 'err' : 'ok');
       void refresh();

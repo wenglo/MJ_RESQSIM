@@ -85,6 +85,8 @@ dann im Debriefer **Mikrofone → ＋ Mikrofon hinzufügen** → Gerät wählen,
 - **Bühne:** Mikrofone erscheinen als Chips mit Pegelanzeige unten rechts im Bild (kein leeres Kachelbild); Klick = Ton an/aus.
 - **Ton fürs Publikum:** mehrere Quellen gleichzeitig möglich (z. B. Monitor-Alarme + Funk-Mikro) – Umschalter im Debriefer
   unter „Publikum“ bzw. auf der Review-Seite.
+- **🎧 Ich höre hier:** eigene Hörauswahl des Debriefers, unabhängig vom Publikum (z. B. selbst nur das Funk-Mikro, Publikum hört
+  die Monitor-Alarme). Gilt nur für dieses Gerät und bleibt nach dem Neuladen erhalten (Ton startet nach dem ersten Klick).
 - **Aufnahme:** jedes Mikrofon ist eine eigene Tonspur (AAC 128 kbit/s), synchron zu den Bildern.
 - **Export:** „Ton“ mischt beliebig viele Quellen (Standard: Monitor + alle Mikrofone).
 - Technik: ffmpeg nimmt das Gerät per DirectShow auf → Opus 48 kHz mono → MediaMTX (Pfad `mic1` …), dann wie eine Kamera.
@@ -119,13 +121,9 @@ Beim Start öffnet der Hub automatisch einen **Cloudflare Quick Tunnel** und gib
 `https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Debriefer-Ansicht (mit QR-Code)
 und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, Teams/Power Automate, Slack).
 - **Link aufs Handy** (Debriefer-Ansicht → „＋ Handy hinzufügen“), kostenlos:
-  - *WhatsApp*: Handynummer (z. B. `0664 …` oder `+43 664 …`) + persönlicher API-Key von CallMeBot. Den Key bekommt man einmalig,
-    indem man vom jeweiligen Handy dem CallMeBot-Kontakt die Freigabe-Nachricht schickt
-    ([Anleitung mit aktueller Nummer](https://www.callmebot.com/blog/free-api-whatsapp-messages/)).
   - *ntfy-App* (Push, keine Nummer): es wird ein geheimes Thema erzeugt; am Handy die ntfy-App installieren und den QR-Code scannen.
   - Rolle *Team* bekommt Publikums-, Debriefer- und Instruktor-Link, *Publikum* nur den Zuschauer-Link.
-  - SMS geht nur über kostenpflichtige Anbieter (z. B. Twilio) und ist nicht eingebaut.
-  - Die Nachricht enthält den Link mit Zugangsschlüssel und läuft über den jeweiligen Dienst.
+  - Die Nachricht enthält den Link mit Zugangsschlüssel und läuft über ntfy.sh.
 - Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht in den geteilten Links als `?key=…`, danach Cookie für 30 Tage).
   Im lokalen Netz geht es ohne Schlüssel. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
 - Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).
@@ -151,7 +149,7 @@ cloudflared ──► öffentlicher Zugang zum Hub
 - `resqsim_hub/tunnel.py` – cloudflared, Adresse auslesen und weitergeben
 - `resqsim_hub/recorder.py` – Aufnahme (ffmpeg je Spur), Marker, Fertigstellen/Wiederherstellen
 - `resqsim_hub/exporter.py` – MP4-Export (Kachelbild/Einzelspur) im Hintergrund
-- `resqsim_hub/notify.py` – Link aufs Handy (WhatsApp über CallMeBot, ntfy); Empfänger in `data/notify.json`
+- `resqsim_hub/notify.py` – Link aufs Handy (ntfy-Push); Empfänger in `data/notify.json`
 - Web: `apps/c3-device/audience.html`, `debrief.html`, `src/av/*`
 
 `data/` (Kameras inkl. Passwörter, Schlüssel, Logs) ist lokal und nicht im Repo.

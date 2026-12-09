@@ -41,8 +41,18 @@ const secStage = h('section', {}, h('h2', {}, 'Publikum'));
 const segGrid = btn('Raster', () => void setStage({ layout: 'grid' }));
 const segFocus = btn('Großbild', () => void setStage({ layout: 'focus', focus: state?.stage.focus ?? 'monitor' }));
 const audioBox = h('div', { class: 'audio-box' });
-const listen = h('input', { type: 'checkbox' }) as HTMLInputElement;
-listen.addEventListener('change', () => stage.enableSound(listen.checked));
+// Eigene Hörauswahl des Debriefers (nur auf diesem Gerät, bleibt nach Neuladen erhalten) – unabhängig vom Publikum
+const hearBox = h('div', { class: 'audio-box' });
+let hearing: string | null = localStorage.getItem('resqsim.hear') || null;
+function setHearing(next: string | null) {
+  hearing = next;
+  if (next) localStorage.setItem('resqsim.hear', next); else localStorage.removeItem('resqsim.hear');
+  stage.setLocalAudio(next);
+  hearBox.dataset.sig = '';
+  renderStageControls();
+}
+stage.setLocalAudio(null); // Ton erst nach Klick (Autoplay-Regeln); gespeicherte Auswahl wird mit dem ersten Klick aktiv
+document.addEventListener('pointerdown', () => { if (hearing) stage.setLocalAudio(hearing); }, { once: true });
 const bannerIn = h('input', { placeholder: 'Einblendung, z. B. „Szene 1 – Übergabe“', maxlength: '120' }) as HTMLInputElement;
 const showBanner = () => void setStage({ banner: bannerIn.value.trim() });
 bannerIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') showBanner(); });
@@ -51,7 +61,7 @@ secStage.append(
   replayInfo,
   h('div', { class: 'row' }, h('div', { class: 'seg' }, segGrid, segFocus), h('span', { class: 'note' }, 'Kachel anklicken = Großbild für alle')),
   h('div', { class: 'note' }, 'Ton fürs Publikum (mehrere möglich):'), audioBox,
-  h('div', { class: 'row' }, h('label', { class: 'note', title: 'Ton der gewählten Quellen auch hier abspielen' }, listen, ' hier mithören')),
+  h('div', { class: 'note' }, '🎧 Ich höre hier (nur dieses Gerät, Publikum unverändert):'), hearBox,
   h('div', { class: 'row' }, bannerIn),
   h('div', { class: 'row' }, btn('Einblenden', showBanner, 'btn primary'), btn('Ausblenden', () => { bannerIn.value = ''; void setStage({ banner: '' }); })),
 );
@@ -337,6 +347,12 @@ function renderStageControls() {
   if (audioBox.dataset.sig !== sig) {
     audioBox.dataset.sig = sig;
     audioBox.replaceChildren(audioToggles(sources, s.audio, (next) => void setStage({ audio: next })));
+  }
+  const hsig = JSON.stringify([sources, hearing]);
+  if (hearBox.dataset.sig !== hsig) {
+    hearBox.dataset.sig = hsig;
+    hearBox.replaceChildren(audioToggles(sources, hearing, setHearing));
+    hearBox.firstElementChild?.classList.add('hear');
   }
   if (document.activeElement !== bannerIn && s.banner) bannerIn.value = s.banner;
   const r = s.mode === 'replay' ? s.replay : null;

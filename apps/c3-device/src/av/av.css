@@ -78,3 +78,6 @@ a.btn { color: inherit; text-decoration: none; }
 .snd-toggles { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
 .snd-t { border: 1px solid #2d343c; background: #15191d; color: #9aa4ae; border-radius: 14px; padding: 3px 9px; font-size: 12px; cursor: pointer; }
 .snd-t.on { border-color: #3fb950; color: #e6edf3; background: #14261a; }
+.snd-toggles.hear .snd-t.on { border-color: #58a6ff; background: #13233a; }
+.tile.hearing::after { content: '🎧'; position: absolute; top: 8px; right: 40px; font-size: 14px; }
+.mic.hearing { box-shadow: 0 0 0 2px #58a6ff inset; }

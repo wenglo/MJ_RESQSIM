@@ -32,6 +32,8 @@ export class Stage {
   private stage: StageState = { layout: 'grid', focus: null, banner: '', audio: MONITOR };
   /** Ton ist erst nach einer Benutzergeste erlaubt (Autoplay-Regeln der Browser) */
   soundEnabled = false;
+  /** Eigene Hörauswahl dieses Geräts (Debriefer), unabhängig vom Publikum; undefined = wie das Publikum */
+  private localAudio: string | null | undefined = undefined;
 
   constructor(parent: HTMLElement, private opts: StageOptions) {
     this.el = document.createElement('div');
@@ -136,7 +138,7 @@ export class Stage {
       const mm = m;
       const ready = h.streams[c.id]?.ready ?? false;
       if (ready && !m.player && !this.suspended) {
-        m.player = play(m.video, c.id, (s) => { mm.el.dataset.state = s; }, this.opts.remote);
+        m.player = play(m.video, c.id, (s) => { mm.el.dataset.state = s; }, this.opts.remote, true);
       } else if (!ready && m.player) {
         m.player.close();
         m.player = null;
@@ -174,11 +176,16 @@ export class Stage {
   }
 
   private applyAudio() {
-    const on = audioIds(this.stage.audio);
-    for (const [id, t] of this.tiles) t.video.muted = !(this.soundEnabled && on.includes(id));
+    const on = audioIds(this.localAudio !== undefined ? this.localAudio : this.stage.audio);
+    const pub = audioIds(this.stage.audio);
+    for (const [id, t] of this.tiles) {
+      t.video.muted = !(this.soundEnabled && on.includes(id));
+      t.el.classList.toggle('hearing', this.localAudio !== undefined && on.includes(id));
+    }
     for (const [id, m] of this.mics) {
       m.video.muted = !(this.soundEnabled && on.includes(id));
-      m.el.classList.toggle('audible', on.includes(id));
+      m.el.classList.toggle('audible', pub.includes(id));
+      m.el.classList.toggle('hearing', this.localAudio !== undefined && on.includes(id));
     }
   }
 
@@ -197,6 +204,12 @@ export class Stage {
 
   /** über den Tunnel geöffnet → HLS; vor dem ersten update() setzen */
   setRemote(remote: boolean) { this.opts.remote = remote; }
+
+  /** Eigene Hörauswahl setzen ("monitor,mic1"; null = nichts hören) – ändert nichts beim Publikum */
+  setLocalAudio(ids: string | null) {
+    this.localAudio = ids;
+    if (ids) this.enableSound(true); else this.applyAudio();
+  }
 
   enableSound(on: boolean) {
     this.soundEnabled = on;
