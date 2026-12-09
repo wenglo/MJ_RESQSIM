@@ -63,3 +63,18 @@ a.btn { color: inherit; text-decoration: none; }
   background: rgba(90,58,18,.92); color: #ffd27a; font-weight: 650; font-size: clamp(14px, 1.6vw, 22px); white-space: nowrap; }
 .replay-progress { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(255,255,255,.12); }
 .replay-progress i { display: block; height: 100%; background: var(--amber); width: 0; }
+
+/* ───────── Mikrofone / Ton ───────── */
+.micbar { position: absolute; right: 12px; bottom: 38px; max-width: 60%; justify-content: flex-end; display: flex; flex-wrap: wrap; gap: 6px; z-index: 5; pointer-events: auto; }
+.micbar[hidden] { display: none; }
+.mic { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 16px; border: 1px solid #2d343c;
+  background: rgba(13, 15, 17, .82); color: #c9d1d9; font: 12.5px/1.2 system-ui, sans-serif; cursor: pointer; }
+.mic video { display: none; }
+.mic.audible { border-color: #3fb950; color: #fff; }
+.mic[data-state="offline"], .mic.off { opacity: .45; }
+.mic .meter { width: 56px; height: 6px; border-radius: 3px; background: #22282e; overflow: hidden; }
+.mic .meter i { display: block; height: 100%; width: 0; background: #3fb950; transition: width .05s linear; }
+.mic .meter i.hot { background: #f85149; }
+.snd-toggles { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
+.snd-t { border: 1px solid #2d343c; background: #15191d; color: #9aa4ae; border-radius: 14px; padding: 3px 9px; font-size: 12px; cursor: pointer; }
+.snd-t.on { border-color: #3fb950; color: #e6edf3; background: #14261a; }

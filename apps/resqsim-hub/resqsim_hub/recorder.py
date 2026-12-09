@@ -42,6 +42,7 @@ class Track:
     name: str
     path: str                        # MediaMTX-Pfad, aus dem aufgenommen wird
     parts: list[Part] = field(default_factory=list)
+    audio_only: bool = False         # Mikrofon: nur Ton
 
 
 @dataclass
@@ -179,18 +180,18 @@ class Recorder:
     def active(self) -> bool:
         return self.current is not None and self.current.state == "recording"
 
-    async def start(self, title: str, sources: list[tuple[str, str, str]]) -> Session:
-        """sources: (spur-id, anzeigename, MediaMTX-Pfad)"""
+    async def start(self, title: str, sources: list[tuple]) -> Session:
+        """sources: (spur-id, anzeigename, MediaMTX-Pfad[, nur_ton])"""
         if not self.ffmpeg:
             raise RuntimeError("ffmpeg nicht gefunden – Aufnahme nicht möglich.")
         if self.active:
             raise RuntimeError("Es läuft bereits eine Aufnahme.")
         if not sources:
-            raise RuntimeError("Keine Quelle mit Bild – Kamera oder Monitor-Spiegel muss live sein.")
+            raise RuntimeError("Keine Quelle live – Kamera, Mikrofon oder Monitor-Spiegel muss verbunden sein.")
         now = NOW_MS()
         sid = datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
         s = Session(id=sid, title=title.strip()[:80] or datetime.now().strftime("Szenario %d.%m.%Y %H:%M"), started_ms=now)
-        s.tracks = [Track(id=tid, name=name, path=path) for tid, name, path in sources]
+        s.tracks = [Track(id=src[0], name=src[1], path=src[2], audio_only=bool(src[3]) if len(src) > 3 else False) for src in sources]
         self.current = s
         self._stopping = False
         self._seen_events.clear()
@@ -211,7 +212,8 @@ class Recorder:
         cmd = [
             self.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1",
             "-rtsp_transport", "tcp", "-i", f"rtsp://127.0.0.1:{self.rtsp_port}/{t.path}",
-            "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-b:a", "96k",
+            *(["-map", "0:a:0", "-c:a", "aac", "-b:a", "128k", "-frag_duration", "1000000"] if t.audio_only else
+              ["-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-b:a", "96k"]),
             "-f", "mp4", "-movflags", "+frag_keyframe+empty_moov+default_base_moof", str(file),
         ]
         flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0

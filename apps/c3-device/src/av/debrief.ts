@@ -12,6 +12,8 @@ import { escapeHtml, Stage } from './stage';
 import { btn, h } from './dom';
 import { buildNotify } from './notify-ui';
 import { buildRecording } from './recording-ui';
+import { audioToggles, toggleAudio } from './sound';
+import { buildMics } from './mics-ui';
 
 const side = document.getElementById('side')!;
 const conn = document.getElementById('conn')!;
@@ -31,15 +33,14 @@ const stage = new Stage(document.getElementById('stageWrap')!, {
     if (s.layout === 'focus' && s.focus === id) void setStage({ layout: 'grid' });
     else void setStage({ layout: 'focus', focus: id });
   },
-  onAudioClick: (id) => void setStage({ audio: state?.stage.audio === id ? null : id }),
+  onAudioClick: (id) => void setStage({ audio: toggleAudio(state?.stage.audio, id) }),
 });
 
 // ───────── Seitenleiste: Publikum ─────────
 const secStage = h('section', {}, h('h2', {}, 'Publikum'));
 const segGrid = btn('Raster', () => void setStage({ layout: 'grid' }));
 const segFocus = btn('Großbild', () => void setStage({ layout: 'focus', focus: state?.stage.focus ?? 'monitor' }));
-const audioSel = h('select', { title: 'Tonquelle für das Publikum' });
-audioSel.addEventListener('change', () => void setStage({ audio: audioSel.value || null }));
+const audioBox = h('div', { class: 'audio-box' });
 const listen = h('input', { type: 'checkbox' }) as HTMLInputElement;
 listen.addEventListener('change', () => stage.enableSound(listen.checked));
 const bannerIn = h('input', { placeholder: 'Einblendung, z. B. „Szene 1 – Übergabe“', maxlength: '120' }) as HTMLInputElement;
@@ -49,7 +50,8 @@ const replayInfo = h('div', { class: 'replay-info', hidden: true });
 secStage.append(
   replayInfo,
   h('div', { class: 'row' }, h('div', { class: 'seg' }, segGrid, segFocus), h('span', { class: 'note' }, 'Kachel anklicken = Großbild für alle')),
-  h('div', { class: 'row' }, h('span', { class: 'note' }, 'Ton:'), audioSel, h('label', { class: 'note', title: 'Ton der gewählten Quelle auch hier abspielen' }, listen, ' hier mithören')),
+  h('div', { class: 'note' }, 'Ton fürs Publikum (mehrere möglich):'), audioBox,
+  h('div', { class: 'row' }, h('label', { class: 'note', title: 'Ton der gewählten Quellen auch hier abspielen' }, listen, ' hier mithören')),
   h('div', { class: 'row' }, bannerIn),
   h('div', { class: 'row' }, btn('Einblenden', showBanner, 'btn primary'), btn('Ausblenden', () => { bannerIn.value = ''; void setStage({ banner: '' }); })),
 );
@@ -66,7 +68,7 @@ function msg(el: HTMLElement, text: string, kind: 'err' | 'ok' | 'note' = 'note'
 
 function renderCams() {
   if (!state) return;
-  const cams = state.cameras;
+  const cams = state.cameras.filter((c) => c.kind !== 'mic');
   camCount.textContent = `${cams.length}/5`;
   addBtn.disabled = cams.length >= 5;
   camList.replaceChildren(...(cams.length ? cams.map((c, i) => camRow(c, i, cams)) : [h('div', { class: 'note' }, 'Noch keine Kamera. Unten hinzufügen.')]));
@@ -77,10 +79,11 @@ function camRow(c: CameraInfo, i: number, all: CameraInfo[]) {
   const dot = h('i', { class: `dot ${st?.ready ? 'ok' : 'bad'}`, title: st?.ready ? `live · ${st.tracks.join(', ')}` : 'kein Signal' });
   const detail = c.kind === 'test' ? 'Testbild' : c.kind === 'rtsp' ? 'RTSP' : [c.info.manufacturer, c.info.model].filter(Boolean).join(' ') || 'ONVIF';
   const move = (d: number) => {
-    const ids = all.map((x) => x.id);
-    const j = i + d;
-    if (j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
+    const ids = state!.cameras.map((x) => x.id);
+    const a = ids.indexOf(c.id);
+    const b = ids.indexOf(all[i + d]?.id ?? '');
+    if (a < 0 || b < 0) return;
+    [ids[a], ids[b]] = [ids[b], ids[a]];
     void api('/api/cameras/order', 'POST', ids);
   };
   return h('div', { class: 'cam' }, dot,
@@ -319,8 +322,9 @@ function renderEvents(s: Snapshot) {
 }
 
 const notify = buildNotify();
+const mics = buildMics();
 const recording = buildRecording(document.getElementById('recPill')!);
-side.append(recording.el, secStage, secCams, secNet, notify.el, secEvents);
+side.append(recording.el, secStage, secCams, mics.el, secNet, notify.el, secEvents);
 
 // ───────── Zustand vom Hub ─────────
 function renderStageControls() {
@@ -328,13 +332,12 @@ function renderStageControls() {
   const s = state.stage;
   segGrid.classList.toggle('on', s.layout === 'grid');
   segFocus.classList.toggle('on', s.layout === 'focus');
-  const opts: [string, string][] = [['', '– kein Ton –'], ['monitor', 'Monitor'], ...state.cameras.map((c) => [c.id, c.name] as [string, string])];
-  const sig = JSON.stringify(opts);
-  if (audioSel.dataset.sig !== sig) {
-    audioSel.dataset.sig = sig;
-    audioSel.replaceChildren(...opts.map(([v, l]) => h('option', { value: v }, l)));
+  const sources = [{ id: 'monitor', name: 'Monitor' }, ...state.cameras.map((c) => ({ id: c.id, name: c.name, mic: c.kind === 'mic' }))];
+  const sig = JSON.stringify([sources, s.audio]);
+  if (audioBox.dataset.sig !== sig) {
+    audioBox.dataset.sig = sig;
+    audioBox.replaceChildren(audioToggles(sources, s.audio, (next) => void setStage({ audio: next })));
   }
-  audioSel.value = s.audio ?? '';
   if (document.activeElement !== bannerIn && s.banner) bannerIn.value = s.banner;
   const r = s.mode === 'replay' ? s.replay : null;
   replayInfo.hidden = !r;
@@ -356,6 +359,7 @@ function apply(s: HubState) {
   stage.update(s);
   renderStageControls();
   renderCams();
+  mics.update(s);
   renderNet();
   notify.setTunnel(s.tunnel.url);
   recording.update(s.recording);

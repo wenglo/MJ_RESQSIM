@@ -81,7 +81,7 @@ class Exporter:
         return [asdict(j) for j in self.jobs.values() if sid is None or j.rec == sid]
 
     # ───────── Auftrag ─────────
-    def start(self, sid: str, scene_id: str | None, tracks: list[str] | None, audio: str | None) -> ExportJob:
+    def start(self, sid: str, scene_id: str | None, tracks: list[str] | None, audio: list[str] | None) -> ExportJob:
         if not self.ffmpeg:
             raise RuntimeError("ffmpeg nicht gefunden.")
         s = self.rec.load(sid)
@@ -94,9 +94,11 @@ class Exporter:
             a, b, label = sc.start_s, sc.end_s, sc.title
         else:
             a, b, label = 0.0, (s.stopped_ms - s.started_ms) / 1000, "Gesamte Aufnahme"
-        sel = [t for t in s.tracks if not tracks or t.id in tracks]
+        sel = [t for t in s.tracks if not t.audio_only and (not tracks or t.id in tracks)]
         if not sel:
-            raise ValueError("Keine Spur gewählt.")
+            raise ValueError("Keine Bildspur gewählt.")
+        if audio is None:  # Standard: Monitor + alle Mikrofone
+            audio = [t.id for t in s.tracks if t.id == "monitor" or t.audio_only]
         name = f"{_slug(s.title)}_{_slug(label)}_{'kacheln' if len(sel) > 1 else _slug(sel[0].name)}_{secrets.token_hex(2)}.mp4"
         job = ExportJob(id=secrets.token_hex(4), rec=sid, title=f"{s.title} – {label}", file=name, start_s=a, end_s=b,
                         created=time.time())
@@ -118,14 +120,14 @@ class Exporter:
                 best = (self.rec.dir(s.id) / p.file, lo - o, lo - a, hi - lo)
         return best
 
-    def _build(self, s: Session, sel: list, audio: str, a: float, b: float, header: str, tmp: Path) -> list[str]:
+    def _build(self, s: Session, sel: list, audio: list[str], a: float, b: float, header: str, tmp: Path) -> list[str]:
         dur = round(b - a, 3)
         cols, rows = _grid(len(sel))
         cw, ch = W // cols, (H - HEADER) // rows
         inputs: list[str] = []
         filters = [f"color=c=0x0d0f11:s={W}x{H}:r=25:d={dur}[base]"]
         last = "base"
-        audio_label = None
+        audio_in: list[tuple[int, float]] = []
         idx = 0
         for i, t in enumerate(sel):
             take = self._take(s, t.id, a, b)
@@ -145,11 +147,21 @@ class Exporter:
                 filters.append(f"[{last}]drawtext=fontfile='{_ff_path(self.font)}':textfile='{_ff_path(str(name_file))}':"
                                f"x={x + 14}:y={y + 12}:fontsize=26:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6[n{idx}]")
                 last = f"n{idx}"
-            if audio and t.id == audio:
-                audio_label = (idx, delay)
+            if t.id in audio:
+                audio_in.append((idx, delay))
             idx += 1
         if idx == 0:
             raise RuntimeError("Keine der gewählten Spuren hat in diesem Abschnitt Bild.")
+        # Tonquellen ohne Bildkachel (Mikrofone, abgewählte Kameras) als zusätzliche Eingänge
+        for tid in audio:
+            if any(t.id == tid for t in sel):
+                continue
+            take = self._take(s, tid, a, b)
+            if take:
+                f, ss, delay, length = take
+                inputs += ["-ss", f"{ss:.3f}", "-t", f"{length:.3f}", "-i", str(f)]
+                audio_in.append((idx, delay))
+                idx += 1
         if self.font:
             title_file = tmp / "title.txt"
             title_file.write_text(header, encoding="utf-8")
@@ -158,10 +170,17 @@ class Exporter:
             last = "vt"
         filters.append(f"[{last}]format=yuv420p[vout]")
         maps = ["-map", "[vout]"]
-        if audio_label:
-            ai, adelay = audio_label
-            ms = int(adelay * 1000)
-            filters.append(f"[{ai}:a]asetpts=PTS-STARTPTS,adelay={ms}|{ms},apad,atrim=0:{dur}[aout]")
+        if audio_in:
+            labels = []
+            for k, (ai, adelay) in enumerate(audio_in):
+                ms = int(adelay * 1000)
+                filters.append(f"[{ai}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=mono,"
+                               f"adelay={ms}|{ms},apad,atrim=0:{dur}[a{k}]")
+                labels.append(f"[a{k}]")
+            if len(labels) == 1:
+                filters.append(f"{labels[0]}anull[aout]")
+            else:  # mischen ohne Lautstärkeverlust je Quelle
+                filters.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,alimiter=limit=0.95[aout]")
             maps += ["-map", "[aout]"]
         return [*inputs, "-filter_complex", ";".join(filters), *maps, "-t", f"{dur}"]
 
@@ -175,19 +194,19 @@ class Exporter:
         out, _ = await p.communicate()
         return bool(out.strip())
 
-    async def _run(self, job: ExportJob, s: Session, sel: list, audio: str | None, label: str) -> None:
+    async def _run(self, job: ExportJob, s: Session, sel: list, audio: list[str], label: str) -> None:
         out = self.exports_dir(s.id) / job.file
         try:
-            # Tonspur nur verwenden, wenn die Datei auch Ton hat
-            if audio is None and any(t.id == "monitor" for t in sel):
-                audio = "monitor"
-            if audio:
-                take = self._take(s, audio, job.start_s, job.end_s)
-                if not take or not await self._has_audio(take[0]) or audio not in {t.id for t in sel}:
-                    audio = ""
+            # nur Tonquellen verwenden, deren Datei im Abschnitt auch Ton hat
+            ok = []
+            for tid in audio:
+                take = self._take(s, tid, job.start_s, job.end_s)
+                if take and await self._has_audio(take[0]):
+                    ok.append(tid)
+            audio = ok
             header = f"{s.title}  ·  {label}  ·  {time.strftime('%d.%m.%Y %H:%M', time.localtime(s.started_ms / 1000))}"
             with tempfile.TemporaryDirectory() as td:
-                args = self._build(s, sel, audio or "", job.start_s, job.end_s, header, Path(td))
+                args = self._build(s, sel, audio, job.start_s, job.end_s, header, Path(td))
                 cmd = [self.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y", *args,
                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-c:a", "aac", "-b:a", "128k",
                        "-movflags", "+faststart", str(out)]

@@ -310,7 +310,7 @@ def create_app(settings: Settings) -> FastAPI:
             sources.append(("monitor", "Monitor", "monitor"))
         for c in store.cameras:
             if (streams.get(c.id) or {}).get("ready"):
-                sources.append((c.id, c.name, record_path(c)))
+                sources.append((c.id, c.name, record_path(c), c.is_mic))
         try:
             s = await recorder.start(str(body.get("title") or ""), sources)
         except Exception as e:
@@ -364,8 +364,12 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/api/recordings/{sid}/export")
     async def export_start(sid: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         try:
+            aud = body.get("audio")
+            if isinstance(aud, str):
+                aud = [x for x in aud.split(",") if x]
             job = exporter.start(sid, body.get("scene") or None,
-                                 [str(t) for t in body.get("tracks") or []] or None, body.get("audio") or None)
+                                 [str(t) for t in body.get("tracks") or []] or None,
+                                 [str(x) for x in aud] if isinstance(aud, list) else None)
         except Exception as e:
             raise rec_error(e) from e
         await push_exports()
@@ -501,6 +505,12 @@ def create_app(settings: Settings) -> FastAPI:
     async def list_cameras() -> list[dict[str, Any]]:
         return [c.public() for c in store.cameras]
 
+    @app.get("/api/audio-devices")
+    async def audio_devices() -> list[dict[str, str]]:
+        """Aufnahmegeräte des Laptops (Funkempfänger, USB-Mikrofone, eingebautes Mikrofon)."""
+        used = {c.device: c.name for c in store.cameras if c.is_mic}
+        return [{**d, "used_by": used.get(d["device"], "")} for d in await run_in_threadpool(camlib.list_audio_devices, settings.ffmpeg)]
+
     @app.get("/api/cameras/discover")
     async def discover() -> list[dict[str, Any]]:
         known = {c.ip for c in store.cameras}
@@ -532,9 +542,12 @@ def create_app(settings: Settings) -> FastAPI:
     async def save_camera(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         """Kamera anlegen/ändern. ONVIF: ip, port, user, password (+ optional live/record-Profil-URIs aus probe).
         RTSP direkt: kind='rtsp', rtsp_live (und optional rtsp_record)."""
-        cam_id = str(body.get("id") or "") or store.free_id()
-        old = store.get(cam_id)
         kind = str(body.get("kind") or "onvif")
+        try:
+            cam_id = str(body.get("id") or "") or store.free_id(mic=kind == "mic")
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        old = store.get(cam_id)
         pw = str(body.get("password") or (old.password if old else ""))
         user = str(body.get("user") or "")
         cam = Camera(id=cam_id, name=str(body.get("name") or (old.name if old else "") or f"Kamera {cam_id[3:]}"),
@@ -555,6 +568,18 @@ def create_app(settings: Settings) -> FastAPI:
                 cam.rtsp_record = camlib.with_credentials(str(body.get("rtsp_record") or live), user, pw)
             elif kind == "test":
                 cam.info = {"model": "Testbild (ffmpeg)"}
+            elif kind == "mic":
+                cam.device = str(body.get("device") or (old.device if old else ""))
+                cam.channel = str(body.get("channel") if "channel" in body else (old.channel if old else ""))
+                if cam.channel not in ("", "left", "right"):
+                    raise HTTPException(400, "Kanal: beide, links oder rechts")
+                devs = await run_in_threadpool(camlib.list_audio_devices, settings.ffmpeg)
+                dev = next((d for d in devs if d["device"] == cam.device), None)
+                if not dev:
+                    raise HTTPException(400, "Aufnahmegerät nicht gefunden – Empfänger angesteckt?")
+                if not body.get("name") and not old:
+                    cam.name = f"Mikrofon {cam_id[3:]}"
+                cam.info = {"model": dev["name"]}
             store.upsert(cam)
         except HTTPException:
             raise

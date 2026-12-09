@@ -5,10 +5,11 @@
  * Videos, die mehr als 0,35 s von g abweichen, werden nachgezogen.
  */
 import { h } from './dom';
+import { audioIds } from './sound';
 import type { MarkerInfo } from './recording-ui';
 
 export interface Part { file: string; start_ms: number | null; duration_s: number | null }
-export interface Track { id: string; name: string; parts: Part[] }
+export interface Track { id: string; name: string; parts: Part[]; audio_only?: boolean }
 export interface Scene { id: string; title: string; start_s: number; end_s: number }
 export interface Session {
   id: string; title: string; started_ms: number; stopped_ms: number; state: string;
@@ -29,48 +30,66 @@ export class ReplayView {
   private tvs: TV[];
   private focus: string | null = null;
   private audio: string | null = null;
+  private micBar: HTMLElement;
   private soundOn = true;
   private last = { g: 0, playing: false, rate: 1 };
 
-  constructor(parent: HTMLElement, readonly S: Session, opts: { onTileClick?: (id: string) => void } = {}) {
+  constructor(parent: HTMLElement, readonly S: Session, opts: { onTileClick?: (id: string) => void; onAudioClick?: (id: string) => void } = {}) {
     this.T = sessionDuration(S);
     this.el = h('div', { class: 'replay-grid' });
-    parent.append(this.el);
+    this.micBar = h('div', { class: 'micbar' });
+    parent.append(this.el, this.micBar);
     this.tvs = S.tracks.map((t) => {
       const video = document.createElement('video');
       video.preload = 'auto';
       video.playsInline = true;
       video.muted = true;
-      const gap = h('div', { class: 'gap' }, 'keine Aufnahme in diesem Abschnitt');
-      const el = h('div', { class: 'rv' }, video, h('div', { class: 'label' }, t.name), gap);
-      el.addEventListener('click', () => opts.onTileClick?.(t.id));
-      this.el.append(el);
+      const gap = h('div', { class: 'gap' }, t.audio_only ? '–' : 'keine Aufnahme in diesem Abschnitt');
+      let el: HTMLElement;
+      if (t.audio_only) { // Mikrofon: kein Bild → Chip unter dem Raster
+        el = h('button', { class: 'mic', type: 'button', title: 'Ton dieses Mikrofons an/aus' }, video, '🎙', h('span', {}, t.name));
+        el.addEventListener('click', () => opts.onAudioClick?.(t.id));
+        this.micBar.append(el);
+      } else {
+        el = h('div', { class: 'rv' }, video, h('div', { class: 'label' }, t.name), gap);
+        el.addEventListener('click', () => opts.onTileClick?.(t.id));
+        this.el.append(el);
+      }
       const parts = t.parts.filter((p) => p.start_ms !== null).map((p) => ({
         file: p.file, o: (p.start_ms! - S.started_ms) / 1000, d: p.duration_s ?? this.T,
       }));
       return { t, el, video, gap, parts, cur: '', ready: false };
     });
+    this.micBar.hidden = !S.tracks.some((t) => t.audio_only);
     this.layout();
   }
 
-  setFocus(id: string | null) { this.focus = id && this.tvs.some((x) => x.t.id === id) ? id : null; this.layout(); }
+  /** Bildspuren (ohne Mikrofone) */
+  private get pics() { return this.tvs.filter((x) => !x.t.audio_only); }
+
+  setFocus(id: string | null) { this.focus = id && this.pics.some((x) => x.t.id === id) ? id : null; this.layout(); }
   getFocus() { return this.focus; }
 
-  /** Welche Spur zu hören ist; soundOn = Ton überhaupt erlaubt (Autoplay-Regeln) */
-  setAudio(id: string | null, soundOn = this.soundOn) {
-    this.audio = id;
+  /** Welche Spuren zu hören sind ("monitor,mic1"); soundOn = Ton überhaupt erlaubt (Autoplay-Regeln) */
+  setAudio(ids: string | null, soundOn = this.soundOn) {
+    this.audio = ids;
     this.soundOn = soundOn;
-    for (const tv of this.tvs) tv.video.muted = !(soundOn && tv.t.id === id);
+    const on = audioIds(ids);
+    for (const tv of this.tvs) {
+      tv.video.muted = !(soundOn && on.includes(tv.t.id));
+      if (tv.t.audio_only) tv.el.classList.toggle('audible', on.includes(tv.t.id));
+    }
   }
 
   private layout() {
-    const n = this.tvs.length;
-    for (const tv of this.tvs) { tv.el.classList.toggle('big', tv.t.id === this.focus); tv.el.style.gridArea = ''; }
+    const pics = this.pics;
+    const n = pics.length;
+    for (const tv of pics) { tv.el.classList.toggle('big', tv.t.id === this.focus); tv.el.style.gridArea = ''; }
     if (this.focus && n > 1) {
       const rows = n - 1;
       this.el.style.gridTemplateColumns = '3fr 1fr';
       this.el.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
-      this.tvs.find((x) => x.t.id === this.focus)!.el.style.gridArea = `1 / 1 / ${rows + 1} / 2`;
+      pics.find((x) => x.t.id === this.focus)!.el.style.gridArea = `1 / 1 / ${rows + 1} / 2`;
     } else {
       const cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
       this.el.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
@@ -89,6 +108,7 @@ export class ReplayView {
   private syncOne(tv: TV, g: number, playing: boolean, rate: number, force: boolean) {
     const p = tv.parts.find((x) => g >= x.o && g < x.o + x.d);
     tv.gap.hidden = !!p;
+    if (tv.t.audio_only) tv.el.classList.toggle('off', !p);
     if (!p) { if (!tv.video.paused) tv.video.pause(); return; }
     if (tv.cur !== p.file) {
       tv.cur = p.file;
@@ -108,5 +128,6 @@ export class ReplayView {
   destroy() {
     for (const tv of this.tvs) { tv.video.pause(); tv.video.removeAttribute('src'); tv.video.load(); }
     this.el.remove();
+    this.micBar.remove();
   }
 }

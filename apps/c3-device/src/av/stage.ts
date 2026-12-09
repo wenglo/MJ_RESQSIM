@@ -5,10 +5,13 @@
 import type { Snapshot } from '../control';
 import type { HubState, StageState } from './hub';
 import { play, Player, StreamState } from './stream';
+import { audioIds, LevelMeter } from './sound';
 
 const MONITOR = 'monitor';
 
 interface Tile { id: string; el: HTMLElement; video: HTMLVideoElement; label: HTMLElement; state: HTMLElement; player: Player | null; src: string }
+/** Mikrofon: kein Bild → kleiner Chip mit Pegel statt Kachel */
+interface Mic { id: string; el: HTMLElement; video: HTMLVideoElement; label: HTMLElement; meter: LevelMeter; player: Player | null }
 
 export interface StageOptions {
   /** über den Tunnel: gleich HLS statt WebRTC */
@@ -22,6 +25,8 @@ export interface StageOptions {
 export class Stage {
   readonly el: HTMLElement;
   private tiles = new Map<string, Tile>();
+  private mics = new Map<string, Mic>();
+  private micBar: HTMLElement;
   private banner: HTMLElement;
   private vitals: HTMLElement;
   private stage: StageState = { layout: 'grid', focus: null, banner: '', audio: MONITOR };
@@ -35,6 +40,9 @@ export class Stage {
     this.banner = document.createElement('div');
     this.banner.className = 'banner';
     parent.appendChild(this.banner);
+    this.micBar = document.createElement('div');
+    this.micBar.className = 'micbar';
+    parent.appendChild(this.micBar);
     this.vitals = document.createElement('div');
     this.vitals.className = 'vitals';
     this.ensureTile(MONITOR, 'Monitor');
@@ -76,7 +84,8 @@ export class Stage {
   update(h: HubState) {
     this.lastHub = h;
     const wanted = new Map<string, string>([[MONITOR, 'Monitor']]);
-    for (const c of h.cameras) wanted.set(c.id, c.name);
+    for (const c of h.cameras) if (c.kind !== 'mic') wanted.set(c.id, c.name);
+    this.updateMics(h);
     for (const [id, t] of this.tiles) {
       if (!wanted.has(id)) { t.player?.close(); t.el.remove(); this.tiles.delete(id); }
     }
@@ -100,13 +109,50 @@ export class Stage {
     this.applyStage(h.stage);
   }
 
+  private updateMics(h: HubState) {
+    const wanted = h.cameras.filter((c) => c.kind === 'mic');
+    for (const [id, m] of this.mics) {
+      if (!wanted.some((c) => c.id === id)) { m.player?.close(); m.meter.stop(); m.el.remove(); this.mics.delete(id); }
+    }
+    for (const c of wanted) {
+      let m = this.mics.get(c.id);
+      if (!m) {
+        const video = document.createElement('video');
+        const label = document.createElement('span');
+        const meter = new LevelMeter();
+        const el = document.createElement('button');
+        el.className = 'mic';
+        el.type = 'button';
+        el.dataset.id = c.id;
+        el.title = 'Ton dieses Mikrofons an/aus';
+        el.append(video, document.createTextNode('🎙'), label, meter.el);
+        el.addEventListener('click', () => this.opts.onAudioClick?.(c.id));
+        meter.watch(video);
+        m = { id: c.id, el, video, label, meter, player: null };
+        this.mics.set(c.id, m);
+        this.micBar.appendChild(el);
+      }
+      m.label.textContent = c.name;
+      const mm = m;
+      const ready = h.streams[c.id]?.ready ?? false;
+      if (ready && !m.player && !this.suspended) {
+        m.player = play(m.video, c.id, (s) => { mm.el.dataset.state = s; }, this.opts.remote);
+      } else if (!ready && m.player) {
+        m.player.close();
+        m.player = null;
+      }
+      if (!ready) m.el.dataset.state = 'offline';
+    }
+    this.micBar.hidden = !wanted.length;
+  }
+
   applyStage(s: StageState) {
     this.stage = s;
     const ids = [...this.tiles.keys()];
     const focus = s.layout === 'focus' && s.focus && this.tiles.has(s.focus) ? s.focus : null;
     for (const [id, t] of this.tiles) {
       t.el.classList.toggle('big', id === focus);
-      t.el.classList.toggle('audible', id === s.audio);
+      t.el.classList.toggle('audible', audioIds(s.audio).includes(id));
       t.el.style.gridArea = '';
     }
     const n = ids.length;
@@ -128,7 +174,12 @@ export class Stage {
   }
 
   private applyAudio() {
-    for (const [id, t] of this.tiles) t.video.muted = !(this.soundEnabled && id === this.stage.audio);
+    const on = audioIds(this.stage.audio);
+    for (const [id, t] of this.tiles) t.video.muted = !(this.soundEnabled && on.includes(id));
+    for (const [id, m] of this.mics) {
+      m.video.muted = !(this.soundEnabled && on.includes(id));
+      m.el.classList.toggle('audible', on.includes(id));
+    }
   }
 
   private suspended = false;
@@ -139,6 +190,8 @@ export class Stage {
     this.suspended = on;
     this.el.hidden = on;
     for (const t of this.tiles.values()) { t.player?.close(); t.player = null; }
+    for (const m of this.mics.values()) { m.player?.close(); m.player = null; }
+    this.micBar.hidden = on || !this.mics.size;
     if (!on && this.lastHub) this.update(this.lastHub);
   }
 
@@ -148,7 +201,7 @@ export class Stage {
   enableSound(on: boolean) {
     this.soundEnabled = on;
     this.applyAudio();
-    for (const t of this.tiles.values()) void t.video.play().catch(() => {});
+    for (const t of [...this.tiles.values(), ...this.mics.values()]) void t.video.play().catch(() => {});
   }
 
   /** Vitalwerte vom Monitor (Relay) – als Leiste über dem Spiegelbild bzw. groß, wenn kein Bild da ist */

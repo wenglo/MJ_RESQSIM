@@ -6,6 +6,7 @@
 import { api } from './hub';
 import { btn, h } from './dom';
 import type { Session } from './replay';
+import { audioToggles } from './sound';
 
 export interface ExportJob { id: string; rec: string; title: string; file: string; state: 'running' | 'done' | 'error'; progress: number; error: string }
 interface ExportFile { file: string; size_mb: number; created: number }
@@ -13,12 +14,16 @@ interface ExportFile { file: string; size_mb: number; created: number }
 export function buildExport(S: Session) {
   const what = h('select');
   const trackBox = h('div', { class: 'row tracks' });
-  const audio = h('select');
+  const audioBox = h('div');
+  let audioOn: string | null = S.tracks.filter((t) => t.id === 'monitor' || t.audio_only).map((t) => t.id).join(',') || null;
+  const renderAudio = () => audioBox.replaceChildren(audioToggles(
+    S.tracks.map((t) => ({ id: t.id, name: t.name, mic: !!t.audio_only })), audioOn, (n) => { audioOn = n; renderAudio(); }));
+  renderAudio();
   const go = btn('⤓ Als MP4 exportieren', () => void start(), 'btn primary');
   const msg = h('div');
   const jobsEl = h('div');
   const filesEl = h('div');
-  const checks = S.tracks.map((t) => {
+  const checks = S.tracks.filter((t) => !t.audio_only).map((t) => {
     const c = h('input', { type: 'checkbox', checked: true, value: t.id }) as HTMLInputElement;
     trackBox.append(h('label', { class: 'note' }, c, ` ${t.name}`));
     return c;
@@ -29,25 +34,23 @@ export function buildExport(S: Session) {
       ...S.scenes.map((sc, i) => h('option', { value: sc.id }, `Szene ${i + 1}: ${sc.title}`)));
     what.value = S.scenes.some((x) => x.id === cur) ? cur : '';
   };
-  audio.replaceChildren(h('option', { value: '' }, '– ohne Ton –'), ...S.tracks.map((t) => h('option', { value: t.id }, t.name)));
-  audio.value = S.tracks.find((t) => t.id === 'monitor')?.id ?? '';
   fillScenes();
 
   const el = h('div', {},
     h('h2', {}, 'Export'),
     h('label', { class: 'f' }, h('span', {}, 'Abschnitt'), what),
-    h('div', { class: 'note' }, 'Spuren (mehrere = Kachelbild):'), trackBox,
-    h('label', { class: 'f' }, h('span', {}, 'Ton'), audio),
+    h('div', { class: 'note' }, 'Bild (mehrere = Kachelbild):'), trackBox,
+    h('div', { class: 'note' }, 'Ton (mehrere werden gemischt):'), audioBox,
     h('div', { class: 'row' }, go), msg, jobsEl, filesEl,
   );
 
   async function start() {
     const tracks = checks.filter((c) => c.checked).map((c) => c.value);
-    if (!tracks.length) { msg.replaceChildren(h('div', { class: 'err' }, 'Mindestens eine Spur wählen.')); return; }
+    if (!tracks.length) { msg.replaceChildren(h('div', { class: 'err' }, 'Mindestens eine Bildspur wählen.')); return; }
     go.disabled = true;
     try {
       await api(`/api/recordings/${S.id}/export`, 'POST', {
-        scene: what.value || null, tracks, audio: tracks.includes(audio.value) ? audio.value : null,
+        scene: what.value || null, tracks, audio: audioOn ? audioOn.split(',') : [],
       });
       msg.replaceChildren(h('div', { class: 'note' }, 'Export läuft im Hintergrund – die Seite kann offen bleiben oder geschlossen werden.'));
       void refresh();

@@ -47,6 +47,17 @@ def test_source_cmd(ffmpeg: str, n: int) -> str:
     )
 
 
+def mic_source_cmd(ffmpeg: str, device: str, channel: str) -> str:
+    """Mikrofon/Funkempfänger (DirectShow) → Opus mono 48 kHz → MediaMTX. channel: '' gemischt, 'left', 'right'."""
+    dev = device.replace("\\", "\\\\").replace('"', '')  # MediaMTX zerlegt wie eine Shell: Backslash verdoppeln
+    af = {"left": "pan=mono|c0=c0,", "right": "pan=mono|c0=c1,"}.get(channel, "")
+    return (
+        f"{_cmd_path(ffmpeg)} -hide_banner -loglevel error -f dshow -audio_buffer_size 40 -i \"audio={dev}\" "
+        f"-af \"{af}aresample=48000\" -ac 1 -c:a libopus -b:a 64k -application lowdelay -frame_duration 20 "
+        f"-f rtsp -rtsp_transport tcp rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH"
+    )
+
+
 class MediaServer:
     def __init__(self, settings: Settings, data_dir: Path) -> None:
         self.s = settings
@@ -63,6 +74,10 @@ class MediaServer:
         # overridePublisher aus: ein zweites geöffnetes Gerät verdrängt das erste nicht (kein Hin und Her)
         paths: dict[str, Any] = {MONITOR_PATH: {"source": "publisher", "overridePublisher": False}}
         for i, c in enumerate(cameras):
+            if c.is_mic:
+                if self.s.ffmpeg and c.device:
+                    paths[c.id] = {"runOnInit": mic_source_cmd(self.s.ffmpeg, c.device, c.channel), "runOnInitRestart": True}
+                continue
             if c.kind == "test":
                 if not self.s.ffmpeg:
                     continue

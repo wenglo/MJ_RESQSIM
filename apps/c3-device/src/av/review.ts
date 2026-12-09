@@ -12,6 +12,7 @@ import { btn, h } from './dom';
 import { fmtDur, MarkerInfo, MARKER_TYPES } from './recording-ui';
 import { ReplayView, Scene, Session } from './replay';
 import { buildExport, buildLibrary } from './export-ui';
+import { audioToggles, toggleAudio } from './sound';
 
 const id = new URLSearchParams(location.search).get('id') ?? '';
 const vids = document.getElementById('vids')!;
@@ -20,7 +21,14 @@ const tl = document.getElementById('tl')!;
 const playBtn = document.getElementById('play') as HTMLButtonElement;
 const timeEl = document.getElementById('time')!;
 const rateSel = document.getElementById('rate') as HTMLSelectElement;
-const audioSel = document.getElementById('audio') as HTMLSelectElement;
+const audioBox = document.getElementById('audio')!;
+let audioOn: string | null = null;
+function setAudioOn(next: string | null, push = true) {
+  audioOn = next;
+  view.setAudio(audioOn, true);
+  audioBox.replaceChildren(audioToggles(S.tracks.map((t) => ({ id: t.id, name: t.name, mic: !!t.audio_only })), audioOn, (n) => setAudioOn(n)));
+  if (push) pushRemote(true);
+}
 const titleIn = document.getElementById('title') as HTMLInputElement;
 const metaEl = document.getElementById('meta')!;
 const followBtn = document.getElementById('follow') as HTMLButtonElement;
@@ -53,7 +61,7 @@ function pushRemote(immediate = false) {
       rec: S.id, scene: range?.id ?? null, title: range ? range.title : S.title,
       g0: now(), playing: clock.playing, rate: clock.rate,
       start: range?.start_s ?? null, end: range?.end_s ?? null,
-      focus: view.getFocus(), audio: audioSel.value || null,
+      focus: view.getFocus(), audio: audioOn,
     },
   }).catch((e) => console.warn(e));
   if (immediate) send(); else pushTimer = setTimeout(send, 120);
@@ -308,7 +316,6 @@ playBtn.addEventListener('click', () => setPlaying(!clock.playing));
 document.getElementById('back')!.addEventListener('click', () => seek(now() - 10));
 document.getElementById('fwd')!.addEventListener('click', () => seek(now() + 10));
 rateSel.addEventListener('change', () => { clock.g0 = now(); clock.wall0 = performance.now(); clock.rate = Number(rateSel.value); pushRemote(true); });
-audioSel.addEventListener('change', () => { view.setAudio(audioSel.value || null); pushRemote(true); });
 titleIn.addEventListener('change', () => void api(`/api/recordings/${S.id}`, 'PATCH', { title: titleIn.value }).then(() => {
   S.title = titleIn.value;
   document.title = `${titleIn.value} – MJ_RESQSIM`;
@@ -361,14 +368,17 @@ async function main() {
     return;
   }
   S.scenes ??= [];
-  view = new ReplayView(vids, S, { onTileClick: (tid) => { view.setFocus(view.getFocus() === tid ? null : tid); pushRemote(true); } });
+  view = new ReplayView(vids, S, {
+    onTileClick: (tid) => { view.setFocus(view.getFocus() === tid ? null : tid); pushRemote(true); },
+    onAudioClick: (tid) => setAudioOn(toggleAudio(audioOn, tid)),
+  });
   T = view.T;
   titleIn.value = S.title;
   document.title = `${S.title} – MJ_RESQSIM`;
   metaEl.textContent = `${new Date(S.started_ms).toLocaleString('de-AT')} · ${fmtDur(T)} · ${S.tracks.length} Spur(en)`;
-  audioSel.replaceChildren(h('option', { value: '' }, '– aus –'), ...S.tracks.map((t) => h('option', { value: t.id }, t.name)));
-  audioSel.value = S.tracks.find((t) => t.id === 'monitor')?.id ?? S.tracks[0]?.id ?? '';
-  view.setAudio(audioSel.value || null, true);
+  // Standard: Monitor + alle Mikrofone hörbar
+  const def = S.tracks.filter((t) => t.id === 'monitor' || t.audio_only).map((t) => t.id);
+  setAudioOn((def.length ? def : S.tracks.slice(0, 1).map((t) => t.id)).join(',') || null, false);
   exp = buildExport(S);
   buildSide();
   connectHub(onHub);

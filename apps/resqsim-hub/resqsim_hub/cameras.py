@@ -14,13 +14,14 @@ from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
 
 MAX_CAMERAS = 5
+MAX_MICS = 4
 
 
 @dataclass
 class Camera:
     id: str                      # MediaMTX-Pfad, z. B. cam1
     name: str = ""
-    kind: str = "onvif"          # onvif | rtsp | test
+    kind: str = "onvif"          # onvif | rtsp | test | mic (Mikrofon/Funkempfänger am Laptop, nur Ton)
     ip: str = ""
     onvif_port: int = 80
     user: str = ""
@@ -28,6 +29,12 @@ class Camera:
     rtsp_live: str = ""          # Substream (Live-Kachel)
     rtsp_record: str = ""        # Mainstream (Aufnahme, ab M2)
     info: dict[str, Any] = field(default_factory=dict)
+    device: str = ""             # mic: Windows-Aufnahmegerät (DirectShow-Kennung)
+    channel: str = ""            # mic: "" = beide Kanäle gemischt, "left" | "right" = nur ein Kanal (2 Sender an 1 Empfänger)
+
+    @property
+    def is_mic(self) -> bool:
+        return self.kind == "mic"
 
     def public(self) -> dict[str, Any]:
         """Für den Browser: ohne Passwort und ohne Zugangsdaten in den URLs."""
@@ -83,20 +90,22 @@ class CameraStore:
     def get(self, cam_id: str) -> Camera | None:
         return next((c for c in self.cameras if c.id == cam_id), None)
 
-    def free_id(self) -> str:
+    def free_id(self, mic: bool = False) -> str:
         used = {c.id for c in self.cameras}
-        for i in range(1, MAX_CAMERAS + 1):
-            if f"cam{i}" not in used:
-                return f"cam{i}"
-        raise ValueError(f"Höchstens {MAX_CAMERAS} Kameras möglich.")
+        prefix, n = ("mic", MAX_MICS) if mic else ("cam", MAX_CAMERAS)
+        for i in range(1, n + 1):
+            if f"{prefix}{i}" not in used:
+                return f"{prefix}{i}"
+        raise ValueError(f"Höchstens {MAX_MICS} Mikrofone möglich." if mic else f"Höchstens {MAX_CAMERAS} Kameras möglich.")
 
     def upsert(self, cam: Camera) -> Camera:
         existing = self.get(cam.id)
         if existing:
             self.cameras[self.cameras.index(existing)] = cam
         else:
-            if len(self.cameras) >= MAX_CAMERAS:
-                raise ValueError(f"Höchstens {MAX_CAMERAS} Kameras möglich.")
+            same = [c for c in self.cameras if c.is_mic == cam.is_mic]
+            if len(same) >= (MAX_MICS if cam.is_mic else MAX_CAMERAS):
+                raise ValueError(f"Höchstens {MAX_MICS} Mikrofone möglich." if cam.is_mic else f"Höchstens {MAX_CAMERAS} Kameras möglich.")
             self.cameras.append(cam)
         self.save()
         return cam
@@ -109,6 +118,37 @@ class CameraStore:
         order = {cid: i for i, cid in enumerate(ids)}
         self.cameras.sort(key=lambda c: order.get(c.id, 99))
         self.save()
+
+
+# ───────── Mikrofone (Aufnahmegeräte des Laptops) ─────────
+def list_audio_devices(ffmpeg: str | None) -> list[dict[str, str]]:
+    """Windows-Aufnahmegeräte über DirectShow: [{name, device}] – device ist die eindeutige Kennung (@device_cm_…)."""
+    import re
+    import subprocess
+    if not ffmpeg:
+        return []
+    flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
+    try:
+        raw = subprocess.run([ffmpeg, "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+                             capture_output=True, timeout=10, creationflags=flags).stderr
+        try:
+            out = raw.decode("utf-8")
+        except UnicodeDecodeError:  # ffmpeg unter Windows: ANSI-Codepage
+            out = raw.decode("mbcs" if hasattr(subprocess, "CREATE_NO_WINDOW") else "latin-1", "replace")
+    except Exception:
+        return []
+    devices: list[dict[str, str]] = []
+    pending: str | None = None
+    for line in out.splitlines():
+        m = re.search(r'"([^"]+)" \((audio|video)\)', line)
+        if m:
+            pending = m.group(1) if m.group(2) == "audio" else None
+            continue
+        m = re.search(r'Alternative name "([^"]+)"', line)
+        if m and pending:
+            devices.append({"name": pending, "device": m.group(1)})
+            pending = None
+    return devices
 
 
 # ───────── ONVIF ─────────

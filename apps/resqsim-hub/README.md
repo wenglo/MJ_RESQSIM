@@ -77,6 +77,19 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
   Die Live-Bilder sind währenddessen pausiert. **„Zurück zu Live“** (hier oder in der Debriefer-Ansicht) schaltet zurück.
 - So können Publikum und Simulanten die Szenen direkt nach dem Szenario gemeinsam ansehen.
 
+## Mikrofone / Funkempfänger
+Funkempfänger oder USB-Mikrofon am Laptop anstecken (Windows meldet es als Aufnahmegerät, z. B. „Mikrofon (USBAudio1.0)“),
+dann im Debriefer **Mikrofone → ＋ Mikrofon hinzufügen** → Gerät wählen, Name, Kanal → Speichern. Bis zu 4 Mikrofone.
+- **Kanal:** „Beide“ für ein Mikrofon. Gibt ein Empfänger zwei Sender als Stereo aus (links/rechts), das Gerät zweimal
+  anlegen – einmal „Links“, einmal „Rechts“ → zwei getrennte Spuren.
+- **Bühne:** Mikrofone erscheinen als Chips mit Pegelanzeige unten rechts im Bild (kein leeres Kachelbild); Klick = Ton an/aus.
+- **Ton fürs Publikum:** mehrere Quellen gleichzeitig möglich (z. B. Monitor-Alarme + Funk-Mikro) – Umschalter im Debriefer
+  unter „Publikum“ bzw. auf der Review-Seite.
+- **Aufnahme:** jedes Mikrofon ist eine eigene Tonspur (AAC 128 kbit/s), synchron zu den Bildern.
+- **Export:** „Ton“ mischt beliebig viele Quellen (Standard: Monitor + alle Mikrofone).
+- Technik: ffmpeg nimmt das Gerät per DirectShow auf → Opus 48 kHz mono → MediaMTX (Pfad `mic1` …), dann wie eine Kamera.
+  Die Pegelanzeige funktioniert im lokalen Netz (WebRTC).
+
 ## Export, Bibliothek, automatisches Löschen
 - **Export als MP4** (Review-Seite → *Export*, oder ⤓ an einer Szene): Szene oder gesamte Aufnahme; mehrere Spuren ergeben ein
   **Kachelbild** (1920×1080, oben Titel · Szene · Datum, Spurnamen in den Kacheln), eine Spur ein Einzelbild; Ton aus einer Spur.

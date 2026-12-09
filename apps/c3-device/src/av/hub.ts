@@ -1,7 +1,7 @@
 /** Verbindung zum Hub: Bühnenzustand, Kameras, Streamstatus, Tunnel (WebSocket /hub) + REST-Helfer. */
 
 export interface CameraInfo {
-  id: string; name: string; kind: 'onvif' | 'rtsp' | 'test'; ip: string; onvif_port: number; user: string;
+  id: string; name: string; kind: 'onvif' | 'rtsp' | 'test' | 'mic'; ip: string; device?: string; channel?: '' | 'left' | 'right'; onvif_port: number; user: string;
   rtsp_live: string; rtsp_record: string; info: Record<string, string>;
 }
 export interface StreamStatus { ready: boolean; tracks: string[]; readers: number }
