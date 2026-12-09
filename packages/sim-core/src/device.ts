@@ -373,6 +373,22 @@ export class Device {
     this.s = { ...init, modules: { ...init.modules, pbox: m.pbox, defi: m.defi, batt: m.batt, mains: m.mains }, printer: { ...init.printer, paper: this.s.printer.paper } };
   }
 
+  /** HOME: Startbildschirm des aktuellen Modus – keine Menüs, Panels oder Fokus; im Monitor Ansicht „Standard“.
+   *  Der Betriebsmodus (AED/Manuell/Schrittmacher) bleibt, damit eine laufende Therapie nicht abbricht. */
+  private home(t: number) {
+    const s = this.s;
+    if (s.overlay?.k === 'prompt') this.log.add(t, 'prompt.cancel', { id: s.overlay.id });
+    if (s.overlay?.k === 'config') this.configClose(false, t);
+    s.overlay = null;
+    s.focus = null;
+    s.panel = null;
+    s.view = 0;
+    s.nibdView = 'big';
+    s.pacer.modeMenu = false;
+    this.nibdInitialEdit = false;
+    this.log.add(t, 'display.home');
+  }
+
   private prompt(id: Extract<Overlay, { k: 'prompt' }>['id'], text: string, keys: string[], until: number | null = null) {
     this.s.overlay = { k: 'prompt', id, text, keys, until };
   }
@@ -380,6 +396,7 @@ export class Device {
   private short(c: ControlId, t: number) {
     const s = this.s;
     const o = s.overlay;
+    if (c === 'HOME') return o?.k === 'pin' ? undefined : this.home(t); // PIN-Eingabe bleibt offen
     if (o?.k === 'prompt' || o?.k === 'pin' || o?.k === 'image') return this.overlayKey(c, t);
 
     switch (c) {
@@ -409,17 +426,6 @@ export class Device {
         this.print(t, 'Protokoll', `Einsatz ${s.einsatzNr}`);
         return this.msg(t, 'Protokollausdruck');
       case 'BACK': return this.back(t);
-      case 'HOME':
-        // Startbildschirm wie nach dem Hochfahren: Startansicht „Standard“, keine Menüs, Panels oder Fokus.
-        // Der Betriebsmodus (Defi/Schrittmacher) bleibt, damit eine laufende Therapie nicht abbricht.
-        s.overlay = null;
-        s.focus = null;
-        s.panel = null;
-        s.view = 0;
-        s.nibdView = 'big';
-        s.pacer.modeMenu = false;
-        this.log.add(t, 'display.home');
-        return;
       case 'ENC': return this.encoderPress(t);
       default:
         if (c.startsWith('SK')) return this.softkey(Number(c.slice(2)) - 1, t);
@@ -462,7 +468,7 @@ export class Device {
       return;
     }
     if (o.k === 'pin') {
-      if (!c.startsWith('SK')) { if (c === 'BACK' || c === 'HOME') s.overlay = null; return; }
+      if (!c.startsWith('SK')) { if (c === 'BACK') s.overlay = null; return; }
       const i = Number(c.slice(2)) - 1;
       if (label === 'Abbr.') { s.overlay = null; return; }
       if (label === '→' || label === '←') { o.page = o.page ? 0 : 1; return; }

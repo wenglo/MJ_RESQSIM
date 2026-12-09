@@ -224,6 +224,39 @@ describe('Ansichten Mattsee', () => {
     press(sim, 'HOME', 7000);
     expect(sim.device.s).toMatchObject({ view: 0, panel: null, focus: null, overlay: null, mode: 'monitor' });
   });
+  it('HOME bleibt im Defi- und Schrittmachermodus und schließt nur Menüs', () => {
+    const sim = on();
+    const d = sim.device;
+    press(sim, 'MANUAL', 7000);
+    run(sim, 7100, 7500);
+    press(sim, 'SK1', 7600); // Metronom-Liste
+    expect(d.s.overlay).toMatchObject({ k: 'skCtx', which: 'Metronom' });
+    press(sim, 'HOME', 8000);
+    expect(d.s).toMatchObject({ mode: 'manual', overlay: null, focus: null });
+    press(sim, 'PACER', 9000);
+    expect(d.s.overlay).toMatchObject({ k: 'image' }); // Elektrodenplatzierung beim ersten Start
+    press(sim, 'ENC', 9100);
+    press(sim, 'SK2', 9200); // Modus-Menü
+    expect(d.s.pacer.modeMenu).toBe(true);
+    press(sim, 'HOME', 9500);
+    expect(d.s).toMatchObject({ mode: 'pacer', overlay: null });
+    expect(d.s.pacer.modeMenu).toBe(false);
+    expect(d.s.pacer.on).toBe(true);
+  });
+  it('HOME lässt eine PIN-Eingabe offen', () => {
+    const sim = on();
+    const d = sim.device;
+    d.s.overlay = { k: 'pin', purpose: 'login', digits: [2], page: 0 };
+    press(sim, 'HOME', 7000);
+    expect(d.s.overlay).toMatchObject({ k: 'pin', digits: [2] });
+  });
+  it('HOME bricht eine offene Abfrage ab und zeigt den Startbildschirm', () => {
+    const sim = on();
+    press(sim, 'POWER', 7000);
+    expect(promptText(sim)).toBe('System ausschalten?');
+    press(sim, 'HOME', 7300);
+    expect(sim.device.s).toMatchObject({ power: 'on', mode: 'monitor', overlay: null });
+  });
 });
 
 describe('Kurvenkontextmenü (GAN S. 51–52)', () => {
