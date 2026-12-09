@@ -12,7 +12,7 @@ export interface Track { id: string; name: string; parts: Part[] }
 export interface Scene { id: string; title: string; start_s: number; end_s: number }
 export interface Session {
   id: string; title: string; started_ms: number; stopped_ms: number; state: string;
-  tracks: Track[]; markers: MarkerInfo[]; scenes: Scene[];
+  tracks: Track[]; markers: MarkerInfo[]; scenes: Scene[]; library?: boolean; description?: string;
 }
 
 /** Dauer bis zum Ende der längsten Spur (mind. bis zum Stopp) */

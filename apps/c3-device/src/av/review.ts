@@ -11,6 +11,7 @@ import { api, connectHub, HubState } from './hub';
 import { btn, h } from './dom';
 import { fmtDur, MarkerInfo, MARKER_TYPES } from './recording-ui';
 import { ReplayView, Scene, Session } from './replay';
+import { buildExport, buildLibrary } from './export-ui';
 
 const id = new URLSearchParams(location.search).get('id') ?? '';
 const vids = document.getElementById('vids')!;
@@ -39,6 +40,7 @@ let range: Scene | null = null;
 let queue: string[] = [];
 let follow = false;
 let showDevice = true;
+let exp: ReturnType<typeof buildExport> | null = null;
 
 // ───────── Uhr & Publikum ─────────
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -110,6 +112,7 @@ function onHub(st: HubState) {
     : 'Publikum sieht: Live';
   audState.classList.toggle('replay', st.stage.mode === 'replay');
   liveBtn.disabled = st.stage.mode !== 'replay';
+  exp?.onJobs(st.exports);
 }
 
 // ───────── Zeitleiste ─────────
@@ -219,6 +222,7 @@ function renderScenes() {
       h('div', { class: 'meta' }, h('b', {}, `${i + 1}. ${sc.title}`),
         h('small', {}, `${fmtDur(sc.start_s)} – ${fmtDur(sc.end_s)} · ${fmtDur(sc.end_s - sc.start_s)}`)),
       h('div', { class: 'acts' },
+        btn('⤓', () => exp?.select(sc.id), 'btn small', 'als MP4 exportieren'),
         btn('✎', () => { const t = prompt('Titel der Szene', sc.title); if (t && t.trim()) void patchScene(sc, { title: t.trim() }); }, 'btn small', 'umbenennen'),
         btn('⟦', () => void patchScene(sc, { start_s: now() }), 'btn small', 'Start auf Abspielposition'),
         btn('⟧', () => void patchScene(sc, { end_s: now() }), 'btn small', 'Ende auf Abspielposition'),
@@ -234,6 +238,7 @@ function renderScenes() {
     return row;
   }) : [h('div', { class: 'note' }, 'Noch keine Szene. Start (I) und Ende (O) an der Abspielposition setzen oder „＋ Szene“ an einem Marker.')]));
   buildTimeline();
+  exp?.scenesChanged();
 }
 
 // ───────── Marker ─────────
@@ -290,6 +295,8 @@ function buildSide() {
     h('div', { class: 'row' }, btns),
     h('div', { class: 'row' }, freeText),
     h('p', { class: 'note' }, `Klick auf einen Marker spielt ab ${PREROLL} s davor. Klick auf ein Video = groß (auch beim Publikum, wenn es folgt).`),
+    exp!.el,
+    buildLibrary(S).el,
   );
   renderInOut();
   renderScenes();
@@ -362,6 +369,7 @@ async function main() {
   audioSel.replaceChildren(h('option', { value: '' }, '– aus –'), ...S.tracks.map((t) => h('option', { value: t.id }, t.name)));
   audioSel.value = S.tracks.find((t) => t.id === 'monitor')?.id ?? S.tracks[0]?.id ?? '';
   view.setAudio(audioSel.value || null, true);
+  exp = buildExport(S);
   buildSide();
   connectHub(onHub);
   requestAnimationFrame(frame);

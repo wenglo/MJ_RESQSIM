@@ -7,7 +7,10 @@ import { api, RecordingState } from './hub';
 import { btn, h } from './dom';
 
 export interface MarkerInfo { id: string; t: number; label: string; kind: 'manual' | 'device'; level: string }
-interface RecSummary { id: string; title: string; started_ms: number; stopped_ms: number | null; state: string; duration_s: number; tracks: string[]; markers: number }
+interface RecSummary {
+  id: string; title: string; started_ms: number; stopped_ms: number | null; state: string; duration_s: number; tracks: string[];
+  markers: number; scenes: number; library: boolean; description: string; expires_ms: number | null; size_mb?: number;
+}
 
 export const MARKER_TYPES: Record<string, { label: string; icon: string; key?: string }> = {
   info: { label: 'Marker', icon: '◆', key: 'm' },
@@ -36,6 +39,18 @@ export function buildRecording(recPill: HTMLElement) {
   const live = h('div', { class: 'mlist' });
   const listEl = h('div');
   const disk = h('span', { class: 'note' });
+  let onlyLib = false;
+  const fAll = btn('Alle', () => { onlyLib = false; void refreshList(); });
+  const fLib = btn('★ Bibliothek', () => { onlyLib = true; void refreshList(); });
+  const retention = h('input', { type: 'number', min: '0', max: '3650', class: 'days' }) as HTMLInputElement;
+  const retentionMsg = h('div');
+  retention.addEventListener('change', async () => {
+    try {
+      const r = await api<{ retention_days: number; removed: string[] }>('/api/settings', 'PATCH', { retention_days: Number(retention.value) });
+      retentionMsg.replaceChildren(r.removed.length ? h('div', { class: 'ok' }, `Gelöscht: ${r.removed.join(', ')}`) : '');
+      void refreshList();
+    } catch (e) { retentionMsg.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
+  });
 
   for (const [level, m] of Object.entries(MARKER_TYPES)) {
     markerRow.append(btn(`${m.icon} ${m.label}`, () => void mark(level), `btn mk mk-${level}`, `Taste ${m.key?.toUpperCase()}`));
@@ -49,7 +64,10 @@ export function buildRecording(recPill: HTMLElement) {
     h('div', { class: 'row' }, startBtn, stopBtn, timer),
     tracks, msg, liveBox,
     h('h2', { class: 'sub' }, 'Aufnahmen', h('span', { class: 'sp' }), disk),
+    h('div', { class: 'row' }, h('div', { class: 'seg' }, fAll, fLib)),
     listEl,
+    h('label', { class: 'note retention' }, 'Automatisch löschen nach ', retention, ' Tagen (0 = nie) · ★ Bibliothek ausgenommen'),
+    retentionMsg,
   );
 
   let rec: RecordingState = { active: false };
@@ -104,20 +122,31 @@ export function buildRecording(recPill: HTMLElement) {
 
   async function refreshList() {
     try {
-      const r = await api<{ items: RecSummary[]; disk: { free_gb: number } }>('/api/recordings');
+      const r = await api<{ items: RecSummary[]; disk: { free_gb: number }; retention_days: number }>('/api/recordings');
       disk.textContent = `${r.disk.free_gb} GB frei`;
-      listEl.replaceChildren(...(r.items.length ? r.items.map(item) : [h('div', { class: 'note' }, 'Noch keine Aufnahmen.')]));
+      if (document.activeElement !== retention) retention.value = String(r.retention_days);
+      fAll.classList.toggle('on', !onlyLib);
+      fLib.classList.toggle('on', onlyLib);
+      const items = r.items.filter((x) => !onlyLib || x.library);
+      listEl.replaceChildren(...(items.length ? items.map(item)
+        : [h('div', { class: 'note' }, onlyLib ? 'Noch nichts in der Bibliothek – in der Aufnahme „☆ Zur Bibliothek“ wählen.' : 'Noch keine Aufnahmen.')]));
     } catch { /* ignorieren */ }
   }
 
   function item(r: RecSummary) {
     const date = new Date(r.started_ms).toLocaleString('de-AT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    const state = r.state === 'recording' ? '● läuft' : r.state === 'finalizing' ? 'wird fertiggestellt …' : `${fmtDur(r.duration_s)} · ${r.markers} Marker`;
+    const state = r.state === 'recording' ? '● läuft' : r.state === 'finalizing' ? 'wird fertiggestellt …'
+      : `${fmtDur(r.duration_s)} · ${r.scenes ? `${r.scenes} Szene${r.scenes === 1 ? '' : 'n'} · ` : ''}${r.markers} Marker${r.size_mb ? ` · ${r.size_mb >= 1000 ? `${(r.size_mb / 1000).toFixed(1)} GB` : `${Math.round(r.size_mb)} MB`}` : ''}`;
+    const daysLeft = r.expires_ms ? Math.ceil((r.expires_ms - Date.now()) / 86400_000) : null;
+    const expiry = daysLeft !== null && daysLeft <= 7
+      ? h('small', { class: 'expiry' }, ` · wird ${daysLeft <= 0 ? 'heute' : daysLeft === 1 ? 'morgen' : `in ${daysLeft} Tagen`} gelöscht`) : null;
+    const star = btn(r.library ? '★' : '☆', () => void api(`/api/recordings/${r.id}`, 'PATCH', { library: !r.library }).then(refreshList),
+      `btn small star${r.library ? ' on' : ''}`, r.library ? 'aus der Bibliothek nehmen' : 'in die Bibliothek (wird nie automatisch gelöscht)');
     const open = h('a', { class: 'btn small', href: `/review.html?id=${encodeURIComponent(r.id)}`, target: '_blank', rel: 'noopener' }, 'Ansehen');
     if (r.state !== 'ready') open.setAttribute('aria-disabled', 'true');
     return h('div', { class: 'cam' }, h('span', {}, '🎬'),
-      h('div', { class: 'meta' }, h('b', {}, r.title), h('small', {}, `${date} · ${state} · ${r.tracks.join(', ')}`)),
-      h('div', { class: 'acts' }, open,
+      h('div', { class: 'meta', title: r.description || '' }, h('b', {}, r.title), h('small', {}, `${date} · ${state} · ${r.tracks.join(', ')}`), expiry),
+      h('div', { class: 'acts' }, star, open,
         btn('✕', () => {
           if (confirm(`Aufnahme „${r.title}“ endgültig löschen?`)) void api(`/api/recordings/${r.id}`, 'DELETE').then(refreshList).catch((e) => alert(e.message));
         }, 'btn small danger', 'löschen')));

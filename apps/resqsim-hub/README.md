@@ -60,6 +60,18 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
   Die Live-Bilder sind währenddessen pausiert. **„Zurück zu Live“** (hier oder in der Debriefer-Ansicht) schaltet zurück.
 - So können Publikum und Simulanten die Szenen direkt nach dem Szenario gemeinsam ansehen.
 
+## Export, Bibliothek, automatisches Löschen
+- **Export als MP4** (Review-Seite → *Export*, oder ⤓ an einer Szene): Szene oder gesamte Aufnahme; mehrere Spuren ergeben ein
+  **Kachelbild** (1920×1080, oben Titel · Szene · Datum, Spurnamen in den Kacheln), eine Spur ein Einzelbild; Ton aus einer Spur.
+  Läuft im Hintergrund (Fortschritt, abbrechbar), danach „⤓ Datei“ zum Herunterladen. Neu kodiert (H.264/AAC) → läuft auf
+  jedem Gerät. Ablage: `data/recordings/<id>/exports/`.
+- **Bibliothek** (Vorzeige-Szenarien): in der Review-Seite „☆ Zur Bibliothek“ + Beschreibung, oder ☆ in der Aufnahmeliste.
+  Filter „★ Bibliothek“ in der Debriefer-Ansicht. Bibliotheks-Aufnahmen werden nie automatisch gelöscht.
+- **Automatisch löschen** nach X Tagen (Debriefer → Aufnahmen, Standard 30, 0 = nie; gespeichert in `data/settings.json`).
+  Geprüft beim Start und stündlich; Aufnahmen, die in ≤ 7 Tagen fällig sind, sind in der Liste gelb markiert.
+  Gelöscht wird alles der Aufnahme (Spuren, Marker, Szenen, Exporte). Aus Datenschutzgründen empfohlen – Simulanten
+  vorher über Aufnahme, Zweck und Löschfrist informieren.
+
 ## Aufnahmen ansehen (`review.html`)
 Alle Spuren laufen synchron auf einer Zeitleiste. Raute = eigener Marker, Strich = Geräte-Ereignis, graue Balken = wann welche
 Spur Bild hat. Klick auf die Zeitleiste springt; Klick auf einen Marker spielt ab 5 s davor. Marker lassen sich nachträglich
@@ -108,6 +120,7 @@ cloudflared ──► öffentlicher Zugang zum Hub
 - `resqsim_hub/media.py` – MediaMTX-Konfiguration (`data/mediamtx.json`, wird bei Änderungen automatisch neu geladen) und Prozess
 - `resqsim_hub/tunnel.py` – cloudflared, Adresse auslesen und weitergeben
 - `resqsim_hub/recorder.py` – Aufnahme (ffmpeg je Spur), Marker, Fertigstellen/Wiederherstellen
+- `resqsim_hub/exporter.py` – MP4-Export (Kachelbild/Einzelspur) im Hintergrund
 - `resqsim_hub/notify.py` – Link aufs Handy (WhatsApp über CallMeBot, ntfy); Empfänger in `data/notify.json`
 - Web: `apps/c3-device/audience.html`, `debrief.html`, `src/av/*`
 
@@ -118,5 +131,7 @@ Hub mit `--no-tunnel` starten, dann `npm run dev` (Vite, Port 5173) – `/media`
 (`RESQSIM_HUB`, Standard `http://localhost:8000`) weitergereicht. Nach Änderungen an der Weboberfläche für den Hub:
 `npm run build:web`.
 
-## Nächste Schritte
-- **M4** Export als MP4, Szenen-Bibliothek, automatisches Löschen nach X Tagen.
+## Mögliche nächste Schritte
+- Fester Name für den öffentlichen Zugang (benannter Cloudflare-Tunnel mit eigener Domain)
+- Debriefer-PIN im lokalen Netz; Rollen (nur Zuschauen / Debriefer)
+- Sprechernotizen je Szene, Export als „Debriefing-Paket“ (Szenen + Marker als PDF)

@@ -71,6 +71,8 @@ class Session:
     tracks: list[Track] = field(default_factory=list)
     markers: list[Marker] = field(default_factory=list)
     scenes: list[Scene] = field(default_factory=list)
+    library: bool = False            # Vorzeige-Szenario: nie automatisch löschen
+    description: str = ""
 
     @staticmethod
     def from_json(d: dict[str, Any]) -> "Session":
@@ -84,7 +86,8 @@ class Session:
         end = self.stopped_ms or NOW_MS()
         return {"id": self.id, "title": self.title, "started_ms": self.started_ms, "stopped_ms": self.stopped_ms,
                 "state": self.state, "duration_s": round((end - self.started_ms) / 1000, 1),
-                "tracks": [t.name for t in self.tracks], "markers": len(self.markers), "scenes": len(self.scenes)}
+                "tracks": [t.name for t in self.tracks], "markers": len(self.markers), "scenes": len(self.scenes),
+                "library": self.library, "description": self.description}
 
 
 class _Proc:
@@ -148,6 +151,24 @@ class Recorder:
         if self.current and self.current.id == sid:
             raise ValueError("Laufende Aufnahme zuerst stoppen.")
         shutil.rmtree(self.dir(sid), ignore_errors=True)
+
+    def size_mb(self, sid: str) -> float:
+        return round(sum(f.stat().st_size for f in self.dir(sid).rglob("*") if f.is_file()) / 1e6, 1)
+
+    def expired(self, days: int) -> list[Session]:
+        """Aufnahmen älter als `days` Tage (ohne Bibliothek, ohne laufende)."""
+        if days <= 0:
+            return []
+        limit = NOW_MS() - days * 86400_000
+        out = []
+        for f in self.root.glob("*/session.json"):
+            try:
+                s = self.load(f.parent.name)
+            except Exception:
+                continue
+            if s.state == "ready" and not s.library and s.started_ms < limit:
+                out.append(s)
+        return out
 
     def disk(self) -> dict[str, float]:
         u = shutil.disk_usage(self.root)

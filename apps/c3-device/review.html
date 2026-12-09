@@ -48,7 +48,7 @@
     #tl .head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
     #tl .hover { position: absolute; top: 2px; padding: 0 4px; font: 11px ui-monospace, Consolas, monospace; background: #000; border-radius: 3px; pointer-events: none; transform: translateX(-50%); }
     #tl .scale { position: absolute; bottom: 2px; font: 10px ui-monospace, Consolas, monospace; color: var(--muted); transform: translateX(-50%); pointer-events: none; }
-    .err { color: #ff8a93; padding: 20px; }
+    #vids > .err { color: #ff8a93; padding: 20px; }
     #follow.on { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
     #audState.replay { background: #5a3a12; color: #ffd27a; }
     .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
@@ -71,6 +71,17 @@
     .ml .m:hover .macts { opacity: 1; }
     .mini { border: 1px solid var(--line); background: var(--panel2); border-radius: 4px; font-size: 11px; padding: 0 5px; color: var(--ink); }
     .mini.del { color: #ff8a93; }
+    label.f { display: grid; grid-template-columns: 80px 1fr; align-items: center; gap: 6px; margin: 5px 0; }
+    label.f > span { color: var(--muted); font-size: 12.5px; }
+    label.f > select { min-width: 0; width: 100%; }
+    .tracks label { margin-right: 8px; }
+    .bar { flex: 1; height: 8px; background: #121518; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--blue); }
+    .file { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; font-size: 12.5px; padding: 3px 0; }
+    .file a { color: #8fc1ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .star.on { background: #4a3c10; border-color: var(--amber); color: #ffd27a; }
+    textarea { width: 100%; background: #121518; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; resize: vertical; }
+    .err { color: #ff8a93; font-size: 12.5px; margin: 4px 0; }
     @media (max-width: 900px) {
       body { grid-template-columns: 1fr; grid-template-rows: 46px 45vh auto 1fr; grid-template-areas: "top" "vid" "bar" "side"; overflow: auto; height: auto; }
     }

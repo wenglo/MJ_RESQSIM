@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import html
+import json
 import time
 from http.cookies import SimpleCookie
 from typing import Any
@@ -22,6 +23,7 @@ from . import cameras as camlib
 from .cameras import Camera, CameraStore
 from .media import MediaServer, record_path
 from .recorder import SAFE_FILE, Recorder
+from .exporter import Exporter
 from .notify import Notifier
 from .relay import HubChannel, SimRelay
 from .settings import DATA_DIR, WEB_DIR, Settings
@@ -90,6 +92,37 @@ def create_app(settings: Settings) -> FastAPI:
         await hub.set_status(recording={"active": recorder.active, **(st or {})} if st else {"active": False})
 
     recorder = Recorder(DATA_DIR / "recordings", settings.ffmpeg, settings.rtsp_port, push_recording)
+
+    async def push_exports() -> None:
+        # nur laufende und kürzlich beendete Aufträge
+        recent = [j for j in exporter.job_list() if j["state"] == "running" or time.time() - j["created"] < 3600]
+        await hub.set_status(exports=recent)
+
+    exporter = Exporter(recorder, settings.ffmpeg, push_exports)
+
+    # Einstellungen (data/settings.json): automatisches Löschen nach X Tagen (0 = nie)
+    prefs_file = DATA_DIR / "settings.json"
+    prefs: dict[str, Any] = {"retention_days": 30}
+    if prefs_file.exists():
+        with contextlib.suppress(Exception):
+            prefs.update(json.loads(prefs_file.read_text(encoding="utf-8")))
+
+    async def cleanup_once() -> list[str]:
+        removed = []
+        for sess in recorder.expired(int(prefs.get("retention_days") or 0)):
+            if (hub.stage.get("replay") or {}).get("rec") == sess.id:
+                await hub.set_stage({"mode": "live"})
+            recorder.delete(sess.id)
+            removed.append(sess.title)
+            print(f"[aufräumen] gelöscht (älter als {prefs['retention_days']} Tage): {sess.title}")
+        return removed
+
+    async def cleanup_loop() -> None:
+        await asyncio.sleep(20)  # erst nach dem Fertigstellen unterbrochener Aufnahmen
+        while True:
+            with contextlib.suppress(Exception):
+                await cleanup_once()
+            await asyncio.sleep(3600)
     relay = SimRelay(on_snapshot=recorder.ingest_snapshot)
     notifier = Notifier(DATA_DIR / "notify.json")
     #: letztes Sendeergebnis je Empfänger (nur im Speicher; nicht an das Publikum verteilt)
@@ -156,6 +189,7 @@ def create_app(settings: Settings) -> FastAPI:
         )
         hub.status["recording"] = {"active": False}
         tasks.append(asyncio.create_task(recorder.recover()))
+        tasks.append(asyncio.create_task(cleanup_loop()))
         tasks.append(asyncio.create_task(media.supervise()))
         tasks.append(asyncio.create_task(status_loop()))
         if tunnel:
@@ -294,7 +328,73 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.get("/api/recordings")
     async def recordings_list() -> dict[str, Any]:
-        return {"items": recorder.list(), "disk": recorder.disk()}
+        days = int(prefs.get("retention_days") or 0)
+        items = recorder.list()
+        for it in items:
+            it["expires_ms"] = it["started_ms"] + days * 86400_000 if days > 0 and not it["library"] else None
+            with contextlib.suppress(Exception):
+                it["size_mb"] = recorder.size_mb(it["id"])
+        return {"items": items, "disk": recorder.disk(), "retention_days": days}
+
+    @app.get("/api/settings")
+    async def get_settings() -> dict[str, Any]:
+        return prefs
+
+    @app.patch("/api/settings")
+    async def patch_settings(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        if "retention_days" in body:
+            try:
+                d = int(body["retention_days"])
+            except (TypeError, ValueError):
+                raise HTTPException(400, "Bitte eine Zahl (Tage) angeben.") from None
+            if not 0 <= d <= 3650:
+                raise HTTPException(400, "0 (nie) bis 3650 Tage.")
+            prefs["retention_days"] = d
+        prefs_file.write_text(json.dumps(prefs, indent=2), encoding="utf-8")
+        removed = await cleanup_once()
+        return {**prefs, "removed": removed}
+
+    # ───────── Export ─────────
+    @app.post("/api/recordings/{sid}/export")
+    async def export_start(sid: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        try:
+            job = exporter.start(sid, body.get("scene") or None,
+                                 [str(t) for t in body.get("tracks") or []] or None, body.get("audio") or None)
+        except Exception as e:
+            raise rec_error(e) from e
+        await push_exports()
+        return job.__dict__
+
+    @app.get("/api/recordings/{sid}/exports")
+    async def export_list(sid: str) -> dict[str, Any]:
+        try:
+            return {"files": exporter.list_files(sid), "jobs": exporter.job_list(sid)}
+        except Exception as e:
+            raise rec_error(e) from e
+
+    @app.get("/api/recordings/{sid}/exports/{name}")
+    async def export_file(sid: str, name: str) -> FileResponse:
+        if not SAFE_FILE.match(name):
+            raise HTTPException(400, "ungültiger Dateiname")
+        try:
+            f = recorder.dir(sid) / "exports" / name
+        except Exception as e:
+            raise rec_error(e) from e
+        if not f.exists():
+            raise HTTPException(404, "Datei nicht (mehr) vorhanden")
+        return FileResponse(f, media_type="video/mp4", filename=name)
+
+    @app.delete("/api/recordings/{sid}/exports/{name}")
+    async def export_delete(sid: str, name: str) -> dict[str, bool]:
+        if not SAFE_FILE.match(name):
+            raise HTTPException(400, "ungültiger Dateiname")
+        (recorder.dir(sid) / "exports" / name).unlink(missing_ok=True)
+        return {"ok": True}
+
+    @app.post("/api/exports/{job_id}/cancel")
+    async def export_cancel(job_id: str) -> dict[str, bool]:
+        await exporter.cancel(job_id)
+        return {"ok": True}
 
     @app.get("/api/recordings/{sid}")
     async def recording_get(sid: str) -> dict[str, Any]:
@@ -313,6 +413,10 @@ def create_app(settings: Settings) -> FastAPI:
             raise rec_error(e) from e
         if "title" in body:
             s.title = str(body["title"]).strip()[:80] or s.title
+        if "library" in body:
+            s.library = bool(body["library"])
+        if "description" in body:
+            s.description = str(body["description"]).strip()[:500]
         recorder.save(s)
         await push_recording()
         return s.summary()

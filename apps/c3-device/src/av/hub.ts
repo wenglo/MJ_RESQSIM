@@ -21,6 +21,7 @@ export interface HubState {
   tunnel: { url: string | null; links: Record<string, string> | null; enabled?: boolean; error?: string | null };
   tools: { ffmpeg: boolean; mediamtx: boolean; cloudflared: boolean };
   recording?: RecordingState;
+  exports?: import('./export-ui').ExportJob[];
 }
 export interface RecordingState {
   active: boolean; id?: string; title?: string; state?: 'recording' | 'finalizing' | 'ready'; started_ms?: number;
