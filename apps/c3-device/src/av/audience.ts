@@ -16,7 +16,8 @@ async function main() {
   const stage = new Stage(app, { remote: info?.remote ?? false });
   if (info) stage.update(info);
 
-  connectHub((h) => stage.update(h), (ok) => {
+  const recEl = document.getElementById('rec')!;
+  connectHub((h) => { stage.update(h); recEl.hidden = !h.recording?.active; }, (ok) => {
     conn.innerHTML = ok ? '<i class="dot ok"></i> live' : '<i class="dot bad"></i> getrennt';
   });
   connect('viewer', (m) => {

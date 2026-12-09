@@ -26,8 +26,14 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 | Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
 | Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
 | Debriefer | `/debrief.html` | gleiche Bühne + Steuerung |
+| Aufnahme ansehen | `/review.html?id=…` | aus der Aufnahmeliste im Debriefer |
 
 ### Debriefer-Ansicht
+- **Aufnahme**: Titel eingeben → „● Aufnahme starten“. Aufgenommen wird alles, was gerade Bild hat (Monitor-Spiegel und
+  Kameras; bei Kameras der Hauptstream in voller Qualität). Das Publikum sieht „● Aufnahme läuft“.
+  - **Live-Marker**: Knöpfe *Marker / Gut / Verbessern / Frage* oder Tasten **M / G / V / F**, dazu freier Text (Enter).
+  - **Geräte-Ereignisse** (Schock, Analyse, Alarm, Moduswechsel …) kommen automatisch als Marker dazu.
+  - „■ Stoppen“ → die Aufnahme wird fertiggestellt (wenige Sekunden) und erscheint unter **Aufnahmen** → „Ansehen“.
 - **Kachel anklicken** = Großbild für alle (nochmal klicken = zurück zum Raster). Gelber Rahmen = Großbild.
 - **Ton**: welche Quelle das Publikum hört (Monitor-Töne oder eine Kamera); 🔈 auf der Kachel schaltet direkt um.
   „hier mithören“ spielt den Ton auch beim Debriefer.
@@ -41,6 +47,18 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 - **Zugang**: öffentliche Adresse mit QR-Code (Publikum) und Links für Debriefer/Instruktor; die Adressen im lokalen Netz.
 - **Link aufs Handy**: Empfänger, die bei jedem Start automatisch die öffentliche Adresse bekommen (siehe unten).
 - **Ereignisse vom Monitor**: Schocks, Analysen, Alarme … (Grundlage für die Szenen-Marker im nächsten Schritt).
+
+## Aufnahmen ansehen (`review.html`)
+Alle Spuren laufen synchron auf einer Zeitleiste. Raute = eigener Marker, Strich = Geräte-Ereignis, graue Balken = wann welche
+Spur Bild hat. Klick auf die Zeitleiste springt; Klick auf einen Marker spielt ab 5 s davor. Marker lassen sich nachträglich
+setzen (gleiche Tasten) und löschen; Geräte-Ereignisse ein-/ausblenden. Leertaste ▶/❚❚, ←/→ 5 s, Geschwindigkeit 0,5–2×,
+Tonquelle wählbar, Klick auf ein Video = groß, Titel oben änderbar.
+
+Technik: je Quelle ein ffmpeg, Video nur kopiert (keine Qualitätsverluste, kaum CPU), Ton nach AAC. Während der Aufnahme
+fragmentiertes MP4 (bleibt bei Absturz lesbar), danach normales MP4. Bricht ein Stream ab, läuft die Spur in einem neuen Teil
+weiter (Lücke sichtbar). Nach einem Absturz wird die Aufnahme beim nächsten Start automatisch fertiggestellt.
+Ablage: `data/recordings/<id>/` (`session.json` + MP4 je Spur). Spuren liegen auf etwa ±0,5 s genau übereinander.
+Kameras mit H.265 (HEVC) im Hauptstream spielen nicht in jedem Browser – dann in der Kamera H.264 einstellen.
 
 ## Öffentlicher Zugang (Tunnel)
 Beim Start öffnet der Hub automatisch einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
@@ -77,6 +95,7 @@ cloudflared ──► öffentlicher Zugang zum Hub
 - `resqsim_hub/cameras.py` – Kameraliste `data/cameras.json`, ONVIF-Abfrage, Suche
 - `resqsim_hub/media.py` – MediaMTX-Konfiguration (`data/mediamtx.json`, wird bei Änderungen automatisch neu geladen) und Prozess
 - `resqsim_hub/tunnel.py` – cloudflared, Adresse auslesen und weitergeben
+- `resqsim_hub/recorder.py` – Aufnahme (ffmpeg je Spur), Marker, Fertigstellen/Wiederherstellen
 - `resqsim_hub/notify.py` – Link aufs Handy (WhatsApp über CallMeBot, ntfy); Empfänger in `data/notify.json`
 - Web: `apps/c3-device/audience.html`, `debrief.html`, `src/av/*`
 
@@ -88,6 +107,5 @@ Hub mit `--no-tunnel` starten, dann `npm run dev` (Vite, Port 5173) – `/media`
 `npm run build:web`.
 
 ## Nächste Schritte
-- **M2** Aufnahme: alle Kameras + Monitor-Spiegel zeitgleich (ffmpeg `-c copy`, Mainstream) + Ereignisprotokoll; Live-Marker.
 - **M3** Szenen: Start/Ende + Titel auf einer gemeinsamen Zeitleiste, Wiedergabe für Publikum und Simulanten.
 - **M4** Export als MP4, Szenen-Bibliothek, automatisches Löschen nach X Tagen.

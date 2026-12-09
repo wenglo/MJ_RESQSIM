@@ -12,6 +12,11 @@ export interface HubState {
   streams: Record<string, StreamStatus>;
   tunnel: { url: string | null; links: Record<string, string> | null; enabled?: boolean; error?: string | null };
   tools: { ffmpeg: boolean; mediamtx: boolean; cloudflared: boolean };
+  recording?: RecordingState;
+}
+export interface RecordingState {
+  active: boolean; id?: string; title?: string; state?: 'recording' | 'finalizing' | 'ready'; started_ms?: number;
+  tracks?: { id: string; name: string; ok: boolean; parts: number }[];
 }
 
 export function connectHub(onState: (s: HubState) => void, onConn?: (ok: boolean) => void) {

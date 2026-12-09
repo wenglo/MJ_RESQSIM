@@ -11,6 +11,7 @@ import { api, CameraInfo, connectHub, getInfo, HubInfo, HubState, StageState } f
 import { escapeHtml, Stage } from './stage';
 import { btn, h } from './dom';
 import { buildNotify } from './notify-ui';
+import { buildRecording } from './recording-ui';
 
 const side = document.getElementById('side')!;
 const conn = document.getElementById('conn')!;
@@ -265,7 +266,8 @@ function renderEvents(s: Snapshot) {
 }
 
 const notify = buildNotify();
-side.append(secStage, secCams, secNet, notify.el, secEvents);
+const recording = buildRecording(document.getElementById('recPill')!);
+side.append(recording.el, secStage, secCams, secNet, notify.el, secEvents);
 
 // ───────── Zustand vom Hub ─────────
 function renderStageControls() {
@@ -292,6 +294,7 @@ function apply(s: HubState) {
   renderCams();
   renderNet();
   notify.setTunnel(s.tunnel.url);
+  recording.update(s.recording);
 }
 
 async function main() {

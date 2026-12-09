@@ -21,6 +21,13 @@ from .settings import Settings
 MONITOR_PATH = "monitor"
 
 
+def record_path(c: Camera) -> str:
+    """MediaMTX-Pfad, aus dem aufgenommen wird: eigener Pfad für den Hauptstream, sonst der Live-Pfad."""
+    if c.kind != "test" and c.rtsp_record and c.rtsp_record != c.rtsp_live:
+        return f"{c.id}_hq"
+    return c.id
+
+
 def _cmd_path(p: str) -> str:
     # MediaMTX zerlegt runOnInit wie eine Shell (Backslash = Escape) → Schrägstriche verwenden
     return '"' + p.replace("\\", "/") + '"'
@@ -62,6 +69,9 @@ class MediaServer:
                 paths[c.id] = {"runOnInit": test_source_cmd(self.s.ffmpeg, i), "runOnInitRestart": True}
             elif c.rtsp_live:
                 paths[c.id] = {"source": c.rtsp_live, "rtspTransport": "tcp", "sourceOnDemand": False}
+                if c.rtsp_record and c.rtsp_record != c.rtsp_live:
+                    # Hauptstream für die Aufnahme: nur abholen, solange aufgenommen wird
+                    paths[record_path(c)] = {"source": c.rtsp_record, "rtspTransport": "tcp", "sourceOnDemand": True}
         cfg = {
             "logLevel": "warn",
             "logDestinations": ["stdout"],

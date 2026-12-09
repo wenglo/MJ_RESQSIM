@@ -47,6 +47,20 @@
     .qr.small { width: 130px; height: 130px; }
     details summary { cursor: pointer; margin: 4px 0; }
     [hidden] { display: none !important; }
+    section h2.sub { margin-top: 14px; }
+    .rec-start { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+    .rec-stop { background: #fff; color: #111; font-weight: 600; }
+    .rec-timer { font: 600 18px ui-monospace, Consolas, monospace; color: #ff6b76; margin-left: 4px; }
+    .recpill { background: var(--red); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .recpill.flash { animation: flash .6s; }
+    @keyframes flash { 0% { background: var(--amber); color: #111; } }
+    .markers-btns .mk { flex: 1; padding: 8px 6px; font-weight: 600; }
+    .mk-good { border-color: #2f8f55; } .mk-improve { border-color: #b8862b; } .mk-question { border-color: #3d6fc0; }
+    .mlist { font-size: 12.5px; max-height: 180px; overflow: auto; }
+    .mlist .m { padding: 2px 0; border-bottom: 1px solid #22272c; }
+    .mlist time { color: var(--muted); font: 12px ui-monospace, Consolas, monospace; margin-right: 6px; }
+    .mlist .device { color: #9fb4c8; } .mlist .m-good { color: #7fe0a0; } .mlist .m-improve { color: #f2c94c; } .mlist .m-question { color: #8fc1ff; }
+    a.btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
     #events { font: 12px/1.45 ui-monospace, Consolas, monospace; max-height: 260px; overflow: auto; }
     #events div { padding: 1px 0; border-bottom: 1px solid #22272c; }
     #events .therapy { color: #8fc1ff; } #events .alarm { color: #ff8a93; }
@@ -65,6 +79,7 @@
     <h1>MJ_RESQSIM · Debriefing</h1>
     <span class="pill" id="conn"><i class="dot wait"></i> verbinde …</span>
     <span class="pill" id="monState"><i class="dot"></i> Monitor</span>
+    <span class="pill recpill" id="recPill" hidden>● REC</span>
     <span class="sp"></span>
     <a class="btn small" href="/audience.html" target="_blank" rel="noopener">Publikumsansicht öffnen ↗</a>
   </header>

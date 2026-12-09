@@ -13,14 +13,15 @@ import httpx
 import segno
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import cameras as camlib
 from .cameras import Camera, CameraStore
-from .media import MediaServer
+from .media import MediaServer, record_path
+from .recorder import SAFE_FILE, Recorder
 from .notify import Notifier
 from .relay import HubChannel, SimRelay
 from .settings import DATA_DIR, WEB_DIR, Settings
@@ -82,8 +83,14 @@ Er steht in der Debriefer-Ansicht bzw. im geteilten Link.</p>
 def create_app(settings: Settings) -> FastAPI:
     store = CameraStore(DATA_DIR / "cameras.json")
     media = MediaServer(settings, DATA_DIR)
-    relay = SimRelay()
     hub = HubChannel()
+
+    async def push_recording() -> None:
+        st = recorder.status()
+        await hub.set_status(recording={"active": recorder.active, **(st or {})} if st else {"active": False})
+
+    recorder = Recorder(DATA_DIR / "recordings", settings.ffmpeg, settings.rtsp_port, push_recording)
+    relay = SimRelay(on_snapshot=recorder.ingest_snapshot)
     notifier = Notifier(DATA_DIR / "notify.json")
     #: letztes Sendeergebnis je Empfänger (nur im Speicher; nicht an das Publikum verteilt)
     sent: dict[str, dict[str, Any]] = {}
@@ -147,11 +154,16 @@ def create_app(settings: Settings) -> FastAPI:
             tunnel={"url": None, "links": None, "enabled": settings.tunnel},
             tools={"ffmpeg": bool(settings.ffmpeg), "mediamtx": bool(settings.mediamtx), "cloudflared": bool(settings.cloudflared)},
         )
+        hub.status["recording"] = {"active": False}
+        tasks.append(asyncio.create_task(recorder.recover()))
         tasks.append(asyncio.create_task(media.supervise()))
         tasks.append(asyncio.create_task(status_loop()))
         if tunnel:
             tasks.append(asyncio.create_task(tunnel.run()))
         yield
+        if recorder.active:  # Dateien sauber schließen; fertiggestellt wird beim nächsten Start
+            with contextlib.suppress(Exception):
+                await recorder.stop()
         if tunnel:
             tunnel.stop()
         media.stop()
@@ -237,6 +249,110 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/api/notify/{rid}/send")
     async def send_notify(rid: str) -> dict[str, Any]:
         return await send_to(rid)
+
+    # ───────── Aufnahme & Marker ─────────
+    def rec_error(e: Exception) -> HTTPException:
+        if isinstance(e, KeyError):
+            return HTTPException(404, "Unbekannte Aufnahme")
+        return HTTPException(409 if isinstance(e, RuntimeError) else 400, str(e))
+
+    @app.get("/api/recording")
+    async def recording_current() -> dict[str, Any]:
+        s = recorder.current
+        return {"active": recorder.active, "status": recorder.status(), "disk": recorder.disk(),
+                "markers": [m.__dict__ for m in s.markers] if s else []}
+
+    @app.post("/api/recording/start")
+    async def recording_start(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        streams = hub.status.get("streams") or {}
+        sources = []
+        if (streams.get("monitor") or {}).get("ready"):
+            sources.append(("monitor", "Monitor", "monitor"))
+        for c in store.cameras:
+            if (streams.get(c.id) or {}).get("ready"):
+                sources.append((c.id, c.name, record_path(c)))
+        try:
+            s = await recorder.start(str(body.get("title") or ""), sources)
+        except Exception as e:
+            raise rec_error(e) from e
+        return s.summary()
+
+    @app.post("/api/recording/stop")
+    async def recording_stop() -> dict[str, Any]:
+        try:
+            return (await recorder.stop()).summary()
+        except Exception as e:
+            raise rec_error(e) from e
+
+    @app.post("/api/recording/marker")
+    async def recording_marker(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        try:
+            m = await recorder.add_marker(None, str(body.get("label") or ""), str(body.get("level") or "info"))
+        except Exception as e:
+            raise rec_error(e) from e
+        return m.__dict__
+
+    @app.get("/api/recordings")
+    async def recordings_list() -> dict[str, Any]:
+        return {"items": recorder.list(), "disk": recorder.disk()}
+
+    @app.get("/api/recordings/{sid}")
+    async def recording_get(sid: str) -> dict[str, Any]:
+        try:
+            s = recorder.load(sid)
+        except Exception as e:
+            raise rec_error(e) from e
+        from dataclasses import asdict
+        return {**asdict(s), "summary": s.summary()}
+
+    @app.patch("/api/recordings/{sid}")
+    async def recording_patch(sid: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        try:
+            s = recorder.load(sid)
+        except Exception as e:
+            raise rec_error(e) from e
+        if "title" in body:
+            s.title = str(body["title"]).strip()[:80] or s.title
+        recorder.save(s)
+        await push_recording()
+        return s.summary()
+
+    @app.delete("/api/recordings/{sid}")
+    async def recording_delete(sid: str) -> dict[str, bool]:
+        try:
+            recorder.delete(sid)
+        except Exception as e:
+            raise rec_error(e) from e
+        return {"ok": True}
+
+    @app.post("/api/recordings/{sid}/markers")
+    async def recording_add_marker(sid: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        try:
+            m = await recorder.add_marker(sid, str(body.get("label") or ""), str(body.get("level") or "info"),
+                                          t=int(body["t"]) if body.get("t") is not None else None)
+        except Exception as e:
+            raise rec_error(e) from e
+        return m.__dict__
+
+    @app.delete("/api/recordings/{sid}/markers/{mid}")
+    async def recording_delete_marker(sid: str, mid: str) -> dict[str, bool]:
+        try:
+            await recorder.delete_marker(sid, mid)
+        except Exception as e:
+            raise rec_error(e) from e
+        return {"ok": True}
+
+    @app.get("/api/recordings/{sid}/files/{name}")
+    async def recording_file(sid: str, name: str) -> FileResponse:
+        if not SAFE_FILE.match(name):
+            raise HTTPException(400, "ungültiger Dateiname")
+        try:
+            f = recorder.dir(sid) / name
+        except Exception as e:
+            raise rec_error(e) from e
+        if not f.exists():
+            raise HTTPException(404, "Datei nicht (mehr) vorhanden")
+        return FileResponse(f, media_type="video/mp4")
 
     # ───────── Kameras ─────────
     @app.get("/api/cameras")

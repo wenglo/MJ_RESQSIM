@@ -12,14 +12,15 @@
       font-size: 22px; color: #fff; }
     #sound span { background: #1b1f23; padding: 16px 28px; border-radius: 10px; border: 1px solid #343a40; }
     #sound[hidden] { display: none; }
-    #corner { position: fixed; right: 10px; bottom: 8px; z-index: 5; opacity: .6; display: flex; gap: 6px; }
+    #corner { position: fixed; right: 10px; bottom: 8px; z-index: 5; opacity: .75; display: flex; gap: 6px; }
+    #corner [hidden] { display: none; }
     body.idle #corner, body.idle { cursor: none; }
   </style>
 </head>
 <body>
   <div id="app" class="stageWrap"></div>
   <button id="sound"><span>🔊 Klicken, um Bild und Ton zu starten</span></button>
-  <div id="corner"><span class="pill" id="conn"><i class="dot wait"></i> verbinde …</span></div>
+  <div id="corner"><span class="pill" id="rec" hidden style="background:#e0313f;color:#fff;font-weight:700">● Aufnahme läuft</span><span class="pill" id="conn"><i class="dot wait"></i> verbinde …</span></div>
   <script type="module" src="/src/av/audience.ts"></script>
 </body>
 </html>

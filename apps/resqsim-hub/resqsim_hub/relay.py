@@ -8,15 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import WebSocket, WebSocketDisconnect
 
 
 class SimRelay:
-    def __init__(self) -> None:
+    def __init__(self, on_snapshot: Callable[[Any], None] | None = None) -> None:
         self.roles: dict[WebSocket, str] = {}
         self.last_snapshot: Any = None
+        self.on_snapshot = on_snapshot
 
     async def _send(self, role: str | tuple[str, ...], msg: Any) -> None:
         data = json.dumps(msg)
@@ -54,6 +55,8 @@ class SimRelay:
                     await self._send("device", {"cmd": m["cmd"]})
                 if m.get("snapshot") is not None and role == "device":
                     self.last_snapshot = m["snapshot"]
+                    if self.on_snapshot and isinstance(m["snapshot"], dict):
+                        self.on_snapshot(m["snapshot"])
                     await self._send(("instructor", "viewer"), {"snapshot": m["snapshot"]})
         except WebSocketDisconnect:
             pass
