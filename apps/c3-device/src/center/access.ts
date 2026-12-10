@@ -92,7 +92,7 @@ export function buildAccess() {
         sel.addEventListener('change', () => { lanBase = sel.value; render(); });
         parts.push(h('div', { class: 'note' }, 'Adresse: ', sel));
       }
-      parts.push(h('div', { class: 'note' }, 'Geräte müssen im selben WLAN sein. Die Monitor-Spiegelung funktioniert nur im lokalen Netz.'));
+      parts.push(h('div', { class: 'note' }, 'Geräte müssen im selben WLAN sein. Über die öffentliche Adresse geht alles auch von außen (Monitor-Spiegelung dann mit ca. 1–3 s Verzögerung).'));
     } else {
       parts.push(h('div', { class: 'note' }, `Die Adresse ändert sich bei jedem Start. Zugangsschlüssel: ${info.accessKey ?? '–'}`));
     }

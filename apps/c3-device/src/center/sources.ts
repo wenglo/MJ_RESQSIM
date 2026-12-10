@@ -87,7 +87,8 @@ export function buildSources() {
 
     const reach = h('td', {});
     if (cam?.kind === 'test') reach.append(h('span', { class: 'note' }, 'lokal (Testbild)'));
-    else if (!cam) reach.append(h('span', { class: 'note' }, 'WebRTC vom iPad'));
+    else if (!cam) reach.append(h('span', { class: 'note' }, sys!.ingest?.[id]
+      ? `über den Tunnel (WebSocket, ${sys!.ingest[id].mime.split(';')[0].replace('video/', '').toUpperCase()})` : ok ? 'WebRTC (lokales Netz)' : '–'));
     else if (!r?.samples) reach.append(h('span', { class: 'note' }, 'wird gemessen …'));
     else {
       reach.append(bars(lvl), ' ', h('span', { class: `reach l${lvl}` }, REACH_TEXT[lvl ?? 0]));

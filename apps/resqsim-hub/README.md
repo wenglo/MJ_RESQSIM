@@ -39,7 +39,7 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 ## Seiten (Adresse steht beim Start in der Konsole)
 | Seite | Adresse | Wer |
 |---|---|---|
-| Monitor | `http://<IP>:8000/` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) |
+| Monitor | `http://<IP>:8000/` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) – im lokalen Netz per WebRTC, über die öffentliche Adresse per WebSocket (siehe unten) |
 | Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
 | Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
 | Zentrale | `/center.html` | Gesamtstatus, Kameras/Mikrofone einrichten, Zugang, System |
@@ -80,6 +80,14 @@ Alles einrichten und auf einen Blick sehen – öffnet sich beim Start automatis
 - **Zugang** (Zentrale): öffentliche Adresse mit QR-Code (Publikum) und Links für alle Ansichten; die Adressen im lokalen Netz.
 - **Link aufs Handy** (Zentrale): Empfänger, die bei jedem Start automatisch die öffentliche Adresse bekommen (siehe unten).
 - **Ereignisse vom Monitor**: Schocks, Analysen, Alarme … (Grundlage für die Szenen-Marker im nächsten Schritt).
+
+## Monitor-Spiegelung über die öffentliche Adresse
+WebRTC-Medien laufen nicht über den Cloudflare-Tunnel (der überträgt nur HTTP/WebSocket). Ist der Monitor über die öffentliche
+Adresse geöffnet, nimmt er sein Display deshalb mit `MediaRecorder` auf (WebM in Chrome/Android, MP4 auf iPad/Safari) und schickt
+alle 250 ms ein Stück per WebSocket an `/media/ingest/monitor`. Der Hub wandelt es mit ffmpeg in H.264/Opus und stellt es unter
+demselben Pfad `monitor` bereit wie im lokalen Netz – Publikum, Debriefer und Aufnahme merken keinen Unterschied.
+Verzögerung ca. 1–3 s (lokal < 1 s); ffmpeg-Meldungen in `data/ingest.log`. Die Zentrale zeigt unter *Bildquellen*, welcher Weg
+gerade genutzt wird.
 
 ## Szenen schneiden und dem Publikum zeigen (`review.html`)
 - **Szene anlegen**: an die Stelle spulen → **I** (Start) → weiter → **O** (Ende) → Titel → „Szene speichern“.
@@ -143,6 +151,10 @@ und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, 
 - Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht in den geteilten Links als `?key=…`, danach Cookie für 30 Tage).
   Im lokalen Netz geht es ohne Schlüssel. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
 - Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).
+- Die neue Adresse wird erst angezeigt bzw. verschickt, wenn sie im DNS auflösbar ist (meist 5–30 s nach dem Verbinden).
+  Wer sie zu früh aufruft, bekommt „Website nicht erreichbar“ (`DNS_PROBE_FINISHED_NXDOMAIN`), und der Browser merkt sich das
+  einige Minuten. Abhilfe: in Chrome `chrome://net-internals/#dns` → *Clear host cache*, unter Windows `ipconfig /flushdns`,
+  am Handy kurz Flugmodus.
 - Der Tunnel braucht ausgehend **Port 7844** (TCP). Manche Firmen-/Uni-WLANs sperren ihn → Hinweis in der Zentrale;
   dann Handy-Hotspot oder Freigabe in der Firewall.
 - Die Adresse ändert sich bei jedem Start. Feste Adresse: benannter Cloudflare-Tunnel mit eigener Domain (später).

@@ -85,6 +85,8 @@ export interface SystemInfo {
   cameras: CameraInfo[];
   streams: Record<string, StreamStats>;
   reach: Record<string, ReachStats>;
+  /** Spiegelungen über den Tunnel (WebSocket → ffmpeg), je Pfad */
+  ingest?: Record<string, { since: number; bytes: number; mime: string }>;
   stage: StageState;
 }
 export const getSystem = () => api<SystemInfo>('/api/system');

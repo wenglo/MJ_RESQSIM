@@ -21,9 +21,10 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import cameras as camlib
 from .cameras import Camera, CameraStore
-from .media import MediaServer, record_path
+from .media import MONITOR_PATH, MediaServer, record_path
 from .recorder import SAFE_FILE, Recorder
 from .exporter import Exporter
+from .ingest import WsIngest
 from .notify import Notifier
 from .relay import HubChannel, SimRelay
 from .settings import DATA_DIR, WEB_DIR, Settings
@@ -87,6 +88,7 @@ def create_app(settings: Settings) -> FastAPI:
     media = MediaServer(settings, DATA_DIR)
     hub = HubChannel()
     reach = camlib.Reachability()
+    ingest = WsIngest(settings.ffmpeg, settings.rtsp_port, DATA_DIR / "ingest.log")
     started_at = time.time()
 
     async def push_recording() -> None:
@@ -244,6 +246,14 @@ def create_app(settings: Settings) -> FastAPI:
     async def ws_hub(ws: WebSocket) -> None:
         await hub.handle(ws)
 
+    @app.websocket("/media/ingest/{path}")
+    async def ws_ingest(ws: WebSocket, path: str) -> None:
+        """Monitor-Spiegelung über den Tunnel (WebRTC kommt von außen nicht durch) – siehe ingest.py."""
+        if path != MONITOR_PATH:
+            await ws.close(code=4404)
+            return
+        await ingest.handle(ws, path)
+
     # ───────── Info / Bühne ─────────
     @app.get("/api/info")
     async def info(request: Request) -> dict[str, Any]:
@@ -295,6 +305,7 @@ def create_app(settings: Settings) -> FastAPI:
             "cameras": [c.public() for c in store.cameras],
             "streams": media.stats,
             "reach": reach.summary(),
+            "ingest": ingest.status(),
             "stage": hub.stage,
         }
 

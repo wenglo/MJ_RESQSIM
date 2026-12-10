@@ -27,6 +27,30 @@ def share_links(base: str, key: str) -> dict[str, str]:
     }
 
 
+async def wait_resolvable(url: str, max_s: float = 120) -> bool:
+    """Warten, bis die neue trycloudflare-Adresse im DNS steht.
+
+    Wer die Adresse zu früh aufruft, bekommt „gibt es nicht“ (NXDOMAIN) – und Browser, Handy und Router merken sich
+    das für einige Minuten, auch wenn der Tunnel längst läuft. Geprüft wird per DNS-over-HTTPS bei Cloudflare,
+    damit der Laptop selbst kein „gibt es nicht“ zwischenspeichert.
+    """
+    host = url.split("//", 1)[-1].split("/", 1)[0]
+    loop = asyncio.get_running_loop()
+    end = loop.time() + max_s
+    async with httpx.AsyncClient(timeout=5) as cl:
+        while loop.time() < end:
+            try:
+                r = await cl.get("https://cloudflare-dns.com/dns-query", params={"name": host, "type": "A"},
+                                 headers={"accept": "application/dns-json"})
+                if r.status_code == 200 and r.json().get("Answer"):
+                    await asyncio.sleep(3)  # andere DNS-Server fragen beim ersten Aufruf direkt bei Cloudflare nach
+                    return True
+            except Exception:
+                pass
+            await asyncio.sleep(2)
+    return False
+
+
 async def post_webhook(url: str, text: str) -> None:
     """ntfy (Klartext), Discord ({content}), Teams/Power Automate/Slack ({text})."""
     if "discord.com" in url:
@@ -73,6 +97,7 @@ class Tunnel:
                 *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
             assert self.proc.stderr
             pending: str | None = None
+            announcing: str | None = None
             async for raw in self.proc.stderr:
                 line = raw.decode("utf-8", "replace")
                 m = URL_RE.search(line)
@@ -82,10 +107,9 @@ class Tunnel:
                     await self.on_url(None, "Das Netzwerk sperrt ausgehend Port 7844 (nötig für den Cloudflare-Tunnel). "
                                             "Anderes Netz/Hotspot verwenden oder Port in der Firewall freigeben.")
                 # erst weitergeben, wenn Cloudflare die Verbindung bestätigt hat (vorher: Fehler 530)
-                if pending and "Registered tunnel connection" in line and pending != self.url:
-                    self.url = pending
-                    self.url_file.write_text(self.url, encoding="utf-8")
-                    await self.on_url(self.url, None)
+                if pending and "Registered tunnel connection" in line and pending != self.url and pending != announcing:
+                    announcing = pending
+                    asyncio.create_task(self._announce(pending, self.proc))
             await self.proc.wait()
             self.url = None
             self.restarts += 1
@@ -96,6 +120,18 @@ class Tunnel:
                     continue
                 print("[tunnel] beendet – Neustart in 10 s")
                 await asyncio.sleep(10)
+
+    async def _announce(self, url: str, proc: asyncio.subprocess.Process) -> None:
+        """Adresse erst weitergeben (Seiten, Handy-Push, Webhook), wenn sie im DNS auflösbar ist."""
+        print(f"[tunnel] verbunden: {url} – warte, bis die Adresse im DNS steht …")
+        ok = await wait_resolvable(url)
+        if self.proc is not proc or proc.returncode is not None or self.url == url:  # inzwischen neu gestartet
+            return
+        if not ok:
+            print("[tunnel] DNS-Prüfung ohne Ergebnis – Adresse wird trotzdem weitergegeben")
+        self.url = url
+        self.url_file.write_text(url, encoding="utf-8")
+        await self.on_url(url, None)
 
     @property
     def running(self) -> bool:
