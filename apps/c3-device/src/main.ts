@@ -25,7 +25,12 @@ const ppi = Number(qs.get('ppi')) || 0;
 const wrap = document.getElementById('deviceWrap')!;
 /** Nur der Monitor, bildschirmfüllend. Testoberfläche zur Entwicklung: ?dev=1 */
 const devMode = qs.get('dev') === '1';
-if (!devMode) document.body.classList.add('kiosk');
+if (!devMode) {
+  document.body.classList.add('kiosk');
+  // iPadOS Safari ignoriert user-scalable=no: Zoom-Gesten (Pinch) auf dem Gerät unterbinden
+  for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 const printer = new PrinterView(wrap, () => dev, screen);
 
 // ───────── Schriften (DejaVu, eingebettet → offline und auf allen Geräten gleich) ─────────
