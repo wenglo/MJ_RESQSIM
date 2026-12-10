@@ -31,6 +31,8 @@ export const TIMING = {
   pacerFixPromptTimeoutMs: gan(10_000, 'S. 88'),
   /** Status-/Alarmzeile wechselt Uhrzeit/Einsatzzeit */
   clockAlternateMs: gan(5000, 'S. 39'),
+  /** Ausschaltbildschirm „Shutdown…“ bis das Display dunkel wird – Dauer nicht dokumentiert */
+  shutdownMs: assumption(3000, 'Dauer Herunterfahren'),
   /** Meldungen in der Nachrichtenzeile – Anzeigedauer nicht dokumentiert */
   messageMs: assumption(3000, 'Anzeigedauer Hinweistexte'),
 } as const;

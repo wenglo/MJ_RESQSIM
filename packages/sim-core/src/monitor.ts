@@ -14,10 +14,11 @@ export interface Sensors {
   ecg6: boolean;
   /** Therapieelektroden am Therapiestammkabel */
   pads: PadsType;
-  /** Pads haben Hautkontakt (Impedanz im Bereich) */
+  /** Therapieelektroden am Patienten angelegt, mit Hautkontakt (Instruktor hakt an). Das Therapiekabel ist immer gesteckt. */
   padsContact: boolean;
   spo2: boolean;
   co2: boolean;
+  /** NIBD-Schlauch ist immer gesteckt; true = Manschette am Patienten angelegt (Instruktor hakt an) */
   nibdCuff: boolean;
   temp1: boolean;
   temp2: boolean;
@@ -25,8 +26,8 @@ export interface Sensors {
 }
 
 export const DEFAULT_SENSORS: Sensors = {
-  ecg4: true, electrodesOff: [], ecg6: false, pads: 'none', padsContact: true,
-  spo2: true, co2: true, nibdCuff: true, temp1: false, temp2: false, cprSensor: false,
+  ecg4: true, electrodesOff: [], ecg6: false, pads: 'corpatch', padsContact: false,
+  spo2: true, co2: true, nibdCuff: false, temp1: false, temp2: false, cprSensor: false,
 };
 
 export type NibdMode = 'Erw.' | 'Kind' | 'Neonat';
@@ -47,7 +48,7 @@ export interface NibdState {
 
 /** GAN S. 143–149: Initialdruck je Modus und Einstellbereiche */
 export const NIBD_INITIAL: Record<NibdMode, { def: number; min: number; max: number }> = {
-  'Erw.': { def: 180, min: 120, max: 280 },
+  'Erw.': { def: 160, min: 120, max: 280 }, // Initialdruck Erwachsene 160 mmHg (Foto Mattsee)
   Kind: { def: 120, min: 80, max: 170 },
   Neonat: { def: 90, min: 60, max: 140 },
 };
@@ -86,6 +87,38 @@ export class Monitor {
 
   constructor(private physio: Physiology, private clock: () => string = () => '') {}
 
+  /** CPR-Sensor: Kompressionsfrequenz (null ohne Sensor oder ohne Kompressionen) */
+  cprRate(): number | null {
+    const p = this.physio.state;
+    return this.sensors.cprSensor && p.cpr ? Math.round(p.cprRate) : null;
+  }
+  /** CPR-Sensor: Kompressionstiefe in cm (null ohne Sensor oder ohne Kompressionen); Tiefe 5,5 cm ANNAHME */
+  cprDepth(t: number): number | null {
+    const p = this.physio.state;
+    if (!this.sensors.cprSensor || !p.cpr) return null;
+    return 5.5 * (0.5 - 0.5 * Math.cos(2 * Math.PI * (p.cprRate / 60) * t));
+  }
+  /** Gerätedaten verwerfen (NIBD, Trends, Messwerte); Sensoren gibt der Instruktor vor und bleiben. */
+  reset() {
+    this.nibd = {
+      phase: 'idle', cuff: 0, mode: 'Erw.', initial: NIBD_INITIAL['Erw.'].def, auto: false, intervalMin: 5,
+      nextAt: null, last: null, history: [], lockUntil: 0, error: null,
+    };
+    this.measured = { hf: null, hfSource: null, spo2: null, pp: null, pi: null, etco2: null, af: null, t1: null, t2: null, spo2Quality: 0 };
+    this.trend = [];
+    this.spo2Avg = null;
+    this.lastTrend = -Infinity;
+    this.lastNibdT = null;
+  }
+
+  /** Therapieelektroden gesteckt und am Patienten angelegt */
+  padsOn() {
+    return this.sensors.pads !== 'none' && this.sensors.padsContact;
+  }
+  /** Meldung, wenn die Therapieelektroden fehlen (null = angelegt) */
+  padsProblem(): string | null {
+    return this.sensors.pads === 'none' ? 'Therapieelektr. anschl.' : this.sensors.padsContact ? null : 'Therapieelektroden lose';
+  }
   setSensors(p: Partial<Sensors>, t: number) {
     if (p.spo2 && !this.sensors.spo2) this.sensorSince.spo2 = t;
     if (p.co2 && !this.sensors.co2) this.sensorSince.co2 = t;
@@ -127,11 +160,13 @@ export class Monitor {
     const s = this.sensors;
     const m = this.measured;
     const ecgOk = this.leadAvailable('II') || this.leadAvailable('DE');
-    // HF: aus EKG, sonst aus Pulsoximetrie (PP)
-    const perfused = this.physio.perfusing() || p.cpr;
+    // HF: aus EKG, sonst aus Pulsoximetrie (PP). SpO2/PP nur bei eigenem Kreislauf: unter Thoraxkompressionen ohne
+    // ROSC liefert die Pulsoximetrie keinen verlässlichen Wert (ERC 2021) – die Plethkurve zeigt dann nur die Kompressionen
+    const perfused = this.physio.circulation();
     const ppRate = s.spo2 && perfused ? this.physio.detectedRate(t, 8, true) : null;
     if (ecgOk) {
-      m.hf = this.physio.state.rhythm === 'ASY' ? 0 : this.physio.detectedRate(t, 8);
+      // Asystolie ohne Schläge ergibt 0; stimulierte Schläge mit Capture werden mitgezählt
+      m.hf = this.physio.detectedRate(t, 8);
       m.hfSource = 'EKG';
     } else if (ppRate !== null) {
       m.hf = ppRate;
@@ -143,7 +178,7 @@ export class Monitor {
     // SpO2: Mittelung (Werkseinstellung 8 s, GAN Anhang D) – exponentiell angenähert
     const spo2Ready = s.spo2 && t - (this.sensorSince.spo2 ?? -99) > 6;
     if (spo2Ready && perfused) {
-      const target = p.cpr && !this.physio.perfusing() ? Math.min(p.spo2, 75) : p.spo2;
+      const target = p.spo2;
       const dt = Math.max(0, Math.min(1, t - this.lastTick));
       this.spo2Avg = this.spo2Avg === null ? target : this.spo2Avg + (target - this.spo2Avg) * Math.min(1, dt / 8);
       m.spo2 = Math.round(this.spo2Avg);
@@ -159,7 +194,7 @@ export class Monitor {
     }
     // CO2: endtidal + AF aus Kapnografie (Priorität CO2, Anhang D)
     if (s.co2 && t - (this.sensorSince.co2 ?? -99) > 3) {
-      m.etco2 = p.rr > 0 ? Math.round(p.etco2) : 0;
+      m.etco2 = Math.round(this.physio.etco2());
       m.af = Math.round(p.rr);
     } else {
       m.etco2 = null;
@@ -208,13 +243,15 @@ export class Monitor {
     const n = this.nibd;
     const dt = this.lastNibdT === null ? 0 : Math.min(0.5, t - this.lastNibdT);
     this.lastNibdT = t;
+    // Manschette während der Messung abgenommen: kein Druckaufbau, Messung bricht ab
+    if (n.phase !== 'idle' && !this.sensors.nibdCuff) return this.nibdFinish(t, null, 'NIBD aufpumpen unmöglich');
     if (n.phase === 'inflating') {
       n.cuff = Math.min(n.initial, n.cuff + NIBD_RATES.inflateMmHgPerS * dt);
       if (n.cuff >= n.initial) n.phase = 'deflating';
     } else if (n.phase === 'deflating') {
       n.cuff = Math.max(0, n.cuff - NIBD_RATES.deflateMmHgPerS * dt);
       const p = this.physio.state;
-      const perfused = this.physio.perfusing();
+      const perfused = this.physio.circulation();
       const sysAboveCuff = p.sys > n.initial;
       if (!perfused && n.cuff < 40) return this.nibdFinish(t, null, 'Kein NIBD-Signal');
       if (sysAboveCuff && perfused) return this.nibdFinish(t, null, 'NIBD außerhalb Meßbereich');

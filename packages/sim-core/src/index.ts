@@ -6,6 +6,7 @@ export * from './physio';
 export * from './monitor';
 export * from './alarms';
 export * from './config';
+export * from './journal';
 
 import { Device } from './device';
 import { InputEngine, RawInput } from './input';
@@ -23,3 +24,4 @@ export class Simulator {
     this.device.tick(t);
   }
 }
+export * from './rekgAnalysis';

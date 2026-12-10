@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "build:web": "vite build --mode web"
+    "build:web": "vite build --mode web",
+    "test": "vitest run"
   },
   "dependencies": {
     "@resqsim/sim-core": "0.1.0",

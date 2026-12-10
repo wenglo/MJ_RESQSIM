@@ -30,7 +30,7 @@ export const RHYTHMS: RhythmDef[] = [
   { id: 'SB', label: 'Sinusbradykardie', defaultHr: 45, ventricular: false, organized: true },
   { id: 'ST', label: 'Sinustachykardie', defaultHr: 125, ventricular: false, organized: true },
   { id: 'AF', label: 'Vorhofflimmern', defaultHr: 110, ventricular: false, organized: true },
-  { id: 'AFL', label: 'Vorhofflattern 2:1', defaultHr: 150, ventricular: false, organized: true },
+  { id: 'AFL', label: 'Vorhofflattern', defaultHr: 150, ventricular: false, organized: true },
   { id: 'SVT', label: 'Supraventrikuläre Tachykardie', defaultHr: 190, ventricular: false, organized: true },
   { id: 'AVB1', label: 'AV-Block I°', defaultHr: 70, ventricular: false, organized: true },
   { id: 'AVB2W', label: 'AV-Block II° Wenckebach', defaultHr: 65, ventricular: false, organized: true },
@@ -54,7 +54,7 @@ export interface PatientState {
   vfAmplitudeMv: number;
   /** ventrikuläre Extrasystolen pro Minute */
   pvcPerMin: number;
-  /** ST-Hebung in mV (inferiore Ableitungen II, III, aVF) */
+  /** ST-Hebung in mV beim inferioren STEMI (Maximum in III; Muster siehe projection()) */
   stElevationMv: number;
   spo2: number;
   perfusionIndex: number;
@@ -85,6 +85,33 @@ export const DEFAULT_PATIENT: PatientState = {
   pacingThresholdMa: 60, pacingMechanicalCapture: true, implantedPacer: false,
 };
 
+/** Frequenzbereich je Rhythmus laut Definition (Kammerfrequenz, /min) */
+export const RHYTHM_HR: Partial<Record<RhythmId, [number, number]>> = {
+  SB: [20, 59], SR: [60, 100], ST: [101, 220],
+  // Wenckebach 4:3: Vorhof = 4/3 · Kammer; 2:1: Vorhof = 2 · Kammer (Sinusfrequenz 50–150)
+  AVB2W: [35, 110], AVB2M: [25, 75],
+  // totaler AV-Block mit Kammerersatz 20–50/min; idioventrikulär 20–40, akzeleriert bis 110/min
+  AVB3: [20, 50], IVR: [20, 110],
+  // Tachykardien: definitionsgemäß ≥ 100/min
+  SVT: [100, 280], VT: [100, 280],
+};
+
+/** Medizinisch widerspruchsfreier Zustand: Sinusrhythmus-Bezeichnung folgt der Frequenz (< 60 Brady-, > 100
+ *  Tachykardie), Frequenz im Definitionsbereich des Rhythmus, Blutdruckamplitude ≥ 10 mmHg, Werte im
+ *  physikalisch möglichen Bereich. */
+export function normalizePatient(p: PatientState): PatientState {
+  const s = { ...p };
+  if (s.rhythm === 'SR' || s.rhythm === 'SB' || s.rhythm === 'ST') s.rhythm = s.hr < 60 ? 'SB' : s.hr > 100 ? 'ST' : 'SR';
+  const r = RHYTHM_HR[s.rhythm];
+  if (r) s.hr = Math.min(r[1], Math.max(r[0], s.hr));
+  s.spo2 = Math.min(100, Math.max(0, s.spo2));
+  s.etco2 = Math.max(0, s.etco2);
+  s.rr = Math.max(0, s.rr);
+  s.dia = Math.max(10, Math.min(s.dia, s.sys - 10));
+  s.sys = Math.max(s.sys, s.dia + 10);
+  return s;
+}
+
 // ───────────── Ableitungen ─────────────
 export const LIMB_LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', '-aVR'] as const;
 export const CHEST_LEADS = ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'] as const;
@@ -98,26 +125,32 @@ const CHEST_RS: Record<string, [number, number]> = {
 };
 
 interface Proj { p: number; qrs: number; s: number; t: number; st: number }
+/** ST-Verschiebung V1…V6 relativ zur Hebung in III beim inferioren STEMI */
+const CHEST_ST_INFERIOR = [-0.15, -0.3, -0.2, 0, 0.15, 0.25];
 /** Projektion der Erregungsvektoren auf eine Ableitung. axis = elektrische Herzachse in Grad. */
 function projection(lead: Lead, axis: number, ventricular: boolean, stMv: number): Proj {
   const cosd = (a: number) => Math.cos((a * Math.PI) / 180);
   if (lead === 'DE') {
     // Pads apikal/sternal ≈ Ableitung II, leicht gedämpft
-    const pr = projection('II', axis, ventricular, 0);
-    return { p: pr.p * 0.8, qrs: pr.qrs * 0.9, s: pr.s * 0.9, t: pr.t * 0.85, st: 0 };
+    const pr = projection('II', axis, ventricular, stMv);
+    return { p: pr.p * 0.8, qrs: pr.qrs * 0.9, s: pr.s * 0.9, t: pr.t * 0.85, st: pr.st * 0.9 };
   }
   if (lead in CHEST_RS) {
     const [r, s] = CHEST_RS[lead];
     const i = Number(lead.slice(1));
     if (ventricular) return { p: 0, qrs: i <= 2 ? -0.4 : 0.9, s: i <= 2 ? -0.9 : -0.2, t: i <= 2 ? 0.4 : -0.4, st: 0 };
-    return { p: 0.12, qrs: r, s, t: i === 1 ? -0.05 : 0.25, st: i >= 2 && i <= 4 ? stMv * 0.6 : 0 };
+    // inferiorer STEMI: spiegelbildliche ST-Senkung V1–V3 (posteriore Beteiligung), leichte Hebung V5/V6 (inferolateral)
+    return { p: 0.12, qrs: r, s, t: i === 1 ? -0.05 : 0.25, st: stMv * CHEST_ST_INFERIOR[i - 1] };
   }
   const ang = LEAD_ANGLE[lead];
   const a = cosd(ang - axis);
-  const inferior = lead === 'II' || lead === 'III' || lead === 'aVF';
-  const reciprocal = lead === 'aVL' || lead === 'I';
-  const st = inferior ? stMv : reciprocal ? -stMv * 0.5 : 0;
-  return { p: cosd(ang - 50) * 0.15, qrs: a, s: -0.15 * Math.abs(a), t: cosd(ang - 40) * 0.3, st };
+  // ventrikuläre Erregung: breiter Komplex, T-Welle diskordant zum QRS (sekundäre Erregungsrückbildungsstörung)
+  if (ventricular) return { p: 0, qrs: a * 1.1, s: -0.25 * Math.abs(a), t: -a * 0.4, st: 0 };
+  // ST-Vektor des inferioren STEMI (meist RCA-Verschluss) zeigt nach rechts-inferior (≈ +110°): Hebung III > aVF > II,
+  // spiegelbildliche Senkung in aVL (am stärksten) und I – entspricht dem typischen Bild (ESC 2023, Birnbaum/Wagner)
+  const st = stMv * cosd(ang - 110);
+  // R in II ≈ 1,15 mV (Rückmeldung: Kurven zu niedrig); mehr passt bei mittiger Nulllinie nicht in die Zeile (± 1,25 mV)
+  return { p: cosd(ang - 50) * 0.17, qrs: a * 1.1, s: -0.18 * Math.abs(a), t: cosd(ang - 40) * 0.35, st };
 }
 
 // ───────────── Schläge ─────────────
@@ -147,6 +180,15 @@ export function rng(seed: number) {
 }
 
 const gauss = (x: number, mu: number, sd: number) => Math.exp(-((x - mu) ** 2) / (2 * sd * sd));
+/** Vorhofflattern: Flatterwellen 300/min (Periode 0,2 s), QRS 0,26 s nach der Flatterwelle */
+const FLUTTER_S = 0.2, FLUTTER_AV = 0.26;
+/** PQ-Zeiten im 4:3-Wenckebach-Zyklus (Zuwachs nimmt ab: +90 ms, +50 ms) */
+const WENCKEBACH_PR = [0.18, 0.27, 0.32];
+/** QT-Zeit (s) in Abhängigkeit vom RR-Abstand nach Framingham (Sagie 1992): QT = QTc − 0,154 · (1 − RR), QTc 0,41 s */
+export const qtForRr = (rr: number) => Math.min(0.52, Math.max(0.26, 0.41 - 0.154 * (1 - rr)));
+/** PQ-Zeit (s) verkürzt sich mit steigender Sinusfrequenz: ≈ 0,155 s bei 75/min, ≈ 0,125 s bei 125/min (Modellwert; das
+ *  Schwellenverfahren der Vermessung misst etwa 15–20 ms mehr → 170–190 ms, Norm 120–200 ms) */
+export const prForHr = (hr: number) => Math.min(0.17, Math.max(0.12, 0.155 - 0.0006 * (hr - 75)));
 
 export class Physiology {
   state: PatientState = { ...DEFAULT_PATIENT };
@@ -155,18 +197,32 @@ export class Physiology {
   private generatedUntil = 0;
   private rand = rng(4711);
   private wenck = 0;
-  private lastP = 0;
+  /** Zeitpunkt der nächsten Vorhoferregung bei AV-Blöcken (regelmäßiger Sinusknoten, unabhängig von der Kammer) */
+  private nextP: number | null = null;
+  /** Endtidales CO2, wie es gerade abgeatmet wird (folgt dem Kreislauf mit Verzögerung) */
+  private etco2Level: number | null = null;
+  private etco2At = 0;
   /** externe Stimulation: aktuelle Pulse (Zeit), vom Gerät gemeldet */
   private pacing: { active: boolean; rate: number; ma: number; demand: boolean } = { active: false, rate: 70, ma: 0, demand: true };
   private nextPace = 0;
 
   set(partial: Partial<PatientState>, t: number) {
-    const rhythmChanged = partial.rhythm && partial.rhythm !== this.state.rhythm;
+    // unbekannte Rhythmus-ID (z. B. aus Szenario oder Instruktor-Befehl) ignorieren: sonst bricht die Simulation dauerhaft ab
+    if (partial.rhythm !== undefined && !RHYTHMS.some((r) => r.id === partial.rhythm)) {
+      const { rhythm: _ignored, ...rest } = partial;
+      partial = rest;
+    }
+    const before = this.state.rhythm;
     this.state = { ...this.state, ...partial };
-    if (rhythmChanged && partial.hr === undefined) this.state.hr = rhythmDef(this.state.rhythm).defaultHr;
+    if (partial.rhythm && partial.rhythm !== before && partial.hr === undefined) this.state.hr = rhythmDef(this.state.rhythm).defaultHr;
+    this.state = normalizePatient(this.state);
+    const rhythmChanged = this.state.rhythm !== before;
     // zukünftige Schläge verwerfen, damit Änderungen sofort greifen
     this.beats = this.beats.filter((b) => b.t <= t);
     this.generatedUntil = Math.max(t, this.beats.length ? this.beats[this.beats.length - 1].t : t);
+    // Vorhoftakt neu ansetzen: vorausberechnete Vorhoferregungen wurden eben mit verworfen
+    this.nextP = null;
+    if (rhythmChanged) this.wenck = 0;
   }
 
   setPacing(p: { active: boolean; rate: number; ma: number; demand: boolean }, t: number) {
@@ -176,6 +232,7 @@ export class Physiology {
     this.beats = this.beats.filter((b) => b.t <= t);
     this.spikes = this.spikes.filter((s) => s <= t);
     this.generatedUntil = Math.max(t, this.beats.length ? this.beats[this.beats.length - 1].t : t);
+    this.nextP = null;
   }
 
   /** Elektrische Capture laut Zustand (kein Signal-Analyseverfahren, sondern Szenario-Parameter). */
@@ -185,6 +242,7 @@ export class Physiology {
 
   /** Schlagliste bis t+horizon erzeugen. */
   advance(t: number, horizon = 3) {
+    this.updateEtco2(t);
     const until = t + horizon;
     let guard = 0;
     while (this.generatedUntil < until && guard++ < 500) this.generateNext();
@@ -195,7 +253,10 @@ export class Physiology {
   }
 
   private push(b: Beat) {
+    const last = this.beats[this.beats.length - 1];
     this.beats.push(b);
+    // zeitlich geordnet halten (Vorhoferregungen können vor der zuletzt erzeugten Kammererregung liegen)
+    if (last && b.t < last.t) this.beats.sort((x, y) => x.t - y.t);
     this.generatedUntil = Math.max(this.generatedUntil, b.t);
   }
 
@@ -247,12 +308,20 @@ export class Physiology {
         break;
     }
     let t = prev + rr;
+    if (s.rhythm === 'AFL') {
+      // Flatterwellen 300/min; jede n-te wird übergeleitet (n = 2, 3, 4 … aus der Kammerfrequenz), QRS mit fester
+      // Kopplung an die Flatterwelle (AV-Überleitungszeit)
+      const n = Math.max(2, Math.round(300 / hr));
+      t = Math.round((prev + n * FLUTTER_S - FLUTTER_AV) / FLUTTER_S) * FLUTTER_S + FLUTTER_AV;
+      if (t <= prev + 0.05) t += FLUTTER_S;
+    }
+    const pDriven = s.rhythm === 'AVB2W' || s.rhythm === 'AVB2M';
     // ventrikuläre Extrasystole statt Normalschlag
-    if (s.pvcPerMin > 0 && !def.ventricular && R() < (s.pvcPerMin / Math.max(hr, 1))) {
+    if (s.pvcPerMin > 0 && !def.ventricular && !pDriven && R() < (s.pvcPerMin / Math.max(hr, 1))) {
       const pvcT = prev + rr * 0.62;
       this.push({ t: pvcT, kind: 'V', pr: null, perfusing: pulseOk && R() > 0.3 });
       this.generatedUntil = prev + rr * 2; // kompensatorische Pause
-      this.push({ t: prev + rr * 2, kind: 'N', pr: 0.16, perfusing: pulseOk });
+      this.push({ t: prev + rr * 2, kind: 'N', pr: ['AF', 'AFL', 'SVT'].includes(s.rhythm) ? null : prForHr(hr), perfusing: pulseOk });
       return;
     }
     switch (s.rhythm) {
@@ -260,37 +329,47 @@ export class Physiology {
         this.push({ t, kind: 'N', pr: 0.3, perfusing: pulseOk });
         return;
       case 'AVB2W': {
-        // PR verlängert sich, bis ein P blockiert wird (4:3)
-        const pr = [0.18, 0.27, 0.34][this.wenck] ?? 0.18;
-        if (this.wenck === 3) {
-          this.push({ t, kind: 'Pblocked', pr: null, perfusing: false });
+        // Wenckebach 4:3: Sinusknoten regelmäßig (PP konstant), PQ verlängert sich mit abnehmendem Zuwachs, bis eine
+        // P-Welle nicht übergeleitet wird; Kammerfrequenz = 3/4 der Vorhoffrequenz. Folge: RR verkürzt sich vor der Pause,
+        // die Pause ist kürzer als 2 × PP (klassisches Bild)
+        const pp = (60 / hr) * 0.75;
+        if (this.nextP === null) { this.nextP = prev + 0.3; this.wenck = 0; }
+        const pT = this.nextP;
+        this.nextP += pp;
+        if (this.wenck >= 3) {
+          this.push({ t: pT, kind: 'Pblocked', pr: null, perfusing: false });
           this.wenck = 0;
         } else {
-          this.push({ t, kind: 'N', pr, perfusing: pulseOk });
-          this.wenck++;
+          const pr = WENCKEBACH_PR[this.wenck++];
+          this.push({ t: pT + pr, kind: 'N', pr, perfusing: pulseOk });
         }
         return;
       }
       case 'AVB2M': {
-        // 2:1-Überleitung: Vorhoffrequenz = 2 × Kammerfrequenz
-        const half = rr / 2;
-        this.push({ t: prev + half, kind: 'Pblocked', pr: null, perfusing: false });
-        this.push({ t, kind: 'N', pr: 0.18, perfusing: pulseOk });
+        // 2:1-Überleitung: Sinusknoten regelmäßig mit doppelter Kammerfrequenz, jede zweite P-Welle blockiert, PQ konstant
+        const pp = rr / 2;
+        if (this.nextP === null) this.nextP = prev + 0.3;
+        const pT = this.nextP;
+        this.nextP += 2 * pp;
+        // Mobitz II: PQ der übergeleiteten Schläge konstant und normal
+        this.push({ t: pT + prForHr(hr * 2), kind: 'N', pr: prForHr(hr * 2), perfusing: pulseOk });
+        this.push({ t: pT + pp, kind: 'Pblocked', pr: null, perfusing: false });
         return;
       }
       case 'AVB3': {
-        // dissoziierte P-Wellen mit eigener Frequenz (80/min) + Kammerersatzrhythmus
+        // totaler AV-Block: P-Wellen regelmäßig mit Sinusfrequenz (80/min), vollständig dissoziiert vom (regelmäßigen)
+        // Kammerersatzrhythmus
         const pInt = 0.75;
-        if (!this.lastP) this.lastP = prev;
-        while (this.lastP + pInt < t) {
-          this.lastP += pInt;
-          this.push({ t: this.lastP, kind: 'Pblocked', pr: null, perfusing: false });
+        if (this.nextP === null || this.nextP < prev - pInt) this.nextP = prev + 0.2;
+        while (this.nextP < t) {
+          this.push({ t: this.nextP, kind: 'Pblocked', pr: null, perfusing: false });
+          this.nextP += pInt;
         }
         this.push({ t, kind: 'V', pr: null, perfusing: pulseOk });
         return;
       }
       default:
-        this.push({ t, kind: def.ventricular ? 'V' : 'N', pr: def.ventricular || ['AF', 'AFL', 'SVT'].includes(s.rhythm) ? null : 0.16, perfusing: pulseOk });
+        this.push({ t, kind: def.ventricular ? 'V' : 'N', pr: def.ventricular || ['AF', 'AFL', 'SVT'].includes(s.rhythm) ? null : prForHr(hr), perfusing: pulseOk });
     }
   }
 
@@ -315,7 +394,7 @@ export class Physiology {
       v += 0.05 * (Math.sin(2 * Math.PI * 6.1 * t) + 0.6 * Math.sin(2 * Math.PI * 7.7 * t + 1)) * (lead === 'V1' ? 1.5 : 1);
     } else if (s.rhythm === 'AFL') {
       // Sägezahn-Flatterwellen 300/min, negativ in II/III/aVF
-      const ph = (t * 5) % 1;
+      const ph = (t / FLUTTER_S) % 1;
       const saw = (ph < 0.8 ? -ph / 0.8 : (ph - 0.8) / 0.2 - 1) + 0.5;
       const inferior = lead === 'II' || lead === 'III' || lead === 'aVF' || lead === 'DE';
       v += saw * 0.15 * (inferior ? 1 : 0.4);
@@ -340,7 +419,9 @@ export class Physiology {
     }
     if (b.kind === 'V' || b.kind === 'Paced') {
       // breiter Komplex (≈ 160 ms), diskordante T-Welle
-      const pr = projection(lead, b.kind === 'Paced' ? -60 : -30, true, 0);
+      // Kammerrhythmen: LSB-artig (V1 negativ) mit inferiorer Achse (+90°, z. B. Ursprung rechtsventrikulärer
+      // Ausflusstrakt); rechtsventrikuläre Stimulation (Pads): LSB-Bild mit überdrehter Linksachse (−60°)
+      const pr = projection(lead, b.kind === 'Paced' ? -60 : 90, true, 0);
       const fast = s.rhythm === 'VT' ? 0.75 : 1;
       return (
         pr.qrs * 1.2 * gauss(x, 0, 0.035 * fast) +
@@ -349,14 +430,18 @@ export class Physiology {
       );
     }
     const pr = projection(lead, axisN, false, s.stElevationMv);
+    // QT passt sich der Frequenz an (Framingham); T-Welle schmaler bei hoher Frequenz. QRS-Beginn ≈ 40 ms vor R,
+    // T-Ende ≈ Gipfel + 2,4 Standardabweichungen
     const rr = 60 / Math.max(s.hr, 30);
-    const tPos = Math.min(0.32, 0.18 + 0.08 * rr);
+    const tSd = 0.03 + 0.015 * Math.min(1, rr);
+    // gemessenes T-Ende (Schwellenverfahren) ≈ Gipfel + 1,8 SD; QRS-Beginn ≈ 45 ms vor R → QRS ≈ 85–95 ms
+    const tPos = qtForRr(rr) - 0.045 - 1.8 * tSd;
     let v =
-      -0.08 * Math.abs(pr.qrs) * gauss(x, -0.022, 0.008) +
-      pr.qrs * 1.05 * gauss(x, 0, 0.0095) +
-      (pr.s - 0.05) * gauss(x, 0.022, 0.009) +
-      pr.t * gauss(x, tPos, 0.045);
-    if (pr.st) v += pr.st * (x > 0.04 && x < tPos ? 1 : gauss(x, tPos, 0.05));
+      -0.08 * Math.abs(pr.qrs) * gauss(x, -0.028, 0.009) +
+      pr.qrs * 1.05 * gauss(x, 0, 0.0125) +
+      (pr.s - 0.05) * gauss(x, 0.028, 0.011) +
+      pr.t * gauss(x, tPos, tSd);
+    if (pr.st) v += pr.st * (x > 0.04 && x < tPos ? 1 : gauss(x, tPos, tSd + 0.005));
     if (b.pr && !['AF', 'AFL', 'SVT'].includes(s.rhythm)) v += pr.p * gauss(x, -b.pr, 0.022);
     return v;
   }
@@ -387,13 +472,41 @@ export class Physiology {
     return s.dia + (s.sys - s.dia) * Math.min(1.1, pulse);
   }
 
+  /** Kreislauf vorhanden: eigener Auswurf oder Schrittmacher mit mechanischer Capture */
+  circulation(): boolean {
+    const s = this.state;
+    return this.perfusing() || (this.capture() && s.pacingMechanicalCapture);
+  }
+  /** Ziel-etCO2: ohne Kreislauf gelangt kaum CO2 in die Lunge – im Stillstand ohne Kompressionen fällt etCO2 gegen 0,
+   *  unter Thoraxkompressionen typisch 10–20 mmHg (ERC 2021); mit Kreislauf der eingestellte Wert. Ohne Beatmung 0. */
+  etco2Target(): number {
+    const s = this.state;
+    if (s.rr <= 0) return 0;
+    if (this.circulation()) return s.etco2;
+    if (s.cpr) return Math.min(s.etco2, 20);
+    return Math.min(s.etco2, 3);
+  }
+  /** etCO2 folgt dem Kreislauf verzögert: Abfall über ≈ 20 s (Auswaschen), Anstieg bei ROSC rasch (≈ 5 s) */
+  private updateEtco2(t: number) {
+    const target = this.etco2Target();
+    if (this.etco2Level === null || t < this.etco2At) { this.etco2Level = target; this.etco2At = t; return; }
+    const dt = Math.min(5, t - this.etco2At);
+    this.etco2At = t;
+    const tau = target < this.etco2Level ? 20 : 5;
+    this.etco2Level += (target - this.etco2Level) * (1 - Math.exp(-dt / tau));
+  }
+  /** aktuell abgeatmetes etCO2 in mmHg */
+  etco2(): number {
+    return this.state.rr <= 0 ? 0 : this.etco2Level ?? this.etco2Target();
+  }
+
   /** Kapnogramm in mmHg */
   co2(t: number): number {
     const s = this.state;
     if (s.rr <= 0) return 0;
     const period = 60 / s.rr;
     const x = (t % period) / period;
-    const e = s.etco2;
+    const e = this.etco2();
     if (x < 0.42) return 0;
     if (x < 0.48) return e * 0.85 * ((x - 0.42) / 0.06);
     if (x < 0.86) return e * (0.85 + 0.15 * ((x - 0.48) / 0.38));
@@ -409,7 +522,7 @@ export class Physiology {
 
   detectedRate(t: number, windowS = 8, perfusingOnly = false): number | null {
     const s = this.state;
-    if (perfusingOnly && !rhythmDef(s.rhythm).organized) return 0;
+    if (perfusingOnly && !this.circulation()) return 0;
     if (s.rhythm === 'VF') return Math.round(4.8 * 60 * 0.85); // Flimmerwellen-Zählung
     const bs = this.beatsBetween(t - windowS, t).filter((b) => b.kind !== 'Pblocked' && (!perfusingOnly || b.perfusing));
     if (bs.length < 2) return bs.length === 0 ? 0 : null;

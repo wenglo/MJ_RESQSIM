@@ -11,7 +11,13 @@ export type FieldKind =
   | { k: 'action' };
 
 export interface FieldDef { id: string; label: string; kind: FieldKind; def: string | number | boolean | null }
-export interface GroupDef { title: string; locked?: boolean; col: number; fields: FieldDef[] }
+export interface GroupDef {
+  title: string; locked?: boolean; col: number; fields: FieldDef[];
+  /** Schlüsselraum der Felder, wenn die Gruppe in mehreren Dialogen erscheint (sonst die Dialog-ID) */
+  ns?: string;
+  /** lizenzpflichtige Option: ohne Lizenz grau mit ✕ (GAN Bild 7-10, „HES Pro“) */
+  license?: 'hesPro' | 'glasgowFull';
+}
 export interface TabDef { label: string; groups: GroupDef[] }
 export interface DialogDef { id: string; title: string; tabs: TabDef[]; source: string; layout?: 'limits' | 'views' | 'list' }
 
@@ -20,6 +26,19 @@ const en = (id: string, label: string, options: string[], def: string): FieldDef
 const num = (id: string, label: string, min: number, max: number, step: number, def: number | null, unit?: string, extra: Partial<{ decimals: number; allowOff: boolean }> = {}): FieldDef => ({ id, label, kind: { k: 'num', min, max, step, unit, ...extra }, def });
 
 const SPEED_ECG = ['12,5 mm/s', '25 mm/s', '50 mm/s'];
+
+/** Druckereinstellungen R-EKG (GAN Bild 7-10, Tabelle 7-5): Reiter „R-EKG“ der Drucker-Dialoge */
+const REKG_PRINT: GroupDef[] = [
+  { title: 'Format', col: 0, ns: 'Drucker.R-EKG', fields: [
+    chk('ecg12', '12-Kanal-EKG', true), chk('rep', 'Rep. Schlag', true), chk('info', 'Allgemeine Info', true),
+    en('speed', 'Geschw.', ['25 mm/s', '50 mm/s'], '50 mm/s'), en('format', 'EKG-Format', ['2x6', '4x3'], '2x6'),
+    en('dur', 'Dauer', ['3 s', '4 s', '5 s', '6 s', '7 s', '8 s', '9 s', '10 s'], '5 s'), en('view', 'Ansicht', ['klassisch', 'Cabrera'], 'klassisch'),
+    chk('copy2', 'Zweitausdruck', false),
+  ] },
+  { title: 'HES Pro', col: 1, ns: 'Drucker.R-EKG', license: 'hesPro', fields: [chk('hesTable', 'Messtabelle', true), chk('hesProposal', 'Vorschlag', true)] },
+  { title: 'Glasgow Full', col: 1, ns: 'Drucker.R-EKG', license: 'glasgowFull', fields: [chk('glasgowTable', 'Messtabelle', true)] },
+  { title: 'ECGmax/CEB', col: 2, ns: 'Drucker.R-EKG', fields: [chk('ecgmax', 'ECGmax', false), chk('ceb', 'CEB', false)] },
+];
 const TONES = ['Ton 1', 'Ton 2', 'Ton 3', 'Ton 4'];
 
 export const DIALOGS: DialogDef[] = [
@@ -73,7 +92,7 @@ export const DIALOGS: DialogDef[] = [
         { title: 'IBD', col: 2, fields: ['P1', 'P2', 'P3', 'P4'].map((l) => chk(l, l, false)) },
         { title: 'Einstellungen', col: 2, fields: [en('speed', 'Geschw.', ['6,25 mm/s', '12,5 mm/s', '25 mm/s', '50 mm/s'], '25 mm/s'), en('autoOff', 'AutoAus', ['Aus', '10 s', '20 s', '30 s', '60 s'], 'Aus'), chk('asScreen', 'Wie Bildschirm', true)] },
       ],
-    }, { label: 'Trend', groups: [] }, { label: 'R-EKG', groups: [] }],
+    }, { label: 'Trend', groups: [] }, { label: 'R-EKG', groups: REKG_PRINT }],
   },
   {
     id: 'Drucker.Trend', title: 'Drucker - Trend', source: 'GAN Bild 7-8 (S. 163)',
@@ -89,7 +108,7 @@ export const DIALOGS: DialogDef[] = [
         { title: 'Protokoll', col: 2, fields: [chk('table', 'Trendtabelle', true), chk('curve', 'Trendkurve', true)] },
         { title: 'Trends', col: 2, fields: [chk('asScreen', 'Wie Bildschirm', true), en('interval', 'Intervall', ['1 min', '5 min', '10 min', '15 min', '30 min'], '5 min'), en('mean', 'Mittelwert', ['10 s', '30 s', '60 s'], '60 s')] },
       ],
-    }, { label: 'R-EKG', groups: [] }],
+    }, { label: 'R-EKG', groups: REKG_PRINT }],
   },
   {
     id: 'EKG.Einstellungen', title: 'EKG - Einstellungen', source: 'GAN Bild 7-11 / 7-25 (S. 167, 183)',
@@ -135,7 +154,7 @@ export const DIALOGS: DialogDef[] = [
       label: 'Einst.', groups: [
         { title: 'Automatisch', locked: true, col: 0, fields: [num('interval', 'Intervall', 1, 60, 1, 5, 'min'), chk('active', 'Aktiv', false)] },
         { title: 'Anfangsmodus', col: 0, fields: [en('patient', 'Patient', ['Erw.', 'Kind', 'Neonat'], 'Erw.')] },
-        { title: 'Initialdruck', locked: true, col: 1, fields: [num('erw', 'Erw.', 120, 280, 10, 180, 'mmHg'), num('kind', 'Kind', 80, 170, 10, 120, 'mmHg'), num('neo', 'Neonat', 60, 140, 10, 90, 'mmHg')] },
+        { title: 'Initialdruck', locked: true, col: 1, fields: [num('erw', 'Erw.', 120, 280, 10, 160, 'mmHg'), num('kind', 'Kind', 80, 170, 10, 120, 'mmHg'), num('neo', 'Neonat', 60, 140, 10, 90, 'mmHg')] },
         { title: 'RMT', col: 1, fields: [chk('rmt', 'Aktiv', true)] },
       ],
     }],
@@ -159,7 +178,7 @@ export const DIALOGS: DialogDef[] = [
         { title: 'Auto Energie AED', locked: true, col: 1, fields: [num('aedErw', 'Erw.', 2, 200, 5, 200, 'J'), num('aedKind', 'Kind', 2, 200, 5, 50, 'J'), chk('aedLocked', 'Gesperrt', true)] },
         { title: 'Analyse AED', locked: true, col: 1, fields: [chk('autostart', 'Autostart', false)] },
         { title: 'Schock-Protokoll', locked: true, col: 1, fields: [chk('shockPrint', 'Aktiv', true)] },
-        { title: 'Hochladeton', locked: true, col: 2, fields: [chk('chargeToneAed', 'AED', false), chk('chargeToneMan', 'Man. Defi.', false)] },
+        { title: 'Hochladeton', locked: true, col: 2, fields: [chk('chargeToneAed', 'AED', true), chk('chargeToneMan', 'Man. Defi.', true)] /* Gerät Mattsee: Hochladeton an (Aufnahme) */ },
         { title: 'Aufzeichnung', locked: true, col: 2, fields: [chk('recAed', 'AED', false), chk('recMan', 'Man. Defi.', false)] },
         { title: 'Diskonn.-Signal', locked: true, col: 2, fields: [chk('disc', 'Aktiv', false), num('discVol', 'Lautstärke', 0, 10, 1, 7), en('discTone', 'Ton', TONES, 'Ton 1')] },
       ],
@@ -188,7 +207,7 @@ export const DIALOGS: DialogDef[] = [
         { title: 'System', locked: true, col: 0, fields: [en('lang', 'Sprache', ['Deutsch', 'Englisch'], 'Deutsch'), chk('dst', 'Autom. Sommerz.', false)] },
         { title: 'Bildschirm', col: 0, fields: [num('bright', 'Helligkeit', 1, 10, 1, 7), num('save', 'Sparbetrieb', 1, 10, 1, 3), en('saveAfter', 'Sparb. nach', ['1 min', '5 min', '10 min', 'Aus'], '5 min'), en('colors', 'Farben', ['Standard', 'Invertiert', 'Nacht'], 'Standard')] },
         { title: 'Manuelles Ereignis', locked: true, col: 1, fields: [chk('audio', 'Tonaufzeichnung', false), chk('shot', 'Screenshot', false)] },
-        { title: 'Zugriffsrecht', locked: true, col: 1, fields: [chk('manDefiPin', 'Man. Defi.', false), chk('pacerPin', 'Schrittm.', false)] },
+        { title: 'Zugriffsrecht', locked: true, col: 1, fields: [chk('manDefiPin', 'Man. Defi.', true), chk('pacerPin', 'Schrittm.', false)] },
         { title: 'Netzfilter', locked: true, col: 2, fields: [en('mains', 'Frequenz', ['50 Hz', '60 Hz'], '50 Hz')] },
       ],
     }],
@@ -251,8 +270,9 @@ export const VIEWS: ViewDef[] = [
   { name: 'Standard', layout: 'bottom', curves: ['II/DE', 'Pleth'], params: ['HF', 'SpO2', 'PP', 'NIBD'] },
   { name: 'Intensiv', layout: 'right', curves: ['II/DE', 'III', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'CO2', 'AF', 'NIBD', 'MAD', 'Uhrzeit', 'Stoppuhr'] },
 ];
-export const VIEW_DEFI: ViewDef = { name: 'Defibrillator', curves: ['II/DE', 'III'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] };
-export const VIEW_PACER: ViewDef = { name: 'Schrittmacher', curves: ['II/DE', 'CO2'], params: ['HF', 'SpO2', 'PP', 'NIBD', 'CO2'] };
+/** Defi-Modi (AED/Manuell): Foto Mattsee 2026-12 – DEauto, CO2, CPR; HF, SpO2, CO2, AF, CPR-Frequenz */
+export const VIEW_DEFI: ViewDef = { name: 'Defibrillator', curves: ['II/DE', 'CO2', 'CPR'], params: ['HF', 'SpO2', 'CO2', 'AF', 'CPR'] };
+export const VIEW_PACER: ViewDef = { name: 'Schrittmacher', curves: ['II/DE', 'Pleth', 'CO2'], params: ['HF', 'SpO2', 'PP', 'CO2', 'AF'] }; // Foto Mattsee
 
 /** Vorkonfigurierte Ereignisse (GAN Bild 7-24 S. 180, Beispielkonfiguration) */
 export const EVENTS_PRESET = ['Allgemein', 'Adrenalin', 'Intubation', 'O2', 'Sedierung', 'Bikarbonat', 'Morphin', 'Glukose'];
@@ -260,7 +280,12 @@ export const EVENTS_PRESET = ['Allgemein', 'Adrenalin', 'Intubation', 'O2', 'Sed
 export class ConfigStore {
   private v = new Map<string, string | number | boolean | null>();
   constructor() {
-    for (const d of DIALOGS) for (const t of d.tabs) for (const g of t.groups) for (const f of g.fields) this.v.set(`${d.id}.${f.id}`, f.def);
+    this.reset();
+  }
+  /** Werkseinstellungen (Konfiguration wie beim ersten Hochfahren) */
+  reset() {
+    this.v = new Map();
+    for (const d of DIALOGS) for (const t of d.tabs) for (const g of t.groups) for (const f of g.fields) this.v.set(`${g.ns ?? d.id}.${f.id}`, f.def);
   }
   get<T extends string | number | boolean | null>(key: string): T {
     return this.v.get(key) as T;

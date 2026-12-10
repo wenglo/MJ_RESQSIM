@@ -39,3 +39,5 @@ apps/resqsim-hub/data/
 apps/c3-device/dist-web/
 # Notebook mit Kamera-Zugangsdaten
 main.ipynb
+# Rohaufnahmen des Geräts (Quelle für public/voice): nicht committen
+/audio/

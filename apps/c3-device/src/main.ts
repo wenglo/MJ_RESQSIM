@@ -1,4 +1,4 @@
-import { ControlId, InputSource, Simulator } from '@resqsim/sim-core';
+import { ALARM_LED, ControlId, InputSource, Simulator } from '@resqsim/sim-core';
 import { applyCommand, Command, connect, snapshot, tickTrend } from './control';
 import { buildPanel } from './panel';
 import { FONTS } from './assets/fonts';
@@ -26,7 +26,12 @@ const ppi = Number(qs.get('ppi')) || 0;
 const wrap = document.getElementById('deviceWrap')!;
 /** Nur der Monitor, bildschirmfüllend. Testoberfläche zur Entwicklung: ?dev=1 */
 const devMode = qs.get('dev') === '1';
-if (!devMode) document.body.classList.add('kiosk');
+if (!devMode) {
+  document.body.classList.add('kiosk');
+  // iPadOS Safari ignoriert user-scalable=no: Zoom-Gesten (Pinch) auf dem Gerät unterbinden
+  for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 const printer = new PrinterView(wrap, () => dev, screen);
 
 // ───────── Schriften (DejaVu, eingebettet → offline und auf allen Geräten gleich) ─────────
@@ -67,15 +72,25 @@ window.addEventListener('resize', layout);
 
 const down = (control: ControlId, source: InputSource) => { audio.unlock(); sim.feed({ kind: 'down', control, t: now(), source }); };
 const up = (control: ControlId, source: InputSource) => sim.feed({ kind: 'up', control, t: now(), source });
+/** Drehrad: 16 Rasten pro Umdrehung (am Originalgerät gezählt) */
+const DETENTS = 16;
+const DETENT_RAD = (2 * Math.PI) / DETENTS;
 let rot = 0;
 function rotate(delta: number, source: InputSource) {
   audio.unlock();
   sim.feed({ kind: 'rotate', delta, t: now(), source });
-  rot += delta * 15;
+  if (dev.s.power === 'on') audio.click(); // Rastklick (mechanisch, Aufnahme Drehrad)
+  rot += delta * (360 / DETENTS); // Mulde springt rastend weiter
   setWheelAngle(svg, rot);
+  if (source === 'touch') navigator.vibrate?.(4); // spürbares Einrasten, wo unterstützt
 }
 
 function bindFront() {
+  // iPadOS/Safari: ohne das bricht das System einen langen Fingerdruck (Lupe, Textauswahl, Kontextmenü) nach ca. 0,5 s
+  // mit pointercancel ab – die Taste galt dann als losgelassen, ein Langdruck (Einsatz, Ereignis, Alarm, Drucken …) war unmöglich
+  svg.addEventListener('touchstart', (e) => { if ((e.target as Element).closest('.key')) e.preventDefault(); }, { passive: false });
+  svg.style.touchAction = 'none';
+  svg.style.setProperty('-webkit-touch-callout', 'none');
   svg.querySelectorAll<SVGGElement>('.key').forEach((g) => {
     const c = g.dataset.control as ControlId;
     if (c === 'ENC') return;
@@ -123,8 +138,14 @@ function bindFront() {
     let da = a - lastAng;
     if (da > Math.PI) da -= 2 * Math.PI;
     if (da < -Math.PI) da += 2 * Math.PI;
-    const step = Math.PI / 10; // 20 Rasten/Umdrehung (ANNAHME, V-ENC-01)
-    if (Math.abs(da) >= step) { rotate(Math.sign(da), e.pointerType === 'touch' ? 'touch' : 'mouse'); lastAng = a; moved = true; }
+    // je volle Raste (22,5°) ein Schritt; Rest bleibt für die nächste Raste erhalten
+    while (Math.abs(da) >= DETENT_RAD) {
+      const dir = Math.sign(da);
+      rotate(dir, e.pointerType === 'touch' ? 'touch' : 'mouse');
+      lastAng += dir * DETENT_RAD;
+      da -= dir * DETENT_RAD;
+      moved = true;
+    }
   });
   wheel.addEventListener('pointerup', (e) => {
     if (!moved && lastAng !== null) {
@@ -232,6 +253,7 @@ if (devMode) buildDevTools();
 
 dev.log.onEvent((e) => {
   if (e.type === 'print') printer.add(String(e.data?.kind), String(e.data?.detail ?? ''), e.t);
+  if (e.type === 'print.stop' && e.data?.reason === 'user') printer.abort(e.t);
   for (const f of logLines) f(e);
 });
 
@@ -242,33 +264,52 @@ const link = connect('device', (m) => {
   if (typeof msg.peers === 'number') netStatus(`Verbunden · ${msg.peers} Instruktor-Gerät(e)`);
 }, (ok) => netStatus(ok ? 'Verbunden · warte auf Instruktor' : 'Kein Relay erreichbar (npm run dev?)'));
 setInterval(() => { link.send({ snapshot: snapshot(dev) }); refreshPanel(); }, 500);
+// Ausdrucke als Dokumente an die Instruktor-Geräte
+printer.onDocument = (doc) => { link.send({ printout: doc }); };
 
 // ───────── Hauptschleife ─────────
+/** Hauptschleife: ein Fehler in einem einzelnen Frame darf die Simulation nicht dauerhaft anhalten */
+let frameErrors = 0;
 function frame() {
+  try {
+    frameBody();
+  } catch (err) {
+    if (frameErrors++ < 5) console.error('Frame-Fehler', err);
+  }
+  requestAnimationFrame(frame);
+}
+
+function frameBody() {
   const t = now();
   sim.tick(t);
   tickTrend(dev, t);
   for (const c of dev.cues.splice(0)) audio.play(c);
-  audio.sync({ ready: dev.s.power === 'on' && dev.s.defi.phase === 'ready', charging: dev.s.defi.phase === 'charging' });
+  audio.sync({
+    ready: dev.s.power === 'on' && dev.s.defi.phase === 'ready',
+    charging: dev.s.power === 'on' && dev.isCharging() && !!dev.cfg.get(dev.s.mode === 'aed' ? 'Defi.Einstellungen.chargeToneAed' : 'Defi.Einstellungen.chargeToneMan'),
+    pumping: dev.s.power === 'on' && dev.monitor.nibd.phase === 'inflating',
+    pumpLevel: dev.monitor.nibd.initial > 0 ? dev.monitor.nibd.cuff / dev.monitor.nibd.initial : 0,
+    printing: dev.s.power !== 'off' && printer.feeding(),
+  });
   renderer.draw(t);
   printer.tick(t);
+  dev.printerBusy = printer.busy();
   // Drehrad-Alarmleuchte und Status-LED (GAN S. 30, Tab. A-12)
   const top = dev.alarms.topActive();
   let led = 'none';
   if (top && dev.s.power === 'on') {
-    const hz = top.priority === 'high' ? 2 : top.priority === 'medium' ? 0.5 : 0;
-    const on = hz === 0 || (t / 1000 * hz) % 1 < 0.4;
-    led = on ? (top.priority === 'high' ? '#ff1010' : top.priority === 'medium' ? '#ffd000' : '#30e0e0') : 'none';
+    const l = ALARM_LED[top.priority];
+    led = t % l.periodMs < l.onMs ? l.color : 'none';
   }
   setLights(svg, {
     wheel: led === 'none' ? null : led,
     state: dev.s.power !== 'off' ? 'green' : null,
     mains: dev.s.modules.mains ? 'green' : null,
   });
-  requestAnimationFrame(frame);
 }
 
 (window as unknown as { __sim: Simulator }).__sim = sim; // für automatisierte Tests
+(window as unknown as { __printer: PrinterView }).__printer = printer; // für automatisierte Tests (Ausdrucke)
 loadFonts().finally(() => {
   layout();
   requestAnimationFrame(frame);

@@ -1,6 +1,6 @@
 # OPEN_QUESTIONS – offene Verifikationspunkte und fehlende Referenzen
 
-Stand: 2026-12-08. **Blocker** = blockiert die Festlegung des Referenzgeräts bzw. Phase 1.2.
+Stand: 2026-12-10. **Blocker** = blockiert die Festlegung des Referenzgeräts bzw. Phase 1.2.
 
 ## A. Referenzgerät identifizieren (Blocker)
 
@@ -36,7 +36,7 @@ Stand: 2026-12-08. **Blocker** = blockiert die Festlegung des Referenzgeräts bz
 | V-MENU-03 | Unterscheiden sich die Menüs zwischen STANDARD und BETREIBER? |
 | V-SK-01 | Belegung des 7. Softkeys im Monitormodus; exakte Softkey-Positionen in AED/Manuell/Pacer |
 | V-BOOT-01 | Dauer und Bildfolge des Hochfahrens; Unterschied beim Start über AED/Manuell |
-| V-ENC-01 | Rastenzahl pro Umdrehung, Beschleunigung, Wertegrenzen (Anschlag oder Umlauf?) |
+| V-ENC-01 | ~~Rastenzahl pro Umdrehung~~ (geklärt: 16 Rasten, 2026-12-09), Beschleunigung, Wertegrenzen (Anschlag oder Umlauf?) |
 | V-AED-01 | Exakte Abfolge und Timing von Analyse-, Lade- und Schockansagen; Verhalten bei Elektroden lose |
 | V-ALARM-01 | Abfolge der 10 Impulse beim Hochprioritätsalarm (Tonfolge 523/659/784/1047 Hz → Muster) |
 | V-WAVE-01 | Sweep-Darstellung: löschender Balken oder Scrollen? Breite der Löschlücke? |
@@ -47,10 +47,10 @@ Stand: 2026-12-08. **Blocker** = blockiert die Festlegung des Referenzgeräts bz
 |---|---|---|
 | Q-010 | Kurzanleitung vs. GAN: Langdruck „Einsatz“ / „Drucken“ – Layout der KA prüfen | Markus/Jakob am Gerät |
 | Q-012 | Darstellung „exakt mm“ vs. „ganzzahliges Pixelraster“ – was ist wichtiger? | Auftraggeber |
-| Q-013 | Rastenzahl des Original-Drehrads (für Encoder-Auswahl) | am Gerät zählen |
+| Q-013 | ~~Rastenzahl des Original-Drehrads~~ geklärt: 16 Rasten pro Umdrehung (2026-12-09) | erledigt |
 | Q-020 | Telemetrie, webMessage, Bluetooth-Geräte, KVK, ECGmax außerhalb des Referenzumfangs? (Menüs sichtbar, Funktion „nicht verbunden“) | Auftraggeber |
 | Q-021 | Sind Ruhe-EKG-Interpretation (Glasgow / corpuls ACS) und deren Texte im Umfang? Die Interpretation ist Herstellersoftware → nur szenariogesteuerte, vorab definierte Befundtexte | Auftraggeber |
 | Q-030 | Freigabe der Architektur (TypeScript-Monorepo, Canvas 640 × 480, Node-Server) | Markus & Jakob |
-| Q-031 | **Umfang der Herstellerfreigabe schriftlich:** Grafiken, Logo, Fonts, Audio, Sprachansagen, Nutzung der GAN-Inhalte. Darf das Repo öffentlich sein? | Dienststelle ↔ GS corpuls |
+| Q-031 | ~~Herstellerfreigabe für Logo und Schrift~~ geklärt (2026-12-10): Freigabe des Herstellers, die Schrift 1:1 nachzubauen bzw. eine sehr ähnliche zu verwenden; corpuls-Logo und Wortmarke „corpuls³“ liegen deshalb im Repo (`apps/c3-device/src/assets/`). Noch offen: schriftliche Ablage der Freigabe, Umfang für Audio/Sprachansagen und GAN-Inhalte, öffentliches Repo (Q-032) | teilweise erledigt |
 | Q-032 | Ist das GitHub-Repo `wenglo/MJ_RESQSIM` öffentlich? Falls ja: Referenzmaterial strikt außerhalb halten | Markus |
 | Q-033 | Ist das Mattseer Gerät für Referenzaufnahmen außer Dienst verfügbar (Demo-Modus, BETREIBER-Login)? Gibt es einen corpuls simulator / eine Testbox? | Dienststellenleitung |

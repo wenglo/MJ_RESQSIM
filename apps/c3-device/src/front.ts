@@ -14,6 +14,8 @@
  * ohne `face` nur die Bedienelemente auf Schwarz.
  */
 import type { ControlId } from '@resqsim/sim-core';
+import logoUrl from './assets/corpuls-logo.webp';
+import wordmarkUrl from './assets/corpuls-wordmark.webp';
 
 /** mm je Referenzpixel */
 export const MM_PER_U = 171 / 861;
@@ -27,10 +29,14 @@ export const LEDS = { mains: { cx: 1137.5, cy: 193, r: 5.5 }, state: { cx: 1137.
  * bis unter die rechte Displaykante; Referenzgrafik zeigte nur x 401–787). Papier 106 mm = 534 u.
  * Papier tritt unterhalb der Zähne aus; Papierbreite im Schacht 360 u (Original-Papier 106 mm, Tab. A-15 –
  * die Grafik zeigt den Schacht schmaler, Ausdruck wird auf die Schachtbreite skaliert).
+ * Lage nach frontalem Herstellerfoto (corpuls-3-a-rd-03): Schacht ganz unten (x 226–892), darüber das corpuls-Logo
+ * links der Drucken-Taste, beide auf einer Höhe.
  */
-export const PRINTER = { x: 266, y: 1019, w: 622, h: 33, paperX: 310, paperW: 534, paperY: 1030 };
+export const PRINTER = { x: 226, y: 1080, w: 666, h: 33, paperX: 292, paperW: 534, paperY: 1091 };
+/** corpuls-Logo über dem Druckerschacht (Frontfoto; Seitenverhältnis der Vorlage 3840 × 817) */
+export const LOGO = { w: 215, h: 215 * 817 / 3840, cx: 560, cy: 1037 }; // dicht unter den Softkeys (Rückmeldung)
 /** sichtbarer Ausschnitt ohne Außengehäuse (inkl. Druckerschacht und Platz für das austretende Papier) */
-const VIEW = { x: 25, y: 176, w: 1178, h: 964 };
+const VIEW = { x: 25, y: 176, w: 1178, h: 985 }; // unten Platz für das austretende Papier
 
 type Style = 'dark' | 'red' | 'power' | 'print';
 type Band = 'top' | 'bottom';
@@ -45,7 +51,7 @@ const STYLE: Record<Style, { body: string; band: string; edgeTop: string; edgeBo
   dark: { body: '#232526', band: '#3d4041', edgeTop: '#141516', edgeBot: '#0c0d0e', text: '#f4f4f4' },
   red: { body: '#c4080e', band: '#d9464b', edgeTop: '#a50509', edgeBot: '#8e0407', text: '#ffffff' },
   power: { body: '#119a3c', band: '#45b96a', edgeTop: '#0b8530', edgeBot: '#086e27', text: '#ffffff' },
-  print: { body: '#c6c5c3', band: '#dddcda', edgeTop: '#a9a8a6', edgeBot: '#979694', text: '#55585a' },
+  print: { body: '#c6c5c3', band: '#dddcda', edgeTop: '#a9a8a6', edgeBot: '#979694', text: '#ffffff' }, // Symbol weiß (Tastenbild)
 };
 /** Frontplatte nach Foto: gebrochenes Weiß, Mulden hinter den Tasten neutralgrau */
 const FACE = { plate: '#ebebe9', recess: '#a6a5a3', strip: '#fafafa', frame: '#4a4c4d', digit: '#c0141c', mark: '#fafafa' };
@@ -67,7 +73,7 @@ export const KEYS: KeyDef[] = [
   key('BACK', 1080, 792, 46, 40, 'dark', 'top', undefined, undefined, 'back'),
   key('EINSATZ', 958, 858, 70, 40, 'dark', 'top', 'Browser', 'Einsatz'),
   key('HOME', 1080, 858, 46, 40, 'dark', 'top', undefined, undefined, 'home'),
-  key('PRINT', 958, 968, 70, 39, 'print', 'top', undefined, undefined, 'print'),
+  key('PRINT', 958, 1018, 70, 39, 'print', 'top', undefined, undefined, 'print'), // unter dem Tastenfeld, auf Höhe des Logos (Frontfoto)
   ...([1, 2, 3, 4, 5, 6, 7] as const).map((n) => key(`SK${n}` as ControlId, 44 + (n - 1) * 128, 930, 75, 39, 'dark', 'top')),
 ];
 
@@ -103,14 +109,28 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
   // ── Verläufe und Strukturen ──
   const defs = el('defs', {});
   defs.innerHTML = `
-    <radialGradient id="gKnob" cx="0.64" cy="0.3" r="0.82">
-      <stop offset="0" stop-color="#fdfdfd"/><stop offset="0.5" stop-color="#f6f6f6"/>
-      <stop offset="0.82" stop-color="#e9e9e9"/><stop offset="0.96" stop-color="#d9d9d9"/><stop offset="1" stop-color="#c6c6c6"/>
+    <!-- Drehrad nach oben gewölbt (Kuppel): Licht von oben links, zum Rand hin abfallend, unten dunkler -->
+    <radialGradient id="gKnob" cx="0.5" cy="0.5" r="0.5" fx="0.4" fy="0.3">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#f8f8f8"/><stop offset="0.65" stop-color="#ebebeb"/>
+      <stop offset="0.85" stop-color="#d6d6d6"/><stop offset="0.96" stop-color="#bebebe"/><stop offset="1" stop-color="#a9a9a9"/>
     </radialGradient>
+    <linearGradient id="gKnobShade" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.16"/>
+    </linearGradient>
+    <radialGradient id="gKnobGloss" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.95"/><stop offset="0.6" stop-color="#fff" stop-opacity="0.35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="fWheelShadow" x="-0.3" y="-0.3" width="1.6" height="1.6">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+    <filter id="fKnobLift" x="-0.2" y="-0.2" width="1.4" height="1.4">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#000" flood-opacity="0.38"/>
+    </filter>
     <linearGradient id="gBezel" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f6f6f5"/><stop offset="0.5" stop-color="#e3e3e1"/><stop offset="1" stop-color="#d8d8d6"/>
     </linearGradient>
-    <linearGradient id="gDimple" x1="0.15" y1="0.1" x2="0.85" y2="0.9">
+    <linearGradient id="gDimple" x1="0.5" y1="0" x2="0.5" y2="1">
       <stop offset="0" stop-color="#c9c9c9"/><stop offset="0.35" stop-color="#dcdcdc"/><stop offset="0.75" stop-color="#ececec"/><stop offset="1" stop-color="#f4f4f4"/>
     </linearGradient>
     <linearGradient id="gShock" x1="0" y1="0" x2="0" y2="1">
@@ -141,7 +161,10 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
 
   // ── Hintergrund: schwarz (Gehäuse aus 3D-Druck) bzw. Frontplatte ──
   el('rect', { x: VIEW.x - 2000, y: VIEW.y - 2000, width: VIEW.w + 4000, height: VIEW.h + 4000, fill: o.face ? FACE.plate : '#000' });
-  if (o.face) buildFace(el);
+  if (o.face) {
+    buildFace(el);
+    el('image', { href: logoUrl, x: LOGO.cx - LOGO.w / 2, y: LOGO.cy - LOGO.h / 2, width: LOGO.w, height: LOGO.h, preserveAspectRatio: 'xMidYMid meet', 'pointer-events': 'none' });
+  }
 
   // ── Druckerschacht mit Abreißkante (Papier-Canvas liegt darüber, beginnt unter den Zähnen) ──
   const P = PRINTER;
@@ -183,30 +206,41 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
   el('circle', { cx: SHOCK.cx, cy: SHOCK.cy, r: SHOCK.rim, fill: '#fbfdfd' }, sg);
   el('circle', { cx: SHOCK.cx, cy: SHOCK.cy, r: SHOCK.r, fill: '#9a0610' }, sg);
   el('circle', { class: 'body', cx: SHOCK.cx, cy: SHOCK.cy, r: SHOCK.r - 1.3, fill: 'url(#gShock)' }, sg);
-  // Herz: Breite 54 u (x 1016–1070), Bögen oben y ≈ 424, Spitze y ≈ 471
-  const hx = SHOCK.cx, hy = SHOCK.cy;
+  // Herz mit Blitz nach Originalsymbol (Gebrauchsanweisung): breites weißes Herz, roter Zickzack-Blitz von rechts oben nach links unten.
+  // Koordinaten in Einheiten des Originals (Scheibenradius 82), skaliert auf den Tastenradius.
+  const hx = SHOCK.cx, hy = SHOCK.cy, k = (SHOCK.r - 1.3) / 82;
+  const hp = (x: number, y: number) => `${hx + x * k} ${hy + y * k}`;
   el('path', {
-    d: `M${hx} ${hy + 27.5} L${hx - 23.5} ${hy + 4} C${hx - 31} ${hy - 4} ${hx - 27} ${hy - 20} ${hx - 14} ${hy - 20.5}
-        C${hx - 7} ${hy - 20.5} ${hx - 2} ${hy - 16} ${hx} ${hy - 11.5} C${hx + 2} ${hy - 16} ${hx + 7} ${hy - 20.5} ${hx + 14} ${hy - 20.5}
-        C${hx + 27} ${hy - 20} ${hx + 31} ${hy - 4} ${hx + 23.5} ${hy + 4} Z`,
-    fill: '#f6fafb',
+    d: `M${hp(0, 63)} C${hp(-20, 45)} ${hp(-52, 20)} ${hp(-52, -12)} C${hp(-52, -32)} ${hp(-40, -43)} ${hp(-27, -43)}
+        C${hp(-14, -43)} ${hp(-4, -36)} ${hp(0, -27)} C${hp(4, -36)} ${hp(14, -43)} ${hp(27, -43)}
+        C${hp(40, -43)} ${hp(52, -32)} ${hp(52, -12)} C${hp(52, 20)} ${hp(20, 45)} ${hp(0, 63)} Z`,
+    fill: '#ffffff',
   }, sg);
-  el('path', { d: `M${hx + 3.5} ${hy - 14} H${hx + 13} L${hx + 7.5} ${hy + 1} H${hx + 17.5} L${hx - 1} ${hy + 23.5} L${hx + 2.5} ${hy + 8.5} H${hx - 8} Z`, fill: '#c4101a' }, sg);
+  const bolt: [number, number][] = [[9, -29], [28, -29], [11, 5], [24, 5], [-23, 47], [-9, 15], [-22, 15]];
+  el('path', { d: bolt.map(([x, y], i) => `${i ? 'L' : 'M'}${hp(x, y)}`).join(' ') + ' Z', fill: '#e2231a' }, sg);
 
   // ── Dreh-/Drückrad mit Alarmleuchte (Lichtring) ──
   const W = WHEEL;
   const wg = el('g', { class: 'key wheel', 'data-control': 'ENC', id: 'wheel' });
-  el('circle', { id: 'wheelRing', cx: W.cx, cy: W.cy, r: W.bezel, fill: 'url(#gBezel)' }, wg);
+  el('circle', { id: 'wheelRing', cx: W.cx, cy: W.cy, r: W.bezel, fill: 'url(#gBezel)', filter: 'url(#fWheelShadow)' }, wg);
   el('circle', { cx: W.cx, cy: W.cy, r: W.bezel - 0.8, fill: 'none', stroke: '#f0feff', 'stroke-width': 1.2, 'stroke-dasharray': '120 900', transform: `rotate(-40 ${W.cx} ${W.cy})`, opacity: 0.9 }, wg);
   el('circle', { cx: W.cx, cy: W.cy, r: W.bezel, fill: 'none', stroke: '#9e9d9b', 'stroke-width': 1.2 }, wg);
   el('circle', { cx: W.cx, cy: W.cy, r: W.rim + 0.5, fill: '#9c9c9a' }, wg);
   el('circle', { cx: W.cx, cy: W.cy, r: W.rim - 0.6, fill: '#c4c4c2' }, wg);
+  // Knopf hebt sich aus dem Ring (Schlagschatten in den Spalt), Kuppel mit Randabfall, Schatten unten, Glanzlicht oben
+  el('circle', { cx: W.cx, cy: W.cy, r: W.knob, fill: '#d0d0d0', filter: 'url(#fKnobLift)' }, wg);
   el('circle', { class: 'body', cx: W.cx, cy: W.cy, r: W.knob, fill: 'url(#gKnob)', filter: 'url(#fGrain)' }, wg);
+  el('circle', { cx: W.cx, cy: W.cy, r: W.knob, fill: 'url(#gKnobShade)', 'pointer-events': 'none' }, wg);
+  el('circle', { cx: W.cx, cy: W.cy, r: W.knob - 0.6, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.4, 'stroke-dasharray': `${W.knob * 2.2} ${W.knob * 10}`, transform: `rotate(-150 ${W.cx} ${W.cy})`, opacity: 0.5, 'pointer-events': 'none' }, wg); // Lichtkante oben
+  el('circle', { cx: W.cx, cy: W.cy, r: W.knob, fill: 'none', stroke: '#9a9a98', 'stroke-width': 0.9, 'pointer-events': 'none' }, wg);
+  // Mulde dreht mit; ihre Schattierung (Licht von oben) bleibt stehen → innere Gruppe wird gegengedreht
   const dg = el('g', { id: 'wheelDot' }, wg);
   const dx = W.cx + W.dimple.dx, dy = W.cy + W.dimple.dy;
-  el('circle', { cx: dx + 1.5, cy: dy + 1.5, r: W.dimple.r + 0.5, fill: '#ffffff', opacity: 0.9, filter: 'url(#fDimple)' }, dg);
-  el('circle', { cx: dx, cy: dy, r: W.dimple.r, fill: 'url(#gDimple)' }, dg);
-  el('circle', { cx: dx + 2.2, cy: dy + 2.2, r: W.dimple.r - 3.5, fill: '#e6e6e6', opacity: 0.8, filter: 'url(#fDimple)' }, dg);
+  const ds = el('g', { id: 'wheelDotShade' }, dg);
+  el('circle', { cx: dx, cy: dy + 1.6, r: W.dimple.r + 0.8, fill: '#ffffff', opacity: 0.95, filter: 'url(#fDimple)' }, ds); // helle Unterkante
+  el('circle', { cx: dx, cy: dy, r: W.dimple.r, fill: 'url(#gDimple)' }, ds);
+  el('circle', { cx: dx, cy: dy + 2.4, r: W.dimple.r - 3.5, fill: '#e9e9e9', opacity: 0.85, filter: 'url(#fDimple)' }, ds);
+  el('ellipse', { cx: W.cx - W.knob * 0.12, cy: W.cy - W.knob * 0.5, rx: W.knob * 0.5, ry: W.knob * 0.26, fill: 'url(#gKnobGloss)', 'pointer-events': 'none' }, wg); // Glanzlicht
   // Alarmleuchte: das ganze Drehrad leuchtet in der Alarmfarbe. „multiply“ färbt den weißen Knopf ein und lässt
   // Schattierung und Mulde sichtbar.
   el('circle', { id: 'wheelGlow', cx: W.cx, cy: W.cy, r: W.bezel, fill: 'none', 'pointer-events': 'none', style: 'mix-blend-mode:multiply' }, wg);
@@ -219,13 +253,20 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
 }
 
 /** Frontplatte ohne Außengehäuse (Farben/Flächen vermessen) */
-function buildFace(el: (tag: 'rect' | 'text' | 'path', a: Record<string, string | number>, p?: Element) => Element) {
+function buildFace(el: (tag: 'rect' | 'text' | 'path' | 'image', a: Record<string, string | number>, p?: Element) => Element) {
   const recess = FACE.recess;
   el('rect', { x: 19, y: 241, width: 207, height: 701, rx: 8, fill: recess });
   el('rect', { x: 19, y: 632, width: 892, height: 310, rx: 8, fill: recess });
   el('rect', { x: 932, y: 259, width: 223, height: 683, rx: 8, fill: recess });
   el('rect', { x: 932, y: 570, width: 46, height: 60, fill: FACE.plate }); // Steg links vom Drehrad
   el('rect', { x: SCREEN.x - 2, y: SCREEN.y - 2, width: SCREEN.w + 4, height: SCREEN.h + 4, fill: FACE.frame });
+  // Schriftzug „corpuls³“ über der rechten Displaykante: Wortmarke aus dem Herstellerlogo (Freigabe Hersteller),
+  // Lage und Größe vermessen am frontalen Foto corpuls-3-a-rd-03 (Oberlänge l bis Unterlänge p: y 229–254 u)
+  const BRAND = { x: 794, y: 229, w: 93.5, h: 93.5 * 351 / 1318 };
+  el('image', { href: wordmarkUrl, x: BRAND.x, y: BRAND.y, width: BRAND.w, height: BRAND.h, preserveAspectRatio: 'xMidYMid meet', 'pointer-events': 'none' });
+  // hochgestellte 3: kräftig wie die Wortmarke, Oberkante über der Oberlänge des „l“ (Foto: y 226–237 u)
+  const three = el('text', { x: BRAND.x + BRAND.w + 1.5, y: 237.5, fill: '#2b2e31', 'font-family': FONT, 'font-weight': 900, 'font-size': 15 });
+  three.textContent = '3';
   el('rect', { x: 1001, y: 267, width: 85, height: 190, rx: 11, fill: FACE.strip }); // weißes Defi-Feld
   for (const [n, y] of [['1', 319], ['2', 389]] as const) {
     const t = el('text', { x: 1043.5, y, 'text-anchor': 'middle', fill: FACE.digit, 'font-family': FONT, 'font-weight': 700, 'font-size': 23 });
@@ -235,23 +276,27 @@ function buildFace(el: (tag: 'rect' | 'text' | 'path', a: Record<string, string 
   for (let i = 0; i < 7; i++) el('rect', { x: 79 + i * 128, y: SCREEN.y + SCREEN.h + 4, width: 6, height: 11, rx: 1.5, fill: FACE.mark });
   // Netzstecker-Symbol neben der Netz-LED
   el('path', { d: 'M1067 189 h6 v-3.5 h4 a6.5 6.5 0 0 1 6.5 6.5 h7 v2 h-7 a6.5 6.5 0 0 1 -6.5 6.5 h-4 v-3.5 h-6 v-2 h6 v-4 h-6 z', fill: '#101214' });
-  const note = el('text', { x: 40, y: 1008, 'font-size': 11, fill: '#8a8a88', 'font-family': FONT });
-  note.textContent = 'MJ_RESQSIM · Ausbildungssimulation – kein Medizinprodukt';
 }
 
 type ElFn = (tag: 'path' | 'circle' | 'rect', a: Record<string, string | number>, p?: Element) => Element;
 function icon(el: ElFn, g: Element, kind: Icon, cx: number, cy: number, W: string) {
   const S = { fill: 'none', stroke: W, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
   switch (kind) {
-    case 'bell': // 16 × 17 u
-      el('path', { d: `M${cx - 8} ${cy + 6} C${cx - 5.5} ${cy + 4} ${cx - 5.5} ${cy + 1} ${cx - 5.5} ${cy - 2} C${cx - 5.5} ${cy - 6.5} ${cx - 3.5} ${cy - 8.5} ${cx} ${cy - 8.5} C${cx + 3.5} ${cy - 8.5} ${cx + 5.5} ${cy - 6.5} ${cx + 5.5} ${cy - 2} C${cx + 5.5} ${cy + 1} ${cx + 5.5} ${cy + 4} ${cx + 8} ${cy + 6} Z`, fill: W }, g);
-      el('circle', { cx, cy: cy - 9.3, r: 1.4, fill: W }, g);
-      el('path', { d: `M${cx - 2} ${cy + 6.5} A2 2 0 0 0 ${cx + 2} ${cy + 6.5} Z`, fill: W }, g);
+    case 'bell': {
+      // Glocke mit flacher, gerundeter Kuppe, leicht ausgestellter Krempe und Klöppel (Tastenbild Alarmtaste,
+      // 66 px Tastenkörper → u)
+      const k = 0.74, p = (x: number, y: number) => `${cx + (x - 38) * k} ${cy + (y - 36.5) * k}`;
+      el('path', { d: `M${p(23, 53.5)} L${p(23.5, 51.5)} C${p(26, 49)} ${p(27, 45)} ${p(27.5, 38)} L${p(28.5, 23)} C${p(29, 19)} ${p(31.5, 17)} ${p(35, 17)} L${p(41, 17)} C${p(44.5, 17)} ${p(47, 19)} ${p(47.5, 23)} L${p(48.5, 38)} C${p(49, 45)} ${p(50, 49)} ${p(52.5, 51.5)} L${p(53, 53.5)} Z`, fill: W }, g);
+      el('path', { d: `M${p(35, 53)} L${p(35.5, 56.5)} C${p(36, 58.3)} ${p(40, 58.3)} ${p(40.5, 56.5)} L${p(41, 53)} Z`, fill: W }, g);
       return;
-    case 'flag': // Fahne, Stab schräg
-      el('path', { ...S, d: `M${cx - 7.5} ${cy + 8} L${cx - 0.5} ${cy - 7}`, 'stroke-width': 2.6 }, g);
-      el('path', { d: `M${cx - 1.5} ${cy - 8.5} C${cx + 2} ${cy - 6} ${cx + 4.5} ${cy - 4.2} ${cx + 8.5} ${cy - 5.2} L${cx + 5} ${cy + 2.8} C${cx + 2} ${cy + 3} ${cx} ${cy + 1.2} ${cx - 2.5} ${cy - 0.2} Z`, fill: W }, g);
+    }
+    case 'flag': {
+      // Wimpel (Dreieck) an schräg stehendem Stab (Tastenbild Ereignistaste, 66 px Tastenkörper → u)
+      const k = 0.74, p = (x: number, y: number) => `${cx + (x - 36) * k} ${cy + (y - 36) * k}`;
+      el('path', { ...S, d: `M${p(22.8, 56)} L${p(29.8, 36.5)}`, 'stroke-width': 1.9 * k * 1.15, 'stroke-linecap': 'round' }, g);
+      el('path', { d: `M${p(34.2, 15)} L${p(48.3, 33.2)} L${p(29.3, 37.6)} Z`, fill: W, stroke: W, 'stroke-width': 0.6, 'stroke-linejoin': 'round' }, g);
       return;
+    }
     case 'power': {
       const r = 9.7, a = (40 * Math.PI) / 180;
       const x1 = cx - r * Math.sin(a), x2 = cx + r * Math.sin(a), y = cy + 0.5 - r * Math.cos(a);
@@ -263,22 +308,31 @@ function icon(el: ElFn, g: Element, kind: Icon, cx: number, cy: number, W: strin
       el('path', { ...S, d: `M${cx - 3} ${cy - 8} H${cx + 5.5} A6.5 6.5 0 0 1 ${cx + 5.5} ${cy + 5} H${cx - 10.5}`, 'stroke-width': 2.1 }, g);
       el('path', { ...S, d: `M${cx - 5.5} ${cy} L${cx - 10.5} ${cy + 5} L${cx - 5.5} ${cy + 10}`, 'stroke-width': 2.1 }, g);
       return;
-    case 'home':
-      el('path', { d: `M${cx} ${cy - 10} L${cx + 11} ${cy + 0.5} H${cx + 7.8} V${cy + 9.5} H${cx + 2.6} V${cy + 3.5} H${cx - 2.6} V${cy + 9.5} H${cx - 7.8} V${cy + 0.5} H${cx - 11} Z`, fill: W }, g);
+    case 'home': {
+      // Haus mit Tür, rechts unten kleiner Schlüssel (Tastenbild Hometaste, 131 px Tastenkörper → u)
+      const k = 0.34, p = (x: number, y: number) => `${cx + (x - 76.5) * k} ${cy + (y - 71.5) * k}`;
+      el('path', { d: `M${p(76, 29)} L${p(115, 58)} L${p(102, 58)} L${p(102, 97)} L${p(93, 97)} L${p(93, 73)} L${p(76, 73)} L${p(76, 97)} L${p(50, 97)} L${p(50, 58)} L${p(36, 58)} Z`, fill: W }, g);
+      el('circle', { cx: cx + (96 - 76.5) * k, cy: cy + (115 - 71.5) * k, r: 1.6, fill: 'none', stroke: W, 'stroke-width': 0.8 }, g);
+      el('path', { ...S, d: `M${p(101, 115)} L${p(124, 115)} M${p(113, 115)} L${p(113, 124)} M${p(124, 115)} L${p(124, 124)}`, 'stroke-width': 0.8, 'stroke-linecap': 'butt' }, g);
       return;
-    case 'print':
-      el('path', { d: `M${cx - 6.5} ${cy - 10.5} H${cx + 3} L${cx + 7} ${cy - 6.5} V${cy - 3} H${cx - 6.5} Z`, fill: W }, g);
-      el('path', { d: `M${cx + 3} ${cy - 10.5} V${cy - 6.5} H${cx + 7}`, fill: 'none', stroke: STYLE.print.body, 'stroke-width': 0.9 }, g);
-      el('rect', { x: cx - 12.5, y: cy - 3.5, width: 25, height: 10, rx: 2.5, fill: W }, g);
-      el('rect', { x: cx - 7.5, y: cy + 3.5, width: 15, height: 7, rx: 0.8, fill: W }, g);
-      el('rect', { x: cx - 6.5, y: cy + 3, width: 13, height: 1.4, fill: STYLE.print.body }, g);
+    }
+    case 'print': {
+      // Drucker von vorn mit eingelegtem Blatt (3 Zeilen), weiß (Tastenbild Druckertaste, 102 px Tastenkörper → u)
+      const k = 0.69, x = (v: number) => cx + (v - 54) * k, y = (v: number) => cy + (v - 29.5) * k;
+      el('rect', { x: x(34), y: y(28), width: 42 * k, height: 17 * k, rx: 0.8, fill: W }, g); // Gehäuse
+      el('rect', { x: x(45), y: y(15), width: 21 * k, height: 20 * k, fill: W }, g); // Blatt (Rand)
+      el('rect', { x: x(47), y: y(17), width: 17 * k, height: 17 * k, fill: STYLE.print.body }, g);
+      for (const ly of [21.5, 27, 32]) el('rect', { x: x(48), y: y(ly - 0.6), width: 15 * k, height: 1.2 * k, fill: W }, g);
       return;
+    }
   }
 }
 
 /** Drehrad-Stellung (Mulde dreht mit) */
 export function setWheelAngle(svg: SVGSVGElement, deg: number) {
   svg.querySelector('#wheelDot')?.setAttribute('transform', `rotate(${deg} ${WHEEL.cx} ${WHEEL.cy})`);
+  // Schattierung der Mulde zeigt immer nach oben (feste Lichtquelle)
+  svg.querySelector('#wheelDotShade')?.setAttribute('transform', `rotate(${-deg} ${WHEEL.cx + WHEEL.dimple.dx} ${WHEEL.cy + WHEEL.dimple.dy})`);
 }
 
 /** LEDs: Farbe oder null = aus; Drehrad-Lichtring: Alarmfarbe oder null */

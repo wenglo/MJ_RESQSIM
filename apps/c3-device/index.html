@@ -5,17 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>MJ_RESQSIM – corpuls3 Simulation</title>
   <style>
     * { box-sizing: border-box; }
+    /* Symbolzeichen (⚠, ✕ …) als Schrift, nicht als buntes Emoji (Safari/iPadOS, Chrome) */
+    html { font-variant-emoji: text; }
     html, body { margin: 0; min-height: 100%; background: #2b2f33; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #e8e8e8; overscroll-behavior: none; }
     body { display: flex; gap: 16px; padding: 16px; align-items: flex-start; justify-content: center; flex-wrap: wrap; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
     #deviceWrap { position: relative; flex: 0 1 auto; }
     #front { display: block; width: min(calc(100vw - 400px), 1180px); min-width: 560px; height: auto; }
     /* Tablet-Betrieb (?panel=0): nur Bedienelemente, schwarz, bildschirmfüllend – Gehäuse kommt aus dem 3D-Druck */
-    body.kiosk { background: #000; padding: 0; overflow: hidden; }
-    body.kiosk #deviceWrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-    body.kiosk #front { width: 100%; height: 100%; min-width: 0; }
+    /* iPad (11", 2025, A16: 1180 × 820 pt quer): ganze Fläche nutzen, Ränder des Home-Indikators frei lassen,
+       keine Lupe/Kontextmenü bei langem Druck, kein Scrollen/Zoomen durch Gesten auf der Front */
+    body.kiosk { background: #000; padding: 0; overflow: hidden; height: 100dvh; -webkit-touch-callout: none; }
+    body.kiosk #deviceWrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    body.kiosk #front { width: 100%; height: 100%; min-width: 0; touch-action: none; }
     #screen, #refOverlay { position: absolute; image-rendering: pixelated; image-rendering: crisp-edges; }
     #screen { background: #000; }
     #refOverlay { opacity: .5; pointer-events: none; }

@@ -11,6 +11,7 @@
 import { DEFAULT_PATIENT, Physiology, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { PatientState, RhythmId } from '@resqsim/sim-core';
 import { Command, connect, DeviceEvent, Snapshot } from './control';
+import { paperPdf } from './pdf';
 
 type P = PatientState;
 type NumKey = { [K in keyof P]: P[K] extends number ? K : never }[keyof P];
@@ -143,8 +144,19 @@ function setDraft<K extends keyof P>(k: K, v: P[K]) {
 }
 const current = (): P => ({ ...base(), ...draft });
 
+/** Ausdrucke des Geräts als Dokumente (neuester zuerst) */
+/** paperMm: Papierbreite des Streifens (Bildhöhe) – Maßstab für die PDF */
+type PrintDoc = { id: string; title: string; kind: string; at: number; image: string; paperMm?: number };
+let docs: PrintDoc[] = [];
+let docsSeen = 0;
 const link = connect('instructor', (m) => {
-  const msg = m as { snapshot?: Snapshot };
+  const msg = m as { snapshot?: Snapshot; printout?: PrintDoc; printouts?: PrintDoc[] };
+  const incoming = msg.printouts ?? (msg.printout ? [msg.printout] : []);
+  if (incoming.length) {
+    for (const d of incoming) if (!docs.some((x) => x.id === d.id)) docs.push(d);
+    docs.sort((a, b) => b.at - a.at);
+    refresh();
+  }
   if (!msg.snapshot) return;
   snap = msg.snapshot;
   deviceSeen = Date.now();
@@ -481,7 +493,30 @@ const rBody = h('div', { id: 'rightBody' });
 const rPages: Record<string, HTMLElement> = {};
 const rBtns: Record<string, HTMLButtonElement> = {};
 const setRTab = (t: string) => { for (const [k, p] of Object.entries(rPages)) p.hidden = k !== t; for (const [k, b] of Object.entries(rBtns)) b.classList.toggle('on', k === t); };
-for (const [id, label] of [['ev', 'Ereignisse'], ['sen', 'Sensoren'], ['dev', 'Gerät']] as const) { rBtns[id] = btn(label, '', () => setRTab(id)) as HTMLButtonElement; rTabs.appendChild(rBtns[id]); }
+for (const [id, label] of [['ev', 'Ereignisse'], ['sen', 'Sensoren'], ['dev', 'Gerät'], ['pr', 'Ausdrucke']] as const) { rBtns[id] = btn(label, '', () => { setRTab(id); if (id === 'pr') { docsSeen = docs.length; refresh(); } }) as HTMLButtonElement; rTabs.appendChild(rBtns[id]); }
+const docBadge = h('span', { class: 'badge' });
+rBtns.pr.appendChild(docBadge);
+
+// Ausdrucke: jeder abgerissene Ausdruck des Geräts als Dokument (ansehen, herunterladen)
+const docList = h('div', { class: 'feed docs' });
+rPages.pr = docList;
+let docKey = '';
+refreshers.push(() => {
+  if (!rPages.pr.hidden) docsSeen = docs.length;
+  const n = docs.length - docsSeen;
+  docBadge.textContent = n > 0 ? String(n) : '';
+  docBadge.style.display = n > 0 ? '' : 'none';
+  const key = docs.map((d) => d.id).join('|');
+  if (key === docKey) return;
+  docKey = key;
+  docList.innerHTML = '';
+  if (!docs.length) { docList.appendChild(h('div', { class: 'empty' }, 'Noch keine Ausdrucke. Protokoll, Schockprotokoll, R-EKG, Echtzeitausdruck und Screenshots des Geräts erscheinen hier als Dokumente.')); return; }
+  for (const d of docs) {
+    const row = btn('', 'ev doc', () => openDoc(d));
+    row.append(h('time', {}, new Date(d.at).toLocaleTimeString('de-AT')), h('span', {}, h('b', {}, d.title), h('img', { src: d.image, alt: '' })));
+    docList.appendChild(row);
+  }
+});
 
 // Ereignisse
 const feed = h('div', { class: 'feed' });
@@ -513,14 +548,15 @@ const seg = (parent: HTMLElement, label: string, opts: [string, string][], get: 
 };
 const sen = h('div', {});
 seg(sen, 'Therapieelektroden', [['none', 'keine'], ['corpatch', 'Klebe-Pads'], ['paddles', 'Paddles']], (s) => s.sensors.pads, (v) => ({ t: 'sensors', p: { pads: v as 'none' } }));
-sw(sen, 'Pad-Hautkontakt in Ordnung', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }));
+sw(sen, 'Pads angelegt (Hautkontakt)', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }));
 sw(sen, 'EKG-Kabel 4-polig', (s) => s.sensors.ecg4, (v) => ({ t: 'sensors', p: { ecg4: v } }));
 sw(sen, 'Elektrode RA lose', (s) => s.sensors.electrodesOff.includes('RA'), (v) => ({ t: 'sensors', p: { electrodesOff: v ? ['RA'] : [] } }));
 sw(sen, 'EKG-Kabel 6-polig (V1–V6)', (s) => s.sensors.ecg6, (v) => ({ t: 'sensors', p: { ecg6: v } }));
 sw(sen, 'SpO₂-Sensor', (s) => s.sensors.spo2, (v) => ({ t: 'sensors', p: { spo2: v } }));
 sw(sen, 'CO₂-Sensor', (s) => s.sensors.co2, (v) => ({ t: 'sensors', p: { co2: v } }));
-sw(sen, 'NIBD-Manschette', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }));
+sw(sen, 'NIBD-Manschette angelegt', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }));
 sw(sen, 'Temperatursonden T1/T2', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v, temp2: v } }));
+sw(sen, 'CPR-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }));
 rPages.sen = sen;
 
 // Gerät
@@ -530,6 +566,7 @@ seg(devp, 'Patientenbox', links, (s) => s.modules.pbox, (v) => ({ t: 'modules', 
 seg(devp, 'Defibrillator-Modul', links, (s) => s.modules.defi, (v) => ({ t: 'modules', p: { defi: v as 'ir' } }));
 sw(devp, 'Netzbetrieb', (s) => s.modules.mains, (v) => ({ t: 'modules', p: { mains: v } }));
 sw(devp, 'Druckerpapier eingelegt', (s) => s.paper, (v) => ({ t: 'paper', v }));
+seg(devp, 'R-EKG-Interpretation (Lizenz)', [['glasgow', 'Glasgow Full Scale'], ['hes', 'HES Pro']], (s) => s.interp ?? 'glasgow', (v) => ({ t: 'interp', v: v as 'glasgow' }));
 const batt = (label: string, k: 'mon' | 'defi') => {
   const inp = h('input', { type: 'range', min: '0', max: '100', step: '1' }) as HTMLInputElement;
   const out = h('output');
@@ -540,7 +577,7 @@ const batt = (label: string, k: 'mon' | 'defi') => {
 batt('Akku Monitor', 'mon');
 batt('Akku Defi', 'defi');
 rPages.dev = devp;
-rBody.append(rPages.ev, rPages.sen, rPages.dev);
+rBody.append(rPages.ev, rPages.sen, rPages.dev, rPages.pr);
 
 // Reanimation (sofort)
 const cprBox = h('div', { class: 'cpr' });
@@ -632,6 +669,47 @@ function openRhythms() {
   sheet.hidden = false;
 }
 
+// ───────────────────────── Ausdruck-Ansicht ─────────────────────────
+const docSheet = h('div', { id: 'docSheet', hidden: '' });
+const docTitle = h('span');
+const docBody = h('div', { class: 'docBody' });
+// Herunterladen als PDF (A4, Originalgröße 1:1), erzeugt beim Antippen
+const docSave = h('button', { class: 'btn' }, 'Herunterladen (PDF)') as HTMLButtonElement;
+let docCurrent: PrintDoc | null = null;
+docSave.addEventListener('click', async () => {
+  const d = docCurrent;
+  if (!d || docSave.disabled) return;
+  docSave.disabled = true;
+  docSave.textContent = 'PDF wird erstellt …';
+  try {
+    const t = new Date(d.at);
+    const blob = await paperPdf(d.image, { title: d.title, at: t, paperMm: d.paperMm ?? 106 });
+    const stamp = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}-${t.toTimeString().slice(0, 8).replace(/:/g, '')}`;
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: `corpuls3-${d.kind.replace(/[^\wäöüÄÖÜ-]+/g, '_')}-${stamp}.pdf` }) as HTMLAnchorElement;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    console.error('PDF-Erstellung fehlgeschlagen', e);
+    alert(`PDF konnte nicht erstellt werden: ${(e as Error).message}`);
+  } finally {
+    docSave.disabled = false;
+    docSave.textContent = 'Herunterladen (PDF)';
+  }
+});
+docSheet.appendChild(h('div', { class: 'box' }, h('h2', {}, docTitle, docSave, btn('✕', 'iconBtn', () => { docSheet.hidden = true; })), docBody));
+docSheet.addEventListener('click', (e) => { if (e.target === docSheet) docSheet.hidden = true; });
+function openDoc(d: PrintDoc) {
+  const t = new Date(d.at);
+  docTitle.textContent = `${d.title} · ${t.toLocaleDateString('de-AT')} ${t.toLocaleTimeString('de-AT')}`;
+  docBody.innerHTML = '';
+  docBody.appendChild(h('img', { src: d.image, alt: d.title }));
+  docCurrent = d;
+  docSheet.hidden = false;
+}
+
 // ───────────────────────── Start ─────────────────────────
 // ───────────────────────── iPhone/iPad: Navigation, Seitenleiste, Bildschirm wach ─────────────────────────
 /** iPhone: eine Ansicht zur Zeit (Szenarien · Patient · Gerät), per CSS über body[data-view] */
@@ -686,7 +764,7 @@ const keepAwake = async () => {
 document.addEventListener('pointerdown', () => void keepAwake(), { passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wakeHeld = false; void keepAwake(); } });
 
-document.body.append(top, nav, left, main, right, bottom, sheet, scrim);
+document.body.append(top, nav, left, main, right, bottom, sheet, docSheet, scrim);
 setTab('vital');
 setRTab('ev');
 buildCards();
