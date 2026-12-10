@@ -1,6 +1,6 @@
 /**
  * Monitor-Spiegelung: das Display (Canvas) samt Gerätetönen an den Hub senden. Abschalten mit ?mirror=0.
- * Feste Auflösung 800×600, 15 Bilder/s – unabhängig von der Bildschirmgröße des Tablets.
+ * Feste Auflösung 800×600, 15 Bilder/s – unabhängig von der Bildschirmgröße des Tablets. ?mirror=ws erzwingt den Tunnel-Weg.
  *  - Lokales Netz: WHIP/WebRTC (< 1 s Verzögerung).
  *  - Über den Tunnel (öffentliche Adresse): WebRTC kommt von außen nicht zum Laptop durch. Stattdessen nimmt
  *    MediaRecorder das Bild auf und schickt alle 250 ms ein Stück per WebSocket; der Hub wandelt es mit ffmpeg um
@@ -8,6 +8,7 @@
  */
 import type { AudioEngine } from '../audio';
 import { publish } from './stream';
+import { every } from '../ticker';
 
 export async function startMirror(screen: HTMLCanvasElement, audio: AudioEngine) {
   if (location.protocol === 'file:' || new URLSearchParams(location.search).get('mirror') === '0') return;
@@ -24,48 +25,67 @@ export async function startMirror(screen: HTMLCanvasElement, audio: AudioEngine)
   c.height = 600;
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
-  setInterval(() => ctx.drawImage(screen, 0, 0, c.width, c.height), 1000 / 15);
+  // every statt setInterval: auch bei verdecktem Tab 15 Bilder/s (setInterval wird dort auf 1/s gedrosselt)
+  every(1000 / 15, () => ctx.drawImage(screen, 0, 0, c.width, c.height));
   // Safari übernimmt nachträglich per addTrack angehängte Spuren eines Canvas-Streams nicht → neuer Stream aus beiden
   const video = c.captureStream(15).getVideoTracks();
-  const stream = new MediaStream([...video, ...(audio.tap()?.getAudioTracks() ?? [])]);
+  const sound = audio.tap()?.getAudioTracks() ?? [];
 
-  if (info.remote) {
-    tunnelMirror(stream);
+  // ?mirror=ws: Tunnel-Weg auch im lokalen Netz erzwingen (zum Testen)
+  if (info.remote || new URLSearchParams(location.search).get('mirror') === 'ws') {
+    tunnelMirror(video, sound, audio);
     return;
   }
+  const stream = new MediaStream([...video, ...sound]);
   if (!('RTCPeerConnection' in window)) return;
   // Monitorbild: Schärfe vor Bildrate, Bitrate begrenzt (schwache WLANs/Hotspots)
   publish(stream, 'monitor', undefined, { maxBitrate: 700_000, degradation: 'maintain-resolution' });
 }
 
 /** Containerformat, das der Browser aufnehmen kann: WebM (Chrome, Firefox, Android) oder MP4 (Safari/iPad) */
-function pickMime(): string | null {
+function pickMime(withSound = true): string | null {
   if (typeof MediaRecorder === 'undefined') return null;
-  const all = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm', 'video/mp4;codecs=avc1,mp4a', 'video/mp4'];
+  const all = withSound
+    ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm', 'video/mp4;codecs=avc1,mp4a', 'video/mp4']
+    : ['video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm', 'video/mp4;codecs=avc1', 'video/mp4'];
   return all.find((m) => MediaRecorder.isTypeSupported(m)) ?? null;
 }
 
 /** Ab so viel ungesendeten Daten (langsamer Upload) neu beginnen, statt die Verzögerung immer weiter wachsen zu lassen */
 const MAX_BUFFERED = 3_000_000;
 
-function tunnelMirror(stream: MediaStream) {
-  const mime = pickMime();
-  if (!mime) { console.warn('[Spiegelung] MediaRecorder nicht verfügbar – keine Spiegelung über den Tunnel'); return; }
+/**
+ * Wichtig: Solange der Ton gesperrt ist (noch kein Tippen am Monitor), liefert MediaRecorder mit Tonspur gar nichts –
+ * auch kein Bild. Deshalb erst nur mit Bild senden und neu verbinden, sobald der Ton freigegeben ist.
+ */
+function tunnelMirror(video: MediaStreamTrack[], sound: MediaStreamTrack[], audio: AudioEngine) {
+  let withSound = audio.running && sound.length > 0;
+  let restartNow: (() => void) | null = null;
+  audio.onRunning(() => {
+    if (withSound || !sound.length) return;
+    withSound = true;
+    restartNow?.(); // jetzt mit Ton neu verbinden
+  });
   const key = new URLSearchParams(location.search).get('key');
-  const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/media/ingest/monitor?mime=${encodeURIComponent(mime)}${key ? `&key=${encodeURIComponent(key)}` : ''}`;
 
   const go = () => {
-    const ws = new WebSocket(url);
+    const mime = pickMime(withSound);
+    if (!mime) { console.warn('[Spiegelung] MediaRecorder nicht verfügbar – keine Spiegelung über den Tunnel'); return; }
+    const stream = new MediaStream(withSound ? [...video, ...sound] : video);
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/media/ingest/monitor`
+      + `?mime=${encodeURIComponent(mime)}${key ? `&key=${encodeURIComponent(key)}` : ''}`);
     ws.binaryType = 'arraybuffer';
     let rec: MediaRecorder | null = null;
     let done = false;
-    const stop = () => {
+    const stop = (delay = 3000) => {
       if (done) return;
       done = true;
+      restartNow = null;
       if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch { /* egal */ } }
       if (ws.readyState <= WebSocket.OPEN) ws.close();
-      setTimeout(go, 3000); // neuer Rekorder = neuer Dateikopf, der Hub startet ffmpeg neu
+      setTimeout(go, delay); // neuer Rekorder = neuer Dateikopf, der Hub startet ffmpeg neu
     };
+    restartNow = () => stop(300);
     ws.onopen = () => {
       try {
         rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 900_000, audioBitsPerSecond: 64_000 });
@@ -80,10 +100,10 @@ function tunnelMirror(stream: MediaStream) {
         if (ws.bufferedAmount > MAX_BUFFERED) { stop(); return; }
         ws.send(e.data);
       };
-      rec.onerror = stop;
+      rec.onerror = () => stop();
       rec.start(250);
     };
-    ws.onclose = stop;
+    ws.onclose = () => stop();
     ws.onerror = () => ws.close();
   };
   go();

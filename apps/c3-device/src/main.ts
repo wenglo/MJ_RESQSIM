@@ -7,6 +7,7 @@ import { buildFront, frontGeometryMm, MM_PER_U, PRINTER, setLights, setWheelAngl
 import { PrinterView } from './printout';
 import { ScreenRenderer } from './render';
 import { startMirror } from './av/mirror';
+import { every } from './ticker';
 
 const sim = new Simulator();
 const dev = sim.device;
@@ -263,21 +264,33 @@ const link = connect('device', (m) => {
   if (msg.cmd) { applyCommand(dev, msg.cmd, now()); refreshPanel(); }
   if (typeof msg.peers === 'number') netStatus(`Verbunden · ${msg.peers} Instruktor-Gerät(e)`);
 }, (ok) => netStatus(ok ? 'Verbunden · warte auf Instruktor' : 'Kein Relay erreichbar (npm run dev?)'));
-setInterval(() => { link.send({ snapshot: snapshot(dev) }); refreshPanel(); }, 500);
+// every statt setInterval: läuft auch im Hintergrund-Tab im vollen Takt weiter (Instruktor, Publikum)
+every(500, () => { link.send({ snapshot: snapshot(dev) }); refreshPanel(); });
 // Ausdrucke als Dokumente an die Instruktor-Geräte
 printer.onDocument = (doc) => { link.send({ printout: doc }); };
 
 // ───────── Hauptschleife ─────────
 /** Hauptschleife: ein Fehler in einem einzelnen Frame darf die Simulation nicht dauerhaft anhalten */
 let frameErrors = 0;
-function frame() {
+function safeFrame() {
   try {
     frameBody();
   } catch (err) {
     if (frameErrors++ < 5) console.error('Frame-Fehler', err);
   }
+}
+function frame() {
+  safeFrame();
   requestAnimationFrame(frame);
 }
+// Verdeckter Tab (z. B. Monitor beim Testen im Hintergrund): requestAnimationFrame ruht dort ganz –
+// dann taktet ein Worker mit 30 Bildern/s weiter, damit Simulation, Töne und Spiegelung nicht stehen bleiben.
+let stopBackground: (() => void) | null = null;
+function onVisibility() {
+  if (document.hidden && !stopBackground) stopBackground = every(1000 / 30, safeFrame);
+  else if (!document.hidden && stopBackground) { stopBackground(); stopBackground = null; }
+}
+document.addEventListener('visibilitychange', onVisibility);
 
 function frameBody() {
   const t = now();
@@ -313,5 +326,6 @@ function frameBody() {
 loadFonts().finally(() => {
   layout();
   requestAnimationFrame(frame);
+  onVisibility(); // schon verdeckt geöffnet (Tab im Hintergrund) → gleich mit dem Worker-Takt beginnen
   void startMirror(screen, audio); // Display fürs Debriefing an den Hub senden
 });

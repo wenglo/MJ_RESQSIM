@@ -76,6 +76,18 @@ export class AudioEngine {
     if (this.ctx!.state === 'suspended') void this.ctx!.resume();
   }
 
+  /** Läuft der Ton schon? (Browser geben ihn erst nach einer Benutzergeste frei) */
+  get running(): boolean { return this.ctx?.state === 'running'; }
+
+  /** fn aufrufen, sobald der Ton läuft (sofort, wenn er schon läuft) */
+  onRunning(fn: () => void) {
+    if (!this.ensure()) return;
+    if (this.running) { fn(); return; }
+    const ctx = this.ctx!;
+    const check = () => { if (ctx.state === 'running') { ctx.removeEventListener('statechange', check); fn(); } };
+    ctx.addEventListener('statechange', check);
+  }
+
   /** Gerätetöne zusätzlich als MediaStream (Monitor-Spiegelung fürs Debriefing). Klingt erst nach unlock(). */
   tap(): MediaStream | null {
     if (!this.ensure()) return null;
