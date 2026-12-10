@@ -160,11 +160,13 @@ export class Monitor {
     const s = this.sensors;
     const m = this.measured;
     const ecgOk = this.leadAvailable('II') || this.leadAvailable('DE');
-    // HF: aus EKG, sonst aus Pulsoximetrie (PP)
-    const perfused = this.physio.perfusing() || p.cpr;
+    // HF: aus EKG, sonst aus Pulsoximetrie (PP). SpO2/PP nur bei eigenem Kreislauf: unter Thoraxkompressionen ohne
+    // ROSC liefert die Pulsoximetrie keinen verlässlichen Wert (ERC 2021) – die Plethkurve zeigt dann nur die Kompressionen
+    const perfused = this.physio.circulation();
     const ppRate = s.spo2 && perfused ? this.physio.detectedRate(t, 8, true) : null;
     if (ecgOk) {
-      m.hf = this.physio.state.rhythm === 'ASY' ? 0 : this.physio.detectedRate(t, 8);
+      // Asystolie ohne Schläge ergibt 0; stimulierte Schläge mit Capture werden mitgezählt
+      m.hf = this.physio.detectedRate(t, 8);
       m.hfSource = 'EKG';
     } else if (ppRate !== null) {
       m.hf = ppRate;
@@ -176,7 +178,7 @@ export class Monitor {
     // SpO2: Mittelung (Werkseinstellung 8 s, GAN Anhang D) – exponentiell angenähert
     const spo2Ready = s.spo2 && t - (this.sensorSince.spo2 ?? -99) > 6;
     if (spo2Ready && perfused) {
-      const target = p.cpr && !this.physio.perfusing() ? Math.min(p.spo2, 75) : p.spo2;
+      const target = p.spo2;
       const dt = Math.max(0, Math.min(1, t - this.lastTick));
       this.spo2Avg = this.spo2Avg === null ? target : this.spo2Avg + (target - this.spo2Avg) * Math.min(1, dt / 8);
       m.spo2 = Math.round(this.spo2Avg);
@@ -192,7 +194,7 @@ export class Monitor {
     }
     // CO2: endtidal + AF aus Kapnografie (Priorität CO2, Anhang D)
     if (s.co2 && t - (this.sensorSince.co2 ?? -99) > 3) {
-      m.etco2 = p.rr > 0 ? Math.round(p.etco2) : 0;
+      m.etco2 = Math.round(this.physio.etco2());
       m.af = Math.round(p.rr);
     } else {
       m.etco2 = null;
@@ -249,7 +251,7 @@ export class Monitor {
     } else if (n.phase === 'deflating') {
       n.cuff = Math.max(0, n.cuff - NIBD_RATES.deflateMmHgPerS * dt);
       const p = this.physio.state;
-      const perfused = this.physio.perfusing();
+      const perfused = this.physio.circulation();
       const sysAboveCuff = p.sys > n.initial;
       if (!perfused && n.cuff < 40) return this.nibdFinish(t, null, 'Kein NIBD-Signal');
       if (sysAboveCuff && perfused) return this.nibdFinish(t, null, 'NIBD außerhalb Meßbereich');

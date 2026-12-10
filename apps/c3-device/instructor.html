@@ -173,7 +173,9 @@
     #docSheet .box { background: var(--bg); border-radius: 10px; width: 96vw; max-height: 92dvh; display: flex; flex-direction: column; padding: 12px; }
     #docSheet h2 { margin: 0 0 10px; font-size: 17px; display: flex; align-items: center; gap: 10px; }
     #docSheet h2 span { flex: 1; }
-    #docSheet a.btn { text-decoration: none; background: var(--tile2); border-radius: 6px; padding: 8px 14px; font-size: 15px; font-weight: 500; color: inherit; }
+    #docSheet .btn { border: 0; font-family: inherit; cursor: pointer; }
+    #docSheet .btn:disabled { opacity: .6; }
+    #docSheet a.btn, #docSheet .btn { text-decoration: none; background: var(--tile2); border-radius: 6px; padding: 8px 14px; font-size: 15px; font-weight: 500; color: inherit; }
     #right .tabs button { position: relative; }
     #right .tabs .badge { position: absolute; top: 2px; right: 6px; background: var(--amber); color: #3a3000; border-radius: 9px; font-size: 11px; padding: 0 5px; }
     #docSheet .docBody { overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }

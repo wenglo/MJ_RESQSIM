@@ -11,7 +11,13 @@ export type FieldKind =
   | { k: 'action' };
 
 export interface FieldDef { id: string; label: string; kind: FieldKind; def: string | number | boolean | null }
-export interface GroupDef { title: string; locked?: boolean; col: number; fields: FieldDef[] }
+export interface GroupDef {
+  title: string; locked?: boolean; col: number; fields: FieldDef[];
+  /** Schlüsselraum der Felder, wenn die Gruppe in mehreren Dialogen erscheint (sonst die Dialog-ID) */
+  ns?: string;
+  /** lizenzpflichtige Option: ohne Lizenz grau mit ✕ (GAN Bild 7-10, „HES Pro“) */
+  license?: 'hesPro' | 'glasgowFull';
+}
 export interface TabDef { label: string; groups: GroupDef[] }
 export interface DialogDef { id: string; title: string; tabs: TabDef[]; source: string; layout?: 'limits' | 'views' | 'list' }
 
@@ -20,6 +26,19 @@ const en = (id: string, label: string, options: string[], def: string): FieldDef
 const num = (id: string, label: string, min: number, max: number, step: number, def: number | null, unit?: string, extra: Partial<{ decimals: number; allowOff: boolean }> = {}): FieldDef => ({ id, label, kind: { k: 'num', min, max, step, unit, ...extra }, def });
 
 const SPEED_ECG = ['12,5 mm/s', '25 mm/s', '50 mm/s'];
+
+/** Druckereinstellungen R-EKG (GAN Bild 7-10, Tabelle 7-5): Reiter „R-EKG“ der Drucker-Dialoge */
+const REKG_PRINT: GroupDef[] = [
+  { title: 'Format', col: 0, ns: 'Drucker.R-EKG', fields: [
+    chk('ecg12', '12-Kanal-EKG', true), chk('rep', 'Rep. Schlag', true), chk('info', 'Allgemeine Info', true),
+    en('speed', 'Geschw.', ['25 mm/s', '50 mm/s'], '50 mm/s'), en('format', 'EKG-Format', ['2x6', '4x3'], '2x6'),
+    en('dur', 'Dauer', ['3 s', '4 s', '5 s', '6 s', '7 s', '8 s', '9 s', '10 s'], '5 s'), en('view', 'Ansicht', ['klassisch', 'Cabrera'], 'klassisch'),
+    chk('copy2', 'Zweitausdruck', false),
+  ] },
+  { title: 'HES Pro', col: 1, ns: 'Drucker.R-EKG', license: 'hesPro', fields: [chk('hesTable', 'Messtabelle', true), chk('hesProposal', 'Vorschlag', true)] },
+  { title: 'Glasgow Full', col: 1, ns: 'Drucker.R-EKG', license: 'glasgowFull', fields: [chk('glasgowTable', 'Messtabelle', true)] },
+  { title: 'ECGmax/CEB', col: 2, ns: 'Drucker.R-EKG', fields: [chk('ecgmax', 'ECGmax', false), chk('ceb', 'CEB', false)] },
+];
 const TONES = ['Ton 1', 'Ton 2', 'Ton 3', 'Ton 4'];
 
 export const DIALOGS: DialogDef[] = [
@@ -73,7 +92,7 @@ export const DIALOGS: DialogDef[] = [
         { title: 'IBD', col: 2, fields: ['P1', 'P2', 'P3', 'P4'].map((l) => chk(l, l, false)) },
         { title: 'Einstellungen', col: 2, fields: [en('speed', 'Geschw.', ['6,25 mm/s', '12,5 mm/s', '25 mm/s', '50 mm/s'], '25 mm/s'), en('autoOff', 'AutoAus', ['Aus', '10 s', '20 s', '30 s', '60 s'], 'Aus'), chk('asScreen', 'Wie Bildschirm', true)] },
       ],
-    }, { label: 'Trend', groups: [] }, { label: 'R-EKG', groups: [] }],
+    }, { label: 'Trend', groups: [] }, { label: 'R-EKG', groups: REKG_PRINT }],
   },
   {
     id: 'Drucker.Trend', title: 'Drucker - Trend', source: 'GAN Bild 7-8 (S. 163)',
@@ -89,7 +108,7 @@ export const DIALOGS: DialogDef[] = [
         { title: 'Protokoll', col: 2, fields: [chk('table', 'Trendtabelle', true), chk('curve', 'Trendkurve', true)] },
         { title: 'Trends', col: 2, fields: [chk('asScreen', 'Wie Bildschirm', true), en('interval', 'Intervall', ['1 min', '5 min', '10 min', '15 min', '30 min'], '5 min'), en('mean', 'Mittelwert', ['10 s', '30 s', '60 s'], '60 s')] },
       ],
-    }, { label: 'R-EKG', groups: [] }],
+    }, { label: 'R-EKG', groups: REKG_PRINT }],
   },
   {
     id: 'EKG.Einstellungen', title: 'EKG - Einstellungen', source: 'GAN Bild 7-11 / 7-25 (S. 167, 183)',
@@ -266,7 +285,7 @@ export class ConfigStore {
   /** Werkseinstellungen (Konfiguration wie beim ersten Hochfahren) */
   reset() {
     this.v = new Map();
-    for (const d of DIALOGS) for (const t of d.tabs) for (const g of t.groups) for (const f of g.fields) this.v.set(`${d.id}.${f.id}`, f.def);
+    for (const d of DIALOGS) for (const t of d.tabs) for (const g of t.groups) for (const f of g.fields) this.v.set(`${g.ns ?? d.id}.${f.id}`, f.def);
   }
   get<T extends string | number | boolean | null>(key: string): T {
     return this.v.get(key) as T;

@@ -24,3 +24,4 @@ export class Simulator {
     this.device.tick(t);
   }
 }
+export * from './rekgAnalysis';

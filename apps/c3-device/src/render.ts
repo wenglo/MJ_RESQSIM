@@ -93,7 +93,9 @@ export class ScreenRenderer {
    */
   setScale(s: number) {
     s = Math.max(1, Math.min(4, Math.ceil(s - 0.05)));
-    if (s === this.scale && this.canvas.width === W * s) return;
+    // auch den Kurvenpuffer prüfen: die Bildschirm-Canvas hat im HTML schon 640 × 480, der Puffer startet mit 300 × 150
+    // (sonst fehlten bei Faktor 1 alle Kurven unterhalb y = 150, z. B. Pleth und CO2)
+    if (s === this.scale && this.canvas.width === W * s && this.wave.width === W * s && this.wave.height === H * s) return;
     this.scale = s;
     this.canvas.width = W * s;
     this.canvas.height = H * s;
@@ -780,9 +782,9 @@ export class ScreenRenderer {
     return { label, f: (t) => mon.ecg(lead, t), min: -mvSpan * 0.5, max: mvSpan * 0.5, mmPerS: speed('EKG.Einstellungen.speed'), color: 'ecg', ecg: true };
   }
 
-  private drawCurves(d: Device, pal: Pal, tMs: number, y0: number, y1: number, x1 = W) {
+  private drawCurves(d: Device, pal: Pal, tMs: number, y0: number, y1: number, x1 = W, max = 99) {
     const v = d.view();
-    const ids = d.s.mode === 'monitor' ? v.curves : v.curves.slice(0, 3);
+    const ids = (d.s.mode === 'monitor' ? v.curves : v.curves.slice(0, 3)).slice(0, max);
     const n = Math.max(1, ids.length);
     const rowH = (y1 - y0 - (n - 1) * 2) / n;
     const items = d.focusItems();
@@ -1113,62 +1115,131 @@ export class ScreenRenderer {
     });
   }
 
-  // ─────────── R-EKG-Vorschau (S. 119) ───────────
+  // ─────────── R-EKG-Vorschau (GAN 6.4.3, Bild 6-10/6-11) ───────────
   private drawRekg(d: Device, pal: Pal, tMs: number) {
-    // ohne 6-pol. Ergänzungskabel nur die 6 Extremitätenableitungen, dann über die ganze Breite
-    const twelve = d.monitor.sensors.ecg6;
-    const leads: Lead[] = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', ...(twelve ? ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'] as Lead[] : [])];
+    const r = d.s.rekg;
+    // immer alle 12 Ableitungen (Bild 6-10); nicht angelegte Ableitungen nur als gestrichelte Grundlinie
+    const leads: Lead[] = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
     const y0 = 73, rowH = (431 - y0) / 6;
-    const ts = tMs / 1000;
-    const pxPerS = 25 * PX_PER_MM * 0.5;
-    const span = twelve ? 285 : 605;
+    const colW = 320;
+    const span = colW - 60;
+    // 10-s-Vorschau mit 6,25 mm/s: der ganze 10-s-Abschnitt passt in eine Spalte. Nach [Start] steht das gespeicherte EKG.
+    const frozen = r.state !== 'preview';
+    const end = (frozen ? r.frozenAt : tMs) / 1000;
+    const shown = frozen ? 10 : Math.min(10, (tMs - r.since) / 1000);
+    const pxPerS = span / 10;
+    const g = this.ctx;
+    // Zellen wie Bild 6-10: helle Trennlinien
+    for (let k = 1; k < 6; k++) this.rect(0, y0 + k * rowH, W, 1, pal.sep);
+    this.rect(320, y0, 1, 431 - y0, pal.sep);
     leads.forEach((l, i) => {
       const col = i < 6 ? 0 : 1;
-      const x0 = col * 320 + 30, top = y0 + (i % 6) * rowH;
-      this.t(l, col * 320 + 3, top + 9, pal.fg, F.curve);
-      const g = this.ctx;
+      const x0 = col * colW + 48, top = y0 + (i % 6) * rowH, base = top + rowH * 0.62;
+      this.t(l, col * colW + 4, top + 9, pal.fg, F.curve);
+      const gain = 18 * r.amp;
+      if (i === 0) {
+        // 1-mV-Eichzacke an Ableitung I
+        g.strokeStyle = pal.fg; g.lineWidth = 1; g.beginPath();
+        g.moveTo(6, base); g.lineTo(9, base); g.lineTo(9, base - gain); g.lineTo(18, base - gain); g.lineTo(18, base); g.lineTo(21, base); g.stroke();
+        this.t('1mV', 6, base + 8, pal.fg, '8px DV');
+      }
+      const recorded = (tt: number) => d.rekgValue(l, tt);
+      const missing = frozen ? !Array.from({ length: 20 }, (_, k) => recorded(end - 10 + k / 2)).some((v) => v !== null) : !d.monitor.leadAvailable(l);
+      if (missing) {
+        g.save(); g.strokeStyle = pal.fg; g.lineWidth = 1; g.setLineDash([4, 4]);
+        g.beginPath(); g.moveTo(x0, base); g.lineTo(x0 + span, base); g.stroke(); g.restore();
+        return;
+      }
       g.strokeStyle = pal.ecg; g.lineWidth = 1; g.beginPath();
-      for (let x = 0; x < span; x++) {
-        const v = d.monitor.ecg(l, ts - (span - x) / pxPerS);
-        const y = top + rowH * 0.6 - (v ?? 0) * 18 * d.s.rekg.amp;
+      const n = Math.floor(shown * pxPerS);
+      for (let x = 0; x <= n; x++) {
+        const v = recorded(end - shown + x / pxPerS);
+        if (v === null) continue;
+        const y = Math.max(top + 2, Math.min(top + rowH - 2, base - v * gain));
         if (x === 0) g.moveTo(x0 + x, y); else g.lineTo(x0 + x, y);
       }
       g.stroke();
-      if (!d.monitor.leadAvailable(l)) this.t('--', x0 + 140, top + rowH / 2, pal.fg, F.dlg);
     });
     this.rect(0, 431, W, 24, BLUE);
     this.t('6,25 mm/s', 6, 443, '#fff', 'bold 14px DV');
-    this.t(d.s.rekg.state === 'acquiring' ? 'Aufzeichnung…' : 'Vorschau…', W / 2, 443, '#fff', 'bold 17px DV', 'center');
-    this.t(d.s.rekg.filter ? '0,5 Hz - 40 Hz' : '0,05 Hz - 150 Hz', 634, 443, '#fff', 'bold 14px DV', 'right');
+    const centre = r.state === 'preview' ? (d.rekgReady(tMs) ? 'Bereit für R-EKG' : 'Vorschau...')
+      : r.state === 'done' ? 'R-EKG vermessen' : r.state === 'patient' ? 'R-EKG gespeichert' : 'R-EKG wird vermessen...';
+    this.t(centre, W / 2, 443, '#fff', 'bold 17px DV', 'center');
+    this.t(r.filter ? '0,05 Hz - 40 Hz' : '0,05 Hz - 150 Hz', 634, 443, '#fff', 'bold 14px DV', 'right');
+    if (r.amp !== 1) this.t(`x${String(r.amp).replace('.', ',')}`, 110, 443, '#fff', 'bold 14px DV');
+    if (r.state === 'patient') this.drawRekgPatient(d);
+  }
+
+  /** Konfigurationsdialog nach [Start]: Geschlecht und Alter, mit [OK] bestätigen (GAN 6.4.3 Schritt 7) */
+  private drawRekgPatient(d: Device) {
+    const r = d.s.rekg;
+    const w = 300, h = 110, x = (W - w) / 2, y = 160;
+    this.rect(x, y, w, h, '#dedbde');
+    this.rect(x, y, w, 22, BLUE);
+    this.t('Patientendaten R-EKG', x + 6, y + 11, '#fff', F.dlgTitle);
+    const rows: [string, string][] = [['Geschlecht', r.sex], ['Alter', r.age === null ? '--' : `${r.age} Jahre`]];
+    rows.forEach(([k, v], i) => {
+      const yy = y + 34 + i * 30;
+      this.t(k, x + 14, yy + 11, '#000', F.dlg);
+      const sel = r.field === i;
+      this.rect(x + 140, yy, 146, 22, sel ? (r.editing ? '#ffdb3a' : '#ff8000') : '#fff');
+      this.t(v, x + 148, yy + 11, '#000', F.dlg);
+    });
   }
 
   // ─────────── Langzeit-EKG (S. 129) ───────────
   private drawLz(d: Device, pal: Pal, tMs: number) {
-    this.drawCurves(d, pal, tMs, 73, 170);
-    this.rect(0, 172, W, 34, '#000');
-    this.t('Zeit', 6, 181, '#fff', 'bold 11px DV');
-    this.t('Zoom', 60, 181, '#fff', 'bold 11px DV');
-    this.t('Zeitachse', 400, 181, '#fff', 'bold 11px DV', 'center');
-    const now = new Date();
-    this.t(`${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`, 6, 197, '#fff', '11px DV');
-    this.t(`${25 / d.s.lz.zoom} mm/s`, 60, 197, '#fff', '11px DV');
-    this.rect(160, 190, 470, 2, '#888');
-    this.rect(620, 184, 3, 14, '#ff8000');
-    this.rect(0, 206, W, 249, '#000');
-    const ts = tMs / 1000;
-    const span = 8 * d.s.lz.zoom;
+    const lz = d.s.lz;
+    // oben ein Kurvenfeld der laufenden Überwachung (Ableitung II/DE), darunter Zeit | Zoom | Zeitachse (Bild 6-18)
+    this.drawCurves(d, pal, tMs, 73, 170, W, 1);
+    const g = this.ctx;
+    const hy = 172, vy = 188;
+    this.rect(0, hy, W, 16, '#000');
+    this.t('Zeit', 40, hy + 8, '#fff', 'bold 12px DV', 'center');
+    this.t('Zoom', 117, hy + 8, '#fff', 'bold 12px DV', 'center');
+    this.t('Zeitachse', 400, hy + 8, '#fff', 'bold 12px DV', 'center');
+    // Symbol rechts: Dreh-/Drückrad bedient die Zeitachse, solange [LZ-EKG] aktiv ist
+    if (lz.active) { g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.arc(626, hy + 8, 5, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(626, hy + 8, 2, 0, Math.PI * 2); g.fill(); }
+    this.rect(0, vy, W, 18, '#fff');
+    this.rect(78, vy, 1, 18, '#000'); this.rect(156, vy, 1, 18, '#000');
+    const { from, latest } = d.lzRange(tMs);
+    const t0 = lz.t0 ?? latest;
+    const c = d.clockDate(t0);
+    const hms = `${String(c.getHours()).padStart(2, '0')}:${String(c.getMinutes()).padStart(2, '0')}:${String(c.getSeconds()).padStart(2, '0')}`;
+    this.t(hms, 6, vy + 9, '#000', '12px DV');
+    this.t(`${String(lz.speed).replace('.', ',')} mm/s`, 84, vy + 9, '#000', '12px DV');
+    // Zeitachse über den gesamten Einsatz; gelber Balken = Beginn der Kaskade
+    const ax0 = 166, ax1 = 630;
+    const frac = latest > from ? (t0 - from) / (latest - from) : 1;
+    this.rect(Math.round(ax0 + frac * (ax1 - ax0)) - 2, vy + 1, 4, 16, '#ffc000');
+    // Kaskade: 4 aufeinanderfolgende Kurvenfelder, weiße Kurve auf Schwarz
+    const y0 = 206, y1 = LAYOUT.soft.y, rowH = (y1 - y0) / 4;
+    this.rect(0, y0, W, y1 - y0, '#000');
+    const rowS = Device.lzRowS(lz.speed);
+    const pxPerS = 586 / rowS; // Kurvenfelder schließen lückenlos aneinander an
+    const lead = d.monitor.autoLead();
+    const gain = 10 * PX_PER_MM * 0.5; // 0,5 cm/mV
+    const ecgFrom = from / 1000, nowS = tMs / 1000;
     for (let r = 0; r < 4; r++) {
-      const top = 210 + r * 61;
-      const g = this.ctx;
+      const top = y0 + r * rowH, base = top + rowH * 0.62;
+      const rs = t0 / 1000 + r * rowS;
       g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath();
-      for (let x = 0; x < 600; x++) {
-        const tt = ts - (4 - r) * span + (x / 600) * span;
-        const v = d.monitor.ecg(d.monitor.autoLead(), tt) ?? 0;
-        const y = top + 38 - v * 22;
-        if (x === 0) g.moveTo(30 + x, y); else g.lineTo(30 + x, y);
+      let pen = false;
+      for (let x = 0; x <= 586; x++) {
+        const tt = rs + x / pxPerS;
+        if (tt < ecgFrom || tt > nowS) { pen = false; continue; } // vor Einsatzbeginn / noch nicht aufgezeichnet
+        const v = d.monitor.ecg(lead, tt);
+        if (v === null) { pen = false; continue; }
+        const y = Math.max(top + 2, Math.min(top + rowH - 2, base - v * gain));
+        if (!pen) { g.moveTo(52 + x, y); pen = true; } else g.lineTo(52 + x, y);
       }
       g.stroke();
-      if (r === 0) this.t('II', 4, top + 8, '#fff', F.curve);
+      if (r === 0) {
+        this.t(lead === 'DE' ? 'DE' : 'II', 6, top + 9, '#fff', F.curve);
+        g.strokeStyle = '#fff'; g.beginPath();
+        g.moveTo(26, base); g.lineTo(29, base); g.lineTo(29, base - gain); g.lineTo(38, base - gain); g.lineTo(38, base); g.lineTo(41, base); g.stroke();
+        this.t('1mV', 26, base + 8, '#fff', '8px DV');
+      }
     }
   }
 
@@ -1212,6 +1283,7 @@ export class ScreenRenderer {
         return;
       }
       if (nibdLocked && l !== 'Schließen') col = '#7b7dc5';
+      if (d.rekgKeyDisabled(l, performance.now())) col = '#7b7dc5'; // R-EKG: [Start] erst bei „Bereit für R-EKG“, [ECGmax] ohne Lizenz
       if (s.panel === 'nibd' && l === 'Interv.' && !d.monitor.nibd.auto) col = '#8a9ad8'; // nur bei Intervallmessung (Foto Mattsee)
       if (l === 'QRS/PT') {
         this.t('QRS/PT', cx - 6, y + 12, col, F.soft, 'center');
@@ -1219,6 +1291,7 @@ export class ScreenRenderer {
         return;
       }
       if (s.panel === 'nibd' && l === 'Auto' && d.monitor.nibd.auto) { this.rect(cx - 40, y + 2, 80, 20, '#fff'); col = BLUE; }
+      if (s.panel === 'lz' && l === 'LZ-EKG' && s.lz.active && !o) { this.rect(cx - 50, y + 1, 100, 23, '#fff'); col = BLUE; } // Bild 6-18: aktiv = weiß hinterlegt
       this.t(l, cx, y + 12, col, F.soft, 'center');
     });
   }
@@ -1386,16 +1459,22 @@ export class ScreenRenderer {
     const groups = [...tab.groups].sort((a, b) => a.col - b.col);
     for (const g of groups) {
       const x = colX[g.col], y = colY[g.col];
-      this.rect(x, y, cw, 18, '#000');
-      this.t(g.title, x + 3, y + 9, '#fff', F.dlgHead);
+      // nicht lizenzierte Option (Bild 7-10 „HES Pro“): Kasten grau, Titel hell mit ✕
+      const off = !!g.license && !d.licenses[g.license];
+      this.rect(x, y, cw, 18, off ? '#c6c3c6' : '#000');
+      this.t(g.title, x + 3, y + 9, off ? '#e7e7e7' : '#fff', F.dlgHead);
+      if (off) {
+        const c = this.ctx; c.strokeStyle = '#e7e7e7'; c.lineWidth = 1.6; c.beginPath();
+        c.moveTo(x + cw - 12, y + 5); c.lineTo(x + cw - 4, y + 13); c.moveTo(x + cw - 4, y + 5); c.lineTo(x + cw - 12, y + 13); c.stroke();
+      }
       if (g.locked) this.glyphLock(x + cw - 8, y + 9, '#fff');
-      this.rect(x, y + 18, cw, g.fields.length * rh + 4, '#fff');
+      this.rect(x, y + 18, cw, g.fields.length * rh + 4, off ? '#d6d3d6' : '#fff');
       g.fields.forEach((f, i) => {
         const yy = y + 20 + i * rh;
         const sel = idx === o.field;
         const locked = g.locked && d.s.user !== 'BETREIBER';
         if (sel) this.rect(x + 1, yy, cw - 2, rh, o.editing ? '#ffdb3a' : '#ff8000');
-        const col = locked && !sel ? '#9c9a9c' : '#000';
+        const col = (locked || off) && !sel ? (off ? '#b5b2b5' : '#9c9a9c') : '#000';
         this.t(f.label, x + 4, yy + rh / 2, col, F.dlg);
         const val = d.configValue(fields[idx].key);
         if (f.kind.k === 'check') {

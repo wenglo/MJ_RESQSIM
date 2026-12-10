@@ -750,21 +750,132 @@ describe('Energie Manuell bleibt für die Sitzung', () => {
   });
 });
 
-describe('R-EKG', () => {
+describe('R-EKG (GAN 6.4.3)', () => {
   const start = (ecg6: boolean) => {
     const sim = on();
-    sim.device.monitor.setSensors({ ecg6 }, 7);
-    press(sim, 'SK5', 7000); // R-EKG
-    expect(sim.device.s.panel).toBe('rekg');
-    press(sim, 'SK6', 7200); // Start
-    run(sim, 7300, 17500, 100);
-    return sim.device.s.printer.jobs[0];
+    const d = sim.device;
+    d.monitor.setSensors({ ecg6 }, 7);
+    press(sim, 'SK5', 7000); // R-EKG → Vorschau
+    expect(d.s.panel).toBe('rekg');
+    expect(d.s.rekg.state).toBe('preview');
+    press(sim, 'SK6', 8000); // Start vor „Bereit für R-EKG“: ohne Wirkung
+    expect(d.s.rekg.state).toBe('preview');
+    run(sim, 8100, 17200, 100);
+    expect(d.rekgReady(17200)).toBe(true);
+    press(sim, 'SK6', 17300); // Start: EKG angehalten und gespeichert, Dialog Geschlecht/Alter
+    expect(d.s.rekg.state).toBe('patient');
+    expect(d.einsatzInfo(0)?.rekgs.length).toBe(1);
+    press(sim, 'SK7', 17600); // OK
+    expect(d.s.rekg.state).toBe('measuring');
+    run(sim, 17700, 20500, 100);
+    expect(d.s.rekg.state).toBe('done');
+    expect(d.s.printer.jobs.length).toBe(0); // gedruckt wird erst mit [Drucken]
+    expect(d.softkeyLabels()).toEqual(['Einst.', '', 'Forts.', 'Senden', 'Drucken', 'ECGmax', 'Abbr.']);
+    press(sim, 'SK5', 20600); // Drucken
+    return { sim, job: d.s.printer.jobs[0] };
   };
-  it('mit 4-pol. Kabel: 6 Extremitätenableitungen', () => {
-    expect(start(false)).toMatchObject({ kind: 'R-EKG', detail: 'SIMULATION · 6-Kanal, 1x6, 50 mm/s' });
+  it('mit 4-pol. Kabel: 12 Kanäle gedruckt, V1–V6 leer', () => {
+    expect(start(false).job).toMatchObject({ kind: 'R-EKG', detail: expect.stringContaining('R-EKG 1 · 12-Kanal, 2x6 (ohne V1-V6), 50 mm/s') });
   });
-  it('mit 6-pol. Ergänzungskabel: 12 Kanäle', () => {
-    expect(start(true)).toMatchObject({ kind: 'R-EKG', detail: 'SIMULATION · 12-Kanal, 2x6, 50 mm/s' });
+  it('mit 6-pol. Ergänzungskabel: 12 Kanäle; [Forts.] neue Vorschau, [Abbr.] zurück zum Monitor', () => {
+    const { sim, job } = start(true);
+    expect(job).toMatchObject({ kind: 'R-EKG', detail: expect.stringContaining('R-EKG 1 · 12-Kanal, 2x6, 50 mm/s') });
+    const d = sim.device;
+    press(sim, 'SK3', 21000); // Forts.
+    expect(d.s.rekg.state).toBe('preview');
+    expect(d.rekgReady(21500)).toBe(false);
+    press(sim, 'SK7', 21600); // Abbr.
+    expect(d.s.panel).toBe(null);
+  });
+  it('[Einst.] öffnet die R-EKG-Druckereinstellungen (Bild 7-10); ohne Lizenz ist HES Pro gesperrt', () => {
+    const { sim } = start(true);
+    const d = sim.device;
+    press(sim, 'SK1', 21000); // Einst.
+    const o = d.s.overlay;
+    expect(o).toMatchObject({ k: 'config', id: 'Drucker.Kurven', tab: 2 });
+    // Standardwerte wie in Bild 7-10
+    for (const [k, v] of [['ecg12', true], ['rep', true], ['info', true], ['speed', '50 mm/s'], ['format', '2x6'], ['dur', '5 s'],
+      ['view', 'klassisch'], ['copy2', false], ['glasgowTable', true], ['ecgmax', false], ['ceb', false]] as const) {
+      expect(d.cfg.get(`Drucker.R-EKG.${k}`)).toBe(v);
+    }
+    const fields = d.configFields(o as Extract<typeof o, { k: 'config' }>);
+    const hes = fields.findIndex((f) => f.key === 'Drucker.R-EKG.hesTable');
+    expect(fields[hes].disabled).toBe(true);
+    expect(fields.find((f) => f.key === 'Drucker.R-EKG.glasgowTable')?.disabled).toBe(false);
+    (o as { field: number }).field = hes;
+    press(sim, 'ENC', 21200);
+    expect(d.s.message?.text).toBe('Option nicht freigeschaltet');
+    expect(d.cfg.get('Drucker.R-EKG.hesTable')).toBe(true);
+  });
+  it('unbekannte Rhythmus-ID bringt die Simulation nicht zum Absturz', () => {
+    const sim = on();
+    const d = sim.device;
+    d.physio.set({ rhythm: 'sinus' as never, pulse: true }, 7);
+    expect(d.physio.state.rhythm).toBe('SR');
+    expect(() => run(sim, 7000, 9000)).not.toThrow();
+    press(sim, 'PRINT', 9100);
+    expect(d.s.printer.jobs.length).toBe(1);
+  });
+  it('gespeichert wird das tatsächlich aufgezeichnete EKG; spätere Rhythmusänderung ändert es nicht', () => {
+    const sim = on();
+    const d = sim.device;
+    press(sim, 'SK5', 7000);
+    run(sim, 7100, 17200, 20);
+    press(sim, 'SK6', 17300); // Start
+    const snap = d.rekgSnap(d.einsaetze[0].id, 1)!;
+    expect(snap.data[1].length).toBe(2500); // 10 s x 250 Hz, Ableitung II
+    expect(snap.data[6].every((v) => Number.isNaN(v))).toBe(true); // V1 nicht angelegt
+    const ts = (17300 - 3000) / 1000;
+    const before = Array.from({ length: 50 }, (_, k) => d.rekgValue('II', ts + k / 100));
+    d.physio.set({ rhythm: 'VF', pulse: false }, 17.4);
+    run(sim, 17400, 19000, 50);
+    const after = Array.from({ length: 50 }, (_, k) => d.rekgValue('II', ts + k / 100));
+    expect(after).toEqual(before);
+    expect(before.some((v) => v !== null)).toBe(true);
+  });
+  it('Verstärkung x2 … x0,25; Änderung startet die Vorschau neu', () => {
+    const sim = on();
+    const d = sim.device;
+    press(sim, 'SK5', 7000);
+    run(sim, 7100, 17500, 100);
+    expect(d.rekgReady(17500)).toBe(true);
+    press(sim, 'SK1', 17600); // Ampl+
+    expect(d.s.rekg.amp).toBe(2);
+    expect(d.rekgReady(17800)).toBe(false);
+    press(sim, 'SK1', 18000);
+    expect(d.s.rekg.amp).toBe(2);
+    for (let k = 0; k < 4; k++) press(sim, 'SK2', 18200 + k * 200);
+    expect(d.s.rekg.amp).toBe(0.25);
+  });
+});
+
+describe('Langzeit-EKG (GAN 6.5.3, Bild 6-18)', () => {
+  it('Softkeys, Zeitachse mit dem Rad, [LZ-EKG] umschalten, Zoom, Drucken des gezeigten Abschnitts', () => {
+    const sim = on();
+    const d = sim.device;
+    run(sim, 7000, 100_000, 500);
+    press(sim, 'SK4', 100_100); // LZ-EKG
+    expect(d.s.panel).toBe('lz');
+    expect(d.softkeyLabels()).toEqual(['', 'Drucken', '', 'LZ-EKG', 'Zoom+', 'Zoom-', 'Schließen']);
+    expect(d.s.lz).toMatchObject({ active: true, t0: null, speed: 25 });
+    rot(sim, -1, 100_300); sim.tick(100_300); // ein Kurvenfeld (6,4 s) zurück
+    expect(d.s.lz.t0).toBeCloseTo(100_300 - 4 * 6400 - 6400, -2);
+    rot(sim, -50, 100_400); sim.tick(100_400); // nicht vor den Einsatzbeginn
+    expect(d.s.lz.t0).toBe(d.einsaetze[0].startMs);
+    press(sim, 'ENC', 100_500); // Drücken öffnet bei aktivem [LZ-EKG] kein Menü
+    expect(d.s.overlay).toBe(null);
+    press(sim, 'SK5', 100_700); // Zoom+
+    expect(d.s.lz.speed).toBe(50);
+    press(sim, 'SK6', 100_900); press(sim, 'SK6', 101_100); // Zoom- x2
+    expect(d.s.lz.speed).toBe(12.5);
+    press(sim, 'SK2', 101_300); // Drucken
+    expect(d.s.printer.jobs[0]).toMatchObject({ kind: 'LZ-EKG', detail: expect.stringContaining('12.5 mm/s') });
+    press(sim, 'SK4', 101_500); // [LZ-EKG] deaktivieren → Rad wählt Parameterfelder/Kurve
+    expect(d.s.lz.active).toBe(false);
+    rot(sim, 1, 101_700); sim.tick(101_700);
+    expect(d.s.focus).not.toBe(null);
+    press(sim, 'SK7', 101_900); // Schließen
+    expect(d.s.panel).toBe(null);
   });
 });
 

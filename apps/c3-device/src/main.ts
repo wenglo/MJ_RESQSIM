@@ -267,7 +267,18 @@ setInterval(() => { link.send({ snapshot: snapshot(dev) }); refreshPanel(); }, 5
 printer.onDocument = (doc) => { link.send({ printout: doc }); };
 
 // ───────── Hauptschleife ─────────
+/** Hauptschleife: ein Fehler in einem einzelnen Frame darf die Simulation nicht dauerhaft anhalten */
+let frameErrors = 0;
 function frame() {
+  try {
+    frameBody();
+  } catch (err) {
+    if (frameErrors++ < 5) console.error('Frame-Fehler', err);
+  }
+  requestAnimationFrame(frame);
+}
+
+function frameBody() {
   const t = now();
   sim.tick(t);
   tickTrend(dev, t);
@@ -294,7 +305,6 @@ function frame() {
     state: dev.s.power !== 'off' ? 'green' : null,
     mains: dev.s.modules.mains ? 'green' : null,
   });
-  requestAnimationFrame(frame);
 }
 
 (window as unknown as { __sim: Simulator }).__sim = sim; // für automatisierte Tests

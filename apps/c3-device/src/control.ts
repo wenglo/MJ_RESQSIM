@@ -15,7 +15,9 @@ export type Command =
   | { t: 'modules'; p: { pbox?: 'ir' | 'radio' | 'none'; defi?: 'ir' | 'radio' | 'none'; mains?: boolean } }
   | { t: 'battery'; k: 'mon' | 'pbox' | 'defi'; v: number }
   | { t: 'paper'; v: boolean }
-  | { t: 'shockOutcome'; v: null | { rhythm: RhythmId; pulse: boolean } };
+  | { t: 'shockOutcome'; v: null | { rhythm: RhythmId; pulse: boolean } }
+  /** freigeschaltete EKG-Interpretation (Lizenz): Glasgow Full Scale oder HES Pro */
+  | { t: 'interp'; v: 'glasgow' | 'hes' };
 
 export interface DeviceEvent { at: number; type: string; text: string; level: 'info' | 'therapy' | 'alarm' }
 export interface Snapshot {
@@ -27,6 +29,7 @@ export interface Snapshot {
   modules: { pbox: string; defi: string; mains: boolean; batt: { mon: number; pbox: number; defi: number } };
   paper: boolean;
   shockOutcome: null | { rhythm: RhythmId; pulse: boolean };
+  interp: 'glasgow' | 'hes';
   display: {
     power: string; mode: string; hf: number | null; spo2: number | null; pp: number | null; etco2: number | null; af: number | null;
     nibd: string | null; alarm: string | null; energy: number; defiPhase: string; shocks: number;
@@ -114,6 +117,7 @@ export function applyCommand(dev: Device, c: Command, tMs: number) {
     case 'battery': dev.s.modules.batt[c.k] = c.v; return;
     case 'paper': dev.s.printer.paper = c.v; return;
     case 'shockOutcome': dev.shockOutcome = c.v; return;
+    case 'interp': dev.licenses = { glasgowFull: c.v === 'glasgow', hesPro: c.v === 'hes' }; return;
   }
 }
 
@@ -137,6 +141,7 @@ export function snapshot(dev: Device, tMs = performance.now()): Snapshot {
     modules: { pbox: dev.s.modules.pbox, defi: dev.s.modules.defi, mains: dev.s.modules.mains, batt: { ...dev.s.modules.batt } },
     paper: dev.s.printer.paper,
     shockOutcome: dev.shockOutcome,
+    interp: dev.licenses.hesPro ? 'hes' : 'glasgow',
     display: {
       power: dev.s.power, mode: dev.s.mode, hf: m.hf, spo2: m.spo2, pp: m.pp, etco2: m.etco2, af: m.af,
       nibd: n ? `${n.sys}/${n.dia} (${n.map})` : null, alarm: top?.text ?? null, energy: dev.energy(), defiPhase: dev.s.defi.phase,

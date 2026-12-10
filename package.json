@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "npm run dev -w @resqsim/c3-device",
     "build": "npm run build -w @resqsim/c3-device",
-    "test": "npm run test -w @resqsim/sim-core",
+    "test": "npm run test -w @resqsim/sim-core && npm run test -w @resqsim/c3-device",
     "typecheck": "tsc -p packages/sim-core && tsc -p apps/c3-device",
     "tunnel": "npx --yes cloudflared tunnel --url http://localhost:5173"
   },

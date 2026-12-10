@@ -11,6 +11,7 @@
 import { DEFAULT_PATIENT, Physiology, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { PatientState, RhythmId } from '@resqsim/sim-core';
 import { Command, connect, DeviceEvent, Snapshot } from './control';
+import { paperPdf } from './pdf';
 
 type P = PatientState;
 type NumKey = { [K in keyof P]: P[K] extends number ? K : never }[keyof P];
@@ -144,7 +145,8 @@ function setDraft<K extends keyof P>(k: K, v: P[K]) {
 const current = (): P => ({ ...base(), ...draft });
 
 /** Ausdrucke des Geräts als Dokumente (neuester zuerst) */
-type PrintDoc = { id: string; title: string; kind: string; at: number; image: string };
+/** paperMm: Papierbreite des Streifens (Bildhöhe) – Maßstab für die PDF */
+type PrintDoc = { id: string; title: string; kind: string; at: number; image: string; paperMm?: number };
 let docs: PrintDoc[] = [];
 let docsSeen = 0;
 const link = connect('instructor', (m) => {
@@ -564,6 +566,7 @@ seg(devp, 'Patientenbox', links, (s) => s.modules.pbox, (v) => ({ t: 'modules', 
 seg(devp, 'Defibrillator-Modul', links, (s) => s.modules.defi, (v) => ({ t: 'modules', p: { defi: v as 'ir' } }));
 sw(devp, 'Netzbetrieb', (s) => s.modules.mains, (v) => ({ t: 'modules', p: { mains: v } }));
 sw(devp, 'Druckerpapier eingelegt', (s) => s.paper, (v) => ({ t: 'paper', v }));
+seg(devp, 'R-EKG-Interpretation (Lizenz)', [['glasgow', 'Glasgow Full Scale'], ['hes', 'HES Pro']], (s) => s.interp ?? 'glasgow', (v) => ({ t: 'interp', v: v as 'glasgow' }));
 const batt = (label: string, k: 'mon' | 'defi') => {
   const inp = h('input', { type: 'range', min: '0', max: '100', step: '1' }) as HTMLInputElement;
   const out = h('output');
@@ -670,7 +673,32 @@ function openRhythms() {
 const docSheet = h('div', { id: 'docSheet', hidden: '' });
 const docTitle = h('span');
 const docBody = h('div', { class: 'docBody' });
-const docSave = h('a', { class: 'btn', download: 'ausdruck.jpg' }, 'Herunterladen');
+// Herunterladen als PDF (A4, Originalgröße 1:1), erzeugt beim Antippen
+const docSave = h('button', { class: 'btn' }, 'Herunterladen (PDF)') as HTMLButtonElement;
+let docCurrent: PrintDoc | null = null;
+docSave.addEventListener('click', async () => {
+  const d = docCurrent;
+  if (!d || docSave.disabled) return;
+  docSave.disabled = true;
+  docSave.textContent = 'PDF wird erstellt …';
+  try {
+    const t = new Date(d.at);
+    const blob = await paperPdf(d.image, { title: d.title, at: t, paperMm: d.paperMm ?? 106 });
+    const stamp = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}-${t.toTimeString().slice(0, 8).replace(/:/g, '')}`;
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: `corpuls3-${d.kind.replace(/[^\wäöüÄÖÜ-]+/g, '_')}-${stamp}.pdf` }) as HTMLAnchorElement;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    console.error('PDF-Erstellung fehlgeschlagen', e);
+    alert(`PDF konnte nicht erstellt werden: ${(e as Error).message}`);
+  } finally {
+    docSave.disabled = false;
+    docSave.textContent = 'Herunterladen (PDF)';
+  }
+});
 docSheet.appendChild(h('div', { class: 'box' }, h('h2', {}, docTitle, docSave, btn('✕', 'iconBtn', () => { docSheet.hidden = true; })), docBody));
 docSheet.addEventListener('click', (e) => { if (e.target === docSheet) docSheet.hidden = true; });
 function openDoc(d: PrintDoc) {
@@ -678,9 +706,7 @@ function openDoc(d: PrintDoc) {
   docTitle.textContent = `${d.title} · ${t.toLocaleDateString('de-AT')} ${t.toLocaleTimeString('de-AT')}`;
   docBody.innerHTML = '';
   docBody.appendChild(h('img', { src: d.image, alt: d.title }));
-  const stamp = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}-${t.toTimeString().slice(0, 8).replace(/:/g, '')}`;
-  docSave.setAttribute('href', d.image);
-  docSave.setAttribute('download', `corpuls3-${d.kind.replace(/[^\wäöüÄÖÜ-]+/g, '_')}-${stamp}.jpg`);
+  docCurrent = d;
   docSheet.hidden = false;
 }
 
