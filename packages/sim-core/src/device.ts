@@ -6,7 +6,7 @@
  * Annahmen sind mit ANNAHME markiert und in OPEN_QUESTIONS geführt.
  * Zeiten: ms (Gerät), Physiologie arbeitet in s.
  */
-import { AlarmEngine, AlarmRecord, LimitKey } from './alarms';
+import { AlarmEngine, AlarmRecord, LimitKey, ALARM_CATALOG } from './alarms';
 import { ConfigStore, DIALOGS, dialogById, EVENTS_PRESET, LIMIT_RANGES, VIEW_DEFI, VIEW_PACER, VIEWS, ViewDef } from './config';
 import { EventLog } from './events';
 import type { Lead } from './physio';
@@ -162,19 +162,33 @@ export interface FocusItem { kind: 'param' | 'curve'; id: string }
 
 /** Inhalt der Kontextmenüs (GAN Bild 4-15/4-16; S. 51) */
 /** Zeilenarten der Parameter-/Kurvenkontextmenüs (GAN S. 51–52, Foto Mattsee) */
-export type CtxRowKind = 'signal' | 'lead' | 'speed' | 'amp' | 'scale' | 'f20' | 'autoCurve' | 'alarm' | 'autoLimits' | 'swToggle' | 'swReset';
+export type CtxRowKind = 'signal' | 'lead' | 'speed' | 'amp' | 'scale' | 'f20' | 'autoCurve' | 'alarm' | 'autoLimits' | 'swToggle' | 'swReset' | 'ibpLabel' | 'ibpCal';
 export interface CtxRow { label: string; kind: CtxRowKind; /** mit dem Drehrad veränderbar (Symbol ⊙) */ editable: boolean }
 /** Signalarten einer Kurve (erste Zeile des Kurvenkontextmenüs) */
-export const CURVE_SIGNALS = ['EKG', 'Pleth', 'CO2', 'CPR'] as const;
+export const CURVE_SIGNALS = ['EKG', 'Pleth', 'CO2', 'CPR', 'P1', 'P2', 'P3', 'P4'] as const;
+/** IBD: Beschriftung des Messorts (GAN S. 152) */
+export const IBP_LABELS = ['IBD', 'AP', 'VP', 'ICP'] as const;
+/** Skalierung der IBD-Kurven (GAN Bild 7-15) */
+export const IBP_SCALES = ['Auto', '0 - 50', '0 - 100', '0 - 200', '0 - 300'];
+export const ibpChannel = (id: string) => (/^P[1-4]$/.test(id) ? Number(id[1]) : null);
 /** EKG-Ableitungen (GAN S. 108–114): Auto II/DE, Extremitäten, DE über Therapieelektroden, Brustwand (6-pol.) */
 export const ECG_LEADS = ['II/DE', 'I', 'II', 'III', 'aVR', 'aVL', 'aVF', '-aVR', 'DE', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'] as const;
 /** Parameter, die ein Parameterfeld zeigen kann */
-export const PARAM_POOL = ['HF', 'SpO2', 'PP', 'NIBD', 'MAD', 'CO2', 'AF', 'T1', 'T2', 'Pi', 'CPR'] as const;
-export const curveSignal = (id: string) => (id === 'Pleth' || id === 'CO2' || id === 'CPR' ? id : 'EKG');
+export const PARAM_POOL = ['HF', 'SpO2', 'PP', 'NIBD', 'MAD', 'CO2', 'AF', 'T1', 'T2', 'Pi', 'CPR', 'P1', 'P2', 'P3', 'P4'] as const;
+export const curveSignal = (id: string) => (id === 'Pleth' || id === 'CO2' || id === 'CPR' || ibpChannel(id) ? id : 'EKG');
 export const leadLabel = (id: string) => (id === 'II/DE' ? 'Auto II/DE' : id);
 
-export function ctxRows(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngine): CtxRow[] {
+export function ctxRows(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngine, ibpLabels: readonly string[] = ['IBD', 'IBD', 'IBD', 'IBD']): CtxRow[] {
   const r = (label: string, kind: CtxRowKind, editable = false): CtxRow => ({ label, kind, editable });
+  const ch = ibpChannel(target.id);
+  if (ch) {
+    // IBD-Kontextmenü (GAN Bild 6-37): Kanal ⊙, Messort ⊙, Alarm AUS, Auto. Grenzen, Kalibrierung
+    if (target.kind === 'param') {
+      const on = alarms.limits[`P${ch}sys` as LimitKey].on;
+      return [r(target.id, 'signal', true), r(ibpLabels[ch - 1], 'ibpLabel', true), r(on ? 'Alarm AUS' : 'Alarm EIN', 'alarm'), r('Auto.  Grenzen', 'autoLimits'), r('Kalibrierung', 'ibpCal')];
+    }
+    return [r(target.id, 'signal', true), r(ibpLabels[ch - 1], 'ibpLabel', true), r(String(cfg.get('IBD.Einstellungen.speed')), 'speed', true), r(String(cfg.get(`IBD.Einstellungen.scale${ch}`)), 'scale', true), r('Kalibrierung', 'ibpCal')];
+  }
   if (target.kind === 'param') {
     const lk = paramLimitKey(target.id === 'MAD' ? 'NIBD' : target.id);
     const on = lk ? alarms.limits[lk].on : true;
@@ -195,7 +209,7 @@ export function ctxItems(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngin
   return ctxRows(target, cfg, alarms).map((x) => x.label);
 }
 export function paramLimitKey(id: string): LimitKey | null {
-  return ({ HF: 'HF', SpO2: 'SpO2', PP: 'PP', CO2: 'CO2', AF: 'AF', NIBD: 'NIBDsys', T1: 'T1', T2: 'T2' } as Record<string, LimitKey>)[id] ?? null;
+  return ({ HF: 'HF', SpO2: 'SpO2', PP: 'PP', CO2: 'CO2', AF: 'AF', NIBD: 'NIBDsys', T1: 'T1', T2: 'T2', P1: 'P1sys', P2: 'P2sys', P3: 'P3sys', P4: 'P4sys' } as Record<string, LimitKey>)[id] ?? null;
 }
 
 export class Device {
@@ -284,7 +298,8 @@ export class Device {
     this.monitor = new Monitor(this.physio, () => this.clockStr(this.nowMs));
     this.monitor.onNibd = (r, err) => {
       if (r) this.log.add(this.nowMs, 'nibd.result', { sys: r.sys, dia: r.dia, map: r.map });
-      if (err) { this.log.add(this.nowMs, 'nibd.error', { err }); this.msg(this.nowMs, err); }
+      // Fehler erscheinen als Alarm (GAN Tab. 11-1), nicht zusätzlich in der Nachrichtenzeile
+      if (err) this.log.add(this.nowMs, 'nibd.error', { err });
     };
     this.alarms.onRaise = (a) => this.log.add(this.nowMs, 'alarm.raise', { text: a.text, prio: a.priority, type: a.type });
   }
@@ -306,6 +321,7 @@ export class Device {
     this.cfg.reset();
     this.alarms.reset();
     this.monitor.reset();
+    this.ibpLabels = ['IBD', 'IBD', 'IBD', 'IBD'];
     this.views = VIEWS.map((v) => ({ ...v, curves: [...v.curves], params: [...v.params] }));
     this.viewDefi = { ...VIEW_DEFI, curves: [...VIEW_DEFI.curves], params: [...VIEW_DEFI.params] };
     this.viewPacer = { ...VIEW_PACER, curves: [...VIEW_PACER.curves], params: [...VIEW_PACER.params] };
@@ -400,6 +416,7 @@ export class Device {
       if (o.id === 'pacerFix') { this.log.add(t, 'pacer.fixPromptTimeout'); }
       s.overlay = null;
     }
+    this.syncEcgFilter();
     this.monitor.tick(ts);
     this.tickPrinter(t);
     this.tickDefi(t);
@@ -409,7 +426,29 @@ export class Device {
     this.tickQrsTone(t);
   }
 
+  /** EKG-Filter der Konfiguration an die Messung geben (GAN S. 167: Tiefpass Monitoring/Diagnose, 20-Hz-Filter; S. 176 Netzfilter) */
+  private syncEcgFilter() {
+    const hz = (k: string, d: number) => parseFloat(String(this.cfg.get(k)).replace(',', '.')) || d;
+    this.monitor.filter = { lp: hz('EKG.Einstellungen.lp', 25), f20: !!this.cfg.get('EKG.Einstellungen.f20'), dlp: hz('EKG.Einstellungen.dlp', 150), mainsHz: hz('System.Einstellungen.mains', 50) };
+  }
+
+  /** „Alarm AUS“ eines Vitalparameters wird automatisch wieder aktiviert, wenn dessen Parameterfeld aus der
+   *  aktuellen Anzeige entfernt wird (GAN S. 174) */
+  private reEnableHiddenAlarms(t: number) {
+    const v = this.view();
+    const shown = new Set<LimitKey>();
+    for (const id of [...v.params, ...(v.vparams ?? [])]) {
+      const lk = paramLimitKey(id === 'MAD' ? 'NIBD' : id);
+      if (lk) { shown.add(lk); if (lk.endsWith('sys')) shown.add(lk.replace('sys', 'dia') as LimitKey); }
+    }
+    for (const k of Object.keys(this.alarms.limits) as LimitKey[]) {
+      if (this.alarms.limits[k].on || shown.has(k)) continue;
+      this.alarms.limits[k].on = true;
+      this.log.add(t, 'alarm.paramToggle', { param: k, on: true, reason: 'Feld entfernt' });
+    }
+  }
   private tickAlarms(t: number) {
+    this.reEnableHiddenAlarms(t);
     const m = this.monitor;
     const p = this.physio.state;
     this.alarms.vtvfAlarm = !!this.cfg.get('Alarme.Einstellungen.vtvf');
@@ -418,7 +457,9 @@ export class Device {
       t: t / 1000, measured: m.measured, nibd: m.nibd.last, sensors: m.sensors, defibMode: this.defibMode(),
       vtvf: (p.rhythm === 'VF' || (p.rhythm === 'VT' && p.hr > 150)) && m.leadAvailable(m.autoLead()),
       apnea: p.rr === 0 && !p.cpr, // während der Reanimation atmet der Patient nicht selbst: kein CO2-Apnoe-Alarm
-      system: this.moduleAlarms().map((a) => ({ key: a.key, text: a.text, prio: a.priority })),
+      system: this.moduleAlarms().map((a) => ({ key: a.key, text: a.text, short: a.short, prio: a.priority })),
+      ibp: m.measured.ibp,
+      tech: { ...m.techState(), pacerNoEcg: this.s.pacer.on && this.s.pacer.mode === 'DEMAND' && this.s.pacer.intensityMa > 0 && !m.leadAvailable('II') },
     });
     const top = this.alarms.topActive();
     if (top && !this.cfg.get('Alarme.Einstellungen.covert')) {
@@ -868,6 +909,13 @@ export class Device {
     else s.focus = (s.focus + delta + n) % n;
   }
   nibdInitialEdit = false;
+  /** IBD: Beschriftung des Messorts je Kanal (Anwendereinstellung des Einsatzes) */
+  ibpLabels: string[] = ['IBD', 'IBD', 'IBD', 'IBD'];
+  /** IBD-Nullkalibrierung P[n] (GAN S. 151) */
+  private ibpCalibrate(ch: number, t: number) {
+    const ok = this.monitor.ibpCalibrate(ch, t / 1000);
+    this.log.add(t, 'ibp.calibrate', { ch, ok });
+  }
 
   // ════════════════════ Hauptmenü → Dialoge ════════════════════
   private openSubmenu(menu: string, item: string, t: number) {
@@ -905,6 +953,9 @@ export class Device {
       case 'Drucker.Patientendaten': return this.print(t, 'Patientendaten', s.patientName);
       case 'Drucker.CPR summary': return this.print(t, 'CPR summary', '');
       case 'NIBD.Start': if (this.monitor.nibdStart(t / 1000)) this.log.add(t, 'nibd.start'); return;
+      case 'IBD.Kalibrierung P1': case 'IBD.Kalibrierung P2': case 'IBD.Kalibrierung P3': case 'IBD.Kalibrierung P4':
+        s.overlay = null;
+        return this.ibpCalibrate(Number(item.slice(-1)), t);
       case 'System.Info':
         s.overlay = { k: 'info', title: 'System - Info', lines: [
           ['Gerät', 'corpuls3 (Simulation)'], ['Software', 'SIM 0.2 – Referenz GAN V4.3'], ['Anwender', s.user],
@@ -943,7 +994,7 @@ export class Device {
     if (d.layout === 'limits' && o.tab === 0) {
       return Object.keys(LIMIT_RANGES).flatMap((k) => (['low', 'high'] as const).map((side) => ({
         group: k, locked: false, key: `limit.${k}.${side}`,
-        field: { id: `${k}.${side}`, label: side === 'low' ? 'unten' : 'oben', kind: { k: 'num' as const, min: LIMIT_RANGES[k][side][0], max: LIMIT_RANGES[k][side][1], step: LIMIT_RANGES[k].step, allowOff: true }, def: null },
+        field: { id: `${k}.${side}`, label: side === 'low' ? 'unten' : 'oben', kind: { k: 'num' as const, min: LIMIT_RANGES[k][side][0], max: LIMIT_RANGES[k][side][1], step: LIMIT_RANGES[k].step, coarse: LIMIT_RANGES[k].coarse, allowOff: true }, def: null },
       })));
     }
     if (d.layout === 'views' && o.tab === 2) {
@@ -987,7 +1038,10 @@ export class Device {
       const i = k.options.indexOf(String(cur));
       this.cfg.set(f.key, k.options[Math.max(0, Math.min(k.options.length - 1, i + delta))]);
     } else if (k.k === 'num') {
-      let v: number | null = cur === null ? (delta > 0 ? k.min : null) : Number(cur) + delta * k.step;
+      // grober Schritt oberhalb einer Schwelle (z. B. IBD: 1 mmHg bis 30, darüber 5 mmHg; GAN Tab. 7-13)
+      const c = Number(cur);
+      const step = k.coarse && (delta > 0 ? c >= k.coarse[0] : c > k.coarse[0]) ? k.coarse[1] : k.step;
+      let v: number | null = cur === null ? (delta > 0 ? k.min : null) : c + delta * step;
       if (v !== null && v < k.min) v = k.allowOff ? null : k.min;
       if (v !== null) v = Math.min(k.max, Math.round(v * 10) / 10);
       if (f.key.startsWith('limit.')) {
@@ -1028,7 +1082,7 @@ export class Device {
   }
   ctxRowsFor(o: Extract<Overlay, { k: 'ctx' }>): CtxRow[] {
     if (o.target === 'param:Stoppuhr') return [{ label: 'Stoppuhr', kind: 'signal', editable: false }, { label: this.s.stopwatch.running ? 'Stopp' : 'Start', kind: 'swToggle', editable: false }, { label: 'Zurücksetzen', kind: 'swReset', editable: false }];
-    return ctxRows(this.ctxTarget(o), this.cfg, this.alarms);
+    return ctxRows(this.ctxTarget(o), this.cfg, this.alarms, this.ibpLabels);
   }
   ctxList(o: Extract<Overlay, { k: 'ctx' }>) {
     return this.ctxRowsFor(o).map((r) => r.label);
@@ -1049,12 +1103,15 @@ export class Device {
       case 'alarm': {
         const lk = paramLimitKey(target.id === 'MAD' ? 'NIBD' : target.id);
         if (lk) {
-          this.alarms.limits[lk].on = !this.alarms.limits[lk].on;
+          // NIBD- und IBD-Feld: systolische und diastolische Grenze gemeinsam
+          const keys: LimitKey[] = lk.endsWith('sys') ? [lk, lk.replace('sys', 'dia') as LimitKey] : [lk];
+          this.alarms.setParamAlarm(keys, !this.alarms.limits[lk].on);
           this.log.add(t, 'alarm.paramToggle', { param: target.id, on: this.alarms.limits[lk].on });
         }
         break;
       }
       case 'autoLimits': this.alarms.autoLimits(this.monitor.measured); this.msg(t, 'Alarmgrenzen gesetzt'); break;
+      case 'ibpCal': this.ibpCalibrate(Number(target.id[1]), t); break;
       case 'f20': this.cfg.set('EKG.Einstellungen.f20', !this.cfg.get('EKG.Einstellungen.f20')); break;
       case 'autoCurve': this.cfg.set('Oximetrie.Einstellungen.autoCurve', !this.cfg.get('Oximetrie.Einstellungen.autoCurve')); break;
     }
@@ -1107,10 +1164,18 @@ export class Device {
         }
       case 'lead': { const n = stepFree(ECG_LEADS, target.id); return n ? this.replaceField(o, n, t) : undefined; }
       case 'speed':
+        if (ibpChannel(sig)) return cycle('IBD.Einstellungen.speed', ['12,5 mm/s', '25 mm/s', '50 mm/s']);
         if (sig === 'CO2') return cycle('CO2.Einstellungen.speed', ['3,13 mm/s', '6,25 mm/s', '12,5 mm/s']);
         return cycle(sig === 'Pleth' ? 'Oximetrie.Einstellungen.speed' : 'EKG.Einstellungen.speed', ['12,5 mm/s', '25 mm/s', '50 mm/s']);
       case 'amp': return cycle('EKG.Einstellungen.amp', ['x0,5', 'x1', 'x2', 'x4']);
-      case 'scale': return cycle('CO2.Einstellungen.scale', ['0 - 40', '0 - 60', '0 - 80', '0 - 100']);
+      case 'scale':
+        if (ibpChannel(target.id)) return cycle(`IBD.Einstellungen.scale${target.id[1]}`, IBP_SCALES);
+        return cycle('CO2.Einstellungen.scale', ['0 - 40', '0 - 60', '0 - 80', '0 - 100']);
+      case 'ibpLabel': {
+        const i = Number(target.id[1]) - 1;
+        this.ibpLabels[i] = step(IBP_LABELS, this.ibpLabels[i]);
+        return void this.log.add(t, 'ibp.label', { ch: i + 1, label: this.ibpLabels[i] });
+      }
     }
   }
   /** Einstellungen des Anwenders gelten nur für den laufenden Einsatz (GAN S. 31) */
@@ -1296,7 +1361,8 @@ export class Device {
     const n = b.data[0].length;
     const until = Math.floor((ts - b.t0) * rate);
     for (let k = n; k <= until; k++) {
-      Device.REKG_LEADS.forEach((l, i) => { const v = this.monitor.ecg(l, ts - (until - k) / rate); b.data[i].push(v === null ? NaN : v); });
+      // Ruhe-EKG in Diagnosebandbreite (Tiefpass Diagnose, GAN S. 167)
+      Device.REKG_LEADS.forEach((l, i) => { const v = this.monitor.ecg(l, ts - (until - k) / rate, true); b.data[i].push(v === null ? NaN : v); });
     }
     // nur die letzten 12 s behalten
     const keep = 12 * rate, over = b.data[0].length - keep;
@@ -1795,11 +1861,13 @@ export class Device {
   moduleAlarms(): AlarmRecord[] {
     const out: AlarmRecord[] = [];
     const m = this.s.modules;
-    const mk = (key: string, text: string, priority: AlarmRecord['priority']): AlarmRecord => ({ key, text, priority, type: 'system', active: true, acknowledged: false, since: 0 });
-    if (m.pbox === 'none') out.push(mk('PBOX', 'P-Box n.v.', 'high'));
-    if (m.defi === 'none') out.push(mk('DEFI', 'Defibrillator n.v.', 'high'));
-    if (Math.min(m.batt.mon, m.batt.pbox, m.batt.defi) < 10 && !m.mains) out.push(mk('AKKU', 'Ladestand niedr.', 'high'));
-    if (!this.s.printer.paper) out.push(mk('PAPER', 'Papier prüfen', 'medium'));
+    const mk = (key: string, text: string, priority: AlarmRecord['priority'], short?: string): AlarmRecord => ({ key, text, short, priority, type: 'system', active: true, acknowledged: false, since: 0 });
+    const cat = (id: 'PBOX' | 'DEFI' | 'AKKU' | 'PAPER') => mk(id, ALARM_CATALOG[id].long, ALARM_CATALOG[id].prio, ALARM_CATALOG[id].short);
+    if (m.pbox === 'none') out.push(cat('PBOX'));
+    if (m.defi === 'none') out.push(cat('DEFI'));
+    // Ladestand < 20 % der Gesamtladung (GAN Tab. 11-1)
+    if (Math.min(m.batt.mon, m.batt.pbox, m.batt.defi) < 20 && !m.mains) out.push(cat('AKKU'));
+    if (!this.s.printer.paper) out.push(cat('PAPER'));
     if (this.s.mode !== 'monitor' && !this.monitor.padsOn()) out.push(mk('PADS', 'Therapieelektroden lose', 'high'));
     return out;
   }

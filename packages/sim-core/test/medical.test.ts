@@ -3,7 +3,7 @@
  * ESC 2023 STEMI-Kriterien, AHA/ACCF/HRS 2009 QTc, ERC 2021 etCO2 unter Reanimation).
  */
 import { describe, expect, it } from 'vitest';
-import { Simulator, analyzeRekg, normalizePatient, DEFAULT_PATIENT, type PatientState } from '../src';
+import { Simulator, analyzeRekg, normalizePatient, DEFAULT_PATIENT, Physiology, RHYTHMS, type PatientState } from '../src';
 
 const press = (sim: Simulator, c: any, t: number) => { sim.feed({ kind: 'down', control: c, t, source: 'test' }); for (let x = t; x <= t + 100; x += 50) sim.tick(x); sim.feed({ kind: 'up', control: c, t: t + 100, source: 'test' }); sim.tick(t + 100); };
 const run = (sim: Simulator, a: number, b: number, s = 20) => { for (let x = a; x <= b; x += s) sim.tick(x); };
@@ -87,6 +87,20 @@ describe('EKG-Modell und Vermessung: Normbereiche', () => {
     expect(st('aVL')).toBeLessThan(st('I')); expect(st('I')).toBeLessThan(0); expect(st('V2')).toBeLessThan(0);
     expect(a.stemi).toBe('Hinterwand (inferior)');
     expect(a.findings).toContain('*** Akuter Myokardinfarkt möglich ***');
+  });
+});
+
+describe('Ableitungsgesetze', () => {
+  it('Einthoven (I + III = II) und Goldberger (aVR + aVL + aVF = 0) gelten für jeden Rhythmus', () => {
+    for (const r of RHYTHMS) {
+      const p = new Physiology();
+      p.set({ rhythm: r.id, stElevationMv: r.id === 'SR' ? 0.3 : 0, pvcPerMin: 6 }, 0);
+      p.advance(0, 8);
+      for (let t = 2; t < 6; t += 0.0031) {
+        expect(Math.abs(p.ecg('I', t) + p.ecg('III', t) - p.ecg('II', t))).toBeLessThan(1e-9);
+        expect(Math.abs(p.ecg('aVR', t) + p.ecg('aVL', t) + p.ecg('aVF', t))).toBeLessThan(1e-9);
+      }
+    }
   });
 });
 

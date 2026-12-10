@@ -11,6 +11,8 @@
  * (VALIDATION_MATRIX PHY-001…004). Für das Training werden die Rhythmen von RS/NFS/Arzt freigegeben.
  */
 
+import { leadArtifact, cprWave, vnoise, type ArtifactInput } from './artifacts';
+
 export type RhythmId =
   | 'SR' | 'SB' | 'ST' | 'AF' | 'AFL' | 'SVT' | 'AVB1' | 'AVB2W' | 'AVB2M' | 'AVB3'
   | 'IVR' | 'VT' | 'VF' | 'ASY';
@@ -67,6 +69,12 @@ export interface PatientState {
   /** Artefakte 0..1 */
   muscleArtifact: number;
   motionArtifact: number;
+  /** zentraler Venendruck (ZVD) im Mittel, mmHg */
+  cvp: number;
+  /** intrakranieller Druck (ICP) im Mittel, mmHg */
+  icp: number;
+  /** Atemwegsobstruktion (Bronchospasmus, Asthma, COPD): Kapnogramm ohne Plateau („Haifischflosse“) */
+  co2Obstruction: boolean;
   /** laufende Thoraxkompressionen (CPR-Artefakt) */
   cpr: boolean;
   cprRate: number;
@@ -81,7 +89,7 @@ export interface PatientState {
 export const DEFAULT_PATIENT: PatientState = {
   rhythm: 'SR', hr: 72, pulse: true, vfAmplitudeMv: 0.5, pvcPerMin: 0, stElevationMv: 0,
   spo2: 97, perfusionIndex: 3.5, etco2: 38, rr: 14, sys: 128, dia: 82, temp1: 36.8, temp2: 36.6,
-  muscleArtifact: 0, motionArtifact: 0, cpr: false, cprRate: 110,
+  cvp: 6, icp: 10, muscleArtifact: 0, motionArtifact: 0, co2Obstruction: false, cpr: false, cprRate: 110,
   pacingThresholdMa: 60, pacingMechanicalCapture: true, implantedPacer: false,
 };
 
@@ -108,6 +116,8 @@ export function normalizePatient(p: PatientState): PatientState {
   s.etco2 = Math.max(0, s.etco2);
   s.rr = Math.max(0, s.rr);
   s.dia = Math.max(10, Math.min(s.dia, s.sys - 10));
+  s.cvp = Math.min(40, Math.max(-5, s.cvp));
+  s.icp = Math.min(80, Math.max(0, s.icp));
   s.sys = Math.max(s.sys, s.dia + 10);
   return s;
 }
@@ -182,6 +192,8 @@ export function rng(seed: number) {
 const gauss = (x: number, mu: number, sd: number) => Math.exp(-((x - mu) ** 2) / (2 * sd * sd));
 /** Vorhofflattern: Flatterwellen 300/min (Periode 0,2 s), QRS 0,26 s nach der Flatterwelle */
 const FLUTTER_S = 0.2, FLUTTER_AV = 0.26;
+/** Mittlerer Füllungsdruck im Kreislaufstillstand in mmHg (Repessé et al., Chest 2015: 12,8 ± 5,6 mmHg) */
+const FILLING_MMHG = 13;
 /** PQ-Zeiten im 4:3-Wenckebach-Zyklus (Zuwachs nimmt ab: +90 ms, +50 ms) */
 const WENCKEBACH_PR = [0.18, 0.27, 0.32];
 /** QT-Zeit (s) in Abhängigkeit vom RR-Abstand nach Framingham (Sagie 1992): QT = QTc − 0,154 · (1 − RR), QTc 0,41 s */
@@ -381,8 +393,26 @@ export class Physiology {
   }
 
   // ───────────── Signale ─────────────
-  /** EKG in mV für eine Ableitung zur Zeit t (s). Ohne Filter-/Elektrodenlogik (macht monitor.ts). */
-  ecg(lead: Lead, t: number): number {
+  /** EKG in mV für eine Ableitung zur Zeit t (s). Mit `art` inkl. Störsignalen (Muskelzittern, Bewegung, CPR,
+   *  Elektrodenkontakt; Modell siehe artifacts.ts) – die Geräteseite (Filter, Elektroden) liefert monitor.ts. */
+  ecg(lead: Lead, t: number, art?: ArtifactInput): number {
+    let v: number;
+    // Extremitätenableitungen wie im echten EKG-Gerät aus I und II berechnet: Einthoven (III = II − I) und Goldberger
+    // (aVR + aVL + aVF = 0) gelten damit exakt, auch für Flimmer-/Flatterwellen
+    if (lead === 'III' || lead === 'aVR' || lead === 'aVL' || lead === 'aVF' || lead === '-aVR') {
+      const I = this.ecgCore('I', t), II = this.ecgCore('II', t);
+      v = lead === 'III' ? II - I : lead === 'aVR' ? -(I + II) / 2 : lead === '-aVR' ? (I + II) / 2 : lead === 'aVL' ? I - II / 2 : II - I / 2;
+    } else v = this.ecgCore(lead, t);
+    for (const sp of this.spikesBetween(t - 0.05, t + 0.05)) {
+      // Schrittmacherspike (Gerätemarkierung): in DE nicht darstellbar (GAN S. 85)
+      if (lead !== 'DE' && Math.abs(t - sp) < 0.004) v += 1.6;
+    }
+    if (art) v += leadArtifact(lead, t, art);
+    return v;
+  }
+
+  /** Herzsignal einer Ableitung (I, II, V1–V6, DE) ohne Störungen */
+  private ecgCore(lead: Lead, t: number): number {
     const s = this.state;
     const def = rhythmDef(s.rhythm);
     let v = 0;
@@ -391,7 +421,8 @@ export class Physiology {
       const gain = lead === 'DE' || lead === 'II' ? 1 : lead.startsWith('V') ? 0.8 : 0.7;
       v += gain * a * (0.6 * Math.sin(2 * Math.PI * 4.8 * t + Math.sin(t * 0.7) * 2) + 0.35 * Math.sin(2 * Math.PI * 6.3 * t + 1.3) + 0.25 * Math.sin(2 * Math.PI * 3.1 * t + Math.sin(t * 1.3))) * (0.75 + 0.25 * Math.sin(t * 0.9));
     } else if (s.rhythm === 'AF') {
-      v += 0.05 * (Math.sin(2 * Math.PI * 6.1 * t) + 0.6 * Math.sin(2 * Math.PI * 7.7 * t + 1)) * (lead === 'V1' ? 1.5 : 1);
+      // Flimmerwellen am deutlichsten in V1 und den inferioren Ableitungen, kaum in I
+      v += 0.05 * (Math.sin(2 * Math.PI * 6.1 * t) + 0.6 * Math.sin(2 * Math.PI * 7.7 * t + 1)) * (lead === 'V1' ? 1.5 : lead === 'I' ? 0.4 : 1);
     } else if (s.rhythm === 'AFL') {
       // Sägezahn-Flatterwellen 300/min, negativ in II/III/aVF
       const ph = (t / FLUTTER_S) % 1;
@@ -401,13 +432,6 @@ export class Physiology {
     }
     const near = this.beatsBetween(t - 1.2, t + 0.6);
     for (const b of near) v += this.beatShape(b, lead, t - b.t, def);
-    for (const sp of this.spikesBetween(t - 0.05, t + 0.05)) {
-      // Schrittmacherspike: in DE nicht darstellbar (GAN S. 85)
-      if (lead !== 'DE' && Math.abs(t - sp) < 0.004) v += 1.6;
-    }
-    if (s.cpr) v += 1.2 * Math.sin(2 * Math.PI * (s.cprRate / 60) * t) * (lead === 'DE' ? 1 : 0.6);
-    if (s.muscleArtifact > 0) v += s.muscleArtifact * 0.12 * (Math.sin(t * 331) * Math.sin(t * 97.3) + Math.sin(t * 211.7) * 0.6);
-    if (s.motionArtifact > 0) v += s.motionArtifact * 0.6 * Math.sin(t * 1.7) * Math.sin(t * 0.43);
     return v;
   }
 
@@ -459,17 +483,67 @@ export class Physiology {
       const fall = x < 0.13 ? 1 : Math.exp(-(x - 0.13) / 0.42) + 0.06 * gauss(x, 0.38, 0.05);
       v += x < 0 ? 0 : rise * fall;
     }
-    if (s.cpr) v += 0.5 * (0.5 + 0.5 * Math.sin(2 * Math.PI * (s.cprRate / 60) * t));
-    if (s.motionArtifact > 0) v += s.motionArtifact * 0.5 * Math.sin(t * 2.3);
+    // Thoraxkompressionen erzeugen pulsatile Volumenschwankungen im Finger (Kompressionsfrequenz)
+    if (s.cpr) v += 0.5 * Math.max(0, cprWave(t, s.cprRate) + 0.229);
+    // Fingerbewegung: unregelmäßige, große Schwankungen der Lichtabsorption (venöses Blut, Sensorverschiebung)
+    if (s.motionArtifact > 0) v += s.motionArtifact * (0.55 * vnoise(t, 1.4, 301) + 0.3 * vnoise(t, 4.5, 302));
     return v;
   }
 
-  /** Arterieller Druck (IBD) in mmHg */
+  /** Arterielle Pulsform 0..1 je Herzschlag (zentral-arteriell, Pulslaufzeit ≈ 100 ms): steiler Anstieg, Inzisur
+   *  (Aortenklappenschluss am Ende der Systole), diastolischer Abfall genau bis 0 beim nächsten Schlag – so sind
+   *  Maximum = systolischer und Minimum = diastolischer Druck. */
+  private arterialPulse(t: number): number {
+    const bs = this.beatsBetween(t - 3, t - 0.1).filter((b) => b.perfusing);
+    const b = bs[bs.length - 1];
+    if (!b) return 0;
+    const x = t - b.t - 0.1;
+    const rr = Math.min(2.5, Math.max(0.3, 60 / Math.max(this.state.hr, 25)));
+    const up = 0.09, sysEnd = Math.min(0.33, 0.12 + 0.2 * rr), tau = 0.45 * rr;
+    if (x < up) return 0.5 - 0.5 * Math.cos((x / up) * Math.PI);
+    const dec = (y: number) => (Math.exp(-y / tau) - Math.exp(-(rr - up) / tau)) / (1 - Math.exp(-(rr - up) / tau));
+    // systolischer Abfall bis zur Inzisur, danach dikrote Welle und diastolischer Abfall
+    const notch = 0.06 * gauss(x, sysEnd, 0.012), dicrotic = 0.05 * gauss(x, sysEnd + 0.05, 0.03);
+    return Math.max(0, dec(x - up) * (x < sysEnd ? 1 : 0.92 + 0.08 * Math.exp(-(x - sysEnd) / 0.05)) - notch + dicrotic);
+  }
+
+  /** Arterieller Druck (IBD) in mmHg. Ohne Kreislauf gleichen sich die Drücke auf den mittleren Füllungsdruck
+   *  (≈ 13 mmHg, Repessé et al., Chest 2015) an; Thoraxkompressionen erzeugen Druckspitzen ≈ 60–80 mmHg bei
+   *  diastolisch ≈ 15–20 mmHg (AHA 2013 Consensus „CPR Quality“). */
   art(t: number): number {
     const s = this.state;
-    const pulse = this.pleth(t);
-    if (!s.pulse && !s.cpr) return 0;
-    return s.dia + (s.sys - s.dia) * Math.min(1.1, pulse);
+    if (this.circulation()) return s.dia + (s.sys - s.dia) * this.arterialPulse(t);
+    return FILLING_MMHG + (s.cpr ? 65 * Math.max(0, cprWave(t, s.cprRate) + 0.229) : 0);
+  }
+
+  /** Zentraler Venendruck in mmHg: a-Welle (Vorhofkontraktion; fehlt bei Vorhofflimmern, „Kanonen-a-Welle“ bei
+   *  Vorhofkontraktion gegen die geschlossene Trikuspidalklappe, z. B. AV-Block III°), c-Welle, x-Senke, v-Welle,
+   *  y-Senke; Abfall bei Spontaninspiration. */
+  cvp(t: number): number {
+    const s = this.state;
+    if (!this.circulation()) return Math.max(s.cvp, FILLING_MMHG) + (s.cpr ? 45 * Math.max(0, cprWave(t, s.cprRate) + 0.229) : 0);
+    let v = s.cvp;
+    for (const b of this.beatsBetween(t - 1.2, t + 0.3)) {
+      const pT = b.kind === 'Pblocked' ? b.t : b.pr ? b.t - b.pr : null;
+      if (pT !== null && !['AF', 'AFL'].includes(s.rhythm)) {
+        // Vorhof kontrahiert in die Kammersystole hinein (nach einem QRS): Kanonenwelle
+        const q = this.beatsBetween(pT - 0.4, pT - 0.02).some((x) => x.kind !== 'Pblocked');
+        v += (q ? 8 : 2.5) * gauss(t - pT, 0.09, 0.035);
+      }
+      if (b.kind === 'Pblocked') continue;
+      v += 1.2 * gauss(t - b.t, 0.07, 0.02) - 2 * gauss(t - b.t, 0.2, 0.06) + 2.2 * gauss(t - b.t, 0.4, 0.06) - 1.6 * gauss(t - b.t, 0.55, 0.07);
+    }
+    if (s.rr > 0) v -= 1.5 * Math.max(0, Math.sin((2 * Math.PI * s.rr * t) / 60));
+    return v;
+  }
+
+  /** Intrakranieller Druck in mmHg: vom arteriellen Puls übertragene Pulsation (≈ 3 mmHg, bei erhöhtem ICP größer)
+   *  und Atemschwankung */
+  icp(t: number): number {
+    const s = this.state;
+    const amp = 2 + Math.max(0, s.icp - 15) * 0.15;
+    const resp = s.rr > 0 ? 0.8 * Math.sin((2 * Math.PI * s.rr * t) / 60) : 0;
+    return s.icp + amp * (this.arterialPulse(t) - 0.35) + resp;
   }
 
   /** Kreislauf vorhanden: eigener Auswurf oder Schrittmacher mit mechanischer Capture */
@@ -508,6 +582,11 @@ export class Physiology {
     const x = (t % period) / period;
     const e = this.etco2();
     if (x < 0.42) return 0;
+    if (s.co2Obstruction && x < 0.86) {
+      // verzögerte, ungleichmäßige Entleerung: abgerundeter Anstieg, Phase III steigt bis zum Ende der Exspiration
+      const k = 0.14;
+      return (e * (1 - Math.exp(-(x - 0.42) / k))) / (1 - Math.exp(-0.44 / k));
+    }
     if (x < 0.48) return e * 0.85 * ((x - 0.42) / 0.06);
     if (x < 0.86) return e * (0.85 + 0.15 * ((x - 0.48) / 0.38));
     if (x < 0.9) return e * (1 - (x - 0.86) / 0.04);

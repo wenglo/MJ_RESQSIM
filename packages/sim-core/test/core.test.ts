@@ -113,7 +113,7 @@ describe('Ein/Aus (GAN S. 47–49)', () => {
     d.alarms.suppressedUntil = Infinity;
     d.views[0] = { ...d.views[0], name: 'Geändert' };
     d.monitor.nibd.auto = true;
-    d.monitor.trend.push({ t: 1, hf: 80, spo2: 97, pp: 80, etco2: 38, af: 12, sys: 120, dia: 80, map: 93 });
+    d.monitor.trend.push({ t: 1, hf: 80, spo2: 97, pp: 80, etco2: 38, af: 12, sys: 120, dia: 80, map: 93, t1: null, t2: null });
     d.physio.set({ rhythm: 'VF' }, 6.5);
     d.monitor.setSensors({ pads: 'corpatch', padsContact: true, temp1: true }, 6.5);
     d.shockOutcome = { rhythm: 'SR', pulse: true };
@@ -231,8 +231,8 @@ describe('Menüs (GAN S. 50–53)', () => {
     expect(d.views[0].params).toEqual(['MAD', 'SpO2', 'PP', 'NIBD']);
     rot(sim, -1, 7400); // zurück: über NIBD, PP, SpO2 hinweg zu HF
     expect(d.views[0].params).toEqual(['HF', 'SpO2', 'PP', 'NIBD']);
-    rot(sim, -1, 7500); // rückwärts vor HF: letzter der Liste (CPR)
-    expect(d.views[0].params).toEqual(['CPR', 'SpO2', 'PP', 'NIBD']);
+    rot(sim, -1, 7500); // rückwärts vor HF: letzter der Liste (P4)
+    expect(d.views[0].params).toEqual(['P4', 'SpO2', 'PP', 'NIBD']);
     expect(new Set(d.views[0].params).size).toBe(4);
   });
   it('Konfigurationsdialog: Grenzwert ändern, [Abbr.] verwirft, [OK] übernimmt', () => {

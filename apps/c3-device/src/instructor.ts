@@ -42,14 +42,16 @@ const SPEC: Partial<Record<NumKey, { min: number; max: number; step: number; lab
   rr: { min: 0, max: 50, step: 1, label: 'AF', unit: '/min' },
   sys: { min: 40, max: 260, step: 1, label: 'RR sys', unit: 'mmHg' },
   dia: { min: 20, max: 160, step: 1, label: 'RR dia', unit: 'mmHg' },
-  temp1: { min: 30, max: 42, step: 0.1, label: 'Temperatur', unit: '°C', dec: 1 },
-  perfusionIndex: { min: 0.2, max: 10, step: 0.1, label: 'Perfusionsindex', unit: '%', dec: 1 },
+  temp1: { min: 20, max: 42, step: 0.1, label: 'Temperatur', unit: '°C', dec: 1 },
+  perfusionIndex: { min: 0.1, max: 10, step: 0.1, label: 'Perfusionsindex', unit: '%', dec: 1 },
   vfAmplitudeMv: { min: 0.05, max: 1.2, step: 0.05, label: 'VF-Amplitude', unit: 'mV', dec: 2 },
   pvcPerMin: { min: 0, max: 20, step: 1, label: 'VES', unit: '/min' },
   stElevationMv: { min: 0, max: 0.4, step: 0.05, label: 'ST-Hebung (inferior)', unit: 'mV', dec: 2 },
-  muscleArtifact: { min: 0, max: 1, step: 0.1, label: 'Muskelartefakt', unit: '', dec: 1 },
-  motionArtifact: { min: 0, max: 1, step: 0.1, label: 'Bewegungsartefakt', unit: '', dec: 1 },
+  muscleArtifact: { min: 0, max: 1, step: 0.1, label: 'Muskelzittern (Kälte, Anspannung)', unit: '', dec: 1 },
+  motionArtifact: { min: 0, max: 1, step: 0.1, label: 'Bewegung / Transport', unit: '', dec: 1 },
   cprRate: { min: 80, max: 140, step: 5, label: 'HLW-Frequenz', unit: '/min' },
+  cvp: { min: -5, max: 30, step: 1, label: 'ZVD (mittel)', unit: 'mmHg' },
+  icp: { min: 0, max: 60, step: 1, label: 'Hirndruck ICP (mittel)', unit: 'mmHg' },
   pacingThresholdMa: { min: 10, max: 150, step: 5, label: 'Pacing-Schwelle', unit: 'mA' },
 };
 const fmt = (k: NumKey, v: number) => (SPEC[k]?.dec ? v.toFixed(SPEC[k]!.dec).replace('.', ',') : String(Math.round(v)));
@@ -87,7 +89,7 @@ const saveUser = (l: Preset[]) => localStorage.setItem(STORE, JSON.stringify(l.m
 type Wave = 'ecg' | 'pleth' | 'co2' | 'art';
 const waveCache = new Map<string, string>();
 function waveImage(kind: Wave, st: P, w = 300, hgt = 110): string {
-  const key = `${kind}|${st.rhythm}|${st.hr}|${st.pulse}|${st.vfAmplitudeMv}|${st.pvcPerMin}|${st.stElevationMv}|${st.rr}|${st.etco2}|${st.cpr}|${w}`;
+  const key = `${kind}|${st.rhythm}|${st.hr}|${st.pulse}|${st.vfAmplitudeMv}|${st.pvcPerMin}|${st.stElevationMv}|${st.rr}|${st.etco2}|${st.co2Obstruction}|${st.cpr}|${w}`;
   const hit = waveCache.get(key);
   if (hit) return hit;
   const ph = new Physiology();
@@ -456,7 +458,7 @@ function slideRow(parent: HTMLElement, k: NumKey) {
   parent.appendChild(h('div', { class: 'row' }, h('span', {}, `${s.label}${s.unit ? ` (${s.unit})` : ''}`), inp, out));
   refreshers.push(() => { const v = val(k) as number; if (document.activeElement !== inp) inp.value = String(v); out.textContent = fmt(k, v); out.classList.toggle('pend', pending(k)); });
 }
-function boolRow(parent: HTMLElement, label: string, k: 'pacingMechanicalCapture' | 'implantedPacer' | 'cpr' | 'pulse') {
+function boolRow(parent: HTMLElement, label: string, k: 'pacingMechanicalCapture' | 'implantedPacer' | 'cpr' | 'pulse' | 'co2Obstruction') {
   const inp = h('input', { type: 'checkbox' }) as HTMLInputElement;
   inp.addEventListener('change', () => setDraft(k, inp.checked));
   parent.appendChild(h('label', { class: 'sw' }, label, inp));
@@ -471,6 +473,11 @@ ext.appendChild(h('div', { class: 'sectionTitle' }, 'Kreislauf / Reanimation'));
 const r2 = h('div', { class: 'rows' });
 for (const k of ['perfusionIndex', 'cprRate'] as NumKey[]) slideRow(r2, k);
 ext.appendChild(r2);
+boolRow(ext, 'Atemwegsobstruktion (Kapnogramm ohne Plateau)', 'co2Obstruction');
+ext.appendChild(h('div', { class: 'sectionTitle' }, 'Invasive Drücke (arteriell = RR sys/dia)'));
+const rIbp = h('div', { class: 'rows' });
+for (const k of ['cvp', 'icp'] as NumKey[]) slideRow(rIbp, k);
+ext.appendChild(rIbp);
 ext.appendChild(h('div', { class: 'sectionTitle' }, 'Schrittmacher'));
 const r3 = h('div', { class: 'rows' });
 slideRow(r3, 'pacingThresholdMa');
@@ -550,13 +557,59 @@ const sen = h('div', {});
 seg(sen, 'Therapieelektroden', [['none', 'keine'], ['corpatch', 'Klebe-Pads'], ['paddles', 'Paddles']], (s) => s.sensors.pads, (v) => ({ t: 'sensors', p: { pads: v as 'none' } }));
 sw(sen, 'Pads angelegt (Hautkontakt)', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }));
 sw(sen, 'EKG-Kabel 4-polig', (s) => s.sensors.ecg4, (v) => ({ t: 'sensors', p: { ecg4: v } }));
-sw(sen, 'Elektrode RA lose', (s) => s.sensors.electrodesOff.includes('RA'), (v) => ({ t: 'sensors', p: { electrodesOff: v ? ['RA'] : [] } }));
 sw(sen, 'EKG-Kabel 6-polig (V1–V6)', (s) => s.sensors.ecg6, (v) => ({ t: 'sensors', p: { ecg6: v } }));
+// Elektroden einzeln: Antippen wechselt gut → schlechter Hautkontakt → lose (IEC-Farben des 4-pol. Kabels)
+sen.appendChild(h('div', { class: 'segLabel' }, 'EKG-Elektroden (antippen: gut → schlechter Kontakt → lose)'));
+const elGrid = h('div', { class: 'elGrid' });
+const EL_COLOR: Record<string, string> = { R: '#d93025', L: '#e8b400', F: '#1e8e3e', N: '#202124' };
+for (const e of ['R', 'L', 'F', 'N', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6']) {
+  const b = btn(e, 'el', () => {
+    if (!snap) return;
+    const off = snap.sensors.electrodesOff.filter((x) => x !== e), poor = snap.sensors.electrodesPoor.filter((x) => x !== e);
+    const st = snap.sensors.electrodesOff.includes(e) ? 2 : snap.sensors.electrodesPoor.includes(e) ? 1 : 0;
+    if (st === 0) poor.push(e); else if (st === 1) off.push(e);
+    send({ t: 'sensors', p: { electrodesOff: off, electrodesPoor: poor } });
+  }, 'Elektrode ' + e);
+  if (EL_COLOR[e]) b.style.setProperty('--dot', EL_COLOR[e]);
+  elGrid.appendChild(b);
+  refreshers.push(() => {
+    const st = !snap ? 0 : snap.sensors.electrodesOff.includes(e) ? 2 : snap.sensors.electrodesPoor.includes(e) ? 1 : 0;
+    b.className = `el ${['', 'poor', 'off'][st]}${EL_COLOR[e] ? ' limb' : ''}`;
+    b.title = `Elektrode ${e}: ${['gut', 'schlechter Hautkontakt', 'lose'][st]}`;
+    (b as HTMLButtonElement).disabled = !snap || (e.startsWith('V') ? !snap.sensors.ecg6 : !snap.sensors.ecg4);
+  });
+}
+sen.appendChild(elGrid);
 sw(sen, 'SpO₂-Sensor', (s) => s.sensors.spo2, (v) => ({ t: 'sensors', p: { spo2: v } }));
+sw(sen, 'SpO₂: starkes Umgebungslicht', (s) => s.sensors.spo2Light, (v) => ({ t: 'sensors', p: { spo2Light: v } }));
 sw(sen, 'CO₂-Sensor', (s) => s.sensors.co2, (v) => ({ t: 'sensors', p: { co2: v } }));
 sw(sen, 'NIBD-Manschette angelegt', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }));
-sw(sen, 'Temperatursonden T1/T2', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v, temp2: v } }));
+sw(sen, 'Temperatursonde T1', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v } }));
+sw(sen, 'Temperatursonde T2', (s) => s.sensors.temp2, (v) => ({ t: 'sensors', p: { temp2: v } }));
 sw(sen, 'CPR-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }));
+// IBD: Transducer je Kanal und Höhe des Zweiwegeventils über dem Referenzpunkt (GAN S. 151)
+sen.appendChild(h('div', { class: 'segLabel' }, 'IBD-Transducer (Messort · Höhe über Referenzpunkt)'));
+const IBP_SITES: [string, string][] = [['none', '–'], ['art', 'arteriell'], ['cvp', 'ZVK'], ['icp', 'ICP']];
+const HEIGHTS = [-20, -10, 0, 10, 20];
+for (const ch of [1, 2, 3, 4]) {
+  const box = h('div', { class: 'seg ibpRow' }, h('span', { class: 'ibpCh' }, `P${ch}`));
+  const bs = IBP_SITES.map(([v, t]) => {
+    const b = btn(t, '', () => { if (!snap) return; const ibp = [...snap.sensors.ibp]; ibp[ch - 1] = v as 'none'; send({ t: 'sensors', p: { ibp } }); });
+    box.appendChild(b);
+    return [v, b] as const;
+  });
+  const sel = h('select', { title: `Transducer P${ch}: Höhe über Referenzpunkt (1 cm ≙ 0,74 mmHg)` }, ...HEIGHTS.map((cm) => h('option', { value: String(cm) }, `${cm > 0 ? '+' : ''}${cm} cm`))) as HTMLSelectElement;
+  sel.addEventListener('change', () => { if (!snap) return; const hc = [...snap.sensors.ibpHeightCm]; hc[ch - 1] = Number(sel.value); send({ t: 'sensors', p: { ibpHeightCm: hc } }); });
+  box.appendChild(sel);
+  sen.appendChild(box);
+  refreshers.push(() => {
+    const cur = snap ? snap.sensors.ibp[ch - 1] : '';
+    for (const [v, b] of bs) b.classList.toggle('on', v === cur);
+    if (snap && document.activeElement !== sel) sel.value = String(snap.sensors.ibpHeightCm[ch - 1] ?? 0);
+    sel.disabled = !snap || cur === 'none';
+  });
+}
+sw(sen, 'IBD: nächste Nullkalibrierung schlägt fehl', (s) => s.sensors.ibpCalFail, (v) => ({ t: 'sensors', p: { ibpCalFail: v } }));
 rPages.sen = sen;
 
 // Gerät

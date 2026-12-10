@@ -137,7 +137,7 @@ export function snapshot(dev: Device, tMs = performance.now()): Snapshot {
     trend: tr ? { remainingS: Math.max(0, (tr.durMs - (tMs - tr.t0)) / 1000), durS: tr.durMs / 1000 } : null,
     events,
     patient: { ...dev.physio.state },
-    sensors: { ...dev.monitor.sensors, electrodesOff: [...dev.monitor.sensors.electrodesOff] },
+    sensors: { ...dev.monitor.sensors, electrodesOff: [...dev.monitor.sensors.electrodesOff], electrodesPoor: [...dev.monitor.sensors.electrodesPoor], ibp: [...dev.monitor.sensors.ibp], ibpHeightCm: [...dev.monitor.sensors.ibpHeightCm] },
     modules: { pbox: dev.s.modules.pbox, defi: dev.s.modules.defi, mains: dev.s.modules.mains, batt: { ...dev.s.modules.batt } },
     paper: dev.s.printer.paper,
     shockOutcome: dev.shockOutcome,

@@ -7,7 +7,7 @@
 export type FieldKind =
   | { k: 'check' }
   | { k: 'enum'; options: string[] }
-  | { k: 'num'; min: number; max: number; step: number; unit?: string; decimals?: number; allowOff?: boolean }
+  | { k: 'num'; min: number; max: number; step: number; unit?: string; decimals?: number; allowOff?: boolean; coarse?: [number, number] }
   | { k: 'action' };
 
 export interface FieldDef { id: string; label: string; kind: FieldKind; def: string | number | boolean | null }
@@ -247,7 +247,8 @@ export const DIALOGS: DialogDef[] = [
 export const dialogById = (id: string) => DIALOGS.find((d) => d.id === id);
 
 /** Erlaubte Bereiche für Alarmgrenzen (GAN Tab. 7-13) */
-export const LIMIT_RANGES: Record<string, { low: [number, number]; high: [number, number]; step: number; label: string; unit: string }> = {
+/** Wertebereiche der Alarmgrenzen (GAN Tab. 7-13). coarse = [ab Wert, Schrittweite] */
+export const LIMIT_RANGES: Record<string, { low: [number, number]; high: [number, number]; step: number; label: string; unit: string; coarse?: [number, number] }> = {
   HF: { low: [25, 150], high: [70, 250], step: 5, label: 'HF', unit: '1/min' },
   SpO2: { low: [65, 98], high: [90, 99], step: 1, label: 'SpO2', unit: '%' },
   PP: { low: [25, 100], high: [70, 235], step: 5, label: 'PP', unit: '1/min' },
@@ -257,6 +258,11 @@ export const LIMIT_RANGES: Record<string, { low: [number, number]; high: [number
   AF: { low: [5, 40], high: [15, 80], step: 1, label: 'AF', unit: '1/min' },
   T1: { low: [30, 40], high: [35, 42], step: 0.1, label: 'T1', unit: '°C' },
   T2: { low: [30, 40], high: [35, 42], step: 0.1, label: 'T2', unit: '°C' },
+  // P1–P4: Schrittweite 1 von −50 bis 30, 5 von 30 bis 300 mmHg
+  ...Object.fromEntries([1, 2, 3, 4].flatMap((n) => [
+    [`P${n}sys`, { low: [-50, 200] as [number, number], high: [0, 300] as [number, number], step: 1, coarse: [30, 5] as [number, number], label: `P${n} sys`, unit: 'mmHg' }],
+    [`P${n}dia`, { low: [-50, 200] as [number, number], high: [0, 300] as [number, number], step: 1, coarse: [30, 5] as [number, number], label: `P${n} dia`, unit: 'mmHg' }],
+  ])),
 };
 
 /**

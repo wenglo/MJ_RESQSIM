@@ -128,12 +128,23 @@ export function analyzeRekg(snap: RekgSnapData, patient: RekgPatient = {}): Rekg
   const detLead: Lead | undefined = avail.includes('II') ? 'II' : avail[0];
   if (!detLead) return failed(rate, [], 'Keine EKG-Ableitung vorhanden');
 
-  // ── R-Zacken: Energie der Steigung, Schwelle 30 % des Maximums, Refraktärzeit 250 ms
-  const x = sig(detLead);
+  // ── R-Zacken (Prinzip Pan-Tompkins): Bandpass ≈ 3–20 Hz (gleitende Mittel 25/150 ms) unterdrückt Muskelzittern,
+  // Netzbrumm und Grundlinienschwankung; Steigungsenergie über alle Ableitungen summiert, 80 ms integriert;
+  // Schwelle 30 % des Maximums, Refraktärzeit 250 ms
+  const movAvg = (a: number[], r: number) => {
+    const c = [0];
+    for (const v of a) c.push(c[c.length - 1] + v);
+    return a.map((_, i) => { const lo = Math.max(0, i - r), hi = Math.min(a.length - 1, i + r); return (c[hi + 1] - c[lo]) / (hi - lo + 1); });
+  };
+  const band = (a: number[]) => { const lo = movAvg(a, S(0.0125)), hi = movAvg(a, S(0.075)); return lo.map((v, i) => v - hi[i]); };
+  const x = movAvg(sig(detLead), S(0.0125));
   const n = x.length;
-  const e = x.map((_, i) => (i > 0 && i < n - 1 ? (x[i + 1] - x[i - 1]) ** 2 : 0));
-  const w = S(0.02);
-  const es = e.map((_, i) => { let s = 0; for (let k = Math.max(0, i - w); k <= Math.min(n - 1, i + w); k++) s += e[k]; return s; });
+  const e = new Array<number>(n).fill(0);
+  for (const l of avail) {
+    const y = band(sig(l));
+    for (let i = 1; i < n - 1; i++) e[i] += (y[i + 1] - y[i - 1]) ** 2;
+  }
+  const es = movAvg(e, S(0.04));
   const thr = 0.3 * Math.max(...es);
   const base0 = median(x);
   const peaks: number[] = [];
@@ -168,8 +179,10 @@ export function analyzeRekg(snap: RekgSnapData, patient: RekgPatient = {}): Rekg
     rmsUv[l] = Math.round(Math.sqrt(mean(use.flatMap((p) => b.map((v, k) => (s[p - pre + k] - v) ** 2)))) * 1000);
   }
 
-  // ── QRS-Beginn/-Ende über die summierte Steigung aller Ableitungen
-  const slope = Array.from({ length: len }, (_, k) => avail.reduce((a, l) => a + (k > 0 && k < len - 1 ? Math.abs(raw[l]![k + 1] - raw[l]![k - 1]) : 0), 0));
+  // ── QRS-Beginn/-Ende über die summierte Steigung aller Ableitungen (leicht geglättet, ≈ 8 ms, damit Reststörungen
+  // im Medianschlag keine Steilheit vortäuschen; Amplituden werden ungeglättet gemessen)
+  const sm = Object.fromEntries(avail.map((l) => [l, movAvg(raw[l]!, S(0.004))])) as Record<Lead, number[]>;
+  const slope = Array.from({ length: len }, (_, k) => avail.reduce((a, l) => a + (k > 0 && k < len - 1 ? Math.abs(sm[l][k + 1] - sm[l][k - 1]) : 0), 0));
   let smax = 0;
   for (let k = pre - S(0.06); k <= pre + S(0.06); k++) smax = Math.max(smax, slope[k]);
   const quiet = S(0.016), sthr = 0.12 * smax;
@@ -272,7 +285,8 @@ export function analyzeRekg(snap: RekgSnapData, patient: RekgPatient = {}): Rekg
     const pa = pOn !== null && pOff !== null ? area(b, pOn, pOff + 1) : 0;
     leads[l] = {
       config, qDur: wd(q), qAmp, rDur: wd(r), rAmp, sDur: wd(s), sAmp,
-      st: uv(b[j20]), st80: uv(b[j80]), tPos: uv(tPos), tNeg: uv(tNeg),
+      // ST-Pegel als Mittel über ±4 ms um den Messpunkt (Reststörungen des Medianschlags)
+      st: uv(mean(b.slice(Math.max(0, j20 - S(0.004)), j20 + S(0.004) + 1))), st80: uv(mean(b.slice(Math.max(0, j80 - S(0.004)), j80 + S(0.004) + 1))), tPos: uv(tPos), tNeg: uv(tNeg),
       pExt: uv(pExt), pArea: Math.round(pa / 20), pInt: Math.round(pa * 0.01),
       pMorph: pOn !== null && pOff !== null ? morph(b, pOn, pOff + 1, 0.02) : 0, tMorph: morph(b, tOn, tEnd + 1, 0.03),
       qrsInt: Math.round(area(b, qrsOn, qrsOff + 1) * 0.01), stInt: Math.round(area(b, qrsOff, tEnd + 1) * 0.01),

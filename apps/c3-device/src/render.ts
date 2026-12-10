@@ -3,7 +3,7 @@
  * GAN V4.3 (z. B. S. 42, 51–53, 86–100, 108, 145). Geometrie/Farben siehe LAYOUT.
  * Der Renderer liest nur Zustand, er enthält keine Gerätelogik.
  */
-import { AlarmRecord, Device, dialogById, EVENTS_PRESET, LIMIT_RANGES, LimitKey, Lead, Link, paramLimitKey, MAIN_MENU } from '@resqsim/sim-core';
+import { AlarmRecord, Device, dialogById, EVENTS_PRESET, LIMIT_RANGES, LimitKey, Lead, Link, paramLimitKey, MAIN_MENU, ibpChannel } from '@resqsim/sim-core';
 import { KEYS, SCREEN } from './front';
 
 export const W = 640;
@@ -26,16 +26,16 @@ export const LAYOUT = {
  *  der jeweiligen Taste (die Tasten sind weiter verteilt als 640/7 – mit gleichen Spalten lagen die äußeren daneben) */
 const SOFT_CX = KEYS.filter((k) => /^SK\d$/.test(k.id)).map((k) => ((k.x + k.w / 2 - SCREEN.x) * 640) / SCREEN.w);
 
-type Pal = Record<'cpr' | 'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' | 'hf' | 'spo2' | 'nibd' | 'co2' | 'ecg' | 'pleth' | 'bar' | 'barText' | 'focus' | 'menuBg' | 'menuLine' | 'menuSel' | 'dlgBg' | 'temp', string>;
+type Pal = Record<'cpr' | 'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' | 'hf' | 'spo2' | 'nibd' | 'co2' | 'ecg' | 'pleth' | 'bar' | 'barText' | 'focus' | 'menuBg' | 'menuLine' | 'menuSel' | 'dlgBg' | 'temp' | 'ibp' | 'icp', string>;
 /**
  * Farben nach den Fotos des Geräts Mattsee (2026-12): hell = „Standard“, dunkel = „Invertiert“
  * (Umschalten: Monitor-Taste lang). Linien hellblau, Softkey-Leiste dunkelblau bzw. cyan.
  */
 const PAL: Record<'Standard' | 'Invertiert' | 'Nacht', Pal> = {
-  Standard: { cpr: '#2f7fa8', bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#061e74', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#061e74', bar: '#061e74', barText: '#ffffff', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#000000' },
-  Invertiert: { cpr: '#7fd0f0', bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#0b3c9e', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#ffffff' },
+  Standard: { cpr: '#2f7fa8', bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#061e74', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#061e74', bar: '#061e74', barText: '#ffffff', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#000000', ibp: '#c00000', icp: '#7a5c00' },
+  Invertiert: { cpr: '#7fd0f0', bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#0b3c9e', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#ffffff', ibp: '#ff5050', icp: '#e0c040' },
   // Nacht (NVG) – nicht abgebildet, gedimmt abgeleitet (ANNAHME)
-  Nacht: { cpr: '#5a8aa0', bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#804000', dlgBg: '#303030', temp: '#a0a0a0' },
+  Nacht: { cpr: '#5a8aa0', bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#804000', dlgBg: '#303030', temp: '#a0a0a0', ibp: '#a04040', icp: '#8a7a40' },
 };
 const PAL_DEFI: Pal = { ...PAL.Standard, spo2: '#2459c4', pleth: '#2459c4', co2: '#5a5f66' };
 const RED = '#c50000';
@@ -503,7 +503,10 @@ export class ScreenRenderer {
   }
 
   // ─────────── Parameterfelder (S. 51, Bild 6-34) ───────────
-  private paramColor(id: string, pal: Pal) {
+  private paramColor(id: string, pal: Pal, d?: Device) {
+    // IBD-Kanäle rot, Hirndruck braun (GAN Bild 6-37; Farbzuordnung nach Messort ANNAHME)
+    const ch = ibpChannel(id);
+    if (ch) return d?.ibpLabels[ch - 1] === 'ICP' ? pal.icp : pal.ibp;
     if (id === 'HF') return pal.hf;
     if (id === 'SpO2' || id === 'PP' || id === 'Pi') return pal.spo2;
     if (id.startsWith('NIBD')) return pal.nibd;
@@ -543,10 +546,18 @@ export class ScreenRenderer {
   /** Feldfarbe/-hintergrund inkl. Alarmumkehr (GAN S. 29) */
   private fieldColors(d: Device, pal: Pal, id: string, focused: boolean) {
     const lk = paramLimitKey(id);
-    let col = this.paramColor(id, pal);
+    let col = this.paramColor(id, pal, d);
     let bg = focused ? pal.focus : pal.bg;
-    if (lk && d.alarms.violated(lk) && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(lk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
+    const vk = this.violatedKey(d, lk);
+    if (vk && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(vk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
     return { col, bg, lim: lk ? d.alarms.limits[lk] : null };
+  }
+  /** verletzte Grenze des Feldes; bei NIBD/IBD systolisch oder diastolisch */
+  private violatedKey(d: Device, lk: LimitKey | null): LimitKey | null {
+    if (!lk) return null;
+    if (d.alarms.violated(lk)) return lk;
+    const dia = lk.endsWith('sys') ? (lk.replace('sys', 'dia') as LimitKey) : null;
+    return dia && d.alarms.violated(dia) ? dia : null;
   }
   private alarmGlyph(d: Device, id: string, x: number, y: number, col: string, size: number) {
     const lk = paramLimitKey(id === 'MAD' ? 'NIBD' : id);
@@ -560,7 +571,7 @@ export class ScreenRenderer {
     g.beginPath(); g.arc(x, y + r * 0.15, r * 0.32, Math.PI, 0); g.lineTo(x + r * 0.32, y + r * 0.5); g.lineTo(x - r * 0.32, y + r * 0.5); g.closePath(); g.stroke();
   }
   private limits(id: string, lim: { high: number | null; low: number | null } | null, xr: number, y1: number, y2: number, col: string) {
-    if (!lim || id.startsWith('NIBD')) return;
+    if (!lim || id.startsWith('NIBD') || ibpChannel(id)) return;
     const fmt = (v: number | null) => (v === null ? '--' : id.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v));
     this.t(fmt(lim.high), xr, y1, col, F.limit, 'right');
     this.t(fmt(lim.low), xr, y2, col, F.limit, 'right');
@@ -581,6 +592,7 @@ export class ScreenRenderer {
     return '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n);
   }
   private unitOf(id: string) {
+    if (ibpChannel(id)) return 'mmHg';
     return ({ HF: '1/min', SpO2: '%', PP: '1/min', NIBD: 'mmHg', MAD: 'mmHg', CO2: 'mmHg', AF: '1/min', T1: '°C', T2: '°C', Pi: '' } as Record<string, string>)[id] ?? '';
   }
 
@@ -588,11 +600,20 @@ export class ScreenRenderer {
     const { col, bg, lim } = this.fieldColors(d, pal, id, focused);
     this.rect(x, y, w, h, bg);
     this.t(id, x + 6, y + 19, col, 'bold 19px DV');
-    this.t(this.unitOf(id), x + 6, y + 43, col, '9px DV');
+    // IBD: Messort zwischen Kanal und Einheit (GAN Bild 6-37)
+    this.t(this.unitOf(id), x + 6, ibpChannel(id) ? y + 58 : y + 43, col, '9px DV');
     this.alarmGlyph(d, id, x + w - 11, y + 10, col, 13);
     this.limits(id, lim, x + w - 6, y + 29, y + 42, col);
     const cx = x + w / 2, cy = y + 109;
     const v = this.paramValue(d, id);
+    const ibpCh = ibpChannel(id);
+    if (ibpCh) {
+      this.t(`(${d.ibpLabels[ibpCh - 1]})`, x + 6, y + 41, col, 'bold 13px DV');
+      if (v.text === 'NON CAL') { this.t('NON CAL', cx, cy - 10, col, 'bold 22px DV', 'center'); return; }
+      this.bigC(v.text, cx - 2, y + 87, col, 28, 0.9);
+      if (v.sub) this.t(v.sub, cx, y + 117, col, '19px DV', 'center');
+      return;
+    }
     if (id === 'NIBD') {
       const n = d.monitor.nibd;
       this.bigC(v.text, cx - 2, y + 87, col, 28, 0.9);
@@ -647,6 +668,16 @@ export class ScreenRenderer {
     }
     this.alarmGlyph(d, id, x + w - 10, y + 9, col, 12);
     const v = this.paramValue(d, id);
+    const ibpCh = ibpChannel(id);
+    if (ibpCh) {
+      this.t(id, x + 5, y + 10, col, lbl);
+      this.t(`(${d.ibpLabels[ibpCh - 1]})`, x + 5, y + 24, col, 'bold 11px DV');
+      this.t('mmHg', x + 5, yb, col, '9px DV');
+      if (v.text === 'NON CAL') { this.t('NON CAL', x + 84, y + h / 2 + 1, col, 'bold 12px DV', 'center'); return; }
+      this.t(v.text, x + 84, y + 12, col, v.text === '--/--' ? 'bold 13px DV' : 'bold 16px DVC', 'center');
+      if (v.sub) this.t(v.sub, x + 84, y + 32, col, '14px DV', 'center');
+      return;
+    }
     if (id === 'NIBD') {
       const n = d.monitor.nibd;
       this.t('NIBD', x + 5, y + 10, col, lbl);
@@ -683,6 +714,14 @@ export class ScreenRenderer {
   private paramValue(d: Device, id: string): { text: string; sub?: string; stars?: number } {
     const m = d.monitor.measured;
     const dash = '--';
+    const ch = ibpChannel(id);
+    if (ch) {
+      const st = d.monitor.ibpStatus(ch);
+      // nicht kalibriert (auch während der 5-s-Kalibrierung): „NON CAL“ (GAN S. 151)
+      if (st === 'noncal' || st === 'cal') return { text: 'NON CAL' };
+      const v = m.ibp[ch - 1];
+      return v ? { text: `${v.sys}/${v.dia}`, sub: `(${v.mean})` } : { text: '--/--', sub: '(--)' };
+    }
     const num = (v: number | null) => (v === null ? dash : String(v));
     switch (id) {
       case 'HF': return { text: m.hf === null ? dash : m.hf === 0 && d.physio.state.rhythm === 'ASY' ? '0' : String(m.hf) };
@@ -707,16 +746,20 @@ export class ScreenRenderer {
     const lk = paramLimitKey(id);
     const lim = lk ? d.alarms.limits[lk] : null;
     const violated = lk ? d.alarms.violated(lk) : false;
-    let col = this.paramColor(id, pal);
+    let col = this.paramColor(id, pal, d);
     let bg = focused ? pal.focus : pal.bg;
-    if (violated && lk && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(lk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
+    const vk = violated ? lk : this.violatedKey(d, lk);
+    if (vk && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(vk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
     this.rect(x, y, w, h, bg);
     // zweizeilige Beschriftung: „AF / CO2“ (AF aus der Kapnografie), „CPR / Freq.“ (Foto Mattsee)
     const label = id === 'CPR' ? 'CPR' : id;
     this.t(label, x + 3, y + 9, col, F.paramLabel);
     if (id === 'AF') this.t('CO2', x + 3, y + 23, col, F.paramLabel);
     if (id === 'CPR') this.t('Freq.', x + 3, y + 23, col, F.paramLabel);
-    const unit = { HF: '1/min', SpO2: '%', PP: '1/min', NIBD: 'mmHg', CO2: 'mmHg', AF: '1/min', T1: '°C', T2: '°C', Pi: '', CPR: '1/min' }[id] ?? '';
+    const ibpCh = ibpChannel(id);
+    // IBD: Kanal, darunter Messort in Klammern, dann mmHg (GAN Bild 6-37)
+    if (ibpCh) this.t(`(${d.ibpLabels[ibpCh - 1]})`, x + 3, y + 23, col, F.paramLabel);
+    const unit = ibpCh ? 'mmHg' : { HF: '1/min', SpO2: '%', PP: '1/min', NIBD: 'mmHg', CO2: 'mmHg', AF: '1/min', T1: '°C', T2: '°C', Pi: '', CPR: '1/min' }[id] ?? '';
     this.t(unit, x + 3, y + 40, col, F.paramUnit);
     // Alarmsymbol: Glocke / durchgestrichen im Defi-Modus oder bei Alarm AUS
     const off = d.defibMode() || (lim ? !lim.on : false);
@@ -729,6 +772,14 @@ export class ScreenRenderer {
       this.t(fmt(lim.low), x + w - 4, y + 39, col, F.limit, 'right');
     }
     const v = this.paramValue(d, id);
+    if (ibpCh) {
+      if (v.text === 'NON CAL') this.t('NON CAL', x + w / 2 + 10, y + 26, col, 'bold 13px DV', 'center');
+      else {
+        this.big(v.text, x + w - 22, y + 14, col, 15, 0.8);
+        if (v.sub) this.big(v.sub, x + w - 38, y + 33, col, 15, 0.8);
+      }
+      return;
+    }
     if (id === 'NIBD') {
       const n = d.monitor.nibd;
       this.big(v.text, x + 99, y + 14, col, 15, 0.8);
@@ -750,7 +801,7 @@ export class ScreenRenderer {
   }
 
   // ─────────── Kurven ───────────
-  private curveDef(d: Device, id: string): { label: string; f: (ts: number) => number | null; min: number; max: number; mmPerS: number; color: keyof Pal; ecg: boolean; fill?: boolean; scale?: [number, number]; depth?: number[] } {
+  private curveDef(d: Device, id: string): { label: string; f: (ts: number) => number | null; min: number; max: number; mmPerS: number; color: keyof Pal; ecg: boolean; fill?: boolean; scale?: [number, number]; depth?: number[]; noncal?: boolean } {
     const mon = d.monitor;
     const speed = (k: string) => parseFloat(String(d.cfg.get(k)).replace(',', '.')) || 25;
     const ampTxt = String(d.cfg.get('EKG.Einstellungen.amp')).replace('x', '').replace(',', '.');
@@ -758,6 +809,16 @@ export class ScreenRenderer {
     const mvSpan = 94 / (10 * PX_PER_MM * amp); // Zeilenhöhe in mV
     // CPR-Kurve: Kompressionstiefe nach unten, Zielbereich 5,0–6,0 cm gestrichelt (Foto Mattsee)
     if (id === 'CPR') return { label: 'CPR', f: (t) => { const v = mon.cprDepth(t); return v === null ? null : -v; }, min: -6.75, max: 0, mmPerS: speed('EKG.Einstellungen.speed'), color: 'cpr', ecg: false, depth: [5, 6] };
+    const ibpCh = ibpChannel(id);
+    if (ibpCh) {
+      // Skala: fest aus IBD-Einstellungen oder „Auto“ nach dem Messwert (ANNAHME: obere Grenze ≈ 1,5 × systolisch,
+      // auf 10 mmHg gerundet; Markierung bei der halben Skala wie in GAN Bild 6-37: 118/79 → 0–180, Marke 90)
+      const sc = String(d.cfg.get(`IBD.Einstellungen.scale${ibpCh}`));
+      const v = mon.measured.ibp[ibpCh - 1];
+      const top = sc === 'Auto' ? Math.max(20, Math.ceil(((v?.sys ?? 120) * 1.5) / 10) * 10) : Number(sc.split(' - ')[1]) || 200;
+      const label = `${id} (${d.ibpLabels[ibpCh - 1]})`;
+      return { label, f: (t) => mon.ibp(ibpCh, t), min: 0, max: top * 1.05, mmPerS: speed('IBD.Einstellungen.speed'), color: d.ibpLabels[ibpCh - 1] === 'ICP' ? 'icp' : 'ibp', ecg: false, scale: [0, top / 2], noncal: mon.ibpStatus(ibpCh) === 'noncal' || mon.ibpStatus(ibpCh) === 'cal' };
+    }
     if (id === 'Pleth') {
       // Talpunkte der Pulskurve auf die strichlierte Grundlinie legen: tiefster Wert der letzten 1,5 s abziehen
       let floor: number | null = null;
@@ -828,11 +889,13 @@ export class ScreenRenderer {
       }
       if (def.scale) {
         const yOf = (val: number) => top + h - 4 - ((val - def.min) / (def.max - def.min)) * (h - 8);
-        this.t('mmHg', 3, top + 21, pal.co2, '8px DV');
-        this.rect(13, top + 26, 1, h - 30, pal.co2);
-        this.t(String(def.scale[1]), 16, yOf(def.scale[1]), pal.co2, '8px DV');
-        this.t('0', 16, yOf(0), pal.co2, '8px DV');
+        const sc = pal[def.color];
+        this.t('mmHg', 3, top + 21, sc, '8px DV');
+        this.rect(13, top + 26, 1, h - 30, sc);
+        this.t(String(def.scale[1]), 16, yOf(def.scale[1]), sc, '8px DV');
+        this.t('0', 16, yOf(0), sc, '8px DV');
       }
+      if (def.noncal) this.t('NON CAL', x1 / 2, top + h / 2, pal[def.color], 'bold 16px DV', 'center');
     });
   }
 
@@ -1497,6 +1560,8 @@ export class ScreenRenderer {
     const keys = Object.keys(LIMIT_RANGES);
     const pos: Record<string, [number, number]> = {
       HF: [0, 0], SpO2: [0, 1], PP: [0, 2], NIBDsys: [1, 0], NIBDdia: [1, 0.5], CO2: [1, 1.5], AF: [1, 2.5], T1: [1, 3.5], T2: [1, 4.5],
+      // dritte Spalte P1–P4 je sys/dia (GAN Bild 7-17)
+      ...Object.fromEntries([0, 1, 2, 3].flatMap((i) => [[`P${i + 1}sys`, [2, i * 1.5]], [`P${i + 1}dia`, [2, i * 1.5 + 0.5]]])),
     };
     let i = 0;
     for (const k of keys) {
@@ -1504,17 +1569,21 @@ export class ScreenRenderer {
       const x = D.x + 7 + col * 150, y = D.y + 31 + row * 50;
       const r = LIMIT_RANGES[k];
       const lim = d.alarms.limits[k as LimitKey];
-      if (k !== 'NIBDdia') {
+      // NIBD und P1–P4: Kasten mit zwei Zeilen sys/dia
+      const pair = k.startsWith('NIBD') || /^P\d/.test(k);
+      const isDia = pair && k.endsWith('dia');
+      if (!isDia) {
         this.rect(x, y, 142, 20, '#000');
-        this.t(k.startsWith('NIBD') ? 'NIBD mmHg' : `${r.label} ${r.unit}`, x + 3, y + 10, '#fff', F.dlgHead);
-        this.rect(x, y + 20, 142, k === 'NIBDsys' ? 44 : 22, '#fff');
+        this.t(pair ? `${k.replace(/sys$/, '')} mmHg` : `${r.label} ${r.unit}`, x + 3, y + 10, '#fff', F.dlgHead);
+        this.rect(x, y + 20, 142, pair ? 44 : 22, '#fff');
       }
-      const yy = k === 'NIBDsys' ? y + 31 : k === 'NIBDdia' ? y + 9 : y + 31;
-      if (k.startsWith('NIBD')) this.t(k === 'NIBDsys' ? 'sys' : 'dia', x + 14, yy, '#000', F.dlg);
+      // dia-Zeile 22 px unter sys (Kasten 44 px hoch; dia-Feld liegt eine halbe Zeile = 25 px tiefer)
+      const yy = isDia ? y + 28 : y + 31;
+      if (pair) this.t(isDia ? 'dia' : 'sys', x + 14, yy, '#000', F.dlg);
       (['low', 'high'] as const).forEach((side, j) => {
-        const bx = x + (k.startsWith('NIBD') ? 40 : 2) + j * (k.startsWith('NIBD') ? 50 : 70);
+        const bx = x + (pair ? 40 : 2) + j * (pair ? 50 : 70);
         const isSel = sel === i;
-        if (isSel) this.rect(bx, yy - 9, k.startsWith('NIBD') ? 48 : 68, 19, editing ? '#ffdb3a' : '#ff8000');
+        if (isSel) this.rect(bx, yy - 9, pair ? 48 : 68, 19, editing ? '#ffdb3a' : '#ff8000');
         const v = lim[side];
         const fmt = v === null ? '--' : k.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v);
         this.glyphArrow(bx + 7, yy, side === 'high', '#000');
@@ -1522,7 +1591,7 @@ export class ScreenRenderer {
         i++;
       });
     }
-    this.t('[SIM] SpCO/SpHb/SpMet, P1–P4: Option nicht nachgebildet', D.x + 310, D.y + 320, '#666', '9px DV', 'center');
+    this.t('[SIM] SpCO/SpHb/SpMet: Option nicht nachgebildet', D.x + 310, D.y + 320, '#666', '9px DV', 'center');
   }
 
   private drawViews(d: Device, sel: number) {

@@ -3,13 +3,24 @@
  * die ANGEZEIGTEN Werte – abhängig von Sensoren, Mittelung, Messabläufen und Fehlern.
  */
 import { Lead, Physiology } from './physio';
+import { leadElectrodes, LIMB_ELECTRODES, type ArtifactInput } from './artifacts';
+import type { TechState } from './alarms';
 
 export type PadsType = 'none' | 'corpatch' | 'paddles';
+/** Was am Transducer des IBD-Kanals hängt: nichts (kein Kabel), arterieller Katheter, ZVK, Hirndrucksonde */
+export type IbpSite = 'none' | 'art' | 'cvp' | 'icp';
+/** IBD-Kanäle P1–P4 (Buchse „P1 P2“ und „P3 P4“, Doppelkanal mit Y-Adapter; GAN Tab. 6-4) */
+export const IBP_CHANNELS = [1, 2, 3, 4] as const;
+/** Dauer der Nullkalibrierung (GAN S. 151: „nach ca. 5 Sekunden abgeschlossen“) */
+export const IBP_CAL_S = 5;
+export interface IbpValue { sys: number; dia: number; mean: number }
 export interface Sensors {
   /** 4-poliges Monitoring-EKG-Kabel an der P-Box */
   ecg4: boolean;
-  /** lose Elektroden des 4-pol. Kabels (RA, LA, LL, RL / bzw. R, L, F, N) */
+  /** lose Elektroden (IEC: R rot, L gelb, F grün, N schwarz am 4-pol. Kabel; V1–V6 am 6-pol. Kabel) */
   electrodesOff: string[];
+  /** Elektroden mit schlechtem Hautkontakt (ausgetrocknet, Haare, Schweiß): Störungen, Netzbrumm */
+  electrodesPoor: string[];
   /** 6-poliges Diagnose-Ergänzungskabel (V1–V6) */
   ecg6: boolean;
   /** Therapieelektroden am Therapiestammkabel */
@@ -17,17 +28,27 @@ export interface Sensors {
   /** Therapieelektroden am Patienten angelegt, mit Hautkontakt (Instruktor hakt an). Das Therapiekabel ist immer gesteckt. */
   padsContact: boolean;
   spo2: boolean;
+  /** starkes Umgebungslicht auf dem Oxi-Sensor (Sonne, OP-Leuchte; GAN Tab. 11-7) */
+  spo2Light: boolean;
   co2: boolean;
   /** NIBD-Schlauch ist immer gesteckt; true = Manschette am Patienten angelegt (Instruktor hakt an) */
   nibdCuff: boolean;
   temp1: boolean;
   temp2: boolean;
   cprSensor: boolean;
+  /** IBD-Transducer je Kanal P1–P4 */
+  ibp: IbpSite[];
+  /** Höhe des Transducers (Zweiwegeventil) über dem Referenzpunkt in cm (rechter Vorhof, bei ICP oberer Ohrrand,
+   *  GAN S. 151): positiv = zu hoch → Messwert zu niedrig */
+  ibpHeightCm: number[];
+  /** Instruktor: nächste Nullkalibrierung schlägt fehl (z. B. Transducer nicht zur Atmosphäre geöffnet) */
+  ibpCalFail: boolean;
 }
 
 export const DEFAULT_SENSORS: Sensors = {
-  ecg4: true, electrodesOff: [], ecg6: false, pads: 'corpatch', padsContact: false,
-  spo2: true, co2: true, nibdCuff: false, temp1: false, temp2: false, cprSensor: false,
+  ecg4: true, electrodesOff: [], electrodesPoor: [], ecg6: false, pads: 'corpatch', padsContact: false,
+  spo2: true, spo2Light: false, co2: true, nibdCuff: false, temp1: false, temp2: false, cprSensor: false,
+  ibp: ['none', 'none', 'none', 'none'], ibpHeightCm: [0, 0, 0, 0], ibpCalFail: false,
 };
 
 export type NibdMode = 'Erw.' | 'Kind' | 'Neonat';
@@ -67,9 +88,23 @@ export interface Measured {
   t2: number | null;
   /** Signalqualität SpO2-Balken 0..1 */
   spo2Quality: number;
+  /** IBD P1–P4: null ohne Transducer oder nicht kalibriert */
+  ibp: (IbpValue | null)[];
 }
 
-export interface TrendSample { t: number; hf: number | null; spo2: number | null; pp: number | null; etco2: number | null; af: number | null; sys: number | null; dia: number | null; map: number | null }
+/** EKG-Filter laut Konfiguration (GAN S. 167, 176): Monitoring-Tiefpass, 20-Hz-Filter, Diagnose-Tiefpass, Netzfilter */
+export interface EcgFilter { lp: number; f20: boolean; dlp: number; mainsHz: number }
+/** Netzfrequenz des Stromnetzes (Europa) */
+export const GRID_HZ = 50;
+/** ANNAHME: Schwelle der Meldung „Oxi: niedrige Perfusion“ (Pi in %); Masimo misst bis 0,02 %, unter ≈ 0,3 % gilt
+ *  das Signal als schwach */
+export const LOW_PERFUSION_PI = 0.3;
+
+export interface TrendSample { t: number; hf: number | null; spo2: number | null; pp: number | null; etco2: number | null; af: number | null; sys: number | null; dia: number | null; map: number | null; t1: number | null; t2: number | null;
+  /** IBD P1–P4 (nur kalibrierte Kanäle, GAN S. 151); fehlt in alten Aufzeichnungen */
+  ibp?: (IbpValue | null)[] }
+/** Messbereich Temperatur in °C (GAN S. 153) */
+export const TEMP_RANGE = [12, 50] as const;
 
 export class Monitor {
   sensors: Sensors = { ...DEFAULT_SENSORS };
@@ -77,12 +112,17 @@ export class Monitor {
     phase: 'idle', cuff: 0, mode: 'Erw.', initial: NIBD_INITIAL['Erw.'].def, auto: false, intervalMin: 5,
     nextAt: null, last: null, history: [], lockUntil: 0, error: null,
   };
-  measured: Measured = { hf: null, hfSource: null, spo2: null, pp: null, pi: null, etco2: null, af: null, t1: null, t2: null, spo2Quality: 0 };
+  measured: Measured = { hf: null, hfSource: null, spo2: null, pp: null, pi: null, etco2: null, af: null, t1: null, t2: null, spo2Quality: 0, ibp: [null, null, null, null] };
   trend: TrendSample[] = [];
   private spo2Avg: number | null = null;
   private lastTick = 0;
   private lastTrend = -Infinity;
   private sensorSince: Partial<Record<'spo2' | 'co2', number>> = {};
+  filter: EcgFilter = { lp: 25, f20: true, dlp: 150, mainsHz: 50 };
+  /** IBD-Kanäle: Nullkalibrierung, laufende Kalibrierung, Kalibrierversuch ohne Kabel */
+  ibpCal: { calibrated: boolean; until: number | null; noCable: boolean; failed: boolean }[] = IBP_CHANNELS.map(() => ({ calibrated: false, until: null, noCable: false, failed: false }));
+  /** Kabel/Sensoren, die seit dem Einschalten angeschlossen waren (für „… lose“-Alarme) */
+  private seen = { ecg4: true, ecg6: false, temp1: false, temp2: false, cprSensor: false };
   onNibd?: (r: NibdResult | null, err: string | null) => void;
 
   constructor(private physio: Physiology, private clock: () => string = () => '') {}
@@ -104,11 +144,67 @@ export class Monitor {
       phase: 'idle', cuff: 0, mode: 'Erw.', initial: NIBD_INITIAL['Erw.'].def, auto: false, intervalMin: 5,
       nextAt: null, last: null, history: [], lockUntil: 0, error: null,
     };
-    this.measured = { hf: null, hfSource: null, spo2: null, pp: null, pi: null, etco2: null, af: null, t1: null, t2: null, spo2Quality: 0 };
+    this.measured = { hf: null, hfSource: null, spo2: null, pp: null, pi: null, etco2: null, af: null, t1: null, t2: null, spo2Quality: 0, ibp: [null, null, null, null] };
     this.trend = [];
     this.spo2Avg = null;
     this.lastTrend = -Infinity;
     this.lastNibdT = null;
+    const s = this.sensors;
+    this.seen = { ecg4: s.ecg4, ecg6: s.ecg6, temp1: s.temp1, temp2: s.temp2, cprSensor: s.cprSensor };
+    this.ibpCal = IBP_CHANNELS.map(() => ({ calibrated: false, until: null, noCable: false, failed: false }));
+  }
+
+  // ───────────── IBD (GAN Kap. 6.9) ─────────────
+  /** Druck am Transducer des Kanals (1–4) in mmHg; null ohne Transducer */
+  private ibpRaw(ch: number, t: number): number | null {
+    const site = this.sensors.ibp[ch - 1];
+    // hydrostatischer Fehler: 1 cm Wassersäule = 0,74 mmHg
+    const off = -0.74 * (this.sensors.ibpHeightCm[ch - 1] ?? 0);
+    if (site === 'art') return this.physio.art(t) + off;
+    if (site === 'cvp') return this.physio.cvp(t) + off;
+    if (site === 'icp') return this.physio.icp(t) + off;
+    return null;
+  }
+  /** Kurve: nur kalibrierte Kanäle („NON CAL“ sonst, GAN S. 151) */
+  ibp(ch: number, t: number): number | null {
+    return this.ibpCal[ch - 1]?.calibrated ? this.ibpRaw(ch, t) : null;
+  }
+  /** Kanalzustand für die Anzeige */
+  ibpStatus(ch: number): 'none' | 'noncal' | 'cal' | 'ok' {
+    const c = this.ibpCal[ch - 1];
+    if (this.sensors.ibp[ch - 1] === 'none') return 'none';
+    if (c.until !== null) return 'cal';
+    return c.calibrated ? 'ok' : 'noncal';
+  }
+  /** Nullkalibrierung starten (Hauptmenü IBD → Kalibrierung P[n] oder Parameterkontextmenü). Ohne Kabel: Alarm
+   *  „IBD-P[n]-Kabel lose“. ANNAHME: Der Transducer ist dabei zur Atmosphäre geöffnet (wird nicht simuliert). */
+  ibpCalibrate(ch: number, t: number): boolean {
+    const c = this.ibpCal[ch - 1];
+    if (!c) return false;
+    if (this.sensors.ibp[ch - 1] === 'none') { c.noCable = true; return false; }
+    c.until = t + IBP_CAL_S;
+    c.noCable = false;
+    c.failed = false;
+    return true;
+  }
+  private tickIbp(t: number) {
+    const m = this.measured;
+    IBP_CHANNELS.forEach((ch, i) => {
+      const c = this.ibpCal[i];
+      if (this.sensors.ibp[i] !== 'none') c.noCable = false;
+      if (c.until !== null && t >= c.until) {
+        c.until = null;
+        // Fehlerfall: technischer Alarm, Kanal bleibt unkalibriert (GAN S. 151)
+        c.failed = this.sensors.ibpCalFail || this.sensors.ibp[i] === 'none';
+        c.calibrated = !c.failed;
+      }
+      // Werte aus der Kurve der letzten 4 s: Maximum = systolisch, Minimum = diastolisch, zeitliches Mittel
+      if (!c.calibrated || this.sensors.ibp[i] === 'none') { m.ibp[i] = null; return; }
+      let mx = -Infinity, mn = Infinity, sum = 0;
+      const n = 200;
+      for (let k = 0; k < n; k++) { const v = this.ibpRaw(ch, t - 4 + (k * 4) / n)!; mx = Math.max(mx, v); mn = Math.min(mn, v); sum += v; }
+      m.ibp[i] = { sys: Math.round(mx), dia: Math.round(mn), mean: Math.round(sum / n) };
+    });
   }
 
   /** Therapieelektroden gesteckt und am Patienten angelegt */
@@ -122,15 +218,44 @@ export class Monitor {
   setSensors(p: Partial<Sensors>, t: number) {
     if (p.spo2 && !this.sensors.spo2) this.sensorSince.spo2 = t;
     if (p.co2 && !this.sensors.co2) this.sensorSince.co2 = t;
-    this.sensors = { ...this.sensors, ...p };
+    this.sensors = { ...this.sensors, ...p, ...(p.ibp ? { ibp: [...p.ibp] } : {}), ...(p.ibpHeightCm ? { ibpHeightCm: [...p.ibpHeightCm] } : {}) };
+    for (const k of ['ecg4', 'ecg6', 'temp1', 'temp2', 'cprSensor'] as const) if (this.sensors[k]) this.seen[k] = true;
+  }
+
+  /** Technische Zustände für die Alarme (GAN Tab. 11-1) */
+  techState(): TechState {
+    const s = this.sensors;
+    const p = this.physio.state;
+    const off = s.ecg4 ? s.electrodesOff.filter((e) => LIMB_ELECTRODES.includes(e as never) || (s.ecg6 && e.startsWith('V'))) : [];
+    return {
+      electrodesOff: off,
+      ecg4Lost: this.seen.ecg4 && !s.ecg4,
+      ecg6Lost: this.seen.ecg6 && !s.ecg6,
+      cprLost: this.seen.cprSensor && !s.cprSensor,
+      // gelöst nach vorherigem Anschluss, oder Messwert < 12 °C (GAN S. 153: „unter Umständen … T[X]-Sensor lose“)
+      tempLost: [
+        ...((this.seen.temp1 && !s.temp1) || (s.temp1 && p.temp1 < TEMP_RANGE[0]) ? [1 as const] : []),
+        ...((this.seen.temp2 && !s.temp2) || (s.temp2 && p.temp2 < TEMP_RANGE[0]) ? [2 as const] : []),
+      ],
+      spo2Interference: s.spo2 && s.spo2Light,
+      spo2LowPerf: s.spo2 && !s.spo2Light && this.physio.circulation() && p.perfusionIndex < LOW_PERFUSION_PI,
+      nibdError: this.nibd.error,
+      // „IBD-[X]-Sensor lose“ nur, wenn der Transducer schon einmal angeschlossen und kalibriert war (GAN S. 151)
+      ibpLost: IBP_CHANNELS.filter((ch) => this.ibpCal[ch - 1].calibrated && s.ibp[ch - 1] === 'none'),
+      ibpNoCable: IBP_CHANNELS.filter((ch) => this.ibpCal[ch - 1].noCable),
+      ibpCalError: IBP_CHANNELS.some((ch) => this.ibpCal[ch - 1].failed),
+      pacerNoEcg: false,
+    };
   }
 
   /** Ist ein EKG über diese Ableitung verfügbar? */
   leadAvailable(lead: Lead): boolean {
     const s = this.sensors;
     if (lead === 'DE') return s.pads !== 'none' && s.padsContact;
-    if (lead.startsWith('V')) return s.ecg6 && s.ecg4 && s.electrodesOff.length === 0;
-    return s.ecg4 && s.electrodesOff.length === 0;
+    if (!s.ecg4 || (lead.startsWith('V') && !s.ecg6)) return false;
+    // eine Ableitung fällt nur aus, wenn eine ihrer Elektroden lose ist (R lose: III bleibt; GAN Tab. 11-6).
+    // ANNAHME: Ist nur N (Bezug) lose, bleiben die Ableitungen sichtbar, aber stark gestört (Netzbrumm).
+    return leadElectrodes(lead).every((e) => e === 'N' || !s.electrodesOff.includes(e));
   }
 
   /** II/DE auto: DE bevorzugt, sobald gültiges Signal über Therapieelektroden (GAN S. 71) */
@@ -139,14 +264,27 @@ export class Monitor {
     return 'II';
   }
 
-  /** EKG-Wert für die Darstellung inkl. Filter-Bandbreite (hier: keine echte Filterung, Monitoring-Modus) */
-  ecg(lead: Lead, t: number): number | null {
+  /** EKG für Anzeige/Ausdruck inkl. Störsignalen in der Bandbreite der Betriebsart: Monitoring (Tiefpass 25/40/150 Hz,
+   *  20-Hz-Filter) oder Diagnose (R-EKG, 150 Hz). */
+  ecg(lead: Lead, t: number, diag = false): number | null {
     if (!this.leadAvailable(lead)) return null;
-    return this.physio.ecg(lead, t);
+    return this.physio.ecg(lead, t, this.artifactInput(diag));
+  }
+  private artCache: { key: string; mon: ArtifactInput; diag: ArtifactInput } | null = null;
+  private artifactInput(diag: boolean): ArtifactInput {
+    const p = this.physio.state, s = this.sensors, f = this.filter;
+    const poor = s.electrodesOff.includes('N') ? [...s.electrodesPoor, 'N'] : s.electrodesPoor;
+    const key = `${p.muscleArtifact}|${p.motionArtifact}|${p.cpr}|${p.cprRate}|${poor.join()}|${f.lp}|${f.f20}|${f.dlp}|${f.mainsHz}`;
+    if (this.artCache?.key !== key) {
+      const base = { muscle: p.muscleArtifact, motion: p.motionArtifact, cpr: p.cpr, cprRate: p.cprRate, poor, notchOk: f.mainsHz === GRID_HZ };
+      this.artCache = { key, mon: { ...base, bandwidthHz: f.f20 ? Math.min(20, f.lp) : f.lp }, diag: { ...base, bandwidthHz: f.dlp } };
+    }
+    return diag ? this.artCache.diag : this.artCache.mon;
   }
 
   pleth(t: number): number | null {
-    if (!this.sensors.spo2) return null;
+    // Umgebungslicht: der Sensor liefert kein verwertbares Signal (Meldung „Oxi: Interferenz“)
+    if (!this.sensors.spo2 || this.sensors.spo2Light) return null;
     const pi = this.physio.state.perfusionIndex;
     return this.physio.pleth(t) * Math.min(1.2, 0.35 + pi / 5);
   }
@@ -163,7 +301,8 @@ export class Monitor {
     // HF: aus EKG, sonst aus Pulsoximetrie (PP). SpO2/PP nur bei eigenem Kreislauf: unter Thoraxkompressionen ohne
     // ROSC liefert die Pulsoximetrie keinen verlässlichen Wert (ERC 2021) – die Plethkurve zeigt dann nur die Kompressionen
     const perfused = this.physio.circulation();
-    const ppRate = s.spo2 && perfused ? this.physio.detectedRate(t, 8, true) : null;
+    const oxiOk = s.spo2 && !s.spo2Light;
+    const ppRate = oxiOk && perfused ? this.physio.detectedRate(t, 8, true) : null;
     if (ecgOk) {
       // Asystolie ohne Schläge ergibt 0; stimulierte Schläge mit Capture werden mitgezählt
       m.hf = this.physio.detectedRate(t, 8);
@@ -176,7 +315,7 @@ export class Monitor {
       m.hfSource = null;
     }
     // SpO2: Mittelung (Werkseinstellung 8 s, GAN Anhang D) – exponentiell angenähert
-    const spo2Ready = s.spo2 && t - (this.sensorSince.spo2 ?? -99) > 6;
+    const spo2Ready = oxiOk && t - (this.sensorSince.spo2 ?? -99) > 6;
     if (spo2Ready && perfused) {
       const target = p.spo2;
       const dt = Math.max(0, Math.min(1, t - this.lastTick));
@@ -200,15 +339,18 @@ export class Monitor {
       m.etco2 = null;
       m.af = null;
     }
-    m.t1 = s.temp1 ? Math.round(p.temp1 * 10) / 10 : null;
-    m.t2 = s.temp2 ? Math.round(p.temp2 * 10) / 10 : null;
+    // Messbereich 12,0–50,0 °C, außerhalb „--,-“ (GAN S. 153)
+    const temp = (on: boolean, v: number) => (on && v >= TEMP_RANGE[0] && v <= TEMP_RANGE[1] ? Math.round(v * 10) / 10 : null);
+    m.t1 = temp(s.temp1, p.temp1);
+    m.t2 = temp(s.temp2, p.temp2);
 
     this.lastTick = t;
+    this.tickIbp(t);
     this.tickNibd(t);
     if (t - this.lastTrend >= 5) {
       this.lastTrend = t;
       const n = this.nibd.last;
-      this.trend.push({ t, hf: m.hf, spo2: m.spo2, pp: m.pp, etco2: m.etco2, af: m.af, sys: n?.sys ?? null, dia: n?.dia ?? null, map: n?.map ?? null });
+      this.trend.push({ t, hf: m.hf, spo2: m.spo2, pp: m.pp, etco2: m.etco2, af: m.af, sys: n?.sys ?? null, dia: n?.dia ?? null, map: n?.map ?? null, t1: m.t1, t2: m.t2, ibp: m.ibp.map((v) => (v ? { ...v } : null)) });
       if (this.trend.length > 8 * 720) this.trend.shift(); // 8 h bei 5-s-Raster
     }
   }
@@ -255,6 +397,10 @@ export class Monitor {
       const sysAboveCuff = p.sys > n.initial;
       if (!perfused && n.cuff < 40) return this.nibdFinish(t, null, 'Kein NIBD-Signal');
       if (sysAboveCuff && perfused) return this.nibdFinish(t, null, 'NIBD außerhalb Meßbereich');
+      // Bewegung/Erschütterung überlagert die Oszillationen (GAN Tab. 11-1: „Patient ruhig … keine Fahrzeugerschütterungen“)
+      if (perfused && p.motionArtifact >= 0.5 && n.cuff < p.sys) return this.nibdFinish(t, null, 'NIBD-Signal gestört');
+      // ANNAHME: sehr kleine Oszillationen bei Schock (sys < 50 mmHg oder Blutdruckamplitude < 15 mmHg)
+      if (perfused && (p.sys < 50 || p.sys - p.dia < 15) && n.cuff < p.dia) return this.nibdFinish(t, null, 'NIBD-Signal schwach');
       if (perfused && n.cuff < p.dia - 8) {
         const map = Math.round(p.dia + (p.sys - p.dia) / 3);
         const quality = p.motionArtifact > 0.5 ? 1 : p.motionArtifact > 0.2 ? 2 : 3;

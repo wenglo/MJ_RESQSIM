@@ -25,3 +25,4 @@ export class Simulator {
   }
 }
 export * from './rekgAnalysis';
+export * from './artifacts';

@@ -17,10 +17,50 @@ export interface AlarmRecord {
   since: number;
   /** Rote Schrift, nicht löschbar (bestimmte technische Alarme) */
   sticky?: boolean;
+  /** Kurztext laut GAN Tab. 11-1 (zweite Zeile, für das kleine Display der Patientenbox) */
+  short?: string;
 }
 
+/** Technische Alarme wörtlich aus GAN Tab. 11-1 (S. 245–260): Langtext (Monitoreinheit), Kurztext, Typ, Priorität.
+ *  „[X]“ wird beim Auslösen ersetzt (Elektrode, Temperaturkanal). */
+export interface AlarmDef { long: string; short: string; type: AlarmType; prio: Priority }
+export const ALARM_CATALOG = {
+  VTVF: { long: 'VT/VF möglich', short: 'VT/VF möglich', type: 'techPatient', prio: 'high' },
+  APNOE: { long: 'CO2-Apnoe', short: 'CO2-Apnoe', type: 'techPatient', prio: 'high' },
+  CO2SEN: { long: 'CO2-Sensor lose', short: 'CO2-Sen. lose', type: 'system', prio: 'high' },
+  OXI: { long: 'Oxi-Sensor lose', short: 'Oxi-Sensor lose', type: 'techPatient', prio: 'medium' },
+  OXIPERF: { long: 'Oxi: niedrige Perfusion', short: 'Oxi: niedr. Perf.', type: 'techPatient', prio: 'medium' },
+  OXIINT: { long: 'Oxi: Interferenz', short: 'Oxi: Interferenz', type: 'system', prio: 'medium' },
+  ELEKTR: { long: 'EKG-Elektr. [X] lose', short: 'Elektr. [X] lose', type: 'techPatient', prio: 'medium' },
+  ELEKTRN: { long: 'EKG-Elektroden lose', short: 'EKG-Elektr. lose', type: 'techPatient', prio: 'medium' },
+  ECG4: { long: 'EKG-Kabel lose (4-pol.)', short: '4-pol. Kabel lose', type: 'system', prio: 'medium' },
+  ECG6: { long: 'EKG-Kabel lose (6-pol.)', short: '6-pol. Kabel lose', type: 'system', prio: 'medium' },
+  TSEN: { long: 'T[X]-Sensor lose', short: 'T[X]-Sensor lose', type: 'techPatient', prio: 'medium' },
+  CPRSEN: { long: 'CPR-Sensor lose', short: 'CPR-Sensor lose', type: 'system', prio: 'medium' },
+  PACERECG: { long: 'Kein EKG-Kabel (Schrittm.)', short: 'Kein EKG-Kabel (Schrittm.)', type: 'system', prio: 'high' },
+  NIBDSIG: { long: 'Kein NIBD-Signal', short: 'NIBD kein Signal', type: 'techPatient', prio: 'medium' },
+  NIBDRANGE: { long: 'NIBD außerhalb Meßbereich', short: 'NIBD auß. Messb.', type: 'techPatient', prio: 'medium' },
+  NIBDPUMP: { long: 'NIBD aufpumpen unmöglich', short: 'NIBD nicht aufgep.', type: 'system', prio: 'medium' },
+  NIBDART: { long: 'NIBD-Signal gestört', short: 'NIBD-Signal gest.', type: 'techPatient', prio: 'medium' },
+  NIBDWEAK: { long: 'NIBD-Signal schwach', short: 'NIBD schw. Signal', type: 'techPatient', prio: 'medium' },
+  IBPSEN: { long: 'IBD-[X]-Sensor lose', short: '[X]-Sensor lose', type: 'techPatient', prio: 'medium' },
+  IBPKAB: { long: 'IBD-[X]-Kabel lose', short: '[X]-Kabel lose', type: 'system', prio: 'medium' },
+  IBPCAL: { long: 'IBD-Kalibrierfehler', short: 'IBD-Kalibr.-Fehler', type: 'system', prio: 'medium' },
+  PBOX: { long: 'P-Box n.v.', short: 'P-Box n.v.', type: 'system', prio: 'high' },
+  DEFI: { long: 'Defibrillator n.v.', short: 'Defibrillator n.v.', type: 'system', prio: 'high' },
+  AKKU: { long: 'Ladestand niedrig', short: 'Ladestand niedr.', type: 'system', prio: 'high' },
+  PAPER: { long: 'Papier prüfen', short: 'Papier prüfen', type: 'system', prio: 'medium' },
+} as const satisfies Record<string, AlarmDef>;
+export type AlarmId = keyof typeof ALARM_CATALOG;
+/** NIBD-Fehler (Langtext, wie ihn die Messung meldet) → Katalogeintrag */
+export const NIBD_ERROR_ALARM: Record<string, AlarmId> = {
+  'Kein NIBD-Signal': 'NIBDSIG', 'NIBD außerhalb Meßbereich': 'NIBDRANGE', 'NIBD aufpumpen unmöglich': 'NIBDPUMP',
+  'NIBD-Signal gestört': 'NIBDART', 'NIBD-Signal schwach': 'NIBDWEAK',
+};
+
 export interface Limit { low: number | null; high: number | null; on: boolean }
-export type LimitKey = 'HF' | 'SpO2' | 'PP' | 'CO2' | 'AF' | 'NIBDsys' | 'NIBDdia' | 'T1' | 'T2';
+export type LimitKey = 'HF' | 'SpO2' | 'PP' | 'CO2' | 'AF' | 'NIBDsys' | 'NIBDdia' | 'T1' | 'T2' | IbpLimitKey;
+export type IbpLimitKey = 'P1sys' | 'P1dia' | 'P2sys' | 'P2dia' | 'P3sys' | 'P3dia' | 'P4sys' | 'P4dia';
 
 /** Alarmgrenzen: Konfiguration Gerät Mattsee (Fotos 2026-12); Werkseinstellung siehe GAN Tab. A-6 */
 export const DEFAULT_LIMITS = (): Record<LimitKey, Limit> => ({
@@ -33,6 +73,8 @@ export const DEFAULT_LIMITS = (): Record<LimitKey, Limit> => ({
   NIBDdia: { low: 40, high: 100, on: true },
   T1: { low: 34, high: 39, on: true },
   T2: { low: 34, high: 39, on: true },
+  // IBD: keine Gerätefotos – Werkseinstellung GAN Tab. A-6 (sys 80–180, dia 50–100 mmHg)
+  ...(Object.fromEntries([1, 2, 3, 4].flatMap((n) => [[`P${n}sys`, { low: 80, high: 180, on: true }], [`P${n}dia`, { low: 50, high: 100, on: true }]])) as Record<IbpLimitKey, Limit>),
 });
 
 /** Prioritäten laut Alarmkatalog GAN Kap. 11.1 */
@@ -46,10 +88,13 @@ const PHYSIO: Record<LimitKey, { prio: Priority; fmt: (op: string, v: number) =>
   NIBDdia: { prio: 'medium', fmt: (o, v) => `NIBD dia ${o} ${v} mmHg` },
   T1: { prio: 'medium', fmt: (o, v) => `T1 ${o} ${v.toFixed(1).replace('.', ',')} °C` },
   T2: { prio: 'medium', fmt: (o, v) => `T2 ${o} ${v.toFixed(1).replace('.', ',')} °C` },
+  // „P(X) < [ZAHL] mmHg“, hohe Priorität (GAN Tab. 11-1)
+  ...(Object.fromEntries([1, 2, 3, 4].flatMap((n) => ['sys', 'dia'].map((k) => [`P${n}${k}`, { prio: 'high', fmt: (o: string, v: number) => `P${n} ${o} ${v} mmHg` }]))) as Record<IbpLimitKey, { prio: Priority; fmt: (op: string, v: number) => string }>),
 };
 
-/** Maximale Alarmverzögerung (GAN S. 309): 5 s physiologisch, 30 s lose Elektroden */
-export const ALARM_DELAY_S = { physio: 5, electrodes: 30, temperature: 30 };
+/** Maximale Alarmverzögerung (GAN S. 309): 5 s physiologisch (EKG, SpO2, NIBD, CO2), 30 s Temperatur und Pi,
+ *  30 s lose Elektroden */
+export const ALARM_DELAY_S = { physio: 5, electrodes: 30, temperature: 30, perfusion: 30 };
 
 /** Akustik laut GAN Tab. A-12 */
 export const ALARM_SOUND: Record<Priority | 'reminder', { pulses: number; ms: number; gapMs: number; freqs: number[]; repeatS: number | null }> = {
@@ -74,8 +119,40 @@ export interface AlarmInputs {
   defibMode: boolean;
   vtvf: boolean;
   apnea: boolean;
+  /** IBD P1–P4 (nur kalibrierte Kanäle; „NON CAL“ löst keinen Alarm aus, GAN S. 151) */
+  ibp?: ({ sys: number; dia: number } | null)[];
   /** Systemalarme der Module (P-Box, Defi, Akku, Papier, Therapieelektroden): laufen über die Engine, damit sie quittierbar sind */
-  system?: { key: string; text: string; prio: Priority }[];
+  system?: { key: string; text: string; prio: Priority; short?: string }[];
+  /** technische Zustände der Sensoren/Messungen (Monitor.techState) */
+  tech?: TechState;
+}
+
+/** Technische Zustände, die zu Alarmen nach Tab. 11-1 führen */
+export interface TechState {
+  /** lose Elektroden des angeschlossenen EKG-Kabels (nur relevante: Extremität bzw. V bei 6-pol. Kabel) */
+  electrodesOff: string[];
+  /** Kabel/Sensor war angeschlossen und ist jetzt gelöst */
+  ecg4Lost: boolean; ecg6Lost: boolean; cprLost: boolean; tempLost: (1 | 2)[];
+  spo2LowPerf: boolean;
+  spo2Interference: boolean;
+  /** letzter NIBD-Fehler (Langtext) bis zur nächsten Messung */
+  nibdError: string | null;
+  /** Schrittmacher DEMAND stimuliert ohne gültiges EKG über das 4-pol. Kabel */
+  pacerNoEcg: boolean;
+  /** IBD-Kanäle, deren kalibrierter Transducer gelöst wurde */
+  ibpLost: number[];
+  /** IBD-Kanäle mit Kalibrierversuch ohne Kabel */
+  ibpNoCable: number[];
+  /** Nullkalibrierung fehlgeschlagen */
+  ibpCalError: boolean;
+}
+export const NO_TECH: TechState = { electrodesOff: [], ecg4Lost: false, ecg6Lost: false, cprLost: false, tempLost: [], spo2LowPerf: false, spo2Interference: false, nibdError: null, pacerNoEcg: false, ibpLost: [], ibpNoCable: [], ibpCalError: false };
+
+type Cond = { key: string; text: string; prio: Priority; type: AlarmType; delay: number; sticky?: boolean; short?: string };
+/** Bedingung aus dem Katalog; `x` ersetzt „[X]“ */
+export function catalogCond(id: AlarmId, delay: number, x = '', key: string = id): Cond {
+  const d: AlarmDef = ALARM_CATALOG[id];
+  return { key, text: d.long.replace('[X]', x), short: d.short.replace('[X]', x), prio: d.prio, type: d.type, delay };
 }
 
 const RANK: Record<Priority, number> = { high: 3, medium: 2, low: 1 };
@@ -100,6 +177,15 @@ export class AlarmEngine {
     this.pending.clear();
   }
 
+  /** Alarmierung eines Parameters ein/aus. Beim Ausschalten werden die zugehörigen aktiven Alarme automatisch
+   *  bestätigt (GAN S. 28). */
+  setParamAlarm(keys: LimitKey[], on: boolean) {
+    for (const k of keys) {
+      this.limits[k].on = on;
+      if (!on) for (const h of this.history) if (h.key === `${k}<` || h.key === `${k}>`) h.acknowledged = true;
+    }
+  }
+
   suppressed(t: number) {
     return t < this.suppressedUntil;
   }
@@ -110,7 +196,7 @@ export class AlarmEngine {
 
   /** Bedingungen auswerten. */
   evaluate(i: AlarmInputs) {
-    const conds: { key: string; text: string; prio: Priority; type: AlarmType; delay: number; sticky?: boolean }[] = [];
+    const conds: Cond[] = [];
     const m = i.measured;
     // Im Defibrillationsmodus keine physiologischen Alarme (GAN S. 30)
     if (!i.defibMode) {
@@ -129,18 +215,31 @@ export class AlarmEngine {
       check('NIBDdia', i.nibd?.dia ?? null);
       check('T1', m.t1);
       check('T2', m.t2);
-      if (this.vtvfAlarm && i.vtvf) conds.push({ key: 'VTVF', text: 'VT/VF möglich', prio: 'high', type: 'techPatient', delay: ALARM_DELAY_S.physio });
-      if (i.apnea && i.sensors.co2) conds.push({ key: 'APNOE', text: 'CO2-Apnoe', prio: 'high', type: 'techPatient', delay: 0 });
+      (i.ibp ?? []).forEach((v, k) => { check(`P${k + 1}sys` as LimitKey, v?.sys ?? null); check(`P${k + 1}dia` as LimitKey, v?.dia ?? null); });
+      if (this.vtvfAlarm && i.vtvf) conds.push(catalogCond('VTVF', ALARM_DELAY_S.physio));
+      if (i.apnea && i.sensors.co2) conds.push(catalogCond('APNOE', 0));
     }
-    // technische Patientenalarme / Systemalarme (auch im Defi-Modus)
+    // technische Patientenalarme / Systemalarme (auch im Defi-Modus), Texte und Prioritäten GAN Tab. 11-1
     const s = i.sensors;
-    if (s.ecg4 && s.electrodesOff.length) {
-      const text = s.electrodesOff.length === 1 ? `Elektr. ${s.electrodesOff[0]} lose` : 'EKG-Elektr. lose';
-      conds.push({ key: 'ELEKTR', text, prio: 'medium', type: 'techPatient', delay: ALARM_DELAY_S.electrodes });
-    }
-    if (!s.spo2) conds.push({ key: 'OXI', text: 'Oxi-Sensor lose', prio: 'medium', type: 'techPatient', delay: ALARM_DELAY_S.physio });
-    if (!s.co2) conds.push({ key: 'CO2SEN', text: 'CO2-Sen. lose', prio: 'high', type: 'system', delay: ALARM_DELAY_S.physio });
-    for (const x of i.system ?? []) conds.push({ ...x, type: 'system', delay: 0 });
+    const x = i.tech ?? NO_TECH;
+    const off = x.electrodesOff;
+    // eine lose Elektrode: Name im Text (Schlüssel je Elektrode, damit ein Wechsel als neuer Alarm erscheint)
+    if (off.length === 1) conds.push(catalogCond('ELEKTR', ALARM_DELAY_S.electrodes, off[0], `ELEKTR:${off[0]}`));
+    else if (off.length > 1) conds.push(catalogCond('ELEKTRN', ALARM_DELAY_S.electrodes));
+    if (x.ecg4Lost) conds.push(catalogCond('ECG4', ALARM_DELAY_S.physio));
+    if (x.ecg6Lost) conds.push(catalogCond('ECG6', ALARM_DELAY_S.physio));
+    if (!s.spo2) conds.push(catalogCond('OXI', ALARM_DELAY_S.physio));
+    if (x.spo2Interference) conds.push(catalogCond('OXIINT', ALARM_DELAY_S.physio));
+    else if (x.spo2LowPerf) conds.push(catalogCond('OXIPERF', ALARM_DELAY_S.perfusion));
+    if (!s.co2) conds.push(catalogCond('CO2SEN', ALARM_DELAY_S.physio));
+    for (const k of x.tempLost) conds.push(catalogCond('TSEN', ALARM_DELAY_S.temperature, String(k), `TSEN${k}`));
+    if (x.cprLost) conds.push(catalogCond('CPRSEN', 0));
+    if (x.pacerNoEcg) conds.push(catalogCond('PACERECG', 0));
+    for (const ch of x.ibpLost) conds.push(catalogCond('IBPSEN', ALARM_DELAY_S.physio, `P${ch}`, `IBPSEN${ch}`));
+    for (const ch of x.ibpNoCable) conds.push(catalogCond('IBPKAB', 0, `P${ch}`, `IBPKAB${ch}`));
+    if (x.ibpCalError) conds.push(catalogCond('IBPCAL', 0));
+    if (x.nibdError && NIBD_ERROR_ALARM[x.nibdError]) conds.push(catalogCond(NIBD_ERROR_ALARM[x.nibdError], 0));
+    for (const y of i.system ?? []) conds.push({ ...y, type: 'system', delay: 0 });
 
     const now = i.t;
     const activeKeys = new Set<string>();
@@ -154,7 +253,7 @@ export class AlarmEngine {
       // bestätigte Alarme mit weiter bestehender Bedingung bleiben bestätigt (SW 3.1-Schulung „Alarmmanagement“)
       let rec = this.history.find((h) => h.key === c.key && (h.active || !h.acknowledged));
       if (!rec) {
-        rec = { key: c.key, text: c.text, priority: c.prio, type: c.type, active: true, acknowledged: false, since: now, sticky: c.sticky };
+        rec = { key: c.key, text: c.text, short: c.short, priority: c.prio, type: c.type, active: true, acknowledged: false, since: now, sticky: c.sticky };
         this.history.unshift(rec);
         if (this.history.length > 256) this.history.pop(); // älteste überschreiben (GAN S. 29)
         this.onRaise?.(rec);
@@ -222,5 +321,7 @@ export class AlarmEngine {
     set('PP', m.pp, 0.8, 1.25);
     set('CO2', m.etco2, 0.8, 1.25);
     set('AF', m.af, 0.6, 1.5);
+    // IBD: wie HF/PP ±20/25 % um den aktuellen Wert (ANNAHME, GAN nennt keine Regel)
+    m.ibp.forEach((v, i) => { if (v) { set(`P${i + 1}sys` as LimitKey, v.sys, 0.8, 1.25); set(`P${i + 1}dia` as LimitKey, v.dia, 0.8, 1.25); } });
   }
 }
