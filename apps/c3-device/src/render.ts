@@ -33,6 +33,7 @@ const PAL: Record<'Standard' | 'Invertiert' | 'Nacht', Pal> = {
   // Nacht (NVG) – nicht abgebildet, gedimmt abgeleitet (ANNAHME)
   Nacht: { cpr: '#5a8aa0', bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#804000', dlgBg: '#303030', temp: '#a0a0a0' },
 };
+const PAL_DEFI: Pal = { ...PAL.Standard, spo2: '#2459c4', pleth: '#2459c4', co2: '#5a5f66' };
 const RED = '#c50000';
 const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 const nowHms = () => { const n = new Date(); return [n.getHours(), n.getMinutes(), n.getSeconds()].map((x) => String(x).padStart(2, '0')).join(':'); };
@@ -153,7 +154,8 @@ export class ScreenRenderer {
       return;
     }
     if (s.power === 'booting') return this.drawBoot(tMs);
-    const pal = PAL[s.colors];
+    // AED/Manuell (Standardfarben): SpO2 etwas helleres Blau, CO2 und AF CO2 gräulich (Foto Mattsee)
+    const pal = (s.mode === 'aed' || s.mode === 'manual') && s.colors === 'Standard' ? PAL_DEFI : PAL[s.colors];
     const v = d.view();
     const lay = s.mode === 'monitor' && !s.panel ? v.layout ?? 'top' : 'top';
     const key = `${s.mode}|${s.colors}|${s.view}|${s.panel}|${lay}|${v.curves.join(',')}`;

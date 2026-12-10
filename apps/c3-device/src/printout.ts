@@ -15,7 +15,9 @@ const PAPER_PX = PAPER_MM * PX_MM;
 const FEED_STORED = 50; // mm/s Vorschub für gespeicherte Daten (ANNAHME)
 const LIVE_MAX_MM = 2500; // Begrenzung Echtzeitausdruck (Speicher)
 const INK = '#1b1b1b';
-const PAPER = '#fbfbf7';
+const PAPER = '#fdfcfc'; // weißes Thermopapier
+/** vorgedrucktes Raster (Original-EKG-Papier corpuls3): 1 mm hellrot, 5 mm kräftiger rot */
+const GRID_FINE = '#f4b9c4', GRID_BOLD = '#e2687f';
 const FONT = '"DejaVu Sans Mono", Consolas, monospace';
 
 interface Channel { label: string; f: (ts: number) => number | null; min: number; max: number; ecg: boolean }
@@ -38,8 +40,9 @@ class Paper {
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     if (old) this.ctx.drawImage(old, 0, 0);
     this.sized = true;
-    // mm-Raster einmalig für den neuen Abschnitt (Kurvenbereich unter der Kopfzeile)
-    if (this.orient === 'curves') grid(this.ctx, from, lengthPx, (HEADER_MM - 1) * PX_MM, PAPER_PX);
+    // vorgedrucktes mm-Raster auf dem ganzen Papier (auch unter Kopfzeile und Text), einmalig für den neuen Abschnitt
+    if (this.orient === 'curves') grid(this.ctx, from, lengthPx, 0, PAPER_PX);
+    else grid(this.ctx, 0, PAPER_PX, from, lengthPx);
   }
 }
 
@@ -97,15 +100,13 @@ export class Printout {
 }
 
 // ───────────────────────── Zeichnen ─────────────────────────
-/** mm-Raster auf bereits gefülltem Papiergrund */
+/** mm-Raster auf bereits gefülltem Papiergrund: erst die feinen, dann die 5-mm-Linien darüber */
 function grid(ctx: CanvasRenderingContext2D, x0: number, x1: number, y0: number, y1: number) {
-  for (let mm = Math.ceil(x0 / PX_MM); mm * PX_MM < x1; mm++) {
-    ctx.fillStyle = mm % 5 === 0 ? '#d9d4cf' : '#ece8e3';
-    ctx.fillRect(mm * PX_MM, y0, 1, y1 - y0);
-  }
-  for (let mm = Math.ceil(y0 / PX_MM); mm * PX_MM < y1; mm++) {
-    ctx.fillStyle = mm % 5 === 0 ? '#d9d4cf' : '#ece8e3';
-    ctx.fillRect(x0, mm * PX_MM, x1 - x0, 1);
+  for (const bold of [false, true]) {
+    ctx.fillStyle = bold ? GRID_BOLD : GRID_FINE;
+    const w = bold ? 1.6 : 1;
+    for (let mm = Math.ceil(x0 / PX_MM); mm * PX_MM < x1; mm++) if ((mm % 5 === 0) === bold) ctx.fillRect(mm * PX_MM, y0, w, y1 - y0);
+    for (let mm = Math.ceil(y0 / PX_MM); mm * PX_MM < y1; mm++) if ((mm % 5 === 0) === bold) ctx.fillRect(x0, mm * PX_MM, x1 - x0, w);
   }
 }
 
