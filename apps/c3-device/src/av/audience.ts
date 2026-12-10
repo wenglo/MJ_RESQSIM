@@ -90,7 +90,7 @@ async function main() {
   if (info) apply(info);
   connectHub(apply, (ok) => {
     conn.innerHTML = ok ? '<i class="dot ok"></i> live' : '<i class="dot bad"></i> getrennt';
-  });
+  }, 'audience');
   connect('viewer', (m) => {
     const msg = m as { snapshot?: Snapshot };
     if (msg.snapshot) stage.showSnapshot(msg.snapshot);

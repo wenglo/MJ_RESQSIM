@@ -11,7 +11,7 @@ Doppelklick auf **`RESQSIM_starten.cmd`** im Repo-Ordner (oder `npm start`). Das
 1. prüft Node, Python, ffmpeg, MediaMTX, cloudflared und installiert Fehlendes per `winget`,
 2. richtet `apps/resqsim-hub/.venv` ein (Python-Pakete aus `requirements.txt`),
 3. baut die Weboberfläche (`npm run build:web` → `apps/c3-device/dist-web`),
-4. startet den Hub, öffnet die Debriefer-Ansicht und startet den Tunnel.
+4. startet den Hub, öffnet die Zentrale und startet den Tunnel.
 
 Optionen: `RESQSIM_starten.cmd -NoTunnel`, `-NoBrowser`, `-Port 8080`.
 
@@ -42,8 +42,23 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 | Monitor | `http://<IP>:8000/` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) |
 | Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
 | Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
-| Debriefer | `/debrief.html` | gleiche Bühne + Steuerung |
+| Zentrale | `/center.html` | Gesamtstatus, Kameras/Mikrofone einrichten, Zugang, System |
+| Debriefer | `/debrief.html` | gleiche Bühne + Steuerung, Aufnahme |
 | Aufnahme ansehen, Szenen | `/review.html?id=…` | aus der Aufnahmeliste im Debriefer; steuert die Wiederholung beim Publikum |
+
+### Zentrale (`center.html`)
+Alles einrichten und auf einen Blick sehen – öffnet sich beim Start automatisch.
+- **Übersicht**: Monitor (verbunden? Spiegelung live?), Instruktor, Debriefer, Publikum (wie viele offen, davon über den Tunnel;
+  Live/Wiederholung), Aufnahme, Kameras, Mikrofone, öffentlicher Zugang, Medienserver, Speicher. Ampelfarben; Klick springt zum
+  Abschnitt, ↗ öffnet die Ansicht.
+- **Bildquellen**: je Quelle Auflösung und Codec (Live-Bild und – während der Aufnahme – Aufnahme-Stream), Datenrate, fehlerhafte
+  Bilder, online seit, Zuschauer. **Empfang** = Antwortzeit der Kamera im Netz (alle 5 s gemessen) und Aussetzer der letzten
+  Minute: gut / mittel / schwach / keine Antwort. Die WLAN-Signalstärke selbst melden Kameras nicht einheitlich – schwankende
+  Antwortzeiten und Aussetzer zeigen ein schwaches WLAN aber zuverlässig.
+- Kameras hinzufügen/sortieren/umbenennen/entfernen, **Mikrofone**, **Zugang** (Links + QR-Codes), **Link aufs Handy**.
+- **Verbundene Geräte**: welche Ansicht auf welchem Gerät (iPad, iPhone, Windows …), lokal oder über den Tunnel, seit wann.
+- **System & Einstellungen**: Hub, Medienserver (↻ neu starten, nicht während einer Aufnahme), ffmpeg, Tunnel (↻ neu starten –
+  ergibt eine neue Adresse), Netzwerkadressen, Zugangsschlüssel, automatisches Löschen von Aufnahmen.
 
 ### Debriefer-Ansicht
 - **Aufnahme**: Titel eingeben → „● Aufnahme starten“. Aufgenommen wird alles, was gerade Bild hat (Monitor-Spiegel und
@@ -55,14 +70,15 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 - **Ton**: welche Quelle das Publikum hört (Monitor-Töne oder eine Kamera); 🔈 auf der Kachel schaltet direkt um.
   „hier mithören“ spielt den Ton auch beim Debriefer.
 - **Einblendung**: Text unten im Bild, z. B. „Szene 1 – Übergabe“.
-- **Kameras** (max. 5):
+- **Quellen**: Status von Monitor-Spiegel, Kameras und Mikrofonen; „⚙ Einrichten“ öffnet die Zentrale.
+- **Kameras** (max. 5, in der Zentrale unter *Bildquellen*):
   - *IP-Kamera (ONVIF)*: IP, ONVIF-Port (oft 80, 8000 oder 8080), Benutzer, Passwort → „Verbinden & prüfen“ zeigt Modell und
     Profile; der kleinste Stream wird für die Live-Kachel gewählt, der größte für die Aufnahme. „Speichern“.
   - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery und übernimmt IP/Port.
   - *RTSP-Adresse*: für Kameras ohne ONVIF.
   - *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
-- **Zugang**: öffentliche Adresse mit QR-Code (Publikum) und Links für Debriefer/Instruktor; die Adressen im lokalen Netz.
-- **Link aufs Handy**: Empfänger, die bei jedem Start automatisch die öffentliche Adresse bekommen (siehe unten).
+- **Zugang** (Zentrale): öffentliche Adresse mit QR-Code (Publikum) und Links für alle Ansichten; die Adressen im lokalen Netz.
+- **Link aufs Handy** (Zentrale): Empfänger, die bei jedem Start automatisch die öffentliche Adresse bekommen (siehe unten).
 - **Ereignisse vom Monitor**: Schocks, Analysen, Alarme … (Grundlage für die Szenen-Marker im nächsten Schritt).
 
 ## Szenen schneiden und dem Publikum zeigen (`review.html`)
@@ -79,7 +95,7 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 
 ## Mikrofone / Funkempfänger
 Funkempfänger oder USB-Mikrofon am Laptop anstecken (Windows meldet es als Aufnahmegerät, z. B. „Mikrofon (USBAudio1.0)“),
-dann im Debriefer **Mikrofone → ＋ Mikrofon hinzufügen** → Gerät wählen, Name, Kanal → Speichern. Bis zu 4 Mikrofone.
+dann in der Zentrale **Mikrofone → ＋ Mikrofon hinzufügen** → Gerät wählen, Name, Kanal → Speichern. Bis zu 4 Mikrofone.
 - **Kanal:** „Beide“ für ein Mikrofon. Gibt ein Empfänger zwei Sender als Stereo aus (links/rechts), das Gerät zweimal
   anlegen – einmal „Links“, einmal „Rechts“ → zwei getrennte Spuren.
 - **Bühne:** Mikrofone erscheinen als Chips mit Pegelanzeige unten rechts im Bild (kein leeres Kachelbild); Klick = Ton an/aus.
@@ -99,7 +115,7 @@ dann im Debriefer **Mikrofone → ＋ Mikrofon hinzufügen** → Gerät wählen,
   jedem Gerät. Ablage: `data/recordings/<id>/exports/`.
 - **Bibliothek** (Vorzeige-Szenarien): in der Review-Seite „☆ Zur Bibliothek“ + Beschreibung, oder ☆ in der Aufnahmeliste.
   Filter „★ Bibliothek“ in der Debriefer-Ansicht. Bibliotheks-Aufnahmen werden nie automatisch gelöscht.
-- **Automatisch löschen** nach X Tagen (Debriefer → Aufnahmen, Standard 30, 0 = nie; gespeichert in `data/settings.json`).
+- **Automatisch löschen** nach X Tagen (Zentrale → System & Einstellungen, Standard 30, 0 = nie; gespeichert in `data/settings.json`).
   Geprüft beim Start und stündlich; Aufnahmen, die in ≤ 7 Tagen fällig sind, sind in der Liste gelb markiert.
   Gelöscht wird alles der Aufnahme (Spuren, Marker, Szenen, Exporte). Aus Datenschutzgründen empfohlen – Simulanten
   vorher über Aufnahme, Zweck und Löschfrist informieren.
@@ -118,16 +134,16 @@ Kameras mit H.265 (HEVC) im Hauptstream spielen nicht in jedem Browser – dann 
 
 ## Öffentlicher Zugang (Tunnel)
 Beim Start öffnet der Hub automatisch einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
-`https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Debriefer-Ansicht (mit QR-Code)
+`https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Zentrale unter *Zugang* (mit QR-Code)
 und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, Teams/Power Automate, Slack).
-- **Link aufs Handy** (Debriefer-Ansicht → „＋ Handy hinzufügen“), kostenlos:
+- **Link aufs Handy** (Zentrale → *Link aufs Handy* → „＋ Handy hinzufügen“), kostenlos:
   - *ntfy-App* (Push, keine Nummer): es wird ein geheimes Thema erzeugt; am Handy die ntfy-App installieren und den QR-Code scannen.
-  - Rolle *Team* bekommt Publikums-, Debriefer- und Instruktor-Link, *Publikum* nur den Zuschauer-Link.
+  - Rolle *Team* bekommt Zentrale-, Publikums-, Debriefer- und Instruktor-Link, *Publikum* nur den Zuschauer-Link.
   - Die Nachricht enthält den Link mit Zugangsschlüssel und läuft über ntfy.sh.
 - Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht in den geteilten Links als `?key=…`, danach Cookie für 30 Tage).
   Im lokalen Netz geht es ohne Schlüssel. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
 - Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).
-- Der Tunnel braucht ausgehend **Port 7844** (TCP). Manche Firmen-/Uni-WLANs sperren ihn → Hinweis in der Debriefer-Ansicht;
+- Der Tunnel braucht ausgehend **Port 7844** (TCP). Manche Firmen-/Uni-WLANs sperren ihn → Hinweis in der Zentrale;
   dann Handy-Hotspot oder Freigabe in der Firewall.
 - Die Adresse ändert sich bei jedem Start. Feste Adresse: benannter Cloudflare-Tunnel mit eigener Domain (später).
 - Vercel geht für den Hub nicht: dort laufen nur kurzlebige Funktionen, ohne Dauer-WebSockets, ohne ffmpeg/MediaMTX und ohne
@@ -150,7 +166,7 @@ cloudflared ──► öffentlicher Zugang zum Hub
 - `resqsim_hub/recorder.py` – Aufnahme (ffmpeg je Spur), Marker, Fertigstellen/Wiederherstellen
 - `resqsim_hub/exporter.py` – MP4-Export (Kachelbild/Einzelspur) im Hintergrund
 - `resqsim_hub/notify.py` – Link aufs Handy (ntfy-Push); Empfänger in `data/notify.json`
-- Web: `apps/c3-device/audience.html`, `debrief.html`, `src/av/*`
+- Web: `apps/c3-device/audience.html`, `debrief.html`, `center.html`, `src/av/*`, `src/center/*`
 
 `data/` (Kameras inkl. Passwörter, Schlüssel, Logs) ist lokal und nicht im Repo.
 

@@ -21,6 +21,7 @@ def share_links(base: str, key: str) -> dict[str, str]:
     return {
         "audience": f"{base}/audience.html?key={key}",
         "debrief": f"{base}/debrief.html?key={key}",
+        "center": f"{base}/center.html?key={key}",
         "instructor": f"{base}/instructor.html?key={key}",
         "monitor": f"{base}/?key={key}",
     }
@@ -51,6 +52,8 @@ class Tunnel:
         self.url: str | None = None
         self.proc: asyncio.subprocess.Process | None = None
         self._stop = False
+        self._manual = False
+        self.restarts = 0
 
     def _cmd(self) -> list[str] | None:
         # http2 (TCP) statt QUIC: viele WLANs/Firmennetze sperren UDP – dann käme der Tunnel nie zustande
@@ -85,10 +88,26 @@ class Tunnel:
                     await self.on_url(self.url, None)
             await self.proc.wait()
             self.url = None
-            await self.on_url(None, "Tunnel beendet – Neustart …")
+            self.restarts += 1
+            await self.on_url(None, "Tunnel wird neu gestartet …" if self._manual else "Tunnel beendet – Neustart …")
             if not self._stop:
+                if self._manual:  # von Hand neu gestartet: gleich wieder hoch
+                    self._manual = False
+                    continue
                 print("[tunnel] beendet – Neustart in 10 s")
                 await asyncio.sleep(10)
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.returncode is None
+
+    def restart(self) -> bool:
+        """Neue Tunnel-Verbindung (neue Adresse!) – z. B. wenn der Tunnel hängt."""
+        if not self.running:
+            return False
+        self._manual = True
+        self.proc.terminate()  # type: ignore[union-attr]
+        return True
 
     def stop(self) -> None:
         self._stop = True

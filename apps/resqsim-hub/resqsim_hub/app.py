@@ -77,7 +77,7 @@ DENIED_PAGE = """<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name
 <title>MJ_RESQSIM – Zugang</title><body style="font-family:system-ui;background:#16191c;color:#eee;display:grid;place-items:center;height:100vh;margin:0">
 <form style="background:#22262a;padding:24px 28px;border-radius:10px;max-width:340px">
 <h2 style="margin-top:0">MJ_RESQSIM</h2><p>Für den Zugriff von außen wird der Zugangsschlüssel benötigt.
-Er steht in der Debriefer-Ansicht bzw. im geteilten Link.</p>
+Er steht in der Zentrale bzw. im geteilten Link.</p>
 <input name="key" placeholder="Zugangsschlüssel" autofocus style="width:100%;padding:8px;font-size:16px;box-sizing:border-box">
 <button style="margin-top:10px;padding:8px 14px;font-size:16px">Öffnen</button></form></body></html>"""
 
@@ -86,6 +86,8 @@ def create_app(settings: Settings) -> FastAPI:
     store = CameraStore(DATA_DIR / "cameras.json")
     media = MediaServer(settings, DATA_DIR)
     hub = HubChannel()
+    reach = camlib.Reachability()
+    started_at = time.time()
 
     async def push_recording() -> None:
         st = recorder.status()
@@ -124,6 +126,24 @@ def create_app(settings: Settings) -> FastAPI:
                 await cleanup_once()
             await asyncio.sleep(3600)
     relay = SimRelay(on_snapshot=recorder.ingest_snapshot)
+
+    # ───────── Wer ist verbunden? (Zentrale, Kopfzeilen) ─────────
+    def presence() -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for c in [*relay.clients(), *hub.page_clients()]:
+            if c["role"] == "viewer":  # Publikum/Debriefer lesen zusätzlich den Monitor-Zustand mit – nicht doppelt zählen
+                continue
+            role = "monitor" if c["role"] == "device" else c["role"]
+            counts[role] = counts.get(role, 0) + 1
+        return counts
+
+    async def push_presence() -> None:
+        p = presence()
+        if p != hub.status.get("presence"):
+            await hub.set_status(presence=p)
+
+    relay.on_change = push_presence
+    hub.on_change = push_presence
     notifier = Notifier(DATA_DIR / "notify.json")
     #: letztes Sendeergebnis je Empfänger (nur im Speicher; nicht an das Publikum verteilt)
     sent: dict[str, dict[str, Any]] = {}
@@ -170,6 +190,12 @@ def create_app(settings: Settings) -> FastAPI:
         media.write_config(store.cameras)
         await push_cameras()
 
+    async def reach_loop() -> None:
+        while True:
+            with contextlib.suppress(Exception):
+                await reach.run_once(store.cameras)
+            await asyncio.sleep(5)
+
     async def status_loop() -> None:
         last: Any = None
         while True:
@@ -188,10 +214,12 @@ def create_app(settings: Settings) -> FastAPI:
             tools={"ffmpeg": bool(settings.ffmpeg), "mediamtx": bool(settings.mediamtx), "cloudflared": bool(settings.cloudflared)},
         )
         hub.status["recording"] = {"active": False}
+        hub.status["presence"] = {}
         tasks.append(asyncio.create_task(recorder.recover()))
         tasks.append(asyncio.create_task(cleanup_loop()))
         tasks.append(asyncio.create_task(media.supervise()))
         tasks.append(asyncio.create_task(status_loop()))
+        tasks.append(asyncio.create_task(reach_loop()))
         if tunnel:
             tasks.append(asyncio.create_task(tunnel.run()))
         yield
@@ -243,6 +271,49 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(404, "Kein Tunnel aktiv")
         svg = segno.make(links[which], error="m").svg_inline(scale=6, dark="#000", light="#fff", border=4, omitsize=True)
         return Response(svg, media_type="image/svg+xml")
+
+    # ───────── Zentrale: Gesamtstatus ─────────
+    @app.get("/api/system")
+    async def system(request: Request) -> dict[str, Any]:
+        remote = "cf-connecting-ip" in request.headers
+        clients = sorted([c for c in [*relay.clients(), *hub.page_clients()] if c["role"] != "viewer"],
+                         key=lambda c: c["since"])
+        return {
+            "hub": {"started_ms": int(started_at * 1000), "port": settings.port,
+                    "lan": [f"http://{ip}:{settings.port}" for ip in camlib.local_ipv4()]},
+            "accessKey": None if remote else settings.access_key,
+            "tools": hub.status.get("tools"),
+            "media": {"available": media.available, "running": media.running, "restarts": media.restarts,
+                      "started_ms": int(media.started_at * 1000) if media.started_at else None},
+            "tunnel": {**(hub.status.get("tunnel") or {}), "running": bool(tunnel and tunnel.running),
+                       "restarts": tunnel.restarts if tunnel else 0},
+            "recording": hub.status.get("recording"),
+            "disk": recorder.disk(),
+            "settings": prefs,
+            "presence": presence(),
+            "clients": [{**c, "role": "monitor" if c["role"] == "device" else c["role"]} for c in clients],
+            "cameras": [c.public() for c in store.cameras],
+            "streams": media.stats,
+            "reach": reach.summary(),
+            "stage": hub.stage,
+        }
+
+    @app.post("/api/system/media/restart")
+    async def media_restart() -> dict[str, bool]:
+        if not media.available:
+            raise HTTPException(409, "MediaMTX ist nicht installiert.")
+        if recorder.active:
+            raise HTTPException(409, "Während einer Aufnahme nicht möglich – erst stoppen.")
+        media.restart()
+        return {"ok": True}
+
+    @app.post("/api/system/tunnel/restart")
+    async def tunnel_restart() -> dict[str, bool]:
+        if not tunnel:
+            raise HTTPException(409, "Tunnel ist aus (Start mit --no-tunnel).")
+        if not tunnel.restart():
+            raise HTTPException(409, "Tunnel läuft gerade nicht – startet von selbst neu.")
+        return {"ok": True}
 
     # ───────── Benachrichtigung (Link aufs Handy) ─────────
     @app.get("/api/notify")

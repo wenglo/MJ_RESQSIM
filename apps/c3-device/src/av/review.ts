@@ -381,7 +381,7 @@ async function main() {
   setAudioOn((def.length ? def : S.tracks.slice(0, 1).map((t) => t.id)).join(',') || null, false);
   exp = buildExport(S);
   buildSide();
-  connectHub(onHub);
+  connectHub(onHub, undefined, 'review');
   requestAnimationFrame(frame);
 }
 void main();

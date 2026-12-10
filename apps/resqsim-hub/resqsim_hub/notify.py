@@ -36,8 +36,8 @@ class Recipient:
 def build_message(links: dict[str, str], role: str) -> str:
     if role == "publikum":
         return f"MJ_RESQSIM – Live zuschauen:\n{links['audience']}"
-    return (f"MJ_RESQSIM ist online.\nPublikum: {links['audience']}\nDebriefer: {links['debrief']}\n"
-            f"Instruktor: {links['instructor']}")
+    return (f"MJ_RESQSIM ist online.\nZentrale: {links['center']}\nPublikum: {links['audience']}\n"
+            f"Debriefer: {links['debrief']}\nInstruktor: {links['instructor']}")
 
 
 class Notifier:

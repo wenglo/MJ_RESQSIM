@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +66,20 @@ class MediaServer:
         self.log_path = data_dir / "mediamtx.log"
         self.proc: subprocess.Popen | None = None
         self._stop = False
+        #: Detailwerte je Pfad für die Zentrale (Auflösung, Datenrate, Fehler …), aktualisiert mit paths_status()
+        self.stats: dict[str, dict[str, Any]] = {}
+        self._prev: dict[str, tuple[float, int, int]] = {}  # Pfad → (Zeit, empfangene Bytes, Fehlerbilder)
+        self.restarts = 0
+        self.started_at: float | None = None
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def restart(self) -> None:
+        """MediaMTX beenden – supervise() startet es nach wenigen Sekunden neu."""
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
 
     @property
     def available(self) -> bool:
@@ -125,8 +140,11 @@ class MediaServer:
         self._kill_stale()
         log = open(self.log_path, "ab")
         flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
+        if self.started_at is not None:
+            self.restarts += 1
         self.proc = subprocess.Popen([self.s.mediamtx, str(self.cfg_path)], stdout=log, stderr=subprocess.STDOUT,
                                      cwd=str(self.cfg_path.parent), creationflags=flags)
+        self.started_at = time.time()
 
     async def supervise(self) -> None:
         """MediaMTX neu starten, falls es sich beendet."""
@@ -152,7 +170,9 @@ class MediaServer:
                 r.raise_for_status()
                 items = r.json().get("items", [])
         except Exception:
+            self.stats = {}
             return {}
+        self._update_stats(items)
         return {
             it["name"]: {
                 "ready": bool(it.get("ready")),
@@ -161,3 +181,44 @@ class MediaServer:
             }
             for it in items
         }
+
+    def _update_stats(self, items: list[dict[str, Any]]) -> None:
+        now = time.time()
+        out: dict[str, dict[str, Any]] = {}
+        for it in items:
+            name = it["name"]
+            rx = int(it.get("inboundBytes", it.get("bytesReceived", 0)) or 0)
+            err = int(it.get("inboundFramesInError", 0) or 0)
+            prev = self._prev.get(name)
+            kbps = errs = None
+            if prev and now > prev[0] and rx >= prev[1]:
+                kbps = round((rx - prev[1]) * 8 / 1000 / (now - prev[0]))
+                errs = max(0, err - prev[2])
+            self._prev[name] = (now, rx, err)
+            video = audio = None
+            for t in it.get("tracks2") or []:
+                props = t.get("codecProps") or {}
+                if video is None and props.get("width"):
+                    video = {"codec": t.get("codec"), "width": props.get("width"), "height": props.get("height"),
+                             "profile": props.get("profile")}
+                elif audio is None and ("channelCount" in props or t.get("codec") in ("Opus", "MPEG-4 Audio", "G711", "LPCM")):
+                    audio = {"codec": t.get("codec"), "channels": props.get("channelCount")}
+            if video is None:  # ältere MediaMTX-Versionen: nur Codec-Namen
+                names = it.get("tracks") or []
+                v = next((n for n in names if n in ("H264", "H265", "AV1", "VP8", "VP9", "M-JPEG")), None)
+                if v:
+                    video = {"codec": v}
+            readers: dict[str, int] = {}
+            for r in it.get("readers") or []:
+                k = {"webRTCSession": "WebRTC", "hlsMuxer": "HLS", "rtspSession": "RTSP", "rtspsSession": "RTSP"}.get(r.get("type"), r.get("type") or "?")
+                readers[k] = readers.get(k, 0) + 1
+            out[name] = {
+                "ready": bool(it.get("ready")),
+                "ready_since": it.get("readyTime"),
+                "source": (it.get("source") or {}).get("type"),
+                "video": video, "audio": audio,
+                "kbps": kbps if it.get("ready") else None,
+                "errors_total": err, "errors_recent": errs,
+                "readers": it.get("readerCount", len(it.get("readers") or [])), "reader_types": readers,
+            }
+        self.stats = out

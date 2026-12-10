@@ -18,7 +18,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="resqsim_hub", description="MJ_RESQSIM Hub")
     ap.add_argument("--port", type=int, default=None)
     ap.add_argument("--no-tunnel", action="store_true", help="keinen öffentlichen Cloudflare-Tunnel starten")
-    ap.add_argument("--open", action="store_true", help="Debriefer-Ansicht im Browser öffnen")
+    ap.add_argument("--open", action="store_true", help="Zentrale im Browser öffnen")
     a = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):  # Windows-Konsole: Umlaute/Sonderzeichen
         with contextlib.suppress(Exception):
@@ -32,7 +32,8 @@ def main() -> None:
         print(f"  Monitor     {base}/")
         print(f"  Instruktor  {base}/instructor.html")
         print(f"  Publikum    {base}/audience.html")
-        print(f"  Debriefer   {base}/debrief.html\n")
+        print(f"  Debriefer   {base}/debrief.html")
+        print(f"  Zentrale    {base}/center.html\n")
     missing = [n for n, p in (("ffmpeg", s.ffmpeg), ("mediamtx", s.mediamtx)) if not p]
     if missing:
         print(f"  ⚠ nicht gefunden: {', '.join(missing)} – Kamerabilder sind deaktiviert")
@@ -41,7 +42,7 @@ def main() -> None:
     print(f"  Tunnel: {'startet …' if s.tunnel else 'aus'}\n")
 
     if a.open:
-        threading.Timer(2, webbrowser.open, [f"http://localhost:{s.port}/debrief.html"]).start()
+        threading.Timer(2, webbrowser.open, [f"http://localhost:{s.port}/center.html"]).start()
     uvicorn.run(create_app(s), host="0.0.0.0", port=s.port, log_level="warning", ws_ping_interval=20)
 
 

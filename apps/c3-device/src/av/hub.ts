@@ -22,17 +22,22 @@ export interface HubState {
   tools: { ffmpeg: boolean; mediamtx: boolean; cloudflared: boolean };
   recording?: RecordingState;
   exports?: import('./export-ui').ExportJob[];
+  /** Wer gerade verbunden ist: monitor, instructor, debrief, audience, review, center → Anzahl */
+  presence?: Record<string, number>;
 }
 export interface RecordingState {
   active: boolean; id?: string; title?: string; state?: 'recording' | 'finalizing' | 'ready'; started_ms?: number;
   tracks?: { id: string; name: string; ok: boolean; parts: number }[];
 }
 
-export function connectHub(onState: (s: HubState) => void, onConn?: (ok: boolean) => void) {
+/** Rolle der Seite – die Zentrale zeigt, welche Ansichten offen sind */
+export type PageRole = 'debrief' | 'audience' | 'review' | 'center';
+
+export function connectHub(onState: (s: HubState) => void, onConn?: (ok: boolean) => void, role?: PageRole) {
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/hub`;
   const go = () => {
     const ws = new WebSocket(url);
-    ws.onopen = () => onConn?.(true);
+    ws.onopen = () => { if (role) ws.send(JSON.stringify({ hello: role })); onConn?.(true); };
     ws.onmessage = (e) => { try { onState(JSON.parse(String(e.data))); } catch { /* ignorieren */ } };
     ws.onclose = () => { onConn?.(false); setTimeout(go, 2000); };
     ws.onerror = () => ws.close();
@@ -55,3 +60,31 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
 
 export interface HubInfo extends HubState { remote: boolean; lan: string[]; accessKey: string | null }
 export const getInfo = () => api<HubInfo>('/api/info');
+
+// ───────── Zentrale: Gesamtstatus (/api/system) ─────────
+export interface StreamStats {
+  ready: boolean; ready_since: string | null; source: string | null;
+  video: { codec: string; width?: number; height?: number; profile?: string } | null;
+  audio: { codec: string; channels?: number } | null;
+  kbps: number | null; errors_total: number; errors_recent: number | null;
+  readers: number; reader_types: Record<string, number>;
+}
+export interface ReachStats { target: string | null; last_ms: number | null; avg_ms: number | null; max_ms: number | null; loss_pct: number | null; samples: number }
+export interface ClientInfo { role: string; device: string; remote: boolean; ip: string; since: number }
+export interface SystemInfo {
+  hub: { started_ms: number; port: number; lan: string[] };
+  accessKey: string | null;
+  tools: HubState['tools'];
+  media: { available: boolean; running: boolean; restarts: number; started_ms: number | null };
+  tunnel: HubState['tunnel'] & { running: boolean; restarts: number };
+  recording: RecordingState | undefined;
+  disk: { free_gb: number; total_gb: number };
+  settings: { retention_days: number };
+  presence: Record<string, number>;
+  clients: ClientInfo[];
+  cameras: CameraInfo[];
+  streams: Record<string, StreamStats>;
+  reach: Record<string, ReachStats>;
+  stage: StageState;
+}
+export const getSystem = () => api<SystemInfo>('/api/system');

@@ -9,16 +9,40 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from fastapi import WebSocket, WebSocketDisconnect
+
+
+def client_meta(ws: WebSocket, role: str) -> dict[str, Any]:
+    """Wer ist verbunden? Rolle, Gerätetyp (aus dem User-Agent), lokal oder über den Tunnel, seit wann."""
+    ua = ws.headers.get("user-agent", "")
+    device = ("iPad" if "iPad" in ua or ("Macintosh" in ua and "Mobile" in ua) else "iPhone" if "iPhone" in ua
+              else "Android" if "Android" in ua else "Windows" if "Windows" in ua else "Mac" if "Macintosh" in ua
+              else "Linux" if "Linux" in ua else "unbekannt")
+    remote = "cf-connecting-ip" in ws.headers
+    ip = ws.headers.get("cf-connecting-ip") if remote else (ws.client.host if ws.client else "")
+    return {"role": role, "device": device, "remote": remote, "ip": ip or "", "since": int(time.time() * 1000)}
+
+
+OnChange = Callable[[], Awaitable[None]] | None
 
 
 class SimRelay:
     def __init__(self, on_snapshot: Callable[[Any], None] | None = None) -> None:
         self.roles: dict[WebSocket, str] = {}
+        self.meta: dict[WebSocket, dict[str, Any]] = {}
         self.last_snapshot: Any = None
         self.on_snapshot = on_snapshot
+        #: wird aufgerufen, wenn sich jemand an- oder abmeldet (Zentrale)
+        self.on_change: OnChange = None
+
+    async def _changed(self) -> None:
+        if self.on_change:
+            await self.on_change()
+
+    def clients(self) -> list[dict[str, Any]]:
+        return list(self.meta.values())
 
     async def _send(self, role: str | tuple[str, ...], msg: Any) -> None:
         data = json.dumps(msg)
@@ -47,7 +71,9 @@ class SimRelay:
                     continue
                 if m.get("hello"):
                     self.roles[ws] = str(m["hello"])
+                    self.meta[ws] = client_meta(ws, self.roles[ws])
                     await self._peers()
+                    await self._changed()
                     if self.roles[ws] == "viewer" and self.last_snapshot is not None:
                         await ws.send_text(json.dumps({"snapshot": self.last_snapshot}))
                     continue
@@ -63,7 +89,10 @@ class SimRelay:
             pass
         finally:
             self.roles.pop(ws, None)
+            had = self.meta.pop(ws, None)
             await self._peers()
+            if had:
+                await self._changed()
 
 
 class HubChannel:
@@ -71,6 +100,9 @@ class HubChannel:
 
     def __init__(self) -> None:
         self.clients: set[WebSocket] = set()
+        #: angemeldete Seiten (debrief, audience, review, center) – Hallo-Nachricht nach dem Verbinden
+        self.meta: dict[WebSocket, dict[str, Any]] = {}
+        self.on_change: OnChange = None
         # mode: live | replay. replay: {rec, scene, title, g0, wall, playing, rate, start, end, focus, audio}
         self.stage: dict[str, Any] = {"layout": "grid", "focus": None, "banner": "", "audio": "monitor",
                                       "mode": "live", "replay": None}
@@ -88,6 +120,10 @@ class HubChannel:
                 await ws.send_text(data)
             except Exception:
                 self.clients.discard(ws)
+                self.meta.pop(ws, None)
+
+    def page_clients(self) -> list[dict[str, Any]]:
+        return list(self.meta.values())
 
     async def set_status(self, **kw: Any) -> None:
         self.status.update(kw)
@@ -112,8 +148,19 @@ class HubChannel:
         try:
             await ws.send_text(json.dumps(self.snapshot()))
             while True:
-                await ws.receive_text()  # nur Keepalive; Änderungen laufen über die REST-API
+                raw = await ws.receive_text()  # Keepalive („ping“) oder Anmeldung; Änderungen laufen über die REST-API
+                if raw.startswith("{"):
+                    try:
+                        m = json.loads(raw)
+                    except ValueError:
+                        continue
+                    if isinstance(m, dict) and isinstance(m.get("hello"), str):
+                        self.meta[ws] = client_meta(ws, m["hello"][:20])
+                        if self.on_change:
+                            await self.on_change()
         except WebSocketDisconnect:
             pass
         finally:
             self.clients.discard(ws)
+            if self.meta.pop(ws, None) and self.on_change:
+                await self.on_change()

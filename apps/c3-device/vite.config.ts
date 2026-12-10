@@ -58,6 +58,7 @@ const PAGES = {
   audience: resolve(__dirname, 'audience.html'),
   debrief: resolve(__dirname, 'debrief.html'),
   review: resolve(__dirname, 'review.html'),
+  center: resolve(__dirname, 'center.html'),
 };
 /** Im Dev-Modus Medien/API/Bühne an einen laufenden Hub weiterreichen (python -m resqsim_hub) */
 const HUB = process.env.RESQSIM_HUB ?? 'http://localhost:8000';

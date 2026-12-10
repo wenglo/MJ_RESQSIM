@@ -241,3 +241,73 @@ def discover(timeout: int = 3) -> list[dict[str, Any]]:
         except Exception:
             continue
     return list(found.values())
+
+
+def rtsp_endpoint(c: Camera) -> tuple[str, int] | None:
+    """Host und Port, unter dem die Kamera ihren Live-Stream anbietet (für die Erreichbarkeitsmessung)."""
+    if c.kind in ("test", "mic") or not c.rtsp_live:
+        return None
+    p = urlsplit(c.rtsp_live)
+    if not p.hostname:
+        return None
+    return p.hostname, p.port or 554
+
+
+class Reachability:
+    """Misst alle paar Sekunden die Antwortzeit (TCP-Verbindungsaufbau zum RTSP-Port) jeder Kamera.
+
+    Die WLAN-Signalstärke liefern Kameras nicht einheitlich – Antwortzeit und Aussetzer zeigen aber zuverlässig,
+    ob die Verbindung stabil ist (WLAN-Kameras: schwankende/hohe Werte, Aussetzer).
+    """
+
+    WINDOW = 12  # letzte Messungen (bei 5 s ≈ 1 Minute)
+
+    def __init__(self) -> None:
+        self.samples: dict[str, list[float | None]] = {}
+        self.target: dict[str, str] = {}
+
+    async def measure(self, host: str, port: int, timeout: float = 2.0) -> float | None:
+        import asyncio
+        import time
+        t0 = time.perf_counter()
+        try:
+            _, w = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
+        except Exception:
+            return None
+        ms = (time.perf_counter() - t0) * 1000
+        w.close()
+        try:
+            await w.wait_closed()
+        except Exception:
+            pass
+        return ms
+
+    async def run_once(self, cameras: list[Camera]) -> None:
+        import asyncio
+        targets = {c.id: ep for c in cameras if (ep := rtsp_endpoint(c))}
+        for gone in set(self.samples) - set(targets):
+            self.samples.pop(gone, None)
+            self.target.pop(gone, None)
+        results = await asyncio.gather(*(self.measure(h, p) for h, p in targets.values()))
+        for (cid, (h, p)), ms in zip(targets.items(), results):
+            t = f"{h}:{p}"
+            if self.target.get(cid) != t:  # Adresse geändert → neu beginnen
+                self.samples[cid] = []
+                self.target[cid] = t
+            buf = self.samples.setdefault(cid, [])
+            buf.append(ms)
+            del buf[:-self.WINDOW]
+
+    def summary(self) -> dict[str, dict[str, Any]]:
+        out = {}
+        for cid, buf in self.samples.items():
+            ok = [x for x in buf if x is not None]
+            out[cid] = {
+                "target": self.target.get(cid),
+                "last_ms": round(buf[-1], 1) if buf and buf[-1] is not None else None,
+                "avg_ms": round(sum(ok) / len(ok), 1) if ok else None,
+                "max_ms": round(max(ok), 1) if ok else None,
+                "loss_pct": round(100 * (len(buf) - len(ok)) / len(buf)) if buf else None,
+                "samples": len(buf),
+            }
+        return out
