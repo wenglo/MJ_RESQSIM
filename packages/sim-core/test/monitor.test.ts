@@ -405,3 +405,64 @@ describe('CPR-Kurven synchron', () => {
     expect(Math.abs(tDepth - tP)).toBeLessThan(0.01);
   });
 });
+
+describe('Langzeit-EKG: ganzer Einsatz abrufbar', () => {
+  it('EKG von vor 2 min ist noch vorhanden (früher nach 12 s Nulllinie)', () => {
+    const sim = boot();
+    const d = sim.device;
+    run(sim, 7000, 130000);
+    const span = (t0: number) => {
+      let mn = 9, mx = -9;
+      for (let t = t0; t < t0 + 3; t += 0.004) { const v = d.monitor.ecg('II', t) ?? 0; mn = Math.min(mn, v); mx = Math.max(mx, v); }
+      return mx - mn;
+    };
+    const now = span(125);
+    expect(now).toBeGreaterThan(0.8);
+    expect(span(10)).toBeCloseTo(now, 0);
+    expect(span(60)).toBeCloseTo(now, 0);
+  });
+  it('vergangene Abschnitte zeigen den damals eingestellten Rhythmus (SR → VF → ASY), nicht den aktuellen', () => {
+    const sim = boot();
+    const d = sim.device;
+    run(sim, 7000, 40000); // Sinusrhythmus bis 40 s
+    d.physio.set({ rhythm: 'VF' }, 40);
+    run(sim, 40000, 80000);
+    d.physio.set({ rhythm: 'ASY' }, 80);
+    run(sim, 80000, 120000);
+    // Kennzahlen je Abschnitt: Spannweite und Anteil Zeit nahe der Grundlinie (SR: lange isoelektrische Strecken)
+    const stats = (t0: number) => {
+      let mn = 9, mx = -9, flat = 0, n = 0;
+      for (let t = t0; t < t0 + 4; t += 0.004, n++) {
+        const v = d.monitor.ecg('II', t) ?? 0;
+        mn = Math.min(mn, v); mx = Math.max(mx, v);
+        if (Math.abs(v) < 0.05) flat++;
+      }
+      return { span: mx - mn, flat: flat / n };
+    };
+    const sr = stats(20), vf = stats(60), asy = stats(100);
+    expect(sr.span).toBeGreaterThan(0.8); // R-Zacken
+    expect(sr.flat).toBeGreaterThan(0.3);
+    expect(vf.flat).toBeLessThan(sr.flat * 0.75); // Flimmern: deutlich weniger Grundlinie als SR
+    expect(vf.span).toBeGreaterThan(0.2);
+    expect(asy.span).toBeLessThan(0.15); // Asystolie
+    // und der Zustand selbst
+    expect(d.physio.stateAt(20).rhythm).toBe('SR');
+    expect(d.physio.stateAt(60).rhythm).toBe('VF');
+    expect(d.physio.stateAt(100).rhythm).toBe('ASY');
+    expect(d.physio.stateAt(5).rhythm).toBe('SR'); // vor der ersten Änderung: Ausgangszustand
+  });
+  it('CPR-Artefakte erscheinen im LZ-EKG nur in dem Abschnitt, in dem reanimiert wurde', () => {
+    const sim = boot();
+    const d = sim.device;
+    d.physio.set({ rhythm: 'ASY' }, 7);
+    run(sim, 7000, 30000);
+    d.physio.set({ cpr: true }, 30);
+    run(sim, 30000, 60000);
+    d.physio.set({ cpr: false }, 60);
+    run(sim, 60000, 80000);
+    const span = (t0: number) => { let mn = 9, mx = -9; for (let t = t0; t < t0 + 3; t += 0.004) { const v = d.monitor.ecg('II', t) ?? 0; mn = Math.min(mn, v); mx = Math.max(mx, v); } return mx - mn; };
+    expect(span(15)).toBeLessThan(0.15);
+    expect(span(45)).toBeGreaterThan(0.2);
+    expect(span(70)).toBeLessThan(0.15);
+  });
+});

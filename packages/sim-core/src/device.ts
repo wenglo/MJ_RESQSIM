@@ -12,7 +12,9 @@ import { EventLog } from './events';
 import type { Lead } from './physio';
 import type { RekgTruth } from './rekgAnalysis';
 import { ControlId, Gesture } from './input';
-import { Monitor, NIBD_INITIAL, NibdMode } from './monitor';
+import { Monitor, NIBD_INITIAL, NibdMode, type TrendSample } from './monitor';
+import { ageFromBirth, BT_MAX, BT_SCAN_FOUND, type BtEntry, Comms, COMMS_TIMING, EMPTY_PATIENT, PATIENT_FIELDS, type PatientData, textChar, textEdit, type TextEdit, textInsert, textRotate } from './comms';
+import { cprStrength } from './artifacts';
 import { Physiology, RhythmId } from './physio';
 import { ENERGY_STEPS_J, MAIN_MENU, PACER, TIMING } from './profile';
 
@@ -43,14 +45,25 @@ export type Overlay =
   | { k: 'skCtx'; which: SkList; idx: number; /** automatische Übernahme der Auswahl (2 s ohne Bedienung) */ until: number }
   | { k: 'config'; id: string; tab: number; field: number; editing: boolean; scroll: number }
   | { k: 'alarmHistory'; idx: number }
-  | { k: 'prompt'; id: 'powerOff' | 'pacerOff' | 'pacerPause' | 'pacerResume' | 'pacerFix' | 'demoOff' | 'lock'; text: string; keys: string[]; until: number | null }
+  | { k: 'prompt'; id: 'powerOff' | 'pacerOff' | 'pacerPause' | 'pacerResume' | 'pacerFix' | 'demoOff' | 'lock' | 'upload' | 'webMessage'; text: string; keys: string[]; until: number | null }
   | { k: 'pin'; purpose: 'login' | 'manDefi' | 'pacer'; digits: number[]; page: number }
   | { k: 'info'; title: string; lines: [string, string][] }
   | { k: 'image'; id: 'pacerPlacement' | 'cprSensor'; text: string }
   | { k: 'eventList'; idx: number }
   | { k: 'einsatz'; idx: number }
   /** R-EKG-Übersicht eines Einsatzes (GAN Bild 8-6): e = Index in der Einsatz-Übersicht */
-  | { k: 'rekgList'; e: number; idx: number };
+  | { k: 'rekgList'; e: number; idx: number }
+  /** Listenfenster (Telefonbuch, Netzwerke, Bluetooth, webMessage, Ansichtsnamen, Patientendaten). editing = Wert mit
+   *  dem Rad ändern, edit = Texteingabe, confirm = Sicherheitsabfrage [Ja]/[Nein] */
+  | { k: 'list'; id: ListId; idx: number; editing: boolean; edit: TextEdit | null; confirm: 'delete' | 'copy' | null };
+
+export type ListId = 'viewNames' | 'tmBook' | 'tmTarget' | 'tmNetworks' | 'btTarget' | 'btConns' | 'btDisconnect' | 'webMsg' | 'patient';
+export interface ListRow { label: string; value?: string; sub?: string; right?: string; subRight?: string; action?: boolean; disabled?: boolean }
+export const LIST_TITLES: Record<ListId, string> = {
+  viewNames: 'Signale - Ansichten bearbeiten', tmBook: 'Telemetrie - Verbindungen', tmTarget: 'Telemetrie - Ziel wählen',
+  tmNetworks: 'Telemetrie - Netzwerke', btTarget: 'Bluetooth - Ziel wählen', btConns: 'Bluetooth - Verbindungen',
+  btDisconnect: 'Bluetooth - Verbindung trennen', webMsg: 'webMessage', patient: 'Patient - Daten bearbeiten',
+};
 
 /** Gespeicherter Einsatz (Einsatz-Übersicht, GAN 8.5.2): vom Einschalten bis zum Ausschalten */
 export interface EinsatzRec {
@@ -60,6 +73,9 @@ export interface EinsatzRec {
   startMs: number;
   endMs: number | null;
   patient: string;
+  /** beim Ausschalten gesichert: Trenddaten und CPR-Auswertung (Einsatz-Übersicht, GAN 8.5.2) */
+  trend?: TrendSample[];
+  cprSummary?: string[] | null;
 }
 export interface EinsatzInfo extends EinsatzRec {
   rekgs: { t: number; nr: number; leads: number; filter: string; sex: string; age: number | null }[];
@@ -97,6 +113,8 @@ export interface DeviceState {
   /** Stoppuhr-Feld der Ansicht „Intensiv“ */
   stopwatch: { running: boolean; startedAt: number; accMs: number };
   patientName: string;
+  /** Patientendatensatz (Hauptmenü „Patient“ ► „Daten bearbeiten“, GAN 8.2) */
+  patient: PatientData;
   /** Laufender Einsatz */
   einsatzNr: number;
   defi: {
@@ -139,6 +157,7 @@ export interface DeviceState {
 }
 
 const MENU = MAIN_MENU.value;
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 export type SkList = 'QRS' | 'Ansichten' | 'Trend' | 'Metronom';
 /** Softkeys, die eine Auswahlliste öffnen; erneuter Druck springt in der Liste weiter */
 const SK_LISTS: Record<string, SkList> = { 'QRS/PT': 'QRS', Ansichten: 'Ansichten', Trend: 'Trend', Metronom: 'Metronom' };
@@ -240,6 +259,7 @@ export class Device {
   /** Panel schließen; aus der Einsatz-Übersicht geöffnet → zurück in die Übersicht */
   private closePanel() {
     this.s.panel = null;
+    this.trendView = null;
     if (this.panelReturn) { this.s.overlay = this.panelReturn; this.panelReturn = null; }
   }
   /** Einsätze dieser Sitzung, jüngster zuerst (bleiben beim Ausschalten erhalten wie auf der CF-Karte) */
@@ -303,6 +323,10 @@ export class Device {
       if (err) this.log.add(this.nowMs, 'nibd.error', { err });
     };
     this.alarms.onRaise = (a) => this.log.add(this.nowMs, 'alarm.raise', { text: a.text, prio: a.priority, type: a.type });
+    this.monitor.onNibdTest = (ok) => {
+      this.log.add(this.nowMs, 'nibd.test', { ok });
+      this.msg(this.nowMs, ok ? 'NIBD-Test erfolgreich' : 'NIBD-Test fehlgeschlagen');
+    };
   }
   private nowMs = 0;
   private scheduled: { at: number; fn: () => void }[] = [];
@@ -341,7 +365,7 @@ export class Device {
     return {
       power: 'off', bootUntil: 0, shutdownUntil: 0, mode: 'monitor', poweredOnAt: 0, colors: 'Standard', user: 'STANDARD', locked: null, unlocked: { manDefi: false, pacer: false }, demo: false,
       view: 0, focus: null, overlay: null, panel: null, nibdView: 'big', message: null, qrsVolume: 0, stopwatch: { running: false, startedAt: 0, accMs: 0 },
-      patientName: '', einsatzNr: 1,
+      patientName: '', patient: EMPTY_PATIENT(), einsatzNr: 1,
       defi: { energyIdx: idxOfEnergy(200), phase: 'idle', phaseSince: 0, analysisResult: null, resultAt: null, shocks: 0, lastShockAt: null, cprTimerStart: null, sync: 'auto', syncArmedAt: null, shockLocked: false, reminderAt: null, energyByWheel: true, child: false },
       pacer: { ...PACER.defaults.value, adjust: null, on: false, paused: false, shownPlacement: false, modeMenu: false },
       metronome: { mode: 'Aus', startedAt: 0, lastIdx: -1 },
@@ -428,6 +452,7 @@ export class Device {
     this.tickMetronome(t);
     this.tickAlarms(t);
     this.tickQrsTone(t);
+    this.tickCprStats(t);
   }
 
   /** EKG-Filter der Konfiguration an die Messung geben (GAN S. 167: Tiefpass Monitoring/Diagnose, 20-Hz-Filter; S. 176 Netzfilter) */
@@ -508,7 +533,11 @@ export class Device {
       t: t / 1000, measured: m.measured, nibd: m.nibd.last, sensors: m.sensors, defibMode: this.defibMode(),
       vtvf: (p.rhythm === 'VF' || (p.rhythm === 'VT' && p.hr > 150)) && m.leadAvailable(m.autoLead()),
       apnea: p.rr === 0 && !p.cpr, // während der Reanimation atmet der Patient nicht selbst: kein CO2-Apnoe-Alarm
-      system: this.moduleAlarms().map((a) => ({ key: a.key, text: a.text, short: a.short, prio: a.priority })),
+      system: [
+        ...this.moduleAlarms().map((a) => ({ key: a.key, text: a.text, short: a.short, prio: a.priority })),
+        // eingehende webMessage: Alarm niedriger Priorität, bis sie geöffnet wird (GAN 9.7)
+        ...this.comms.webMessages.filter((w) => !w.read).map((w) => ({ key: `WEBMSG${w.nr}`, text: `webMessage Nr. ${w.nr}`, prio: 'low' as const })),
+      ],
       ibp: m.measured.ibp,
       // „Kein EKG-Kabel (Schrittm.)“: DEMAND braucht das EKG des 4-pol. Kabels – fehlt das Kabel oder liefert es keine
       // Extremitätenableitung (alle Elektroden lose), stimuliert der Schrittmacher starr
@@ -580,6 +609,9 @@ export class Device {
     this.s = { ...init, power: 'booting', mode, poweredOnAt: t, modules: this.s.modules, printer: { ...init.printer, paper: this.s.printer.paper } };
     // Hochfahrzeit: „verkürzt sich“ beim Start über AED/Manuell (GAN S. 47, 71) – Dauer ANNAHME
     this.s.bootUntil = t + (mode === 'monitor' && !askCode ? 6000 : 3500);
+    this.comms.session();
+    this.cprStats = Device.emptyCprStats();
+    this.trendView = null;
     this.codeAfterBoot = askCode;
     this.s.defi.energyIdx = idxOfEnergy(Number(this.cfg.get('Defi.Einstellungen.manErw')) || 200);
     this.monitor.nibd.mode = String(this.cfg.get('NIBD.Einstellungen.patient')) as NibdMode;
@@ -595,7 +627,13 @@ export class Device {
   }
   private powerOff(t: number, reason: string) {
     this.log.add(t, 'power.off', { reason });
-    if (this.einsaetze[0] && this.einsaetze[0].endMs === null) { this.einsaetze[0].endMs = t; this.einsaetze[0].patient = this.s.patientName; }
+    if (this.einsaetze[0] && this.einsaetze[0].endMs === null) {
+      const e = this.einsaetze[0];
+      e.endMs = t; e.patient = this.s.patientName;
+      e.trend = this.monitor.trend.map((x) => ({ ...x }));
+      e.cprSummary = this.cprSummaryLines(t);
+    }
+    this.comms.session();
     this.physio.setPacing({ active: false, rate: 70, ma: 0, demand: true }, t / 1000);
     this.cue({ k: 'stopAll' });
     this.monitor.nibdStop(t / 1000);
@@ -614,6 +652,7 @@ export class Device {
     const s = this.s;
     if (s.overlay?.k === 'prompt') this.log.add(t, 'prompt.cancel', { id: s.overlay.id });
     if (s.overlay?.k === 'config') this.configClose(false, t);
+    if (s.overlay?.k === 'list') this.listClose(false, t);
     s.overlay = null;
     s.focus = null;
     s.panel = null;
@@ -731,7 +770,7 @@ export class Device {
       return;
     }
     if (o.k !== 'prompt') return;
-    const yes = label === 'OK' || label === 'Ja' || label === 'Alle' || label === 'Start';
+    const yes = label === 'OK' || label === 'Ja' || label === 'Alle' || label === 'Start' || label === 'Öffnen';
     const no = label === 'Abbr.' || label === 'Nein' || c === 'BACK' || c === 'HOME';
     if (!yes && !no) return;
     s.overlay = null;
@@ -739,6 +778,8 @@ export class Device {
     switch (o.id) {
       case 'powerOff': case 'demoOff': return this.powerOff(t, 'user');
       case 'lock': s.locked = 'all'; return this.msg(t, 'Alles gesperrt');
+      case 'upload': return this.startUpload(t);
+      case 'webMessage': return this.openList('webMsg', t, this.comms.webMessages.findIndex((m) => !m.read));
       case 'pacerOff':
         s.pacer = { ...s.pacer, ...PACER.defaults.value, adjust: null, on: false, paused: false, modeMenu: false };
         this.updatePacing(t);
@@ -827,6 +868,10 @@ export class Device {
     if (o?.k === 'mainMenu' && o.sub !== null) { o.sub = null; return; }
     if (o?.k === 'ctx' && o.editing) { o.editing = false; return; }
     if (o?.k === 'config' && o.editing) { o.editing = false; return; }
+    if (o?.k === 'list' && (o.edit || o.editing || o.confirm)) { o.edit = null; o.editing = false; o.confirm = null; return; }
+    // nicht mit [OK] bestätigte Änderungen verwerfen (wie [Abbr.])
+    if (o?.k === 'config') return this.configClose(false, t);
+    if (o?.k === 'list') return this.listClose(false, t);
     if (o) { s.overlay = null; return; }
     if (s.mode === 'pacer' && s.pacer.modeMenu) { s.pacer.modeMenu = false; return; }
     if (s.panel) { this.closePanel(); return; }
@@ -866,6 +911,7 @@ export class Device {
     if (o?.k === 'ctx') return this.ctxPress(o, t);
     if (o?.k === 'skCtx') return this.skCtxPress(o, t);
     if (o?.k === 'config') return this.configPress(o, t);
+    if (o?.k === 'list') return this.listPress(o, t);
     if (o?.k === 'alarmHistory') { this.alarmKey(t); return; }
     if (o?.k === 'eventList') { this.confirmEvent(o.idx, t); s.overlay = null; return; }
     if (o?.k === 'info') { s.overlay = null; return; }
@@ -903,6 +949,7 @@ export class Device {
     if (o?.k === 'ctx') return this.ctxRotate(o, delta, t);
     if (o?.k === 'skCtx') { o.idx = wrap(o.idx + delta, this.skCtxItems(o.which).length); o.until = t + SK_LIST_TIMEOUT_MS; return; }
     if (o?.k === 'config') return this.configRotate(o, delta, t);
+    if (o?.k === 'list') return this.listRotate(o, delta);
     if (o?.k === 'alarmHistory') { o.idx = wrap(o.idx + delta, Math.max(1, this.alarms.list().length)); return; }
     if (o?.k === 'eventList') {
       // „Letztes löschen“ ist der letzte Eintrag der Liste, anwählbar nur, wenn es ein manuelles Ereignis zu löschen gibt
@@ -982,11 +1029,12 @@ export class Device {
       'NIBD.Einstellungen': 'NIBD.Einstellungen', 'IBD.Einstellungen': 'IBD.Einstellungen', 'Defi.Einstellungen': 'Defi.Einstellungen',
       'Defi.CPR': 'Defi.CPR', 'System.Einstellungen': 'System.Einstellungen', 'Telemetrie.Einstellungen': 'Telemetrie.Einstellungen',
       'Bluetooth.Einstellungen': 'Bluetooth.Einstellungen', 'Patient.Einstellungen': 'Patient.Einstellungen',
+      'Signale.Aufzeichnung': 'Signale.Aufzeichnung', 'Telemetrie.Dienste': 'Telemetrie.Einstellungen',
     };
     if (map[id]) {
       const d = dialogById(map[id])!;
       const tab = Math.max(0, d.tabs.findIndex((x) => x.groups.length || d.layout));
-      const tabIdx = id === 'Signale.Ansichten' ? 2 : id === 'Alarme.Grenzen' ? 0 : id === 'Alarme.Einstellungen' ? 1 : id === 'Defi.CPR' ? 1 : id === 'Drucker.Trend' ? 1 : id === 'Drucker.R-EKG' ? 2 : tab;
+      const tabIdx = id === 'Telemetrie.Dienste' ? 1 : id === 'Signale.Ansichten' ? 2 : id === 'Alarme.Grenzen' ? 0 : id === 'Alarme.Einstellungen' ? 1 : id === 'Defi.CPR' ? 1 : id === 'Drucker.Trend' ? 1 : id === 'Drucker.R-EKG' ? 2 : tab;
       this.cfgBackup = this.cfg.snapshot();
       this.limitsBackup = JSON.parse(JSON.stringify(this.alarms.limits));
       s.overlay = { k: 'config', id: map[id], tab: tabIdx, field: 0, editing: false, scroll: 0 };
@@ -1003,8 +1051,7 @@ export class Device {
         return;
       case 'Signale.Trend': s.panel = 'trendGraph'; return;
       case 'Drucker.Trendseite': return this.print(t, 'Trendseite', '');
-      case 'Drucker.Patientendaten': return this.print(t, 'Patientendaten', s.patientName);
-      case 'Drucker.CPR summary': return this.print(t, 'CPR summary', '');
+      case 'Drucker.Patientendaten': return this.print(t, 'Patientendaten', this.patientLines().join('\n'));
       case 'NIBD.Start': if (this.monitor.nibdStart(t / 1000)) this.log.add(t, 'nibd.start'); return;
       case 'IBD.Kalibrierung P1': case 'IBD.Kalibrierung P2': case 'IBD.Kalibrierung P3': case 'IBD.Kalibrierung P4':
         s.overlay = null;
@@ -1030,7 +1077,59 @@ export class Device {
         return this.msg(t, 'Pairing erfolgreich');
       case 'Patient.Daten löschen':
         s.patientName = '';
+        s.patient = EMPTY_PATIENT();
+        this.log.add(t, 'patient.delete');
         return this.msg(t, 'Patientendaten gelöscht');
+      case 'Patient.Daten bearbeiten': return this.openList('patient', t);
+      case 'Signale.Ans. bearb.': return this.openList('viewNames', t);
+      case 'Drucker.Bluetooth-Seite': return this.print(t, 'Bluetooth-Seite', this.btPageLines().join('\n'));
+      case 'Drucker.webMessage':
+        if (!this.comms.webMessages.length) return this.msg(t, 'Keine webMessage vorhanden');
+        return this.openList('webMsg', t, this.comms.webMessages.findIndex((m) => !m.read));
+      case 'Telemetrie.Verbinden': return this.tmConnect(t);
+      case 'Telemetrie.Verbindung trennen': return this.tmDisconnect(t);
+      case 'Telemetrie.Netzwerke': return this.openList('tmNetworks', t);
+      case 'Telemetrie.Verbindungen': return this.openList('tmBook', t);
+      case 'Telemetrie.Einsatz-Upload':
+        if (!this.cfg.get('Telemetrie.Einstellungen.upOn')) return this.msg(t, 'Einsatz-Upload nicht konfiguriert');
+        return this.prompt('upload', 'Einsätze hochladen?', ['', '', '', 'OK', '', '', 'Abbr.']);
+      case 'Telemetrie.Offline-Modus': case 'Bluetooth.Offline-Modus': return this.toggleOffline(t);
+      case 'Bluetooth.Verbinden':
+        if (!this.btAvailable()) return this.msg(t, 'BT-Verbindung nicht möglich');
+        return this.openList('btTarget', t);
+      case 'Bluetooth.Verbindung trennen': {
+        const links = this.comms.btLinks;
+        if (!links.length) return this.msg(t, 'Keine Bluetooth-Verbindung');
+        if (links.length === 1) return this.btDisconnect(links[0], t);
+        return this.openList('btDisconnect', t); // mehrere Geräte: Auswahl (GAN S. 224)
+      }
+      case 'Bluetooth.Verbindungen': return this.openList('btConns', t);
+      case 'Bluetooth.Erkennung':
+        if (!this.btAvailable()) return this.msg(t, 'BT-Verbindung nicht möglich');
+        // corpuls3 sendet seine Kennung; die PIN zum Pairing wird angezeigt (GAN S. 220, 273)
+        this.comms.discoverableUntil = t + COMMS_TIMING.discoverableMs;
+        this.log.add(t, 'bt.discoverable');
+        return this.msg(t, `Bluetooth-PIN: ${this.cfg.get('Bluetooth.Einstellungen.pin')}`);
+      case 'NIBD.Test':
+        if (this.monitor.nibd.phase !== 'idle') return this.msg(t, 'NIBD-Messung läuft');
+        if (this.monitor.nibdTest(t / 1000)) { this.log.add(t, 'nibd.testStart'); this.msg(t, 'NIBD-Test läuft'); }
+        return;
+      case 'Defi.CPR-Test':
+        // Selbsttest des CPR-Moduls, Anwenderebene BETREIBER (GAN S. 234)
+        if (s.user !== 'BETREIBER') return this.msg(t, 'Nur für Anwender BETREIBER');
+        this.msg(t, 'CPR-Test läuft');
+        this.later(t + COMMS_TIMING.cprTestMs, () => {
+          const ok = this.s.power === 'on' && this.s.modules.pbox !== 'none';
+          this.log.add(this.nowMs, 'cpr.test', { ok });
+          this.msg(this.nowMs, ok ? 'CPR-Test erfolgreich' : 'CPR-Test fehlgeschlagen');
+        });
+        return;
+      case 'Drucker.CPR summary': {
+        if (!this.cfg.get('Defi.CPR.summary')) return this.msg(t, 'CPR summary deaktiviert');
+        const lines = this.cprSummaryLines(t);
+        if (!lines) return this.msg(t, 'Keine CPR-Daten vorhanden');
+        return this.print(t, 'CPR summary', lines.join('\n'));
+      }
       default:
         return this.notYet(t, `${menu} ► ${item}`);
     }
@@ -1263,6 +1362,7 @@ export class Device {
     if (o?.k === 'einsatz') return ['Protokoll', 'Trend', 'LZ-EKG', 'R-EKG', 'CPR', '', 'Schließen'];
     if (o?.k === 'rekgList') return ['Einst.', 'Drucken', 'Senden', 'ECGmax', '', '', 'Schließen'];
     if (o?.k === 'info') return ['', '', '', '', '', '', 'OK'];
+    if (o?.k === 'list') return this.listKeys(o);
     if (s.mode === 'monitor') {
       if (s.panel === 'nibd') {
         const n = this.monitor.nibd;
@@ -1270,7 +1370,7 @@ export class Device {
       }
       if (s.panel === 'rekg') {
         const r = s.rekg;
-        if (r.state === 'patient') return ['', '', '', '', '', '', 'OK'];
+        if (r.state === 'patient') return ['', '', '', 'OK', '', '', '']; // Bestätigung am mittleren Softkey (Gerät)
         if (r.state === 'measuring') return ['', '', '', '', '', '', ''];
         if (r.state === 'done') return ['Einst.', '', 'Forts.', 'Senden', 'Drucken', 'ECGmax', 'Abbr.']; // Bild 6-11
         return ['Ampl+', 'Ampl-', '', '', 'Filter', 'Start', 'Abbr.']; // Bild 6-10
@@ -1281,9 +1381,9 @@ export class Device {
     }
     if (s.mode === 'aed') {
       const energy = !this.cfg.get('Defi.Einstellungen.aedLocked') ? 'Energie' : '';
-      return ['Metronom', energy, '', '', '', 'Verbinden', 'Abbr.'];
+      return ['Metronom', energy, '', '', '', this.cfg.get('Bluetooth.Einstellungen.aed') ? 'Verbinden' : '', 'Abbr.'];
     }
-    if (s.mode === 'manual') return ['Metronom', 'Sync', '100', '200', '', 'Verbinden', 'CPR fort.'];
+    if (s.mode === 'manual') return ['Metronom', 'Sync', '100', '200', '', this.cfg.get('Bluetooth.Einstellungen.man') ? 'Verbinden' : '', 'CPR fort.'];
     // Schrittmacher (GAN Bild 5-15/5-16/5-17)
     if (s.pacer.modeMenu) return ['FIX', 'DEMAND', 'OVR', s.pacer.paused ? 'Fortsetzen' : 'Pause', 'Aus', '', 'Zurück'];
     return ['', '', 'Intens.', 'Modus', 'Freq.', '', '']; // Foto Mattsee: mittig, ohne OK
@@ -1308,6 +1408,7 @@ export class Device {
       return;
     }
     if (o?.k === 'alarmHistory' || o?.k === 'info') { s.overlay = null; return; }
+    if (o?.k === 'list') return this.listSoftkey(o, label, t);
     if (o?.k === 'eventList') {
       if (label === 'OK') this.confirmEvent(o.idx, t);
       s.overlay = null;
@@ -1322,10 +1423,22 @@ export class Device {
       else if (label === 'R-EKG') {
         if (!e.rekgs.length) return this.msg(t, 'Kein R-EKG vorhanden');
         s.overlay = { k: 'rekgList', e: o.idx, idx: 0 };
-      } else if (!current) this.notYet(t, `Einsatz-Übersicht [${label}] eines früheren Einsatzes`);
-      else if (label === 'Trend') { this.panelReturn = { ...o }; s.overlay = null; s.panel = 'trendTable'; }
-      else if (label === 'LZ-EKG') { this.panelReturn = { ...o }; s.overlay = null; this.openLz(); }
-      else this.notYet(t, `Einsatz-Übersicht [${label}]`);
+      } else if (label === 'CPR') {
+        // CPR-Auswertung ausdrucken (GAN S. 193, 8.5.2)
+        if (!this.cfg.get('Defi.CPR.summary')) return this.msg(t, 'CPR summary deaktiviert');
+        const lines = current ? this.cprSummaryLines(t) : this.einsaetze[o.idx]?.cprSummary ?? null;
+        if (!lines) return this.msg(t, 'Keine CPR-Daten vorhanden');
+        this.print(t, 'CPR summary', lines.join('\n'));
+      } else if (label === 'Trend') {
+        // Trend-Übersicht des gewählten Einsatzes (GAN 8.5.2)
+        this.panelReturn = { ...o }; s.overlay = null; s.panel = 'trendTable';
+        this.trendView = current ? null : this.einsaetze[o.idx]?.trend ?? [];
+      } else if (label === 'LZ-EKG') {
+        // Langzeit-EKG des gewählten Einsatzes (GAN 8.5.2); Historie reicht Physiology.HISTORY_S zurück
+        const e = this.einsaetze[o.idx];
+        if (!e || (e.endMs !== null && e.endMs < t - Physiology.HISTORY_S * 1000)) return this.msg(t, 'Kein LZ-EKG vorhanden');
+        this.panelReturn = { ...o }; s.overlay = null; this.openLz(o.idx);
+      }
       return;
     }
     if (o?.k === 'rekgList') {
@@ -1333,7 +1446,13 @@ export class Device {
       const r = e?.rekgs[o.idx];
       if (label === 'Schließen') s.overlay = { k: 'einsatz', idx: o.e };
       else if (label === 'Drucken' && e && r) this.print(t, 'R-EKG', `Kopie · ${this.rekgDetail(r.nr, o.e).replace(/^Kopie · /, '')}`);
-      else if (label) this.notYet(t, `R-EKG-Übersicht [${label}]`);
+      // R-EKGs aus alten Einsätzen können nachträglich versendet werden (GAN 8.5.2)
+      else if (label === 'Senden' && r) { this.sendRekg = { nr: r.nr, einsatz: o.e }; this.listReturn = { ...o }; this.openList('tmTarget', t); }
+      else if (label === 'Einst.') {
+        this.cfgBackup = this.cfg.snapshot();
+        this.limitsBackup = JSON.parse(JSON.stringify(this.alarms.limits));
+        s.overlay = { k: 'config', id: 'Drucker.Kurven', tab: 2, field: 0, editing: false, scroll: 0 };
+      }
       return;
     }
     if (o?.k === 'skCtx') {
@@ -1446,16 +1565,21 @@ export class Device {
   /** Dauer eines Kurvenfelds der Kaskade (160 mm Breite) */
   static lzRowS(speed: number) { return 160 / speed; }
 
-  private openLz() {
+  /** Einsatz des geöffneten Langzeit-EKGs (Index in der Einsatz-Übersicht, 0 = laufender) */
+  private lzEinsatz = 0;
+  private openLz(einsatz = 0) {
+    this.lzEinsatz = einsatz;
     this.s.panel = 'lz';
     this.s.lz = { speed: 25, t0: null, active: true };
     this.s.focus = null;
   }
   /** Zeitbereich des Einsatzes: frühester und spätester Beginn der Kaskade */
   lzRange(t: number) {
-    const from = this.einsaetze[0]?.startMs ?? 0;
-    const latest = Math.max(from, t - 4 * Device.lzRowS(this.s.lz.speed) * 1000);
-    return { from, latest };
+    const e = this.einsaetze[this.lzEinsatz] ?? this.einsaetze[0];
+    const from = e?.startMs ?? 0;
+    const to = e?.endMs ?? t;
+    const latest = Math.max(from, to - 4 * Device.lzRowS(this.s.lz.speed) * 1000);
+    return { from, latest, to };
   }
   private lzZoom(speed: number, t: number) {
     const lz = this.s.lz;
@@ -1483,9 +1607,14 @@ export class Device {
   }
   /** grau dargestellte Softkeys der R-EKG-Ansicht */
   rekgKeyDisabled(label: string, t: number): boolean {
+    const o = this.s.overlay;
+    if (!o && label === 'Verbinden' && this.defibMode()) return this.comms.btLinks.some((l) => l.kind === 'cpr');
+    if (o?.k === 'rekgList') return label === 'ECGmax'; // Option ECGmax nicht freigeschaltet
+    if (o?.k === 'list' && o.id === 'webMsg') return (label === '◄' && o.idx <= 0) || (label === '►' && o.idx >= this.comms.webMessages.length - 1);
+    if (o) return false;
     if (this.s.panel !== 'rekg') return false;
     if (label === 'Start') return !this.rekgReady(t);
-    return label === 'ECGmax' || label === 'Senden';
+    return label === 'ECGmax';
   }
 
   private softkeyRekg(label: string, t: number) {
@@ -1526,7 +1655,7 @@ export class Device {
       if (label === 'Drucken') this.print(t, 'R-EKG', this.rekgDetail(r.nr));
       if (label === 'Forts.') { r.state = 'preview'; r.since = t; this.rekgBuf = null; } // erneutes Schreiben eines Ruhe-EKG
       if (label === 'Abbr.') s.panel = null;
-      if (label === 'Senden') this.msg(t, 'Keine Verbindung zum Server');
+      if (label === 'Senden') { this.sendRekg = { nr: r.nr, einsatz: 0 }; this.openList('tmTarget', t); }
       if (label === 'Einst.') {
         // Format und Dauer des Ausdrucks (GAN S. 121): Druckereinstellungen R-EKG
         this.cfgBackup = this.cfg.snapshot();
@@ -1598,7 +1727,11 @@ export class Device {
         d.cprTimerStart = t;
         d.reminderAt = null;
         return;
-      case 'Verbinden': return this.notYet(t, 'Bluetooth-Verbindung zum corpuls cpr');
+      case 'Verbinden':
+        // Bluetooth zum corpuls cpr direkt aus dem Defi-Modus; nach bestehender Verbindung ausgegraut (GAN S. 222)
+        if (this.comms.btLinks.some((l) => l.kind === 'cpr')) return;
+        if (!this.btAvailable()) return this.msg(t, 'BT-Verbindung nicht möglich');
+        return this.openList('btTarget', t);
     }
   }
 
@@ -1902,6 +2035,464 @@ export class Device {
     p.jobs.unshift({ t, kind, detail: `SIMULATION · ${detail}` });
     p.jobs = p.jobs.slice(0, 50);
     this.log.add(t, 'print', { kind, detail });
+  }
+
+  // ════════════════════ Datenmanagement, Telemetrie, Bluetooth (GAN Kap. 8, 9) ════════════════════
+  comms = new Comms();
+  /** Trend eines früheren Einsatzes (aus der Einsatz-Übersicht geöffnet); null = laufender Einsatz */
+  trendView: TrendSample[] | null = null;
+  /** Trenddaten der Anzeige: laufender Einsatz oder der in der Einsatz-Übersicht gewählte */
+  trendData(): TrendSample[] { return this.trendView ?? this.monitor.trend; }
+  private listBackup: string | null = null;
+  /** zu sendendes R-EKG (Ziel wird im Telefonbuch gewählt) */
+  private sendRekg: { nr: number; einsatz: number } | null = null;
+  /** Rückkehr nach Schließen des Listenfensters (z. B. R-EKG-Übersicht) */
+  private listReturn: Overlay | null = null;
+
+  /** Ansichten des aktuellen Modus (Defi-/Schrittmacher-Ansichten nur in diesen Modi bearbeitbar, GAN S. 186) */
+  private modeViews(): ViewDef[] {
+    if (this.s.mode === 'monitor') return this.views;
+    return [this.s.mode === 'pacer' ? this.viewPacer : this.viewDefi];
+  }
+  private btAvailable() { return !this.comms.offline && !!this.cfg.get('Bluetooth.Einstellungen.bt'); }
+  /** Konfigurationslisten mit Schloss (Telefonbuch, Netzwerke, BT-Verbindungen): Änderungen nur BETREIBER */
+  private listLocked(id: ListId) { return (id === 'tmBook' || id === 'tmNetworks' || id === 'btConns') && this.s.user !== 'BETREIBER'; }
+
+  listRows(o: Extract<Overlay, { k: 'list' }>): ListRow[] {
+    const c = this.comms;
+    const phone = (p: { name: string; addr: string; type: string }): ListRow => ({ label: p.name, sub: p.addr, right: p.type });
+    const bt = (b: BtEntry): ListRow => ({ label: b.name, sub: b.mac, right: 'BT', subRight: b.pin });
+    switch (o.id) {
+      case 'viewNames': return this.modeViews().map((v, i) => ({ label: `Ansicht ${i + 1}`, value: v.name }));
+      case 'tmBook': return [...c.phonebook.map(phone), { label: 'Ziel hinzufügen', action: true }];
+      case 'tmTarget': return [...c.phonebook.map(phone), { label: 'Manuelles Ziel', action: true }];
+      case 'tmNetworks': return [...c.networks.map((n, i) => ({ label: `${i + 1}   ${n.name}`, sub: n.type, subRight: n.mode })), { label: 'Netzwerk hinzufügen', action: true }];
+      case 'btTarget': return [...c.btDevices, ...c.scanFound].map(bt).concat([{ label: c.scanning ? 'Scan läuft...' : 'Manuelles Ziel', action: true, disabled: c.scanning }]);
+      case 'btConns': return [...c.btDevices.map(bt), { label: 'Ziel hinzufügen', action: true, disabled: c.btDevices.length >= BT_MAX }];
+      case 'btDisconnect': return c.btLinks.map(bt);
+      case 'webMsg': return c.webMessages.map((m) => ({ label: `webMessage Nr. ${m.nr}`, value: m.text, right: hhmm(this.clockDate(m.t)) }));
+      case 'patient': {
+        const p = this.s.patient;
+        const ethOn = !!this.cfg.get('Patient.Einstellungen.eth');
+        return PATIENT_FIELDS.filter((f) => f.key !== 'ethnie' || ethOn).map((f) => {
+          const v = (p as unknown as Record<string, string | number | null>)[f.key];
+          const card = f.key === 'vnr' || f.key === 'kk' || f.key === 'karte';
+          // Alter wird aus dem Geburtsdatum berechnet und ist dann nicht editierbar (GAN S. 198)
+          const disabled = card || (f.key === 'age' && !!p.birth && ageFromBirth(p.birth, this.clockDate(this.nowMs)) !== null);
+          const shown = v === null || v === undefined || v === '' ? '--' : `${v}${f.unit ? ` ${f.unit}` : ''}`;
+          return { label: f.label, value: shown, disabled };
+        });
+      }
+    }
+  }
+  /** Feld des Patientendatensatzes zur Zeile (Ethnie ggf. ausgeblendet) */
+  private patientField(idx: number) {
+    const ethOn = !!this.cfg.get('Patient.Einstellungen.eth');
+    return PATIENT_FIELDS.filter((f) => f.key !== 'ethnie' || ethOn)[idx];
+  }
+
+  listKeys(o: Extract<Overlay, { k: 'list' }>): string[] {
+    if (o.confirm) return ['', '', '', '', 'Ja', 'Nein', ''];
+    if (o.edit) return ['', '', 'Leerz.', '←', '↑', '', 'Eingabe']; // Schulung SW 3.1, Folie „Ans. bearb.“
+    switch (o.id) {
+      case 'tmBook': case 'btConns': return ['', '', 'Löschen', '', 'Abbr.', 'OK', ''];
+      case 'tmNetworks': return ['', 'Kopieren', 'Löschen', '', 'Abbr.', 'OK', ''];
+      case 'btTarget': return ['Scan', '', '', '', 'Abbr.', 'OK', ''];
+      case 'webMsg': return ['◄', '►', '', 'Drucken', 'Drucke alle', '', 'Schließen']; // GAN S. 225
+      case 'patient': return ['', 'Einst.', '', '', 'Abbr.', 'OK', ''];
+      default: return ['', '', '', '', 'Abbr.', 'OK', ''];
+    }
+  }
+
+  private openList(id: ListId, t: number, idx = 0) {
+    this.listBackup = JSON.stringify({ c: this.comms.snapshot(), p: this.s.patient, v: this.modeViews().map((v) => v.name) });
+    this.s.overlay = { k: 'list', id, idx: Math.max(0, idx), editing: false, edit: null, confirm: null };
+    if (id === 'webMsg') this.webOpen(Math.max(0, idx), t);
+  }
+  private listClose(ok: boolean, t: number) {
+    const o = this.s.overlay;
+    if (o?.k !== 'list') return;
+    if (!ok && this.listBackup) {
+      const b = JSON.parse(this.listBackup) as { c: string; p: PatientData; v: string[] };
+      this.comms.restore(b.c);
+      this.s.patient = b.p;
+      this.modeViews().forEach((v, i) => { if (b.v[i] !== undefined) v.name = b.v[i]; });
+    }
+    if (ok && o.id === 'patient') this.applyPatient(t);
+    if (ok) this.log.add(t, 'list.ok', { list: o.id });
+    this.listBackup = null;
+    this.s.overlay = this.listReturn;
+    this.listReturn = null;
+  }
+
+  private listRotate(o: Extract<Overlay, { k: 'list' }>, delta: number) {
+    if (o.confirm) return;
+    if (o.edit) return textRotate(o.edit, delta);
+    if (o.editing && o.id === 'patient') {
+      const f = this.patientField(o.idx);
+      const p = this.s.patient as unknown as Record<string, string | number | null>;
+      if (f.kind === 'enum') { const opts = f.options!; p[f.key] = opts[Math.max(0, Math.min(opts.length - 1, opts.indexOf(String(p[f.key])) + delta))]; }
+      if (f.kind === 'num') {
+        const [lo, hi] = f.range!;
+        const cur = p[f.key] as number | null;
+        // Startwert: typischer Erwachsener (ANNAHME)
+        const start = f.key === 'weight' ? 75 : f.key === 'height' ? 175 : 50;
+        p[f.key] = cur === null ? start : Math.max(lo, Math.min(hi, cur + delta));
+      }
+      return;
+    }
+    const n = this.listRows(o).length;
+    o.idx = Math.max(0, Math.min(Math.max(0, n - 1), o.idx + delta));
+    if (o.id === 'webMsg') this.webOpen(o.idx, this.nowMs);
+  }
+
+  private listPress(o: Extract<Overlay, { k: 'list' }>, t: number) {
+    if (o.confirm) return;
+    if (o.edit) return textInsert(o.edit, textChar(o.edit));
+    if (o.editing) { o.editing = false; return; }
+    const rows = this.listRows(o);
+    const row = rows[o.idx];
+    if (!row) return;
+    if (row.disabled) return;
+    const c = this.comms;
+    switch (o.id) {
+      case 'viewNames': o.edit = textEdit(row.value ?? '', 13); return; // ca. 13 Buchstaben (GAN S. 186)
+      case 'tmBook': case 'tmNetworks': case 'btConns': {
+        if (this.listLocked(o.id)) return this.msg(t, 'Nur für Anwender BETREIBER');
+        if (row.action) {
+          if (o.id === 'tmBook') c.phonebook.push({ name: '', addr: '', type: 'FAX-S' });
+          if (o.id === 'tmNetworks') c.networks.push({ name: '', type: 'WLAN', mode: 'DHCP' });
+          if (o.id === 'btConns') c.btDevices.push({ name: '', mac: '--', pin: '0000', kind: 'input' });
+          o.edit = textEdit('', 20);
+          return;
+        }
+        const cur = o.id === 'tmBook' ? c.phonebook[o.idx].name : o.id === 'tmNetworks' ? c.networks[o.idx].name : c.btDevices[o.idx].name;
+        o.edit = textEdit(cur, 20);
+        return;
+      }
+      case 'tmTarget':
+        if (row.action) { o.edit = textEdit('', 30); return; } // Manuelles Ziel: Nummer/Adresse eingeben (GAN S. 218)
+        return this.sendTo(c.phonebook[o.idx].name, t);
+      case 'btTarget':
+        if (row.action) { o.edit = textEdit('', 20); return; } // Manuelles Ziel: Name des Geräts (GAN S. 224)
+        this.listClose(true, t);
+        return this.btConnect([...c.btDevices, ...c.scanFound][o.idx], t);
+      case 'btDisconnect':
+        this.listClose(true, t);
+        return this.btDisconnect(c.btLinks[o.idx], t);
+      case 'webMsg': return this.webOpen(o.idx, t);
+      case 'patient': {
+        const f = this.patientField(o.idx);
+        if (f.kind === 'text') o.edit = textEdit(String((this.s.patient as unknown as Record<string, string>)[f.key] ?? ''), f.max ?? 20);
+        else o.editing = true;
+        return;
+      }
+    }
+  }
+
+  /** [Eingabe]: Text übernehmen */
+  private listEnter(o: Extract<Overlay, { k: 'list' }>, t: number) {
+    const e = o.edit!;
+    const v = e.value.trim();
+    o.edit = null;
+    const c = this.comms;
+    switch (o.id) {
+      case 'viewNames': if (v) this.modeViews()[o.idx].name = v; return;
+      case 'tmBook': if (v) c.phonebook[o.idx].name = v; else if (!c.phonebook[o.idx].name) c.phonebook.splice(o.idx, 1); return;
+      case 'tmNetworks': if (v) c.networks[o.idx].name = v; else if (!c.networks[o.idx].name) c.networks.splice(o.idx, 1); return;
+      case 'btConns': if (v) c.btDevices[o.idx].name = v; else if (!c.btDevices[o.idx].name) c.btDevices.splice(o.idx, 1); return;
+      case 'tmTarget': if (v) this.sendTo(v, t); return;
+      case 'btTarget':
+        if (!v) return;
+        this.listClose(true, t);
+        return this.btConnect({ name: v, mac: '--', pin: '0000', kind: /cpr/i.test(v) ? 'cpr' : 'input' }, t);
+      case 'patient': {
+        const f = this.patientField(o.idx);
+        (this.s.patient as unknown as Record<string, string>)[f.key] = v;
+        return;
+      }
+    }
+  }
+
+  private listSoftkey(o: Extract<Overlay, { k: 'list' }>, label: string, t: number) {
+    const c = this.comms;
+    if (o.confirm) {
+      if (label === 'Ja') {
+        const arr = o.id === 'tmBook' ? c.phonebook : o.id === 'tmNetworks' ? c.networks : c.btDevices;
+        if (o.confirm === 'delete') { arr.splice(o.idx, 1); o.idx = Math.min(o.idx, Math.max(0, this.listRows(o).length - 1)); } // folgender Eintrag markiert (GAN S. 223)
+        else if (o.id === 'tmNetworks') c.networks.splice(o.idx + 1, 0, { ...c.networks[o.idx], name: `${c.networks[o.idx].name} (2)` });
+      }
+      o.confirm = null;
+      return;
+    }
+    if (o.edit) {
+      const e = o.edit;
+      if (label === 'Leerz.') textInsert(e, ' ');
+      if (label === '←') e.value = e.value.slice(0, -1);
+      if (label === '↑') e.caps = !e.caps;
+      if (label === 'Eingabe') this.listEnter(o, t);
+      return;
+    }
+    const row = this.listRows(o)[o.idx];
+    switch (label) {
+      case 'OK':
+        if (o.id === 'tmTarget' || o.id === 'btTarget' || o.id === 'btDisconnect') return this.listPress(o, t);
+        return this.listClose(true, t);
+      case 'Abbr.': case 'Schließen': return this.listClose(label === 'Schließen', t);
+      case 'Löschen': case 'Kopieren':
+        if (this.listLocked(o.id)) return this.msg(t, 'Nur für Anwender BETREIBER');
+        if (!row || row.action) return;
+        o.confirm = label === 'Löschen' ? 'delete' : 'copy';
+        return;
+      case 'Scan':
+        if (c.scanning) return;
+        c.scanning = true;
+        this.msg(t, 'Scan läuft...');
+        this.later(t + COMMS_TIMING.btScanMs, () => {
+          c.scanning = false;
+          c.scanFound = BT_SCAN_FOUND.filter((f) => !c.btDevices.some((d) => d.mac === f.mac));
+        });
+        return;
+      case '◄': if (o.idx > 0) { o.idx--; this.webOpen(o.idx, t); } return;
+      case '►': if (o.idx < c.webMessages.length - 1) { o.idx++; this.webOpen(o.idx, t); } return;
+      case 'Drucken': return this.webPrint([c.webMessages[o.idx]], t);
+      case 'Drucke alle': return this.webPrint(c.webMessages, t);
+      case 'Einst.':
+        // Reiter „Einst.“: Patienteneinstellungen (BETREIBER, GAN S. 191)
+        this.listClose(true, t);
+        this.cfgBackup = this.cfg.snapshot();
+        this.limitsBackup = JSON.parse(JSON.stringify(this.alarms.limits));
+        this.s.overlay = { k: 'config', id: 'Patient.Einstellungen', tab: 0, field: 0, editing: false, scroll: 0 };
+        return;
+    }
+  }
+
+  /** Patientendaten übernehmen: Alter aus Geburtsdatum, Name in der Statuszeile, Geschlecht/Alter für das R-EKG */
+  private applyPatient(t: number) {
+    const s = this.s, p = s.patient;
+    const a = p.birth ? ageFromBirth(p.birth, this.clockDate(t)) : null;
+    if (a !== null) p.age = a;
+    s.patientName = [p.nachname, p.vorname].filter(Boolean).join(', ') || p.id;
+    if (p.sex !== '--') s.rekg.sex = p.sex === 'Männlich' ? 'männlich' : 'weiblich';
+    if (p.age !== null) s.rekg.age = p.age;
+    this.log.add(t, 'patient.data', { ...p });
+  }
+  patientLines(): string[] {
+    const p = this.s.patient;
+    const v = (x: string | number | null, unit = '') => (x === null || x === '' || x === '--' ? '--' : `${x}${unit}`);
+    return [
+      `Patient: ${v([p.nachname, p.vorname].filter(Boolean).join(', '))}`, `Patienten-ID: ${v(p.id)}`, `Fallnummer: ${v(p.fall)}`,
+      `Geburtsdatum (Alter): ${v(p.birth)} (${v(p.age)})`, `Geschlecht: ${v(p.sex)}`, `Gewicht: ${v(p.weight, ' kg')}   Grösse: ${v(p.height, ' cm')}`,
+      `Adresse: ${v(p.address)}`, `Ort: ${v(p.city)}`,
+    ];
+  }
+
+  // ─── Telemetrie ───
+  private tmConnect(t: number) {
+    const c = this.comms;
+    if (c.offline) { c.tm = 'failed'; return this.msg(t, 'Offline-Modus aktiv'); }
+    if (!this.cfg.get('Telemetrie.Einstellungen.gsm') && !this.cfg.get('Telemetrie.Einstellungen.wlan')) { c.tm = 'failed'; return; }
+    if (c.tm === 'connected' || c.tm === 'connecting') return;
+    // während des Aufbaus blinkt das Symbol „Funknetz-Verbindung“ (GAN S. 219)
+    c.tm = 'connecting';
+    this.log.add(t, 'telemetry.connecting');
+    this.later(t + COMMS_TIMING.tmConnectMs, () => {
+      if (c.tm !== 'connecting') return;
+      c.tm = 'connected';
+      this.log.add(this.nowMs, 'telemetry.connected');
+    });
+  }
+  private tmDisconnect(t: number) {
+    const c = this.comms;
+    if (c.tm !== 'connected' && c.tm !== 'connecting') return this.msg(t, 'Keine Verbindung');
+    c.tm = 'disconnected'; // Symbol „vom Anwender getrennt“ (GAN Anhang A)
+    this.log.add(t, 'telemetry.disconnect');
+  }
+  private toggleOffline(t: number) {
+    const c = this.comms;
+    c.offline = !c.offline;
+    if (c.offline) {
+      // alle externen Verbindungen auf einmal getrennt (GAN 9.6)
+      c.tm = 'none'; c.bt = 'none'; c.btLinks = []; c.btPending = null; c.discoverableUntil = 0;
+      if (c.rekgTx?.state === 'running') c.rekgTx = { ...c.rekgTx, state: 'fail' };
+    }
+    this.log.add(t, 'offline', { on: c.offline });
+    this.msg(t, c.offline ? 'Offline-Modus aktiviert' : 'Offline-Modus deaktiviert');
+  }
+  /** R-EKG an einen Empfänger senden (GAN 9.4.2) */
+  private sendTo(target: string, t: number) {
+    const c = this.comms;
+    const r = this.sendRekg;
+    this.listClose(true, t);
+    if (!r) return;
+    this.sendRekg = null;
+    if (c.offline || (!this.cfg.get('Telemetrie.Einstellungen.gsm') && !this.cfg.get('Telemetrie.Einstellungen.wlan'))) {
+      c.rekgTx = { state: 'fail', target, nr: r.nr, since: t };
+      this.log.add(t, 'rekg.sendFail', { nr: r.nr, target });
+      return this.msg(t, 'Fehler R-EKG-Übertragung');
+    }
+    if (c.tm !== 'connected') this.tmConnect(t);
+    c.rekgTx = { state: 'running', target, nr: r.nr, since: t };
+    this.log.add(t, 'rekg.send', { nr: r.nr, target });
+    this.later(t + COMMS_TIMING.rekgSendMs, () => {
+      if (c.rekgTx?.state !== 'running') return;
+      c.rekgTx = { ...c.rekgTx, state: 'ok', since: this.nowMs };
+      this.log.add(this.nowMs, 'rekg.sent', { nr: r.nr, target });
+    });
+  }
+  /** Einsatz-Upload (GAN 9.4.3): Einsätze nacheinander hochladen, Protokoll drucken, Gerät ausschalten */
+  private startUpload(t: number) {
+    const c = this.comms;
+    if (c.offline) { this.log.add(t, 'upload.abort'); return this.msg(t, 'Einsatz-Upload abgebrochen'); }
+    const n = Math.max(1, this.einsaetze.length);
+    const ids = this.einsaetze.map((e) => e.id);
+    this.log.add(t, 'upload.start', { n });
+    const step = (i: number, at: number) => {
+      c.upload = { i, n };
+      this.s.overlay = { k: 'info', title: 'Einsatz-Upload', lines: [[`Einsatz ${i} von ${n}`, 'wird hochgeladen']] };
+      this.msg(at, `Einsatz ${i} von ${n} wird hochgeladen`);
+      this.later(at + COMMS_TIMING.uploadPerEinsatzMs, () => {
+        if (this.s.power !== 'on' || !c.upload) return;
+        if (c.offline) { c.upload = null; this.s.overlay = null; this.log.add(this.nowMs, 'upload.abort'); return this.msg(this.nowMs, 'Einsatz-Upload abgebrochen'); }
+        if (i < n) return step(i + 1, this.nowMs);
+        c.upload = null;
+        this.s.overlay = null;
+        this.log.add(this.nowMs, 'upload.done', { ids });
+        this.msg(this.nowMs, 'Einsatz-Upload beendet');
+        if (this.cfg.get('Telemetrie.Einstellungen.upPrint')) {
+          const now = this.clockDate(this.nowMs);
+          this.print(this.nowMs, 'Einsatz-Upload', [
+            'PROTOKOLL EINSATZ-UPLOAD', `${now.toLocaleDateString('de-DE')} ${now.toLocaleTimeString('de-DE')}`,
+            `FTP-Server: ${this.cfg.get('Telemetrie.Einstellungen.upSrv')}`, `TCP-Port: ${this.cfg.get('Telemetrie.Einstellungen.upTcp')}`,
+            `Benutzer: ${this.cfg.get('Telemetrie.Einstellungen.upUser')}`, `FTP-Pfad: ${this.cfg.get('Telemetrie.Einstellungen.upPath')}`,
+            `Erneut verbinden: ${this.cfg.get('Telemetrie.Einstellungen.upRetry')}`, 'Status: erfolgreich', 'Einsätze:', ...ids.map((x) => `  ${x}`),
+          ].join('\n'));
+        }
+        // Gerät schaltet sich aus, sobald der Ausdruck fertig ist; hochgeladene Einsätze werden gelöscht (GAN S. 219)
+        const off = () => {
+          if (this.s.power !== 'on') return;
+          if (this.printerBusy && this.nowMs - at < 60_000) return this.later(this.nowMs + 500, off);
+          this.powerOff(this.nowMs, 'upload');
+          this.einsaetze = this.einsaetze.filter((e) => !ids.includes(e.id));
+        };
+        this.later(this.nowMs + 1500, off);
+      });
+    };
+    step(1, t);
+  }
+
+  // ─── Bluetooth ───
+  private btConnect(e: BtEntry | undefined, t: number) {
+    const c = this.comms;
+    if (!e) return;
+    if (!this.btAvailable()) { c.bt = 'failed'; return this.msg(t, 'BT-Verbindung nicht möglich'); }
+    if (c.btLinks.some((l) => l.name === e.name && l.mac === e.mac)) return this.msg(t, `BT verbunden: ${e.name}`);
+    // nur ein corpuls cpr gleichzeitig (GAN S. 224)
+    if (e.kind === 'cpr' && c.btLinks.some((l) => l.kind === 'cpr')) return this.msg(t, 'BT-Verbindung nicht möglich');
+    c.bt = 'connecting';
+    c.btPending = e;
+    this.log.add(t, 'bt.connecting', { device: e.name });
+    this.later(t + COMMS_TIMING.btConnectMs, () => {
+      if (c.btPending !== e) return;
+      c.btPending = null;
+      if (!this.btAvailable()) { c.bt = 'failed'; return this.msg(this.nowMs, 'BT-Verbindung fehlgeschlagen'); }
+      c.btLinks.push(e);
+      c.bt = 'connected';
+      this.log.add(this.nowMs, 'bt.connected', { device: e.name });
+      this.msg(this.nowMs, `BT verbunden: ${e.name}`);
+    });
+  }
+  private btDisconnect(e: BtEntry | undefined, t: number) {
+    const c = this.comms;
+    if (!e) return;
+    c.btLinks = c.btLinks.filter((l) => l !== e);
+    c.bt = c.btLinks.length ? 'connected' : 'disconnected';
+    this.log.add(t, 'bt.disconnect', { device: e.name });
+    this.msg(t, `BT getrennt: ${e.name}`);
+  }
+  /** Bluetooth-Seite (Hauptmenü „Drucker“, Schulung SW 3.1): Einstellungen und gespeicherte Verbindungen – Inhalt ANNAHME */
+  private btPageLines(): string[] {
+    const c = this.comms;
+    return [
+      `Bluetooth: ${this.cfg.get('Bluetooth.Einstellungen.bt') && !c.offline ? 'aktiv' : 'inaktiv'}${c.offline ? ' (Offline-Modus)' : ''}`,
+      `Geräte-PIN: ${this.cfg.get('Bluetooth.Einstellungen.pin')}`,
+      `Verbunden: ${c.btLinks.map((l) => l.name).join(', ') || '--'}`,
+      'Gespeicherte Verbindungen:',
+      ...c.btDevices.map((d) => `  ${d.name}   ${d.mac}   PIN ${d.pin}`),
+    ];
+  }
+
+  // ─── webMessage (GAN 9.7) ───
+  /** Nachricht von corpuls.mission LIVE empfangen (Instruktor). false = keine Verbindung möglich (Offline-Modus) */
+  receiveWebMessage(text: string, t: number): boolean {
+    const c = this.comms;
+    if (this.s.power !== 'on' || c.offline) return false;
+    const nr = (c.webMessages[c.webMessages.length - 1]?.nr ?? 0) + 1;
+    c.webMessages.push({ nr, text, t, read: false, printed: false });
+    this.log.add(t, 'webmessage.received', { nr, text });
+    this.msg(t, `Neue webMessage Nr. ${nr} erhalten`);
+    // Eingang (Bild 9-11): [Öffnen] sofort, sonst später über „Drucker“ ► „webMessage“
+    if (!this.s.overlay) this.prompt('webMessage', `Neue webMessage Nr. ${nr} erhalten`, ['', '', '', 'Öffnen', '', '', 'Abbr.']);
+    return true;
+  }
+  private webOpen(idx: number, t: number) {
+    const m = this.comms.webMessages[idx];
+    if (!m || m.read) return;
+    m.read = true;
+    this.log.add(t, 'webmessage.opened', { nr: m.nr });
+    // Alarm niedriger Priorität erlischt mit dem Öffnen
+    for (const h of this.alarms.history) if (h.key === `WEBMSG${m.nr}`) h.acknowledged = true;
+  }
+  private webPrint(list: (typeof this.comms.webMessages)[number][], t: number) {
+    for (const m of list) {
+      if (!m) continue;
+      m.printed = true;
+      this.log.add(t, 'webmessage.printed', { nr: m.nr });
+      this.print(t, 'webMessage', `webMessage Nr. ${m.nr}   ${hhmm(this.clockDate(m.t))}\n${m.text}`);
+    }
+  }
+
+  // ─── CPR-Auswertung (CPR summary) ───
+  static emptyCprStats() { return { first: null as number | null, last: null as number | null, handsOnS: 0, compressions: 0, depthSum: 0, inDepth: 0, inRate: 0, pauses: [] as number[], pauseFrom: null as number | null, lastSample: null as number | null }; }
+  private cprStats = Device.emptyCprStats();
+  /** jede Sekunde: CPR-Feedback-Sensor misst Frequenz und Tiefe */
+  private tickCprStats(t: number) {
+    const st = this.cprStats;
+    const ts = t / 1000;
+    if (st.lastSample !== null && ts - st.lastSample < 1) return;
+    const dt = st.lastSample === null ? 0 : Math.min(2, ts - st.lastSample);
+    st.lastSample = ts;
+    const rate = this.monitor.cprRate();
+    if (rate !== null) {
+      if (st.first === null) st.first = ts;
+      if (st.pauseFrom !== null) { st.pauses.push(ts - st.pauseFrom); st.pauseFrom = null; }
+      st.last = ts;
+      st.handsOnS += dt;
+      st.compressions += (rate * dt) / 60;
+      const p = this.physio.state;
+      const depth = 5 + (cprStrength(ts, p.cprRate) - 0.7) / 0.3;
+      st.depthSum += depth * dt;
+      if (depth >= 5 && depth <= 6) st.inDepth += dt;
+      if (rate >= 100 && rate <= 120) st.inRate += dt;
+    } else if (st.first !== null && st.pauseFrom === null) st.pauseFrom = ts;
+  }
+  /** Auswertung als Druckzeilen; null ohne CPR-Daten. Inhalt ANNAHME (GAN nennt nur „CPR-Auswertung“) */
+  cprSummaryLines(t: number): string[] | null {
+    const st = this.cprStats;
+    if (st.first === null || st.last === null || st.handsOnS < 1) return null;
+    const span = Math.max(1, (st.pauseFrom !== null ? t / 1000 : st.last) - st.first);
+    const pct = (x: number) => `${Math.round((100 * x) / st.handsOnS)} %`;
+    const mmss = (x: number) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}`;
+    const pauses = [...st.pauses, ...(st.pauseFrom !== null ? [t / 1000 - st.pauseFrom] : [])];
+    return [
+      `Beginn: ${hhmm(this.clockDate(st.first * 1000))}   Ende: ${hhmm(this.clockDate(st.last * 1000))}`,
+      `Dauer Reanimation: ${mmss(span)} min`,
+      `Kompressionsanteil (CCF): ${Math.min(100, Math.round((100 * st.handsOnS) / span))} %`,
+      `Kompressionen: ${Math.round(st.compressions)}`,
+      `Mittlere Frequenz: ${Math.round((st.compressions * 60) / st.handsOnS)} /min   im Zielbereich 100-120: ${pct(st.inRate)}`,
+      `Mittlere Tiefe: ${(st.depthSum / st.handsOnS).toFixed(1).replace('.', ',')} cm   im Zielbereich 5-6 cm: ${pct(st.inDepth)}`,
+      `Pausen > 10 s: ${pauses.filter((x) => x > 10).length}   längste Pause: ${pauses.length ? Math.round(Math.max(...pauses)) : 0} s`,
+    ];
   }
 
   // ════════════════════ Module ════════════════════

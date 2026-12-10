@@ -10,7 +10,7 @@
  * Impedanz und abgegebene Energie (simuliert), Stammdaten (Gerät, Funk, Besatzung) leer.
  * Das Vorschaufenster ist eine Simulationshilfe und gehört nicht zur Geräteoberfläche.
  */
-import { analyzeRekg, buildJournal, shockMeasure, type Device, type Lead, type RekgAnalysis } from '@resqsim/sim-core';
+import { analyzeRekg, buildJournal, ibpChannel, shockMeasure, type Device, type Lead, type RekgAnalysis } from '@resqsim/sim-core';
 
 const PX_MM = 6; // Auflösung des Papierbilds
 const PAPER_MM = 106;
@@ -542,6 +542,16 @@ export class PrinterView {
       if (cid === 'Pleth') return { label: 'Pleth', f: (t) => d.monitor.pleth(t), min: -0.1, max: 1.35, ecg: false };
       if (cid === 'CO2') return { label: 'CO2', f: (t) => d.monitor.co2(t), min: 0, max: 60, ecg: false };
       if (cid === 'II/DE') return ecgCh(d.monitor.autoLead(), 'DEauto');
+      // CPR-Tiefe (cm, nach unten) und invasive Drücke: eigene Signale, keine EKG-Ableitungen
+      if (cid === 'CPR') return { label: 'CPR', f: (t) => { const v = d.monitor.cprDepth(t); return v === null ? null : -v; }, min: -6.75, max: 0, ecg: false };
+      const ch = ibpChannel(cid);
+      if (ch) {
+        // gleiche Skala wie am Bildschirm (IBD-Einstellungen, „Auto“ = kleinster Bereich mit 30 % Reserve)
+        const sc = String(d.cfg.get(`IBD.Einstellungen.scale${ch}`));
+        const sys = d.monitor.measured.ibp[ch - 1]?.sys ?? 120;
+        const [lo, hi] = sc === 'Auto' ? [0, [30, 60, 120, 180, 300].find((x) => x >= sys * 1.3) ?? 300] : sc.split(' - ').map(Number);
+        return { label: `${cid} (${d.ibpLabels[ch - 1]})`, f: (t) => d.monitor.ibp(ch, t), min: lo || 0, max: hi || 180, ecg: false };
+      }
       return ecgCh(cid as Lead);
     });
 
@@ -1228,10 +1238,9 @@ export class PrinterView {
         rowsTxt.push({ text: `${hm(d.clockDate(r.t * 1000))}  ${f(r.hf, 6)}${f(r.spo2, 6)}${f(r.pp, 4)}${f(r.etco2, 5)}${f(r.af, 4)}  ${r.sys ? `${r.sys}/${r.dia}` : '--/--'}` });
       }
       if (!tr.length) rowsTxt.push({ text: 'keine Trenddaten' });
-    } else if (kind === 'Patientendaten') {
-      rowsTxt.push({ text: `Patient: ${d.s.patientName || '--'}` }, { text: 'Patienten-ID: --' }, { text: 'Geburtsdatum (Alter): --' }, { text: 'Geschlecht: --' }, { text: 'Gewicht: --   Grösse: --' });
     } else {
-      rowsTxt.push({ text: detail.replace('SIMULATION · ', '') }, { text: '(Inhalt in der Simulation nicht nachgebildet)' });
+      // Inhalt liefert das Gerät zeilenweise (Patientendaten, CPR summary, Bluetooth-Seite, webMessage, Einsatz-Upload)
+      for (const line of detail.replace('SIMULATION · ', '').split('\n')) rowsTxt.push({ text: line });
     }
     const { paper, lenMm } = compose([{ len: textColumns(null, 0, rowsTxt), draw: (ctx, x) => { textColumns(ctx, x, rowsTxt); } }]);
     return new Printout(kind, kind, paper, lenMm);

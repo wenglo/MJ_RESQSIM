@@ -768,7 +768,7 @@ describe('R-EKG (GAN 6.4.3)', () => {
     press(sim, 'SK6', 17300); // Start: EKG angehalten und gespeichert, Dialog Geschlecht/Alter
     expect(d.s.rekg.state).toBe('patient');
     expect(d.einsatzInfo(0)?.rekgs.length).toBe(1);
-    press(sim, 'SK7', 17600); // OK
+    press(sim, 'SK4', 17600); // OK am mittleren Softkey
     expect(d.s.rekg.state).toBe('measuring');
     run(sim, 17700, 20500, 100);
     expect(d.s.rekg.state).toBe('done');

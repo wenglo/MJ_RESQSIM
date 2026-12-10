@@ -65,6 +65,8 @@ export interface NibdState {
   nextAt: number | null;
   /** schon einmal nachgepumpt (sys über Aufpumpdruck) */
   reinflated?: boolean;
+  /** Funktionstest (Hauptmenü „NIBD“ ► „Test“): Aufpumpen, Halten, Ablassen ohne Messung; Ende der Haltezeit in s */
+  test?: { holdUntil: number | null };
   last: NibdResult | null;
   history: NibdResult[];
   lockUntil: number;
@@ -301,11 +303,12 @@ export class Monitor {
    *  20-Hz-Filter) oder Diagnose (R-EKG, 150 Hz). */
   ecg(lead: Lead, t: number, diag = false): number | null {
     if (!this.leadAvailable(lead)) return null;
-    return this.physio.ecg(lead, t, this.artifactInput(diag));
+    return this.physio.ecg(lead, t, this.artifactInput(diag, t));
   }
   private artCache: { key: string; mon: ArtifactInput; diag: ArtifactInput } | null = null;
-  private artifactInput(diag: boolean): ArtifactInput {
-    const p = this.physio.state, s = this.sensors, f = this.filter;
+  private artifactInput(diag: boolean, t: number): ArtifactInput {
+    // Störsignale (Muskelzittern, Bewegung, CPR) zum Zeitpunkt t – im Langzeit-EKG die damaligen
+    const p = this.physio.stateAt(t), s = this.sensors, f = this.filter;
     const poor = s.electrodesOff.includes('N') ? [...s.electrodesPoor, 'N'] : s.electrodesPoor;
     const key = `${p.muscleArtifact}|${p.motionArtifact}|${p.cpr}|${p.cprRate}|${poor.join()}|${f.lp}|${f.f20}|${f.dlp}|${f.mainsHz}`;
     if (this.artCache?.key !== key) {
@@ -406,11 +409,26 @@ export class Monitor {
     n.target = n.initial;
     return true;
   }
+  /** NIBD-Funktionstest (Hauptmenü „NIBD“ ► „Test“, Schulung SW 3.1). ANNAHME (im GAN nicht beschrieben): Manschette
+   *  auf den Initialdruck aufpumpen, 5 s halten (Dichtigkeit), ablassen; Ergebnis über onNibdTest. */
+  nibdTest(t: number): boolean {
+    const n = this.nibd;
+    if (n.phase !== 'idle' || t < n.lockUntil) return false;
+    if (!this.sensors.nibdCuff) { this.onNibdTest?.(false); return false; }
+    n.error = null;
+    n.phase = 'inflating';
+    n.target = n.initial;
+    n.reinflated = true;
+    n.test = { holdUntil: null };
+    return true;
+  }
+  onNibdTest?: (ok: boolean) => void;
   nibdStop(t: number) {
     const n = this.nibd;
     if (n.phase === 'idle') return;
     n.phase = 'idle';
     n.cuff = 0;
+    n.test = undefined;
     n.lockUntil = t + 5;
   }
   /** Intervallmessung ein/aus. Start der ersten Messung erfolgt über [Start] (GAN S. 149). */
@@ -424,7 +442,23 @@ export class Monitor {
     const dt = this.lastNibdT === null ? 0 : Math.min(0.5, t - this.lastNibdT);
     this.lastNibdT = t;
     // Manschette während der Messung abgenommen: kein Druckaufbau, Messung bricht ab
-    if (n.phase !== 'idle' && !this.sensors.nibdCuff) return this.nibdFinish(t, null, 'NIBD aufpumpen unmöglich');
+    if (n.phase !== 'idle' && !this.sensors.nibdCuff) {
+      if (n.test) { n.test = undefined; n.phase = 'idle'; n.cuff = 0; n.lockUntil = t + 5; this.onNibdTest?.(false); return; }
+      return this.nibdFinish(t, null, 'NIBD aufpumpen unmöglich');
+    }
+    if (n.test && n.phase !== 'idle') {
+      // Test: aufpumpen → halten → ablassen, keine Oszillometrie
+      if (n.phase === 'inflating') {
+        n.cuff = Math.min(n.target ?? n.initial, n.cuff + NIBD_RATES.inflateMmHgPerS * dt);
+        if (n.cuff >= (n.target ?? n.initial)) { n.phase = 'deflating'; n.test.holdUntil = t + 5; }
+      } else if (n.test.holdUntil !== null && t < n.test.holdUntil) {
+        // Druck halten
+      } else {
+        n.cuff = Math.max(0, n.cuff - 3 * NIBD_RATES.deflateMmHgPerS * dt);
+        if (n.cuff <= 0) { n.test = undefined; n.phase = 'idle'; n.lockUntil = t + 5; this.onNibdTest?.(true); }
+      }
+      return;
+    }
     if (n.phase === 'inflating') {
       const target = n.target ?? n.initial;
       n.cuff = Math.min(target, n.cuff + NIBD_RATES.inflateMmHgPerS * dt);

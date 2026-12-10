@@ -3,6 +3,7 @@
  * Struktur: Dialog → Reiter (Softkey) → Gruppen (Kästen) → Felder.
  * `locked` = Schloss-Symbol: nur Anwender BETREIBER darf ändern.
  */
+import { ETHNIES } from './comms';
 
 export type FieldKind =
   | { k: 'check' }
@@ -136,7 +137,7 @@ export const DIALOGS: DialogDef[] = [
       label: 'Einst.', groups: [
         { title: 'Kurve', col: 0, fields: [en('speed', 'Geschw.', SPEED_ECG, '25 mm/s'), chk('autoCurve', 'Auto Kurve', true)] },
         { title: 'QRS-/Pulston', col: 0, fields: [chk('toneOn', 'Aktiv', true), chk('dynamic', 'Dynamisch', false), num('volume', 'Lautstärke', 0, 10, 1, 4), en('tone', 'Pulston', TONES, 'Ton 4')] },
-        { title: 'Atemfrequenz', col: 1, fields: [en('prio', 'Priorität', ['CO2', 'Pleth'], 'CO2'), en('avg', 'Mittelung', ['Schnell', 'Langs.'], 'Langs.')] },
+        { title: 'Atemfrequenz', col: 1, fields: [en('prio', 'Priorität', ['CO2', 'Pleth'], 'CO2'), en('rrAvg', 'Mittelung', ['Schnell', 'Langs.'], 'Langs.')] },
         { title: 'Modus', col: 1, fields: [chk('fastsat', 'FastSat', false), en('avg', 'Mittelung', ['2-4s', '4-6s', '8s', '10s', '12s', '14s', '16s'], '8s'), en('sens', 'Sensitivität', ['Normal', 'Max', 'APOD'], 'Normal')] },
         { title: 'SpHb', col: 2, fields: [en('unit', 'Einheit', ['g/dl', 'mmol/l'], 'g/dl')] },
       ],
@@ -224,7 +225,15 @@ export const DIALOGS: DialogDef[] = [
         { title: 'GPRS', locked: true, col: 0, fields: [en('apn', 'APN', ['--'], '--'), en('user', 'Anwender', ['--'], '--'), en('pw', 'Passwort', ['--'], '--')] },
         { title: '(W)LAN', locked: true, col: 1, fields: [chk('wlan', 'Aktiv', true), en('region', 'Region', ['DE', 'AT'], 'DE'), chk('g24', '2.4 GHz', true), chk('g5', '5 GHz', true)] },
       ],
-    }, { label: 'Dienste', groups: [] }],
+    }, {
+      // Telemetriedienste (GAN 9.2, Schulung SW 3.1 „Telemetrie ► Dienste“)
+      label: 'Dienste', groups: [
+        { title: 'corpuls.web', locked: true, col: 0, fields: [chk('webOn', 'Aktiv', true), en('webIf', 'Schnittstelle', ['Schnell', 'GSM', 'WLAN', 'LAN'], 'Schnell'), num('webTcp', 'St. TCP-Port', 0, 65535, 1, 0), num('webUdp', 'St. UDP-Port', 0, 65535, 1, 0), en('webConn', 'Verbindung', ['Manuell', 'Auto'], 'Manuell'), en('webRetry', 'Erneut verb.', ['Aus', '1', '2', '3', '5', '10'], 'Aus')] },
+        { title: 'R-EKG', locked: true, col: 0, fields: [chk('rekgAuto', 'Autom. Upload', false)] },
+        { title: 'Fax', locked: true, col: 1, fields: [chk('faxOn', 'Aktiv', true), en('faxIf', 'Schnittstelle', ['Schnell', 'GSM', 'WLAN', 'LAN'], 'Schnell'), en('faxSpeed', 'Geschw.', ['25 mm/s', '50 mm/s'], '50 mm/s'), en('faxSrv', 'Serveradresse', ['gateway.corpulsmission.com'], 'gateway.corpulsmission.com'), num('faxTcp', 'TCP-Port', 0, 65535, 1, 0)] },
+        { title: 'Einsatz-Upload', locked: true, col: 2, fields: [chk('upOn', 'Aktiv', true), en('upIf', 'Schnittstelle', ['Schnell', 'GSM', 'WLAN', 'LAN'], 'Schnell'), en('upSrv', 'Serveradresse', ['--', 'ftp.rettungsdienst.de'], 'ftp.rettungsdienst.de'), en('upPath', 'Zielpfad', ['--', '/einsaetze'], '/einsaetze'), num('upTcp', 'TCP-Port', 0, 65535, 1, 21), num('upRetry', 'Erneut verb.', 0, 10, 1, 3), en('upUser', 'Benutzer', ['--', 'rtw'], 'rtw'), en('upPw', 'Passwort', ['--', '****'], '****'), chk('upPrint', 'Ausdruck', true)] },
+      ],
+    }],
   },
   {
     id: 'Bluetooth.Einstellungen', title: 'Bluetooth - Einstellungen', source: 'GAN Bild 9-x (S. 221)',
@@ -237,11 +246,25 @@ export const DIALOGS: DialogDef[] = [
     }, { label: 'Verb.', groups: [] }],
   },
   {
+    // Aufzeichnung Realtime-Data-Tracks auf der CF-Karte (GAN 8.6.1, Schulung SW 3.1 „Signale ► Aufzeichnung“);
+    // grau = immer aufgezeichnet. Empfehlung: höchstens 8 Tracks gleichzeitig (GAN S. 204)
+    id: 'Signale.Aufzeichnung', title: 'Signale - Aufzeichnung', source: 'GAN 8.6.1 (S. 204), Schulung SW 3.1 Folie 100',
+    tabs: [{
+      label: 'Aufzeichnung', groups: [
+        { title: 'EKG', locked: true, col: 0, fields: [chk('DE', 'DE', false), chk('III', 'III', false)] },
+        { title: 'EKG erweitert', locked: true, col: 0, fields: ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].map((l) => chk(l, l, false)) },
+        { title: 'Oximetrie', locked: true, col: 1, fields: [chk('PI', 'PI', false), chk('SpCO', 'SpCO', false), chk('SpHb', 'SpHb', false), chk('SpMet', 'SpMet', false)] },
+        { title: 'Temp', locked: true, col: 2, fields: [chk('T1', 'T1', false), chk('T2', 'T2', false)] },
+        { title: 'IBD', locked: true, col: 2, fields: ['P1', 'P2', 'P3', 'P4'].map((l) => chk(l, l, false)) },
+      ],
+    }],
+  },
+  {
     id: 'Patient.Einstellungen', title: 'Patient - Einstellungen', source: 'GAN S. 192, Anhang D (Layout geschätzt)',
     tabs: [{
       label: 'Einst.', groups: [
         { title: 'Bildschirm/Ausdruck/Telemetrie', locked: true, col: 0, fields: ['Name, Nachname', 'Adresse', 'Geburtsdatum', 'Status', 'Versicherten-Nr.', 'KK/Kostenträger'].map((l) => chk(l, l, true)) },
-        { title: 'Ethnie', locked: true, col: 1, fields: [chk('eth', 'Aktiv', false)] },
+        { title: 'Ethnie', locked: true, col: 1, fields: [chk('eth', 'Aktiv', false), en('ethDef', 'Standard', ETHNIES, '--')] },
         { title: 'Datenverwaltung', locked: true, col: 1, fields: [chk('anon', 'Anonymisieren', true)] },
       ],
     }],

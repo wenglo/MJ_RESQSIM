@@ -3,7 +3,7 @@
  * GAN V4.3 (z. B. S. 42, 51–53, 86–100, 108, 145). Geometrie/Farben siehe LAYOUT.
  * Der Renderer liest nur Zustand, er enthält keine Gerätelogik.
  */
-import { AlarmRecord, Device, dialogById, EVENTS_PRESET, LIMIT_RANGES, LimitKey, Lead, Link, paramLimitKey, MAIN_MENU, ibpChannel } from '@resqsim/sim-core';
+import { AlarmRecord, Device, dialogById, EVENTS_PRESET, LIMIT_RANGES, LimitKey, Lead, Link, paramLimitKey, MAIN_MENU, ibpChannel, LIST_TITLES, TEXT_CHARS } from '@resqsim/sim-core';
 import { KEYS, SCREEN } from './front';
 
 export const W = 640;
@@ -386,11 +386,56 @@ export class ScreenRenderer {
       this.t(showClock ? nowHms() : runTxt, 249, 13, fg, F.status);
     }
     if (d.alarms.suppressed(tMs / 1000)) this.bellCrossed(ALARM_W + 14, 13, fg);
+    this.commsIcons(d, fg, tMs);
     // Stromversorgung: Netzstecker bzw. Akku mit Restlaufzeit
     if (s.modules.mains) this.plug(452, 13, fg); else this.battery(448, 6, fg, s.modules.batt.mon);
     const mins = Math.round((Math.min(s.modules.batt.mon, s.modules.batt.defi) / 100) * 520);
     this.t(s.modules.mains ? `${s.modules.batt.mon} %` : `${mins} min`, 463, 13, fg, F.status);
     this.moduleIcon(d, 548, 12.5, fg, tMs);
+  }
+  /** Symbole der Datenschnittstellen (GAN Anhang A): Offline-Modus (Flugzeug), Funknetz, Bluetooth, R-EKG-Übertragung.
+   *  Blinkend = Verbindung wird aufgebaut; Kreuz = nicht möglich; Strich = vom Anwender getrennt */
+  private commsIcons(d: Device, fg: string, tMs: number) {
+    const c = d.comms;
+    const blinkOn = Math.floor(tMs / 500) % 2 === 0;
+    const g = this.ctx;
+    // Plätze links und rechts der SIM-Marke (384–414), vor dem Akku (448)
+    const slots = [351, 368, 424, 440];
+    let si = 0;
+    const next = () => slots[Math.min(si++, slots.length - 1)];
+    let x = next();
+    const mark = (st: string, cx: number) => {
+      g.strokeStyle = fg; g.lineWidth = 1.6;
+      if (st === 'failed') { g.beginPath(); g.moveTo(cx - 5, 6); g.lineTo(cx + 5, 20); g.moveTo(cx + 5, 6); g.lineTo(cx - 5, 20); g.stroke(); }
+      if (st === 'disconnected') { g.beginPath(); g.moveTo(cx - 6, 20); g.lineTo(cx + 6, 6); g.stroke(); }
+    };
+    if (c.offline) {
+      // Flugzeug
+      g.fillStyle = fg;
+      g.beginPath();
+      g.moveTo(x - 7, 13); g.lineTo(x + 7, 13); g.lineTo(x + 8, 11.5); g.lineTo(x + 2, 11.5); g.lineTo(x - 2, 5); g.lineTo(x - 4, 5); g.lineTo(x - 1, 11.5);
+      g.lineTo(x - 5, 11.5); g.lineTo(x - 7, 9); g.lineTo(x - 8, 9); g.lineTo(x - 7, 13);
+      g.lineTo(x - 8, 17); g.lineTo(x - 7, 17); g.lineTo(x - 5, 14.5); g.lineTo(x - 1, 14.5); g.lineTo(x - 4, 21); g.lineTo(x - 2, 21); g.lineTo(x + 2, 14.5); g.lineTo(x + 8, 14.5); g.closePath(); g.fill();
+      x = next();
+    }
+    if (c.tm !== 'none' && (c.tm !== 'connecting' || blinkOn)) { this.antenna(x, 13, fg); mark(c.tm, x); x = next(); }
+    else if (c.tm === 'connecting') x = next();
+    const bt = c.btPending ? 'connecting' : c.bt;
+    if (bt !== 'none' && (bt !== 'connecting' || blinkOn)) {
+      // Bluetooth-Rune
+      g.strokeStyle = fg; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(x - 4, 8.5); g.lineTo(x + 4, 16.5); g.lineTo(x, 20.5); g.lineTo(x, 5.5); g.lineTo(x + 4, 9.5); g.lineTo(x - 4, 17.5); g.stroke();
+      mark(bt, x); x = next();
+    } else if (bt === 'connecting') x = next();
+    if (c.rekgTx) {
+      // R-EKG-Übertragung: Blatt mit Zacke; Haken = erfolgreich, Kreuz = fehlgeschlagen
+      g.strokeStyle = fg; g.lineWidth = 1.2;
+      g.strokeRect(x - 6, 6, 12, 14);
+      g.beginPath(); g.moveTo(x - 5, 14); g.lineTo(x - 2, 14); g.lineTo(x - 1, 9); g.lineTo(x + 1, 18); g.lineTo(x + 2, 14); g.lineTo(x + 5, 14); g.stroke();
+      if (c.rekgTx.state === 'ok') { g.lineWidth = 2; g.beginPath(); g.moveTo(x + 3, 19); g.lineTo(x + 6, 22); g.lineTo(x + 11, 15); g.stroke(); }
+      if (c.rekgTx.state === 'fail') mark('failed', x);
+      if (c.rekgTx.state === 'running' && !blinkOn) this.rect(x - 7, 5, 14, 16, PAL[d.s.colors].statusBg);
+    }
   }
   private plug(x: number, y: number, c: string) {
     const g = this.ctx;
@@ -1153,7 +1198,7 @@ export class ScreenRenderer {
 
   // ─────────── Trend (S. 108) ───────────
   private drawTrend(d: Device, pal: Pal) {
-    const tr = d.monitor.trend;
+    const tr = d.trendData();
     const y0 = 73;
     const rows: [string, (x: (typeof tr)[0]) => number | null, number, number, string][] = [
       ['HF', (x) => x.hf, 0, 200, pal.hf], ['SpO2', (x) => x.spo2, 50, 100, pal.spo2], ['PP', (x) => x.pp, 0, 200, pal.spo2], ['NIBD', (x) => x.sys, 0, 250, pal.nibd],
@@ -1278,7 +1323,7 @@ export class ScreenRenderer {
     if (lz.active) { g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.arc(626, hy + 8, 5, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(626, hy + 8, 2, 0, Math.PI * 2); g.fill(); }
     this.rect(0, vy, W, 18, '#fff');
     this.rect(78, vy, 1, 18, '#000'); this.rect(156, vy, 1, 18, '#000');
-    const { from, latest } = d.lzRange(tMs);
+    const { from, latest, to } = d.lzRange(tMs);
     const t0 = lz.t0 ?? latest;
     const c = d.clockDate(t0);
     const hms = `${String(c.getHours()).padStart(2, '0')}:${String(c.getMinutes()).padStart(2, '0')}:${String(c.getSeconds()).padStart(2, '0')}`;
@@ -1295,7 +1340,7 @@ export class ScreenRenderer {
     const pxPerS = 586 / rowS; // Kurvenfelder schließen lückenlos aneinander an
     const lead = d.monitor.autoLead();
     const gain = 10 * PX_PER_MM * 0.5; // 0,5 cm/mV
-    const ecgFrom = from / 1000, nowS = tMs / 1000;
+    const ecgFrom = from / 1000, nowS = Math.min(tMs, to) / 1000;
     for (let r = 0; r < 4; r++) {
       const top = y0 + r * rowH, base = top + rowH * 0.62;
       const rs = t0 / 1000 + r * rowS;
@@ -1411,6 +1456,7 @@ export class ScreenRenderer {
       case 'eventList': return this.drawEventList(o.idx, !!d.lastManualEvent());
       case 'einsatz': return this.drawEinsatz(d, o.idx);
       case 'rekgList': return this.drawRekgList(d, o.e, o.idx);
+      case 'list': return this.drawList(d, tMs);
     }
   }
 
@@ -1641,6 +1687,96 @@ export class ScreenRenderer {
       const dt = new Date(Date.now() - (performance.now() / 1000 - a.since) * 1000);
       this.t(`${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}:${String(dt.getSeconds()).padStart(2, '0')}`, D.x + D.w - 10, y + 11, '#000', F.dlg, 'right');
     });
+  }
+
+  /** Listenfenster (Schulung SW 3.1: Ziel wählen, Verbindungen, Netzwerke, Ansichten bearbeiten, Daten bearbeiten) */
+  private drawList(d: Device, tMs: number) {
+    const o = d.s.overlay as Extract<NonNullable<Device['s']['overlay']>, { k: 'list' }>;
+    const D = LAYOUT.dialog;
+    this.dialogFrame(LIST_TITLES[o.id]);
+    const rows = d.listRows(o);
+    const x = D.x + 6, w = D.w - 12, top = D.y + D.title + 6;
+    const editH = o.edit ? 40 : 0;
+    const bottom = D.y + D.h - 6 - editH;
+    this.rect(x, top, w, bottom - top, '#fff');
+    this.frame(x, top, w, bottom - top, '#8c8a8c');
+    const F15 = '14px DV';
+    if (o.id === 'webMsg') {
+      // eine Nachricht je Seite, Blättern mit [◄]/[►] (GAN Bild 9-12)
+      const m = d.comms.webMessages[o.idx];
+      if (!m) return;
+      this.rect(x, top, w, 20, '#000');
+      this.t(`webMessage Nr. ${m.nr}  (${o.idx + 1}/${d.comms.webMessages.length})`, x + 4, top + 10, '#fff', F.dlgHead);
+      this.t(rows[o.idx]?.right ?? '', x + w - 4, top + 10, '#fff', F.dlgHead, 'right');
+      const g = this.ctx;
+      g.font = F15;
+      const words = m.text.split(/\s+/);
+      let line = '', yy = top + 34;
+      for (const wd of words) {
+        const next = line ? `${line} ${wd}` : wd;
+        if (g.measureText(next).width > w - 12 && line) { this.t(line, x + 6, yy, '#000', F15); line = wd; yy += 19; }
+        else line = next;
+      }
+      if (line) this.t(line, x + 6, yy, '#000', F15);
+      return;
+    }
+    // Kopfzeile mit Schloss bei Listen, die nur der BETREIBER ändert
+    const head: Partial<Record<string, [string, string]>> = { tmBook: ['Name / Ziel', 'Typ'], tmTarget: ['Name / Ziel', 'Typ'], btTarget: ['Name/Ziel', 'Typ/PIN'], btConns: ['Name/Ziel', 'Typ/PIN'], btDisconnect: ['Name/Ziel', 'Typ/PIN'], tmNetworks: ['Prio  Name/Typ', 'Modus'] };
+    let y = top;
+    const h = head[o.id];
+    if (h) {
+      this.t(h[0], x + 4, y + 9, '#000', '11px DV');
+      this.t(h[1], x + w - 16, y + 9, '#000', '11px DV', 'right');
+      this.glyphLock(x + w - 8, y + 9, '#000');
+      this.rect(x, y + 17, w, 1, '#8c8a8c');
+      y += 18;
+    }
+    const two = rows.some((r) => r.sub !== undefined);
+    const rh = two ? 32 : 21;
+    const fit = Math.max(1, Math.floor((bottom - y) / rh));
+    const first = Math.max(0, Math.min(o.idx - fit + 1, rows.length - fit));
+    const valX = x + (o.id === 'patient' ? 150 : 150);
+    rows.slice(first, first + fit).forEach((r, j) => {
+      const i = first + j;
+      const yy = y + j * rh;
+      const sel = i === o.idx;
+      if (r.disabled) this.rect(x + 1, yy, w - 2, rh, '#e6e3e6');
+      if (sel) this.rect(x + 1, yy, w - 2, rh, '#ff8000');
+      const col = r.disabled && !sel ? '#a5a3a5' : '#000';
+      const editHere = sel && o.edit;
+      const cursor = Math.floor(tMs / 400) % 2 === 0 ? '_' : ' ';
+      const ly = two ? yy + 9 : yy + rh / 2;
+      if (editHere && r.value === undefined) this.t(`${o.edit!.value}${cursor}`, x + 4, ly, col, 'bold 14px DV');
+      else this.t(r.label, x + 4, ly, col, F15);
+      if (r.value !== undefined) {
+        const v = editHere ? `${o.edit!.value}${cursor}` : r.value;
+        if (sel && o.editing) { this.rect(valX - 3, yy + 2, 160, rh - 4, '#fff'); this.frame(valX - 3, yy + 2, 160, rh - 4, '#000'); }
+        this.t(v, valX, ly, col, editHere || (sel && o.editing) ? 'bold 14px DV' : F15);
+      }
+      if (r.right) this.t(r.right, x + w - 6, ly, col, '12px DV', 'right');
+      if (r.sub !== undefined) this.t(r.sub, x + 18, yy + 24, col, '12px DV');
+      if (r.subRight) this.t(r.subRight, x + w - 6, yy + 24, col, '12px DV', 'right');
+    });
+    if (o.edit) {
+      // Zeichenleiste: Drehen wählt, Drücken übernimmt; Strich vor dem gewählten Zeichen (Schulung SW 3.1)
+      const ey = D.y + D.h - editH;
+      this.rect(D.x, ey, D.w, editH, BLUE);
+      const N = Math.min(36, TEXT_CHARS.length);
+      const cw = (D.w - 16) / N;
+      const k0 = Math.max(0, Math.min(TEXT_CHARS.length - N, o.edit.ci - N + 6));
+      for (let k = k0; k < k0 + N; k++) {
+        const ch = o.edit.caps ? TEXT_CHARS[k].toUpperCase() : TEXT_CHARS[k];
+        const cx = D.x + 8 + (k - k0) * cw + cw / 2;
+        if (k === o.edit.ci) { this.rect(cx - cw / 2 - 1, ey + 8, cw + 2, editH - 16, '#fff'); this.t(ch, cx, ey + editH / 2, BLUE, 'bold 14px DV', 'center'); }
+        else this.t(ch, cx, ey + editH / 2, '#fff', 'bold 13px DV', 'center');
+      }
+    }
+    if (o.confirm) {
+      const bw = 240, bh = 60, bx = D.x + (D.w - bw) / 2, by = D.y + (D.h - bh) / 2;
+      this.rect(bx, by, bw, bh, '#dedbde');
+      this.frame(bx, by, bw, bh, '#000', 2);
+      this.t(o.confirm === 'delete' ? 'Eintrag löschen?' : 'Eintrag kopieren?', bx + bw / 2, by + bh / 2, '#000', 'bold 15px DV', 'center');
+    }
   }
 
   private drawInfo(title: string, lines: [string, string][]) {

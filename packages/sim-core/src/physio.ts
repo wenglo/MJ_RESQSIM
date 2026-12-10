@@ -202,7 +202,16 @@ export const qtForRr = (rr: number) => Math.min(0.52, Math.max(0.26, 0.41 - 0.15
  *  Schwellenverfahren der Vermessung misst etwa 15–20 ms mehr → 170–190 ms, Norm 120–200 ms) */
 export const prForHr = (hr: number) => Math.min(0.17, Math.max(0.12, 0.155 - 0.0006 * (hr - 75)));
 
+/** erster Index mit key(arr[i]) >= x (arr nach key aufsteigend sortiert) */
+function lowerBound<T>(arr: T[], x: number, key: (v: T) => number): number {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (key(arr[m]) < x) lo = m + 1; else hi = m; }
+  return lo;
+}
+
 export class Physiology {
+  /** aufbewahrte Schlag-/Impulshistorie in s (Langzeit-EKG eines Einsatzes) – ANNAHME: 4 h */
+  static readonly HISTORY_S = 4 * 3600;
   state: PatientState = { ...DEFAULT_PATIENT };
   private beats: Beat[] = [];
   private spikes: number[] = [];
@@ -218,6 +227,18 @@ export class Physiology {
   private pacing: { active: boolean; rate: number; ma: number; demand: boolean } = { active: false, rate: 70, ma: 0, demand: true };
   private nextPace = 0;
 
+  /** Patientenzustände ab Zeitpunkt t (aufsteigend); vor dem ersten Eintrag gilt der erste */
+  private timeline: { t: number; state: PatientState }[] = [];
+  /** Zustand zum Zeitpunkt t (Langzeit-EKG, Ausdrucke vergangener Abschnitte) */
+  stateAt(t: number): PatientState {
+    const tl = this.timeline;
+    if (!tl.length || t >= tl[tl.length - 1].t) return this.state;
+    const i = lowerBound(tl, t, (x) => x.t);
+    // i = erster Eintrag mit Beginn >= t; gültig ist der davor (oder bei exakt t dieser)
+    if (i < tl.length && tl[i].t === t) return tl[i].state;
+    return tl[Math.max(0, i - 1)].state;
+  }
+
   set(partial: Partial<PatientState>, t: number) {
     // unbekannte Rhythmus-ID (z. B. aus Szenario oder Instruktor-Befehl) ignorieren: sonst bricht die Simulation dauerhaft ab
     if (partial.rhythm !== undefined && !RHYTHMS.some((r) => r.id === partial.rhythm)) {
@@ -225,9 +246,15 @@ export class Physiology {
       partial = rest;
     }
     const before = this.state.rhythm;
+    if (!this.timeline.length) this.timeline.push({ t: -Infinity, state: this.state });
     this.state = { ...this.state, ...partial };
     if (partial.rhythm && partial.rhythm !== before && partial.hr === undefined) this.state.hr = rhythmDef(this.state.rhythm).defaultHr;
     this.state = normalizePatient(this.state);
+    // Zeitverlauf für das Langzeit-EKG: vergangene Abschnitte zeigen den damaligen Rhythmus, nicht den aktuellen
+    while (this.timeline.length && this.timeline[this.timeline.length - 1].t >= t) this.timeline.pop();
+    this.timeline.push({ t, state: this.state });
+    const cutT = t - Physiology.HISTORY_S;
+    if (this.timeline.length > 1 && this.timeline[1].t < cutT) this.timeline = this.timeline.slice(Math.max(0, lowerBound(this.timeline, cutT, (x) => x.t) - 1));
     const rhythmChanged = this.state.rhythm !== before;
     // zukünftige Schläge verwerfen, damit Änderungen sofort greifen
     this.beats = this.beats.filter((b) => b.t <= t);
@@ -258,10 +285,11 @@ export class Physiology {
     const until = t + horizon;
     let guard = 0;
     while (this.generatedUntil < until && guard++ < 500) this.generateNext();
-    // alte Schläge verwerfen (Speicher)
-    const cut = t - 12;
-    if (this.beats.length > 64 && this.beats[0].t < cut) this.beats = this.beats.filter((b) => b.t >= cut);
-    if (this.spikes.length > 64) this.spikes = this.spikes.filter((s) => s >= cut);
+    // Langzeit-EKG: Schläge des ganzen Einsatzes bleiben abrufbar (GAN 6.6) – ältere als HISTORY_S verwerfen.
+    // Früher nur 12 s: im LZ-EKG war alles Ältere eine Nulllinie.
+    const cut = t - Physiology.HISTORY_S;
+    if (this.beats.length > 64 && this.beats[0].t < cut) this.beats = this.beats.slice(lowerBound(this.beats, cut, (b) => b.t));
+    if (this.spikes.length > 64 && this.spikes[0] < cut) this.spikes = this.spikes.slice(lowerBound(this.spikes, cut, (x) => x));
   }
 
   private push(b: Beat) {
@@ -385,11 +413,12 @@ export class Physiology {
     }
   }
 
+  /** Schläge in [a, b) – Liste ist nach Zeit sortiert, binäre Suche (lange Historie fürs LZ-EKG) */
   beatsBetween(a: number, b: number): Beat[] {
-    return this.beats.filter((x) => x.t >= a && x.t < b);
+    return this.beats.slice(lowerBound(this.beats, a, (x) => x.t), lowerBound(this.beats, b, (x) => x.t));
   }
   spikesBetween(a: number, b: number): number[] {
-    return this.spikes.filter((x) => x >= a && x < b);
+    return this.spikes.slice(lowerBound(this.spikes, a, (x) => x), lowerBound(this.spikes, b, (x) => x));
   }
 
   // ───────────── Signale ─────────────
@@ -413,7 +442,7 @@ export class Physiology {
 
   /** Herzsignal einer Ableitung (I, II, V1–V6, DE) ohne Störungen */
   private ecgCore(lead: Lead, t: number): number {
-    const s = this.state;
+    const s = this.stateAt(t);
     const def = rhythmDef(s.rhythm);
     let v = 0;
     if (s.rhythm === 'VF') {
@@ -436,7 +465,8 @@ export class Physiology {
   }
 
   private beatShape(b: Beat, lead: Lead, x: number, def: RhythmDef): number {
-    const s = this.state;
+    void def;
+    const s = this.stateAt(b.t);
     const axisN = 60;
     if (b.kind === 'Pblocked') {
       return projection(lead, axisN, false, 0).p * gauss(x, 0, 0.022);
