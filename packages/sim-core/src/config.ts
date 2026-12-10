@@ -41,6 +41,10 @@ const REKG_PRINT: GroupDef[] = [
 ];
 const TONES = ['Ton 1', 'Ton 2', 'Ton 3', 'Ton 4'];
 
+/** NIBD-Messintervall bei automatischer Messung (GAN Anhang): 1, 2, 3, 5, 10, 15, 30, 60 min */
+export const NIBD_INTERVALS = ['1 min', '2 min', '3 min', '5 min', '10 min', '15 min', '30 min', '60 min'];
+/** Skalierung der IBD-Kurven (GAN Tab. 7-10) */
+export const IBP_SCALES = ['Auto', '0 - 30', '0 - 60', '0 - 120', '0 - 180', '0 - 300', '-10 - 10', '-20 - 20', '-30 - 30', '-40 - 40', '-50 - 50'];
 export const DIALOGS: DialogDef[] = [
   {
     id: 'Alarme.Grenzen', title: 'Alarme - Grenzen', layout: 'limits', source: 'GAN Bild 7-17 (S. 174), Tab. 7-13',
@@ -152,7 +156,7 @@ export const DIALOGS: DialogDef[] = [
     id: 'NIBD.Einstellungen', title: 'NIBD - Einstellungen', source: 'GAN Bild 7-31 (S. 195)',
     tabs: [{
       label: 'Einst.', groups: [
-        { title: 'Automatisch', locked: true, col: 0, fields: [num('interval', 'Intervall', 1, 60, 1, 5, 'min'), chk('active', 'Aktiv', false)] },
+        { title: 'Automatisch', locked: true, col: 0, fields: [en('interval', 'Intervall', NIBD_INTERVALS, '5 min'), chk('active', 'Aktiv', false)] },
         { title: 'Anfangsmodus', col: 0, fields: [en('patient', 'Patient', ['Erw.', 'Kind', 'Neonat'], 'Erw.')] },
         { title: 'Initialdruck', locked: true, col: 1, fields: [num('erw', 'Erw.', 120, 280, 10, 160, 'mmHg'), num('kind', 'Kind', 80, 170, 10, 120, 'mmHg'), num('neo', 'Neonat', 60, 140, 10, 90, 'mmHg')] },
         { title: 'RMT', col: 1, fields: [chk('rmt', 'Aktiv', true)] },
@@ -164,7 +168,7 @@ export const DIALOGS: DialogDef[] = [
     tabs: [{
       label: 'Einst.', groups: [
         { title: 'Allgemein', col: 0, fields: [en('speed', 'Geschw.', SPEED_ECG, '12,5 mm/s')] },
-        ...[1, 2, 3, 4].map((i) => ({ title: `P${i}-Kurve`, col: i <= 2 ? 1 : 2, fields: [en(`scale${i}`, 'Skala', ['Auto', '0 - 50', '0 - 100', '0 - 200', '0 - 300'], 'Auto'), chk(`auto${i}`, 'Auto Kurve', true)] })),
+        ...[1, 2, 3, 4].map((i) => ({ title: `P${i}-Kurve`, col: i <= 2 ? 1 : 2, fields: [en(`scale${i}`, 'Skala', IBP_SCALES, 'Auto'), chk(`auto${i}`, 'Auto Kurve', true)] })),
       ],
     }],
   },

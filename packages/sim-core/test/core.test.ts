@@ -212,10 +212,10 @@ describe('Menüs (GAN S. 50–53)', () => {
     rot(sim, 1, 7200);
     expect(d.s.overlay).toMatchObject({ idx: 0 });
     press(sim, 'SK7', 7300); d.s.overlay = null;
-    rot(sim, 1, 7400); press(sim, 'ENC', 7500); // Kontextmenü HF (3 Zeilen)
+    rot(sim, 1, 7400); press(sim, 'ENC', 7500); // Kontextmenü HF (4 Zeilen: HF, Alarm AUS, VT/VF-Alarm AUS, Auto. Grenzen)
     expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 0 });
     rot(sim, -1, 7600);
-    expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 2 });
+    expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 3 });
     rot(sim, 1, 7700);
     expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 0 });
   });
@@ -695,7 +695,10 @@ describe('CO2-Apnoe', () => {
     run(sim, 7000, 15000, 100);
     expect(sim.device.alarms.list().some((a) => a.key === 'APNOE')).toBe(false);
     sim.device.physio.set({ cpr: false }, 15);
-    run(sim, 15000, 20000, 100);
+    // erst nach 20 s ohne Atemzug (ANNAHME, übliche Kapnometer)
+    run(sim, 15000, 33000, 100);
+    expect(sim.device.alarms.list().some((a) => a.key === 'APNOE')).toBe(false);
+    run(sim, 33000, 37000, 100);
     expect(sim.device.alarms.list().some((a) => a.key === 'APNOE')).toBe(true);
   });
 });

@@ -207,6 +207,14 @@ export class ScreenRenderer {
    * Große Ziffern: DejaVu Sans Condensed Bold, schmal und hoch (gemessen S. 52: „60“ = 33 × 28 px).
    * digitH = Ziffernhöhe in px, xScale = horizontale Stauchung.
    */
+  /** große Ziffern rechtsbündig in [xLeft, xRight]; zu breite Werte (z. B. „199/105“) werden schmaler gezeichnet,
+   *  damit sie Beschriftung und Einheit nicht überdecken */
+  private bigFit(s: string, xLeft: number, xRight: number, yMid: number, color: string, digitH = 28, xScale = 0.82) {
+    const c = this.ctx;
+    c.font = `bold ${Math.round(digitH / 0.729)}px DVC`;
+    const w = c.measureText(s).width;
+    this.big(s, xRight, yMid, color, digitH, Math.min(xScale, (xRight - xLeft) / Math.max(1, w)));
+  }
   private big(s: string, xRight: number, yMid: number, color: string, digitH = 28, xScale = 0.82) {
     const c = this.ctx;
     c.save();
@@ -766,7 +774,8 @@ export class ScreenRenderer {
     if (id === 'CPR') this.t('100', x + w - 4, y + 39, col, F.limit, 'right'); // Zielfrequenz (Foto Mattsee), kein Alarm
     else if (off) this.glyphBell(x + w - 12, y + 9, 11, col, true);
     else this.t('△', x + w - 12, y + 9, col, 'bold 14px DV', 'center');
-    if (lim && !id.startsWith('NIBD')) {
+    // NIBD und IBD: nur das Alarmsymbol, keine Grenzwerte im Feld (GAN Bild 6-37)
+    if (lim && !id.startsWith('NIBD') && !ibpChannel(id)) {
       const fmt = (v: number | null) => (v === null ? '--' : id.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v));
       this.t(fmt(lim.high), x + w - 4, y + 24, col, F.limit, 'right');
       this.t(fmt(lim.low), x + w - 4, y + 39, col, F.limit, 'right');
@@ -775,15 +784,16 @@ export class ScreenRenderer {
     if (ibpCh) {
       if (v.text === 'NON CAL') this.t('NON CAL', x + w / 2 + 10, y + 26, col, 'bold 13px DV', 'center');
       else {
-        this.big(v.text, x + w - 22, y + 14, col, 15, 0.8);
-        if (v.sub) this.big(v.sub, x + w - 38, y + 33, col, 15, 0.8);
+        this.bigFit(v.text, x + 44, x + w - 20, y + 14, col, 15, 0.8);
+        if (v.sub) this.bigFit(v.sub, x + 36, x + w - 38, y + 33, col, 15, 0.8);
       }
       return;
     }
     if (id === 'NIBD') {
       const n = d.monitor.nibd;
-      this.big(v.text, x + 99, y + 14, col, 15, 0.8);
-      if (v.sub) this.big(v.sub, x + 76, y + 33, col, 15, 0.8);
+      // Wert rechts neben „NIBD“ (bis vor das Alarmsymbol), MAD rechts neben „mmHg“ und links der Sterne
+      this.bigFit(v.text, x + 40, x + w - 19, y + 14, col, 15, 0.8);
+      if (v.sub) this.bigFit(v.sub, x + 36, x + 78, y + 33, col, 15, 0.8);
       if (v.stars !== undefined && n.phase === 'idle') this.t('★★★'.slice(0, v.stars) + '☆☆☆'.slice(0, 3 - v.stars), x + 81, y + 34, col, '12px DV');
       if (n.auto && n.nextAt !== null) {
         const rem = Math.max(0, Math.round(n.nextAt - tMs / 1000));
@@ -811,13 +821,16 @@ export class ScreenRenderer {
     if (id === 'CPR') return { label: 'CPR', f: (t) => { const v = mon.cprDepth(t); return v === null ? null : -v; }, min: -6.75, max: 0, mmPerS: speed('EKG.Einstellungen.speed'), color: 'cpr', ecg: false, depth: [5, 6] };
     const ibpCh = ibpChannel(id);
     if (ibpCh) {
-      // Skala: fest aus IBD-Einstellungen oder „Auto“ nach dem Messwert (ANNAHME: obere Grenze ≈ 1,5 × systolisch,
-      // auf 10 mmHg gerundet; Markierung bei der halben Skala wie in GAN Bild 6-37: 118/79 → 0–180, Marke 90)
+      // Skala aus den IBD-Einstellungen (GAN Tab. 7-10). „Auto“ wählt den kleinsten positiven Bereich mit ≥ 30 %
+      // Reserve über dem systolischen Wert (ANNAHME; passt zu GAN Bild 6-37: 118/79 → 0–180, Marke 90)
       const sc = String(d.cfg.get(`IBD.Einstellungen.scale${ibpCh}`));
       const v = mon.measured.ibp[ibpCh - 1];
-      const top = sc === 'Auto' ? Math.max(20, Math.ceil(((v?.sys ?? 120) * 1.5) / 10) * 10) : Number(sc.split(' - ')[1]) || 200;
+      const [lo, hi] = sc === 'Auto'
+        ? [0, [30, 60, 120, 180, 300].find((x) => x >= (v?.sys ?? 120) * 1.3) ?? 300]
+        : sc.split(' - ').map(Number);
+      const top = hi || 180;
       const label = `${id} (${d.ibpLabels[ibpCh - 1]})`;
-      return { label, f: (t) => mon.ibp(ibpCh, t), min: 0, max: top * 1.05, mmPerS: speed('IBD.Einstellungen.speed'), color: d.ibpLabels[ibpCh - 1] === 'ICP' ? 'icp' : 'ibp', ecg: false, scale: [0, top / 2], noncal: mon.ibpStatus(ibpCh) === 'noncal' || mon.ibpStatus(ibpCh) === 'cal' };
+      return { label, f: (t) => mon.ibp(ibpCh, t), min: (lo || 0) * 1.05, max: top * 1.05, mmPerS: speed('IBD.Einstellungen.speed'), color: d.ibpLabels[ibpCh - 1] === 'ICP' ? 'icp' : 'ibp', ecg: false, scale: [0, top / 2], noncal: mon.ibpStatus(ibpCh) === 'noncal' || mon.ibpStatus(ibpCh) === 'cal' };
     }
     if (id === 'Pleth') {
       // Talpunkte der Pulskurve auf die strichlierte Grundlinie legen: tiefster Wert der letzten 1,5 s abziehen

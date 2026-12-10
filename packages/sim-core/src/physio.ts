@@ -11,7 +11,7 @@
  * (VALIDATION_MATRIX PHY-001…004). Für das Training werden die Rhythmen von RS/NFS/Arzt freigegeben.
  */
 
-import { leadArtifact, cprWave, vnoise, type ArtifactInput } from './artifacts';
+import { leadArtifact, cprWave, cprCompression, vnoise, type ArtifactInput } from './artifacts';
 
 export type RhythmId =
   | 'SR' | 'SB' | 'ST' | 'AF' | 'AFL' | 'SVT' | 'AVB1' | 'AVB2W' | 'AVB2M' | 'AVB3'
@@ -484,7 +484,7 @@ export class Physiology {
       v += x < 0 ? 0 : rise * fall;
     }
     // Thoraxkompressionen erzeugen pulsatile Volumenschwankungen im Finger (Kompressionsfrequenz)
-    if (s.cpr) v += 0.5 * Math.max(0, cprWave(t, s.cprRate) + 0.229);
+    if (s.cpr) v += 0.5 * cprCompression(t, s.cprRate);
     // Fingerbewegung: unregelmäßige, große Schwankungen der Lichtabsorption (venöses Blut, Sensorverschiebung)
     if (s.motionArtifact > 0) v += s.motionArtifact * (0.55 * vnoise(t, 1.4, 301) + 0.3 * vnoise(t, 4.5, 302));
     return v;
@@ -513,7 +513,7 @@ export class Physiology {
   art(t: number): number {
     const s = this.state;
     if (this.circulation()) return s.dia + (s.sys - s.dia) * this.arterialPulse(t);
-    return FILLING_MMHG + (s.cpr ? 65 * Math.max(0, cprWave(t, s.cprRate) + 0.229) : 0);
+    return FILLING_MMHG + (s.cpr ? 65 * cprCompression(t, s.cprRate) : 0);
   }
 
   /** Zentraler Venendruck in mmHg: a-Welle (Vorhofkontraktion; fehlt bei Vorhofflimmern, „Kanonen-a-Welle“ bei
@@ -521,7 +521,7 @@ export class Physiology {
    *  y-Senke; Abfall bei Spontaninspiration. */
   cvp(t: number): number {
     const s = this.state;
-    if (!this.circulation()) return Math.max(s.cvp, FILLING_MMHG) + (s.cpr ? 45 * Math.max(0, cprWave(t, s.cprRate) + 0.229) : 0);
+    if (!this.circulation()) return Math.max(s.cvp, FILLING_MMHG) + (s.cpr ? 45 * cprCompression(t, s.cprRate) : 0);
     let v = s.cvp;
     for (const b of this.beatsBetween(t - 1.2, t + 0.3)) {
       const pT = b.kind === 'Pblocked' ? b.t : b.pr ? b.t - b.pr : null;
@@ -603,10 +603,17 @@ export class Physiology {
     const s = this.state;
     if (perfusingOnly && !this.circulation()) return 0;
     if (s.rhythm === 'VF') return Math.round(4.8 * 60 * 0.85); // Flimmerwellen-Zählung
-    const bs = this.beatsBetween(t - windowS, t).filter((b) => b.kind !== 'Pblocked' && (!perfusingOnly || b.perfusing));
-    if (bs.length < 2) return bs.length === 0 ? 0 : null;
-    const span = bs[bs.length - 1].t - bs[0].t;
-    return span > 0 ? Math.round(((bs.length - 1) / span) * 60) : null;
+    // GAN Anhang (Tab. A-19): arithmetisches Mittel von 6 ausgewählten R-R-Intervallen aus den letzten 9 Schlägen –
+    // ANNAHME „ausgewählt“: längstes und kürzestes der 8 Intervalle werden verworfen
+    const bs = this.beatsBetween(t - Math.max(windowS, 30), t).filter((b) => b.kind !== 'Pblocked' && (!perfusingOnly || b.perfusing)).slice(-9);
+    if (bs.length === 0) return 0;
+    const rr = bs.slice(1).map((b, i) => b.t - bs[i].t).filter((x) => x > 0);
+    if (rr.length === 0) return t - bs[0].t > windowS ? 0 : null;
+    const sel = rr.length >= 8 ? [...rr].sort((a, b) => a - b).slice(1, -1) : rr;
+    const mean = sel.reduce((a, b) => a + b, 0) / sel.length;
+    // kein Schlag mehr seit deutlich mehr als einem Intervall: Asystolie bzw. Pause → 0
+    if (t - bs[bs.length - 1].t > Math.max(4, 1.6 * mean)) return 0;
+    return Math.round(60 / mean);
   }
 
   /** Letzte R-Zacke im Zeitfenster (für QRS-Ton/Herzsymbol/QRS-Marke). */

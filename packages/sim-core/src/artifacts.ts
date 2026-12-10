@@ -107,6 +107,16 @@ const lp2 = (f: number, bw: number) => 1 / Math.sqrt(1 + (f / bw) ** 4);
 
 /** Thoraxkompression: Druckphase (≈ 50 %) als Halbwelle, Entlastung mit leichtem Unterschwinger; Amplitude schwankt
  *  von Kompression zu Kompression (verschiedene Helfer-Kraft) – mittelwertfrei. */
+/** Kompression 0..1 (Halbsinus, 50 % Tastgrad, vollständige Entlastung), Stärke je Kompression 0,85–1 – gemeinsame
+ *  Grundlage für Tiefenkurve, Druck- und Plethschwankungen, damit alle Kurven synchron laufen */
+export function cprCompression(t: number, ratePerMin: number): number {
+  const f = (t * ratePerMin) / 60 % 1;
+  return f < 0.5 ? cprStrength(t, ratePerMin) * Math.sin((Math.PI * f) / 0.5) : 0;
+}
+/** Stärke der laufenden Kompression 0,7–1,0 (wie in cprWave) */
+export function cprStrength(t: number, ratePerMin: number): number {
+  return 0.85 + 0.15 * h(Math.floor((t * ratePerMin) / 60), 7);
+}
 export function cprWave(t: number, ratePerMin: number): number {
   const ph = (t * ratePerMin) / 60;
   const k = Math.floor(ph);

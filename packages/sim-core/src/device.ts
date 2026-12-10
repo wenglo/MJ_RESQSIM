@@ -7,7 +7,7 @@
  * Zeiten: ms (Gerät), Physiologie arbeitet in s.
  */
 import { AlarmEngine, AlarmRecord, LimitKey, ALARM_CATALOG } from './alarms';
-import { ConfigStore, DIALOGS, dialogById, EVENTS_PRESET, LIMIT_RANGES, VIEW_DEFI, VIEW_PACER, VIEWS, ViewDef } from './config';
+import { ConfigStore, DIALOGS, dialogById, EVENTS_PRESET, IBP_SCALES, LIMIT_RANGES, VIEW_DEFI, VIEW_PACER, VIEWS, ViewDef } from './config';
 import { EventLog } from './events';
 import type { Lead } from './physio';
 import type { RekgTruth } from './rekgAnalysis';
@@ -162,14 +162,12 @@ export interface FocusItem { kind: 'param' | 'curve'; id: string }
 
 /** Inhalt der Kontextmenüs (GAN Bild 4-15/4-16; S. 51) */
 /** Zeilenarten der Parameter-/Kurvenkontextmenüs (GAN S. 51–52, Foto Mattsee) */
-export type CtxRowKind = 'signal' | 'lead' | 'speed' | 'amp' | 'scale' | 'f20' | 'autoCurve' | 'alarm' | 'autoLimits' | 'swToggle' | 'swReset' | 'ibpLabel' | 'ibpCal';
+export type CtxRowKind = 'signal' | 'lead' | 'speed' | 'amp' | 'scale' | 'f20' | 'autoCurve' | 'alarm' | 'autoLimits' | 'swToggle' | 'swReset' | 'ibpLabel' | 'ibpCal' | 'vtvf';
 export interface CtxRow { label: string; kind: CtxRowKind; /** mit dem Drehrad veränderbar (Symbol ⊙) */ editable: boolean }
 /** Signalarten einer Kurve (erste Zeile des Kurvenkontextmenüs) */
 export const CURVE_SIGNALS = ['EKG', 'Pleth', 'CO2', 'CPR', 'P1', 'P2', 'P3', 'P4'] as const;
 /** IBD: Beschriftung des Messorts (GAN S. 152) */
 export const IBP_LABELS = ['IBD', 'AP', 'VP', 'ICP'] as const;
-/** Skalierung der IBD-Kurven (GAN Bild 7-15) */
-export const IBP_SCALES = ['Auto', '0 - 50', '0 - 100', '0 - 200', '0 - 300'];
 export const ibpChannel = (id: string) => (/^P[1-4]$/.test(id) ? Number(id[1]) : null);
 /** EKG-Ableitungen (GAN S. 108–114): Auto II/DE, Extremitäten, DE über Therapieelektroden, Brustwand (6-pol.) */
 export const ECG_LEADS = ['II/DE', 'I', 'II', 'III', 'aVR', 'aVL', 'aVF', '-aVR', 'DE', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'] as const;
@@ -192,7 +190,10 @@ export function ctxRows(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngine
   if (target.kind === 'param') {
     const lk = paramLimitKey(target.id === 'MAD' ? 'NIBD' : target.id);
     const on = lk ? alarms.limits[lk].on : true;
-    return [r(target.id, 'signal', true), r(on ? 'Alarm AUS' : 'Alarm EIN', 'alarm'), r('Auto.  Grenzen', 'autoLimits')];
+    const rows = [r(target.id, 'signal', true), r(on ? 'Alarm AUS' : 'Alarm EIN', 'alarm'), r('Auto.  Grenzen', 'autoLimits')];
+    // HF: VT/VF-Alarm im Parameterkontextmenü ein-/ausschalten (GAN S. 114; Position der Zeile ANNAHME)
+    if (target.id === 'HF') rows.splice(2, 0, r(cfg.get('Alarme.Einstellungen.vtvf') ? 'VT/VF-Alarm AUS' : 'VT/VF-Alarm EIN', 'vtvf'));
+    return rows;
   }
   if (target.id === 'Pleth') return [r('Pleth', 'signal', true), r(String(cfg.get('Oximetrie.Einstellungen.speed')), 'speed', true), r(cfg.get('Oximetrie.Einstellungen.autoCurve') ? 'Auto Kurve Aus' : 'Auto Kurve Ein', 'autoCurve')];
   if (target.id === 'CPR') return [r('CPR', 'signal', true)];
@@ -322,6 +323,8 @@ export class Device {
     this.alarms.reset();
     this.monitor.reset();
     this.ibpLabels = ['IBD', 'IBD', 'IBD', 'IBD'];
+    this.autoValid = {};
+    this.autoPending.clear();
     this.views = VIEWS.map((v) => ({ ...v, curves: [...v.curves], params: [...v.params] }));
     this.viewDefi = { ...VIEW_DEFI, curves: [...VIEW_DEFI.curves], params: [...VIEW_DEFI.params] };
     this.viewPacer = { ...VIEW_PACER, curves: [...VIEW_PACER.curves], params: [...VIEW_PACER.params] };
@@ -418,6 +421,7 @@ export class Device {
     }
     this.syncEcgFilter();
     this.monitor.tick(ts);
+    this.autoCurves(ts, t);
     this.tickPrinter(t);
     this.tickDefi(t);
     this.tickPacer(t);
@@ -432,6 +436,53 @@ export class Device {
     this.monitor.filter = { lp: hz('EKG.Einstellungen.lp', 25), f20: !!this.cfg.get('EKG.Einstellungen.f20'), dlp: hz('EKG.Einstellungen.dlp', 150), mainsHz: hz('System.Einstellungen.mains', 50) };
   }
 
+  /** Auto Kurve: Anschlusszustand beim letzten Tick und vorgemerkte Kurven (Sensor angeschlossen, Signal noch nicht gültig) */
+  private autoValid: Record<string, boolean> = {};
+  private autoPending = new Set<string>();
+  /** Liefert die Kurve gerade ein Signal? */
+  curveHasSignal(id: string, ts: number): boolean {
+    const m = this.monitor;
+    const ch = ibpChannel(id);
+    if (ch) return m.ibpStatus(ch) === 'ok';
+    if (id === 'Pleth') return m.pleth(ts) !== null;
+    if (id === 'CO2') return m.measured.etco2 !== null;
+    if (id === 'CPR') return m.cprRate() !== null;
+    return m.leadAvailable(id === 'II/DE' ? m.autoLead() : (id as Lead));
+  }
+  /** Auto Kurve (GAN S. 168–171): Nach dem Anschließen eines Sensors im Betrieb erscheint die Kurve, sobald gültige
+   *  Werte gemessen werden (Pleth, CO2) bzw. der Druckkanal kalibriert ist (IBD; nicht bei negativer Skala). Beim
+   *  Einschalten bereits angeschlossene Sensoren ändern die konfigurierte Ansicht nicht (ANNAHME).
+   *  ANNAHME Position: ersetzt die erste Kurve ohne Signal, sonst wird sie angehängt (höchstens 4 Kurven). */
+  private autoCurves(ts: number, t: number) {
+    const m = this.monitor;
+    const cand: [string, string, boolean, boolean][] = [
+      ['Pleth', 'Oximetrie.Einstellungen.autoCurve', m.sensors.spo2, m.measured.spo2 !== null],
+      ['CO2', 'CO2.Einstellungen.autoCurve', m.sensors.co2, m.measured.etco2 !== null],
+      // IBD: „angeschlossen“ = kalibriert (Kurve erscheint nach der Kalibrierung, GAN S. 171)
+      ...[1, 2, 3, 4].map((ch): [string, string, boolean, boolean] => {
+        const ok = m.ibpStatus(ch) === 'ok';
+        return [`P${ch}`, `IBD.Einstellungen.auto${ch}`, ok, ok && !String(this.cfg.get(`IBD.Einstellungen.scale${ch}`)).startsWith('-')];
+      }),
+    ];
+    for (const [id, key, connected, valid] of cand) {
+      const was = this.autoValid[id];
+      this.autoValid[id] = connected;
+      if (was === false && connected) this.autoPending.add(id);
+      if (!connected) this.autoPending.delete(id);
+      if (!this.autoPending.has(id) || !valid) continue;
+      this.autoPending.delete(id);
+      if (!this.cfg.get(key) || this.s.mode !== 'monitor') continue;
+      const v = this.view();
+      if (v.curves.includes(id)) continue;
+      const curves = [...v.curves];
+      const free = curves.findIndex((c) => c !== id && !this.curveHasSignal(c, ts));
+      if (free >= 0) curves[free] = id;
+      else if (curves.length < 4) curves.push(id);
+      else continue;
+      this.applyView({ ...v, curves });
+      this.log.add(t, 'view.autoCurve', { curve: id });
+    }
+  }
   /** „Alarm AUS“ eines Vitalparameters wird automatisch wieder aktiviert, wenn dessen Parameterfeld aus der
    *  aktuellen Anzeige entfernt wird (GAN S. 174) */
   private reEnableHiddenAlarms(t: number) {
@@ -459,7 +510,9 @@ export class Device {
       apnea: p.rr === 0 && !p.cpr, // während der Reanimation atmet der Patient nicht selbst: kein CO2-Apnoe-Alarm
       system: this.moduleAlarms().map((a) => ({ key: a.key, text: a.text, short: a.short, prio: a.priority })),
       ibp: m.measured.ibp,
-      tech: { ...m.techState(), pacerNoEcg: this.s.pacer.on && this.s.pacer.mode === 'DEMAND' && this.s.pacer.intensityMa > 0 && !m.leadAvailable('II') },
+      // „Kein EKG-Kabel (Schrittm.)“: DEMAND braucht das EKG des 4-pol. Kabels – fehlt das Kabel oder liefert es keine
+      // Extremitätenableitung (alle Elektroden lose), stimuliert der Schrittmacher starr
+      tech: { ...m.techState(), pacerNoEcg: this.s.pacer.on && this.s.pacer.mode === 'DEMAND' && this.s.pacer.intensityMa > 0 && !(['I', 'II', 'III'] as Lead[]).some((l) => m.leadAvailable(l)) },
     });
     const top = this.alarms.topActive();
     if (top && !this.cfg.get('Alarme.Einstellungen.covert')) {
@@ -531,7 +584,7 @@ export class Device {
     this.s.defi.energyIdx = idxOfEnergy(Number(this.cfg.get('Defi.Einstellungen.manErw')) || 200);
     this.monitor.nibd.mode = String(this.cfg.get('NIBD.Einstellungen.patient')) as NibdMode;
     this.monitor.nibd.initial = NIBD_INITIAL[this.monitor.nibd.mode].def;
-    this.monitor.nibd.intervalMin = Number(this.cfg.get('NIBD.Einstellungen.interval'));
+    this.monitor.nibd.intervalMin = parseInt(String(this.cfg.get('NIBD.Einstellungen.interval'))) || 5;
     const st = this.clockDate(t);
     const p2 = (n: number) => String(n).padStart(2, '0');
     const id = `${st.getFullYear()}${p2(st.getMonth() + 1)}${p2(st.getDate())}${p2(st.getHours())}${p2(st.getMinutes())}${p2(st.getSeconds())}`;
@@ -1072,7 +1125,7 @@ export class Device {
   private applyConfig() {
     const c = String(this.cfg.get('System.Einstellungen.colors'));
     if (c === 'Standard' || c === 'Invertiert' || c === 'Nacht') this.s.colors = c;
-    this.monitor.nibd.intervalMin = Number(this.cfg.get('NIBD.Einstellungen.interval'));
+    this.monitor.nibd.intervalMin = parseInt(String(this.cfg.get('NIBD.Einstellungen.interval'))) || 5;
   }
 
   // ════════════════════ Kontextmenüs ════════════════════
@@ -1112,6 +1165,12 @@ export class Device {
       }
       case 'autoLimits': this.alarms.autoLimits(this.monitor.measured); this.msg(t, 'Alarmgrenzen gesetzt'); break;
       case 'ibpCal': this.ibpCalibrate(Number(target.id[1]), t); break;
+      case 'vtvf': {
+        const on = !this.cfg.get('Alarme.Einstellungen.vtvf');
+        this.cfg.set('Alarme.Einstellungen.vtvf', on);
+        this.log.add(t, 'alarm.vtvf', { on });
+        break;
+      }
       case 'f20': this.cfg.set('EKG.Einstellungen.f20', !this.cfg.get('EKG.Einstellungen.f20')); break;
       case 'autoCurve': this.cfg.set('Oximetrie.Einstellungen.autoCurve', !this.cfg.get('Oximetrie.Einstellungen.autoCurve')); break;
     }

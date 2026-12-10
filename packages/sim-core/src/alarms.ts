@@ -94,7 +94,8 @@ const PHYSIO: Record<LimitKey, { prio: Priority; fmt: (op: string, v: number) =>
 
 /** Maximale Alarmverzögerung (GAN S. 309): 5 s physiologisch (EKG, SpO2, NIBD, CO2), 30 s Temperatur und Pi,
  *  30 s lose Elektroden */
-export const ALARM_DELAY_S = { physio: 5, electrodes: 30, temperature: 30, perfusion: 30 };
+/** apnea: ANNAHME – GAN nennt keine Zeit; übliche Kapnometer melden nach 20 s ohne Atemzug */
+export const ALARM_DELAY_S = { physio: 5, electrodes: 30, temperature: 30, perfusion: 30, apnea: 20 };
 
 /** Akustik laut GAN Tab. A-12 */
 export const ALARM_SOUND: Record<Priority | 'reminder', { pulses: number; ms: number; gapMs: number; freqs: number[]; repeatS: number | null }> = {
@@ -132,6 +133,7 @@ export interface TechState {
   /** lose Elektroden des angeschlossenen EKG-Kabels (nur relevante: Extremität bzw. V bei 6-pol. Kabel) */
   electrodesOff: string[];
   /** Kabel/Sensor war angeschlossen und ist jetzt gelöst */
+  oxiLost: boolean; co2Lost: boolean;
   ecg4Lost: boolean; ecg6Lost: boolean; cprLost: boolean; tempLost: (1 | 2)[];
   spo2LowPerf: boolean;
   spo2Interference: boolean;
@@ -146,7 +148,7 @@ export interface TechState {
   /** Nullkalibrierung fehlgeschlagen */
   ibpCalError: boolean;
 }
-export const NO_TECH: TechState = { electrodesOff: [], ecg4Lost: false, ecg6Lost: false, cprLost: false, tempLost: [], spo2LowPerf: false, spo2Interference: false, nibdError: null, pacerNoEcg: false, ibpLost: [], ibpNoCable: [], ibpCalError: false };
+export const NO_TECH: TechState = { oxiLost: false, co2Lost: false, electrodesOff: [], ecg4Lost: false, ecg6Lost: false, cprLost: false, tempLost: [], spo2LowPerf: false, spo2Interference: false, nibdError: null, pacerNoEcg: false, ibpLost: [], ibpNoCable: [], ibpCalError: false };
 
 type Cond = { key: string; text: string; prio: Priority; type: AlarmType; delay: number; sticky?: boolean; short?: string };
 /** Bedingung aus dem Katalog; `x` ersetzt „[X]“ */
@@ -217,7 +219,7 @@ export class AlarmEngine {
       check('T2', m.t2);
       (i.ibp ?? []).forEach((v, k) => { check(`P${k + 1}sys` as LimitKey, v?.sys ?? null); check(`P${k + 1}dia` as LimitKey, v?.dia ?? null); });
       if (this.vtvfAlarm && i.vtvf) conds.push(catalogCond('VTVF', ALARM_DELAY_S.physio));
-      if (i.apnea && i.sensors.co2) conds.push(catalogCond('APNOE', 0));
+      if (i.apnea && i.sensors.co2) conds.push(catalogCond('APNOE', ALARM_DELAY_S.apnea));
     }
     // technische Patientenalarme / Systemalarme (auch im Defi-Modus), Texte und Prioritäten GAN Tab. 11-1
     const s = i.sensors;
@@ -228,10 +230,11 @@ export class AlarmEngine {
     else if (off.length > 1) conds.push(catalogCond('ELEKTRN', ALARM_DELAY_S.electrodes));
     if (x.ecg4Lost) conds.push(catalogCond('ECG4', ALARM_DELAY_S.physio));
     if (x.ecg6Lost) conds.push(catalogCond('ECG6', ALARM_DELAY_S.physio));
-    if (!s.spo2) conds.push(catalogCond('OXI', ALARM_DELAY_S.physio));
+    // „… Sensor lose“: Sensor hat sich gelöst – nur nach vorherigem Anschluss (GAN Tab. 11-1)
+    if (x.oxiLost) conds.push(catalogCond('OXI', ALARM_DELAY_S.physio));
     if (x.spo2Interference) conds.push(catalogCond('OXIINT', ALARM_DELAY_S.physio));
     else if (x.spo2LowPerf) conds.push(catalogCond('OXIPERF', ALARM_DELAY_S.perfusion));
-    if (!s.co2) conds.push(catalogCond('CO2SEN', ALARM_DELAY_S.physio));
+    if (x.co2Lost) conds.push(catalogCond('CO2SEN', ALARM_DELAY_S.physio));
     for (const k of x.tempLost) conds.push(catalogCond('TSEN', ALARM_DELAY_S.temperature, String(k), `TSEN${k}`));
     if (x.cprLost) conds.push(catalogCond('CPRSEN', 0));
     if (x.pacerNoEcg) conds.push(catalogCond('PACERECG', 0));
@@ -307,7 +310,8 @@ export class AlarmEngine {
     return PHYSIO[k].prio;
   }
   violated(k: LimitKey): boolean {
-    return [...this.pending.keys()].some((p) => p.startsWith(k + '<') || p.startsWith(k + '>')) && this.history.some((h) => h.key.startsWith(k) && h.active);
+    // exakte Schlüssel: „CO2“ darf nicht „CO2SEN“ (Sensor lose) treffen
+    return this.history.some((h) => h.active && (h.key === `${k}<` || h.key === `${k}>`));
   }
 
   /** Auto. Grenzen: aus aktuellem Messwert (GAN S. 175) – Faktoren sind ANNAHME, Tabelle S. 175 auswerten */
