@@ -177,8 +177,9 @@ async function restart(what: 'media' | 'tunnel') {
     setTimeout(() => sysMsg.replaceChildren(), 6000);
   } catch (e) { sysMsg.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
 }
-const tool = (ok: boolean, name: string, extra: (Node | string)[] = []) =>
-  h('div', { class: 'cam' }, h('i', { class: `dot ${ok ? 'ok' : 'bad'}` }), h('div', { class: 'meta' }, h('b', {}, name), ...extra));
+/** ok: grün, false: rot, 'off': grau (absichtlich aus), 'wait': gelb */
+const tool = (ok: boolean | 'off' | 'wait', name: string, extra: (Node | string)[] = []) =>
+  h('div', { class: 'cam' }, h('i', { class: `dot ${ok === 'off' ? '' : ok === 'wait' ? 'wait' : ok ? 'ok' : 'bad'}` }), h('div', { class: 'meta' }, h('b', {}, name), ...extra));
 
 async function tunnelOnOff(start: boolean) {
   if (!start && !confirm('Tunnel stoppen? Alle, die über die öffentliche Adresse verbunden sind, verlieren die Verbindung.')) return;
@@ -204,7 +205,7 @@ function renderSystem() {
         ? `läuft seit ${fmtSince(s.media.started_ms)}${s.media.restarts ? ` · ${s.media.restarts}× neu gestartet` : ''}` : 'startet …')]),
     ...(s.media.available ? [h('div', { class: 'row indent' }, btn('↻ Medienserver neu starten', () => void restart('media'), 'btn small'))] : []),
     tool(s.tools.ffmpeg, 'ffmpeg', [h('small', {}, s.tools.ffmpeg ? 'Aufnahme, Export, Testbild, Mikrofone' : 'fehlt – keine Aufnahme möglich')]),
-    tool(!!s.tunnel.url, 'Cloudflare-Tunnel', [h('small', {}, !s.tools.cloudflared ? 'cloudflared nicht installiert'
+    tool(s.tunnel.url ? true : s.tunnel.enabled === false ? 'off' : s.tunnel.error ? false : 'wait', 'Cloudflare-Tunnel', [h('small', {}, !s.tools.cloudflared ? 'cloudflared nicht installiert'
       : s.tunnel.enabled === false ? 'aus – nur lokales Netz' : s.tunnel.url ? `online${s.tunnel.restarts ? ` · ${s.tunnel.restarts}× neu verbunden` : ''}`
       : s.tunnel.error ?? 'startet …')]),
     ...(s.tools.cloudflared ? [h('div', { class: 'row indent' },
