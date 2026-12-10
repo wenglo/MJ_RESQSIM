@@ -1110,10 +1110,12 @@ export class Device {
       if (label === 'Filter') s.rekg.filter = !s.rekg.filter;
       if (label === 'Abbr.') s.panel = null;
       if (label === 'Start') {
-        if (!this.monitor.sensors.ecg6) return this.msg(t, '6-pol. Kabel prüf.');
+        // 4-pol. Kabel genügt für die 6 Extremitätenableitungen (I, II, III, aVR, aVL, aVF); mit 6-pol. Ergänzung 12 Kanäle
+        if (!this.monitor.leadAvailable('II')) return this.msg(t, 'EKG-Kabel prüf.');
+        const twelve = this.monitor.leadAvailable('V1');
         s.rekg.state = 'acquiring';
-        this.log.add(t, 'rekg.start');
-        this.later(t + 10_000, () => { s.rekg.state = 'done'; this.print(t + 10_000, 'R-EKG', '12-Kanal, 2x6, 50 mm/s'); this.msg(t + 10_000, 'R-EKG vermessen'); s.panel = null; s.rekg.state = 'preview'; });
+        this.log.add(t, 'rekg.start', { leads: twelve ? 12 : 6 });
+        this.later(t + 10_000, () => { s.rekg.state = 'done'; this.print(t + 10_000, 'R-EKG', twelve ? '12-Kanal, 2x6, 50 mm/s' : '6-Kanal, 1x6, 50 mm/s'); this.msg(t + 10_000, 'R-EKG vermessen'); s.panel = null; s.rekg.state = 'preview'; });
       }
       return;
     }

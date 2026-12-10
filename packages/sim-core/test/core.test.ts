@@ -745,3 +745,21 @@ describe('Energie Manuell bleibt für die Sitzung', () => {
     expect(sim.device.s.defi.energyByWheel).toBe(false);
   });
 });
+
+describe('R-EKG', () => {
+  const start = (ecg6: boolean) => {
+    const sim = on();
+    sim.device.monitor.setSensors({ ecg6 }, 7);
+    press(sim, 'SK5', 7000); // R-EKG
+    expect(sim.device.s.panel).toBe('rekg');
+    press(sim, 'SK6', 7200); // Start
+    run(sim, 7300, 17500, 100);
+    return sim.device.s.printer.jobs[0];
+  };
+  it('mit 4-pol. Kabel: 6 Extremitätenableitungen', () => {
+    expect(start(false)).toMatchObject({ kind: 'R-EKG', detail: 'SIMULATION · 6-Kanal, 1x6, 50 mm/s' });
+  });
+  it('mit 6-pol. Ergänzungskabel: 12 Kanäle', () => {
+    expect(start(true)).toMatchObject({ kind: 'R-EKG', detail: 'SIMULATION · 12-Kanal, 2x6, 50 mm/s' });
+  });
+});

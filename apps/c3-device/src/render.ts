@@ -1028,18 +1028,21 @@ export class ScreenRenderer {
 
   // ─────────── R-EKG-Vorschau (S. 119) ───────────
   private drawRekg(d: Device, pal: Pal, tMs: number) {
-    const leads: Lead[] = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+    // ohne 6-pol. Ergänzungskabel nur die 6 Extremitätenableitungen, dann über die ganze Breite
+    const twelve = d.monitor.sensors.ecg6;
+    const leads: Lead[] = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', ...(twelve ? ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'] as Lead[] : [])];
     const y0 = 73, rowH = (431 - y0) / 6;
     const ts = tMs / 1000;
     const pxPerS = 25 * PX_PER_MM * 0.5;
+    const span = twelve ? 285 : 605;
     leads.forEach((l, i) => {
       const col = i < 6 ? 0 : 1;
       const x0 = col * 320 + 30, top = y0 + (i % 6) * rowH;
       this.t(l, col * 320 + 3, top + 9, pal.fg, F.curve);
       const g = this.ctx;
       g.strokeStyle = pal.ecg; g.lineWidth = 1; g.beginPath();
-      for (let x = 0; x < 285; x++) {
-        const v = d.monitor.ecg(l, ts - (285 - x) / pxPerS);
+      for (let x = 0; x < span; x++) {
+        const v = d.monitor.ecg(l, ts - (span - x) / pxPerS);
         const y = top + rowH * 0.6 - (v ?? 0) * 18 * d.s.rekg.amp;
         if (x === 0) g.moveTo(x0 + x, y); else g.lineTo(x0 + x, y);
       }

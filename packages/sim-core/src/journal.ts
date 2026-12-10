@@ -60,7 +60,7 @@ function describe(e: SimEvent): { text: string; therapy?: boolean } | null {
     case 'nibd.stop': return { text: 'NIBD-Messung abgebrochen' };
     case 'nibd.result': return { text: `NIBD ${v.sys}/${v.dia} (${v.map}) mmHg` };
     case 'nibd.error': return { text: `NIBD: ${v.err}` };
-    case 'rekg.start': return { text: '12-Kanal-EKG aufgezeichnet' };
+    case 'rekg.start': return { text: `${v.leads === 6 ? '6' : '12'}-Kanal-EKG aufgezeichnet` };
     case 'device.event': return { text: v.kind === 'manual' ? 'Ereignis markiert' : `Ereignis: ${v.kind}` };
     case 'alarm.raise': return v.type === 'physio' || v.type === 'techPatient' ? { text: `Alarm: ${v.text}` } : null;
     default: return null;

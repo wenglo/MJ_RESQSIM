@@ -17,7 +17,17 @@ const LIVE_MAX_MM = 2500; // Begrenzung Echtzeitausdruck (Speicher)
 const INK = '#1b1b1b';
 const PAPER = '#fdfcfc'; // weißes Thermopapier
 /** vorgedrucktes Raster (Original-EKG-Papier corpuls3): 1 mm hellrot, 5 mm kräftiger rot */
-const GRID_FINE = '#f4b9c4', GRID_BOLD = '#e2687f';
+const GRID_FINE = '#f8d6dc', GRID_BOLD = '#efa3b1'; // abgeschwächt (Rückmeldung: Rot zu kräftig)
+/** Schrift auf dem Papier: tiefschwarz und kräftig (Kurvenlinien bleiben INK) */
+const TEXT_INK = '#000000';
+const TEXT_STROKE_MM = 0.22;
+/** Text mit Kontur zeichnen: kräftiger als die normale Schrift, ohne die Laufweite zu ändern */
+function inkText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW?: number) {
+  ctx.fillStyle = TEXT_INK; ctx.strokeStyle = TEXT_INK;
+  ctx.lineWidth = TEXT_STROKE_MM * PX_MM; ctx.lineJoin = 'round';
+  ctx.strokeText(text, x, y, maxW);
+  ctx.fillText(text, x, y, maxW);
+}
 const FONT = '"DejaVu Sans Mono", Consolas, monospace';
 
 interface Channel { label: string; f: (ts: number) => number | null; min: number; max: number; ecg: boolean }
@@ -112,10 +122,9 @@ function grid(ctx: CanvasRenderingContext2D, x0: number, x1: number, y0: number,
 
 const HEADER_MM = 11;
 function drawHeader(ctx: CanvasRenderingContext2D, lines: string[], x = 2 * PX_MM) {
-  ctx.fillStyle = INK;
   ctx.font = `${3 * PX_MM}px ${FONT}`;
   ctx.textBaseline = 'top';
-  lines.slice(0, 2).forEach((l, i) => ctx.fillText(l, x, (1.2 + i * 4.6) * PX_MM));
+  lines.slice(0, 2).forEach((l, i) => inkText(ctx, l, x, (1.2 + i * 4.6) * PX_MM, (PAPER_MM - 4) * PX_MM));
 }
 
 function rows(n: number) {
@@ -128,11 +137,12 @@ function rows(n: number) {
 function drawCurveSpan(ctx: CanvasRenderingContext2D, ch: Channel[], t0: number, speed: number, x0: number, x1: number, lastY: (number | null)[]) {
   if (x1 <= x0) return;
   const { top, h } = rows(ch.length);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.6;
-  ctx.lineJoin = 'round';
   ch.forEach((c, i) => {
     const rt = top + i * h;
+    // je Kanal neu setzen: die Beschriftung (inkText) ändert Farbe und Strichstärke
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = 'round';
     const yOf = (v: number) => {
       if (c.ecg) return rt + h * 0.6 - v * 10 * PX_MM; // 10 mm/mV, Grundlinie bei 60 %
       return rt + h - 2 - ((v - c.min) / (c.max - c.min)) * (h - 6);
@@ -154,11 +164,10 @@ function drawCurveSpan(ctx: CanvasRenderingContext2D, ch: Channel[], t0: number,
     ctx.restore();
     lastY[i] = prev;
     // Beschriftung am Anfang und alle 100 mm
-    ctx.fillStyle = INK;
     ctx.font = `bold ${2.8 * PX_MM}px ${FONT}`;
     ctx.textBaseline = 'top';
     for (let mm = Math.ceil(x0 / PX_MM / 100) * 100; mm * PX_MM < x1; mm += 100) {
-      ctx.fillText(c.label, mm * PX_MM + 2 * PX_MM, rt + 1.5 * PX_MM);
+      inkText(ctx, c.label, mm * PX_MM + 2 * PX_MM, rt + 1.5 * PX_MM);
     }
   });
 }
@@ -238,16 +247,21 @@ export class PrinterView {
       drawCurveSpan(paper.ctx, [ecgCh(l, autoLabel())], ts - span, speed, 0, span * speed * PX_MM + 4 * PX_MM, [null]);
       job = new Printout(kind, kind, paper, span * speed + 4);
     } else if (kind === 'R-EKG' && !detail.includes('kein')) {
-      // 2 × 6 Ableitungen, 50 mm/s, je 2,5 s (Format laut Gerät „2x6, 50 mm/s“)
+      // 12 Kanäle: 2 × 6 Ableitungen, 50 mm/s, je 2,5 s (Format laut Gerät „2x6, 50 mm/s“)
       const speed = 50, colS = 2.5, colMm = colS * speed;
       const left: Lead[] = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF'] as Lead[];
       const right: Lead[] = ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'] as Lead[];
+      const six = detail.startsWith('6-Kanal'); // nur 4-pol. Kabel: 6 Extremitätenableitungen, 1 × 6 über 5 s
       const paper = new Paper('curves', (2 * colMm + 6) * PX_MM);
-      drawHeader(paper.ctx, [head1, `Ruhe-EKG · 50 mm/s · 10 mm/mV · ${vit}`]);
-      const shrink = (c: Channel): Channel => ({ ...c, f: (t) => { const v = c.f(t); return v === null ? null : v * 0.45; } }); // 12 Zeilen: Amplitude halbiert (ANNAHME)
-      drawCurveSpan(paper.ctx, left.map((l) => shrink(ecgCh(l))), ts - 2 * colS, speed, 0, colMm * PX_MM, left.map(() => null));
-      drawCurveSpan(paper.ctx, right.map((l) => shrink(ecgCh(l))), ts - colS - colMm / speed, speed, colMm * PX_MM, (2 * colMm + 6) * PX_MM, right.map(() => null));
-      job = new Printout(kind, 'Ruhe-EKG', paper, 2 * colMm + 6);
+      drawHeader(paper.ctx, [head1, `Ruhe-EKG ${six ? '6' : '12'}-Kanal · 50 mm/s · 10 mm/mV · ${vit}`]);
+      const shrink = (c: Channel): Channel => ({ ...c, f: (t) => { const v = c.f(t); return v === null ? null : v * 0.45; } }); // 6 Zeilen auf 106 mm: Amplitude verkleinert (ANNAHME)
+      if (six) {
+        drawCurveSpan(paper.ctx, left.map((l) => shrink(ecgCh(l))), ts - (2 * colMm + 6) / speed, speed, 0, (2 * colMm + 6) * PX_MM, left.map(() => null));
+      } else {
+        drawCurveSpan(paper.ctx, left.map((l) => shrink(ecgCh(l))), ts - 2 * colS, speed, 0, colMm * PX_MM, left.map(() => null));
+        drawCurveSpan(paper.ctx, right.map((l) => shrink(ecgCh(l))), ts - colS - colMm / speed, speed, colMm * PX_MM, (2 * colMm + 6) * PX_MM, right.map(() => null));
+      }
+      job = new Printout(kind, six ? 'Ruhe-EKG (6 Kanäle)' : 'Ruhe-EKG', paper, 2 * colMm + 6);
     } else if (kind === 'Screenshot') {
       const lenMm = Math.round((PAPER_MM - 4) * 640 / 480) + 6;
       const paper = new Paper('curves', lenMm * PX_MM);
@@ -310,9 +324,9 @@ export class PrinterView {
     let y = 5;
     for (const r of rows) {
       y += r.gap ?? 0;
-      if (r.rule) { ctx.fillRect(3 * PX_MM, (y + 1) * PX_MM, (PAPER_MM - 6) * PX_MM, 0.25 * PX_MM); y += 2.5; continue; }
+      if (r.rule) { ctx.fillStyle = TEXT_INK; ctx.fillRect(3 * PX_MM, (y + 1) * PX_MM, (PAPER_MM - 6) * PX_MM, 0.3 * PX_MM); y += 2.5; continue; }
       ctx.font = `${r.bold ? 'bold ' : ''}${(r.size ?? 2.9) * PX_MM}px ${FONT}`;
-      ctx.fillText(r.text, 3 * PX_MM, y * PX_MM, (PAPER_MM - 6) * PX_MM);
+      inkText(ctx, r.text, 3 * PX_MM, y * PX_MM, (PAPER_MM - 6) * PX_MM);
       y += lh(r) - (r.gap ?? 0);
     }
     return new Printout('Protokoll', 'Einsatzprotokoll', paper, lenMm);
@@ -342,7 +356,7 @@ export class PrinterView {
     ctx.textBaseline = 'top';
     lines.forEach((l, i) => {
       ctx.font = `${i === 0 ? 'bold ' : ''}${(i === 0 ? 3.6 : 2.9) * PX_MM}px ${FONT}`;
-      ctx.fillText(l, 3 * PX_MM, (5 + i * lh) * PX_MM, (PAPER_MM - 6) * PX_MM);
+      inkText(ctx, l, 3 * PX_MM, (5 + i * lh) * PX_MM, (PAPER_MM - 6) * PX_MM);
     });
     return new Printout(kind, kind, paper, lenMm);
   }
