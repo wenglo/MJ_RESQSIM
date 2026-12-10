@@ -2,7 +2,7 @@
  * Zentrale (center.html): Gesamtstatus und Einrichtung von MJ_RESQSIM an einem Ort.
  *  - Übersicht: Monitor, Instruktor, Debriefer, Publikum, Aufnahme, Kameras, öffentlicher Zugang, Medienserver, Speicher
  *  - Bildquellen mit Live-Werten (Auflösung, Datenrate, Empfang) und Kameraverwaltung
- *  - Mikrofone, verbundene Geräte, Zugang (Links/QR), Link aufs Handy, System & Einstellungen
+ *  - Mikrofone, verbundene Geräte, Zugang (Links + QR-Code fürs Handy), System & Einstellungen
  * Die Bühne, Aufnahme und Marker bleiben im Debriefer – hier wird eingerichtet und überwacht.
  */
 import '../av/av.css';
@@ -11,7 +11,6 @@ import './center.css';
 import { btn, h } from '../av/dom';
 import { api, connectHub, getInfo, getSystem, HubInfo, HubState, SystemInfo } from '../av/hub';
 import { buildMics } from '../av/mics-ui';
-import { buildNotify } from '../av/notify-ui';
 import { fmtDur } from '../av/recording-ui';
 import { buildAccess, LinkKey, linkIcon, PAGE_PATH } from './access';
 import { buildSources, fmtRate, fmtSince, reachLevel } from './sources';
@@ -102,7 +101,7 @@ function tiles(s: SystemInfo, st: HubState | null): Tile[] {
     key: 'tunnel', title: 'Öffentlicher Zugang', jump: 'zugang',
     level: t.url ? 'ok' : t.enabled === false ? 'off' : t.error ? 'bad' : 'wait',
     value: t.url ? 'online' : t.enabled === false ? 'aus' : t.error ? 'gestört' : 'startet …',
-    sub: t.url ? t.url.replace('https://', '') : t.error ?? (t.enabled === false ? 'nur lokales Netz' : ''),
+    sub: t.url ? t.url.replace('https://', '') : t.error ?? (t.enabled === false ? 'bei Bedarf unter „Zugang“ starten' : ''),
   });
   out.push({
     key: 'media', title: 'Medienserver', jump: 'system',
@@ -181,11 +180,19 @@ async function restart(what: 'media' | 'tunnel') {
 const tool = (ok: boolean, name: string, extra: (Node | string)[] = []) =>
   h('div', { class: 'cam' }, h('i', { class: `dot ${ok ? 'ok' : 'bad'}` }), h('div', { class: 'meta' }, h('b', {}, name), ...extra));
 
+async function tunnelOnOff(start: boolean) {
+  if (!start && !confirm('Tunnel stoppen? Alle, die über die öffentliche Adresse verbunden sind, verlieren die Verbindung.')) return;
+  try {
+    await api(`/api/system/tunnel/${start ? 'start' : 'stop'}`, 'POST');
+    void refreshSystem();
+  } catch (e) { sysMsg.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
+}
+
 let sysSig = '';
 function renderSystem() {
   if (!sys) return;
   const s = sys;
-  const sig = JSON.stringify([s.tools, s.media, s.tunnel.running, s.tunnel.url, s.tunnel.error, s.tunnel.restarts, s.hub, s.accessKey, s.disk,
+  const sig = JSON.stringify([s.tools, s.media, s.tunnel.running, s.tunnel.enabled, s.tunnel.url, s.tunnel.error, s.tunnel.restarts, s.hub, s.accessKey, s.disk,
     Math.floor(Date.now() / 60000)]);
   if (document.activeElement !== retention) retention.value = String(s.settings.retention_days);
   if (sig === sysSig) return;
@@ -198,9 +205,13 @@ function renderSystem() {
     ...(s.media.available ? [h('div', { class: 'row indent' }, btn('↻ Medienserver neu starten', () => void restart('media'), 'btn small'))] : []),
     tool(s.tools.ffmpeg, 'ffmpeg', [h('small', {}, s.tools.ffmpeg ? 'Aufnahme, Export, Testbild, Mikrofone' : 'fehlt – keine Aufnahme möglich')]),
     tool(!!s.tunnel.url, 'Cloudflare-Tunnel', [h('small', {}, !s.tools.cloudflared ? 'cloudflared nicht installiert'
-      : s.tunnel.enabled === false ? 'aus (Start mit --no-tunnel)' : s.tunnel.url ? `online${s.tunnel.restarts ? ` · ${s.tunnel.restarts}× neu verbunden` : ''}`
+      : s.tunnel.enabled === false ? 'aus – nur lokales Netz' : s.tunnel.url ? `online${s.tunnel.restarts ? ` · ${s.tunnel.restarts}× neu verbunden` : ''}`
       : s.tunnel.error ?? 'startet …')]),
-    ...(s.tunnel.running ? [h('div', { class: 'row indent' }, btn('↻ Tunnel neu starten (neue Adresse)', () => void restart('tunnel'), 'btn small'))] : []),
+    ...(s.tools.cloudflared ? [h('div', { class: 'row indent' },
+      s.tunnel.enabled === false
+        ? btn('▶ Tunnel starten', () => void tunnelOnOff(true), 'btn small primary')
+        : btn('■ Tunnel stoppen', () => void tunnelOnOff(false), 'btn small'),
+      ...(s.tunnel.running ? [btn('↻ neu starten (neue Adresse)', () => void restart('tunnel'), 'btn small')] : []))] : []),
     sysMsg,
     h('h2', { class: 'sub' }, 'Netzwerk'),
     h('div', { class: 'note' }, 'Adressen dieses Laptops: ', ...s.hub.lan.flatMap((u, i) => [i ? ', ' : '', h('code', {}, u.replace('http://', ''))])),
@@ -218,14 +229,15 @@ sources.setRefresh(refreshSystem);
 const mics = buildMics();
 mics.el.id = 'mikrofone';
 const access = buildAccess();
-const notify = buildNotify();
-notify.el.id = 'handy';
-main.append(overview, sources.el, mics.el, secClients, access.el, notify.el, secSystem);
+// zwei Spalten, jede für sich gestapelt (keine Lücken bei unterschiedlich hohen Bereichen); schmal: untereinander
+main.append(overview,
+  h('div', { class: 'col' }, sources.el, mics.el, secSystem),
+  h('div', { class: 'col' }, access.el, secClients));
 
 // Navigation (Sprungmarken) in der Kopfzeile
 const nav = document.getElementById('nav')!;
-for (const [id, label] of [['uebersicht', 'Übersicht'], ['quellen', 'Bildquellen'], ['mikrofone', 'Mikrofone'], ['geraete', 'Geräte'],
-  ['zugang', 'Zugang'], ['handy', 'Link aufs Handy'], ['system', 'System']] as const) {
+for (const [id, label] of [['uebersicht', 'Übersicht'], ['quellen', 'Bildquellen'], ['zugang', 'Zugang'], ['mikrofone', 'Mikrofone'],
+  ['geraete', 'Geräte'], ['system', 'System']] as const) {
   nav.append(h('a', { href: `#${id}` }, label));
 }
 
@@ -243,7 +255,6 @@ function applyHub(s: HubState) {
   hub = s;
   mics.update(s);
   access.update(s);
-  notify.setTunnel(s.tunnel.url);
   const r = s.recording;
   recPill.hidden = !r?.active;
   renderTiles();

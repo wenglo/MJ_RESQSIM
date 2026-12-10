@@ -7,6 +7,7 @@ Zugriffe über den Tunnel brauchen den Zugangsschlüssel (?key=…), das lokale 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
 import shutil
 from pathlib import Path
@@ -78,6 +79,7 @@ class Tunnel:
         self._stop = False
         self._manual = False
         self.restarts = 0
+        self._task: asyncio.Task | None = None
 
     def _cmd(self) -> list[str] | None:
         # http2 (TCP) statt QUIC: viele WLANs/Firmennetze sperren UDP – dann käme der Tunnel nie zustande
@@ -112,6 +114,9 @@ class Tunnel:
                     asyncio.create_task(self._announce(pending, self.proc))
             await self.proc.wait()
             self.url = None
+            if self._stop:  # von Hand gestoppt
+                await self.on_url(None, None)
+                break
             self.restarts += 1
             await self.on_url(None, "Tunnel wird neu gestartet …" if self._manual else "Tunnel beendet – Neustart …")
             if not self._stop:
@@ -143,6 +148,24 @@ class Tunnel:
             return False
         self._manual = True
         self.proc.terminate()  # type: ignore[union-attr]
+        return True
+
+    @property
+    def active(self) -> bool:
+        """Soll der Tunnel laufen (gestartet und nicht gestoppt)?"""
+        return self._task is not None and not self._task.done() and not self._stop
+
+    async def start(self) -> bool:
+        """Tunnel öffnen (Zentrale). False, wenn er schon läuft."""
+        if self.active:
+            return False
+        if self._task and not self._task.done():  # gerade gestoppt: alte Schleife erst zu Ende laufen lassen
+            self.stop()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(asyncio.shield(self._task), 10)
+        self._stop = False
+        self._manual = False
+        self._task = asyncio.create_task(self.run())
         return True
 
     def stop(self) -> None:

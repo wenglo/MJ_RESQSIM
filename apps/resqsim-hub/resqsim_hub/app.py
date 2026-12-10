@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import shutil
 import html
 import json
 import time
@@ -25,7 +26,6 @@ from .media import MONITOR_PATH, MediaServer, record_path
 from .recorder import SAFE_FILE, Recorder
 from .exporter import Exporter
 from .ingest import WsIngest
-from .notify import Notifier
 from .relay import HubChannel, SimRelay
 from .settings import DATA_DIR, WEB_DIR, Settings
 from .tunnel import Tunnel, post_webhook, share_links
@@ -146,44 +146,23 @@ def create_app(settings: Settings) -> FastAPI:
 
     relay.on_change = push_presence
     hub.on_change = push_presence
-    notifier = Notifier(DATA_DIR / "notify.json")
-    #: letztes Sendeergebnis je Empfänger (nur im Speicher; nicht an das Publikum verteilt)
-    sent: dict[str, dict[str, Any]] = {}
     http = httpx.AsyncClient(timeout=httpx.Timeout(15, read=None))
     tasks: list[asyncio.Task] = []
 
     async def on_tunnel_url(url: str | None, error: str | None) -> None:
         links = share_links(url, settings.access_key) if url else None
-        await hub.set_status(tunnel={"url": url, "links": links, "enabled": True, "error": error})
+        await hub.set_status(tunnel={"url": url, "links": links, "enabled": tunnel.active, "error": error})
         if url:
             print(f"\n[tunnel] Öffentlich erreichbar: {url}")
             print(f"[tunnel] Publikum:  {links['audience']}")
             print(f"[tunnel] Debriefer: {links['debrief']}\n")
-            for r in notifier.recipients:  # Link automatisch aufs Handy
-                if r.auto:
-                    await send_to(r.id)
             if settings.url_webhook:
                 await post_webhook(settings.url_webhook,
                                    f"MJ_RESQSIM ist online.\nPublikum: {links['audience']}\nDebriefer: {links['debrief']}\n"
                                    f"Instruktor: {links['instructor']}")
 
-    tunnel = Tunnel(settings.cloudflared, settings.port, DATA_DIR, on_tunnel_url) if settings.tunnel else None
-
-    async def send_to(rid: str) -> dict[str, Any]:
-        r = notifier.get(rid)
-        links = (hub.status.get("tunnel") or {}).get("links")
-        if not r:
-            raise HTTPException(404, "Unbekannter Empfänger")
-        if not links:
-            raise HTTPException(409, "Noch keine öffentliche Adresse (Tunnel nicht aktiv).")
-        try:
-            await notifier.send(r, links)
-            res = {"ok": True, "at": time.time(), "url": links["audience"]}
-        except Exception as e:
-            res = {"ok": False, "at": time.time(), "error": str(e)}
-            print(f"[notify] {r.label or r.topic}: {e}")
-        sent[rid] = res
-        return res
+    # Tunnel nur auf Wunsch: per Knopf in der Zentrale oder gleich beim Start (--tunnel / RESQSIM_TUNNEL=1)
+    tunnel = Tunnel(settings.cloudflared, settings.port, DATA_DIR, on_tunnel_url)
 
     async def push_cameras() -> None:
         await hub.set_status(cameras=[c.public() for c in store.cameras])
@@ -222,14 +201,13 @@ def create_app(settings: Settings) -> FastAPI:
         tasks.append(asyncio.create_task(media.supervise()))
         tasks.append(asyncio.create_task(status_loop()))
         tasks.append(asyncio.create_task(reach_loop()))
-        if tunnel:
-            tasks.append(asyncio.create_task(tunnel.run()))
+        if settings.tunnel:
+            await tunnel.start()
         yield
         if recorder.active:  # Dateien sauber schließen; fertiggestellt wird beim nächsten Start
             with contextlib.suppress(Exception):
                 await recorder.stop()
-        if tunnel:
-            tunnel.stop()
+        tunnel.stop()
         media.stop()
         for t in tasks:
             t.cancel()
@@ -295,8 +273,8 @@ def create_app(settings: Settings) -> FastAPI:
             "tools": hub.status.get("tools"),
             "media": {"available": media.available, "running": media.running, "restarts": media.restarts,
                       "started_ms": int(media.started_at * 1000) if media.started_at else None},
-            "tunnel": {**(hub.status.get("tunnel") or {}), "running": bool(tunnel and tunnel.running),
-                       "restarts": tunnel.restarts if tunnel else 0},
+            "tunnel": {**(hub.status.get("tunnel") or {}), "running": tunnel.running, "active": tunnel.active,
+                       "restarts": tunnel.restarts},
             "recording": hub.status.get("recording"),
             "disk": recorder.disk(),
             "settings": prefs,
@@ -318,59 +296,25 @@ def create_app(settings: Settings) -> FastAPI:
         media.restart()
         return {"ok": True}
 
+    @app.post("/api/system/tunnel/start")
+    async def tunnel_start() -> dict[str, bool]:
+        if not settings.cloudflared and not shutil.which("npx"):
+            raise HTTPException(409, "cloudflared ist nicht installiert (winget install Cloudflare.cloudflared).")
+        if await tunnel.start():
+            await hub.set_status(tunnel={"url": None, "links": None, "enabled": True, "error": None})
+        return {"ok": True}
+
+    @app.post("/api/system/tunnel/stop")
+    async def tunnel_stop() -> dict[str, bool]:
+        tunnel.stop()
+        await hub.set_status(tunnel={"url": None, "links": None, "enabled": False, "error": None})
+        return {"ok": True}
+
     @app.post("/api/system/tunnel/restart")
     async def tunnel_restart() -> dict[str, bool]:
-        if not tunnel:
-            raise HTTPException(409, "Tunnel ist aus (Start mit --no-tunnel).")
         if not tunnel.restart():
-            raise HTTPException(409, "Tunnel läuft gerade nicht – startet von selbst neu.")
+            raise HTTPException(409, "Tunnel läuft gerade nicht.")
         return {"ok": True}
-
-    # ───────── Benachrichtigung (Link aufs Handy) ─────────
-    @app.get("/api/notify")
-    async def list_notify() -> list[dict[str, Any]]:
-        return [{**r.public(), "last": sent.get(r.id)} for r in notifier.recipients]
-
-    @app.post("/api/notify")
-    async def add_notify(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        try:
-            r = notifier.add(body)
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from e
-        res = None
-        if (hub.status.get("tunnel") or {}).get("links"):
-            res = await send_to(r.id)  # gleich mit der aktuellen Adresse senden
-        return {**r.public(), "last": res}
-
-    @app.patch("/api/notify/{rid}")
-    async def patch_notify(rid: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        r = notifier.get(rid)
-        if not r:
-            raise HTTPException(404, "Unbekannter Empfänger")
-        if "auto" in body:
-            r.auto = bool(body["auto"])
-        if body.get("role") in ("team", "publikum"):
-            r.role = body["role"]
-        notifier.save()
-        return {**r.public(), "last": sent.get(rid)}
-
-    @app.delete("/api/notify/{rid}")
-    async def delete_notify(rid: str) -> dict[str, bool]:
-        notifier.remove(rid)
-        sent.pop(rid, None)
-        return {"ok": True}
-
-    @app.get("/api/notify/{rid}/qr.svg")
-    async def notify_qr(rid: str) -> Response:
-        r = notifier.get(rid)
-        if not r or r.kind != "ntfy":
-            raise HTTPException(404, "Kein ntfy-Empfänger")
-        svg = segno.make(r.public()["subscribe"], error="m").svg_inline(scale=5, dark="#000", light="#fff", border=4, omitsize=True)
-        return Response(svg, media_type="image/svg+xml")
-
-    @app.post("/api/notify/{rid}/send")
-    async def send_notify(rid: str) -> dict[str, Any]:
-        return await send_to(rid)
 
     # ───────── Aufnahme & Marker ─────────
     def rec_error(e: Exception) -> HTTPException:

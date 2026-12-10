@@ -1,9 +1,10 @@
 /**
- * Zentrale: Zugang zu allen Ansichten – Links als Kacheln (Öffnen / Kopieren / QR-Code),
+ * Zentrale: Zugang zu allen Ansichten – Links als Kacheln (Öffnen / Kopieren) und daneben immer ein QR-Code
+ * fürs Handy (▦ an einer Kachel wählt, welche Ansicht; die Wahl bleibt gespeichert),
  * Umschalter Lokales Netz ↔ Öffentlich (Cloudflare-Tunnel). Vorher in der Debriefer-Ansicht.
  */
 import { btn, h } from '../av/dom';
-import type { HubInfo, HubState } from '../av/hub';
+import { api, HubInfo, HubState } from '../av/hub';
 
 export type LinkKey = 'center' | 'monitor' | 'instructor' | 'audience' | 'debrief';
 export const LINK_ICON: Record<LinkKey, string> = {
@@ -38,7 +39,8 @@ export function buildAccess() {
   let last = '';
   let scope: 'lan' | 'public' = 'lan';
   let lanBase = '';
-  let openQr: LinkKey | null = null;
+  let openQr: LinkKey = (localStorage.getItem('resqsim.qr') as LinkKey | null) ?? 'audience';
+  if (!(openQr in PAGE_PATH)) openQr = 'audience';
 
   function render(force = false) {
     if (!state || !info) return;
@@ -52,16 +54,27 @@ export function buildAccess() {
     if (scope === 'public' && !pub) scope = 'lan';
     const url = (k: LinkKey) => scope === 'public' ? (t.links![k] ?? `${t.url}${PAGE_PATH[k]}`) : `${lanBase}${PAGE_PATH[k]}`;
 
-    const segLan = btn('Lokales Netz', () => { scope = 'lan'; openQr = null; render(); });
-    const segPub = btn('Öffentlich', () => { scope = 'public'; openQr = null; render(); });
+    const segLan = btn('Lokales Netz', () => { scope = 'lan'; render(); });
+    const segPub = btn('Öffentlich', () => { scope = 'public'; render(); });
     segLan.classList.toggle('on', scope === 'lan');
     segPub.classList.toggle('on', scope === 'public');
     segPub.disabled = !pub;
 
-    const status = pub ? h('div', { class: 'ok' }, '● Öffentlich erreichbar (Cloudflare-Tunnel)')
-      : t.enabled === false ? h('div', { class: 'note' }, 'Tunnel ist aus (Start mit --no-tunnel) – nur lokales Netz.')
-      : t.error ? h('div', { class: 'err' }, `○ Kein öffentlicher Zugang: ${t.error}`)
-      : h('div', { class: 'note' }, state.tools.cloudflared ? '○ Tunnel startet …' : '○ cloudflared nicht installiert – nur lokales Netz.');
+    // Tunnel nur bei Bedarf: hier starten/stoppen (lokal braucht es ihn nicht)
+    const on = t.enabled !== false;
+    const toggle = btn(on ? '■ Tunnel stoppen' : '▶ Tunnel starten', async () => {
+      if (on && !confirm('Tunnel stoppen? Alle, die über die öffentliche Adresse verbunden sind, verlieren die Verbindung.')) return;
+      toggle.disabled = true;
+      try { await api(`/api/system/tunnel/${on ? 'stop' : 'start'}`, 'POST'); } catch (e) { alert((e as Error).message); }
+      toggle.disabled = false;
+    }, on ? 'btn small' : 'btn small primary');
+    toggle.disabled = !state.tools.cloudflared;
+    const text = pub ? h('span', { class: 'ok' }, '● Öffentlich erreichbar (Cloudflare-Tunnel)')
+      : !state.tools.cloudflared ? h('span', { class: 'note' }, '○ cloudflared nicht installiert – nur lokales Netz.')
+      : !on ? h('span', { class: 'note' }, 'Öffentlicher Zugang ist aus – nur lokales Netz.')
+      : t.error ? h('span', { class: 'err' }, `○ ${t.error}`)
+      : h('span', { class: 'note' }, '○ Tunnel startet … (die Adresse erscheint, sobald sie im Internet auffindbar ist, meist 10–40 s)');
+    const status = h('div', { class: 'row tunnel-row' }, text, h('span', { class: 'sp' }), toggle);
 
     const tiles = h('div', { class: 'links-grid' }, ...LINKS.map(([k, label, sub]) => {
       const u = url(k);
@@ -70,21 +83,22 @@ export function buildAccess() {
         copyBtn.textContent = '✓';
         setTimeout(() => { copyBtn.textContent = '⧉'; }, 1200);
       }, 'mini', 'Link kopieren');
-      const qrBtn = btn('▦', () => { openQr = openQr === k ? null : k; render(); }, `mini${openQr === k ? ' on' : ''}`, 'QR-Code zeigen');
+      const qrBtn = btn('▦', () => { openQr = k; localStorage.setItem('resqsim.qr', k); render(); }, `mini${openQr === k ? ' on' : ''}`, 'QR-Code für diese Ansicht');
       return h('div', { class: `link-tile${openQr === k ? ' sel' : ''}` },
         h('a', { href: u, target: '_blank', rel: 'noopener', title: u }, linkIcon(k), h('b', {}, label), h('small', {}, sub)),
         h('div', { class: 'link-acts' }, copyBtn, qrBtn));
     }));
 
-    const parts: (Node | string)[] = [status, h('div', { class: 'seg scope' }, segLan, segPub), tiles];
-    if (openQr) {
-      const k = openQr;
-      const qr = h('div', { class: 'qr' });
-      const q = scope === 'public' ? `/api/qr/${k}.svg` : `/api/qr/${k}.svg?base=${encodeURIComponent(lanBase)}`;
-      fetch(q).then((r) => r.text()).then((svg) => { if (svg.startsWith('<svg')) qr.innerHTML = svg; }).catch(() => {});
-      parts.push(h('div', { class: 'qr-box' }, qr, h('div', { class: 'note' }, `${LINKS.find((x) => x[0] === k)![1]} – mit der Handykamera scannen`),
-        h('div', { class: 'note url' }, url(k))));
-    }
+    // QR-Code immer sichtbar: mit dem Handy scannen statt den Link zu schicken
+    const k = openQr;
+    const qr = h('div', { class: 'qr' });
+    const q = scope === 'public' ? `/api/qr/${k}.svg` : `/api/qr/${k}.svg?base=${encodeURIComponent(lanBase)}`;
+    fetch(q).then((r) => r.text()).then((svg) => { if (svg.startsWith('<svg')) qr.innerHTML = svg; }).catch(() => {});
+    const qrBox = h('div', { class: 'qr-box' }, qr,
+      h('b', {}, LINKS.find((x) => x[0] === k)![1]),
+      h('div', { class: 'note' }, `mit der Handykamera scannen${scope === 'public' ? ' (öffentlich, mit Schlüssel)' : ' (gleiches WLAN)'}`),
+      h('div', { class: 'note url' }, url(k)));
+    const parts: (Node | string)[] = [status, h('div', { class: 'seg scope' }, segLan, segPub), h('div', { class: 'access-row' }, tiles, qrBox)];
     if (scope === 'lan') {
       if (lanList.length > 1) {
         const sel = h('select', { class: 'lan-sel', title: 'Netzwerkadresse dieses Laptops' }, ...lanList.map((u) => h('option', { value: u }, u.replace('http://', '')))) as HTMLSelectElement;

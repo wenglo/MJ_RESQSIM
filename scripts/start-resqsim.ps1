@@ -1,7 +1,7 @@
 ﻿# MJ_RESQSIM starten: prüft/installiert alles Nötige, baut die Weboberfläche und startet den Hub
-# (Monitor, Instruktor, Publikum, Debriefing, Kameras, öffentlicher Tunnel).
-# Aufruf: Doppelklick auf "RESQSIM_starten.cmd" oder "npm start". Optionen: -NoTunnel -NoBrowser -Port 8000
-param([switch]$NoTunnel, [switch]$NoBrowser, [int]$Port = 0)
+# (Monitor, Instruktor, Publikum, Debriefing, Kameras; öffentlicher Tunnel bei Bedarf in der Zentrale).
+# Aufruf: Doppelklick auf "RESQSIM_starten.cmd" oder "npm start". Optionen: -Tunnel (gleich öffentlich) -NoBrowser -Port 8000
+param([switch]$Tunnel, [switch]$NoTunnel, [switch]$NoBrowser, [int]$Port = 0)
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Hub = Join-Path $Root 'apps\resqsim-hub'
@@ -52,7 +52,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Build fehlgeschlagen (npm run build:web)' }
 
 Step 'Hub starten (Beenden mit Strg+C)'
 $hubArgs = @('-m', 'resqsim_hub')
-if ($NoTunnel) { $hubArgs += '--no-tunnel' }
+if ($Tunnel -and -not $NoTunnel) { $hubArgs += '--tunnel' }  # sonst: Tunnel per Knopf in der Zentrale
 if (-not $NoBrowser) { $hubArgs += '--open' }
 if ($Port) { $hubArgs += @('--port', $Port) }
 Set-Location $Hub

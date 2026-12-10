@@ -47,7 +47,7 @@ def find_tool(name: str, env_var: str) -> str | None:
 @dataclass
 class Settings:
     port: int = 8000
-    tunnel: bool = True
+    tunnel: bool = False  # Tunnel gleich beim Start öffnen? Sonst per Knopf in der Zentrale
     #: Zugangsschlüssel für Zugriffe über den öffentlichen Tunnel (lokales Netz braucht keinen)
     access_key: str = ""
     #: optional: Webhook, an den die öffentliche Adresse geschickt wird (ntfy, Discord, Teams …)
@@ -77,7 +77,7 @@ def load_settings(port: int | None = None, tunnel: bool | None = None) -> Settin
             key_file.write_text(key, encoding="utf-8")
     s = Settings(
         port=port or int(os.environ.get("RESQSIM_PORT", "8000")),
-        tunnel=tunnel if tunnel is not None else os.environ.get("RESQSIM_TUNNEL", "1") != "0",
+        tunnel=tunnel if tunnel is not None else os.environ.get("RESQSIM_TUNNEL", "0") == "1",
         access_key=key,
         url_webhook=os.environ.get("RESQSIM_URL_WEBHOOK", ""),
         ffmpeg=find_tool("ffmpeg", "RESQSIM_FFMPEG"),

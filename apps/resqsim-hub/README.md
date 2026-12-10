@@ -11,9 +11,9 @@ Doppelklick auf **`RESQSIM_starten.cmd`** im Repo-Ordner (oder `npm start`). Das
 1. prüft Node, Python, ffmpeg, MediaMTX, cloudflared und installiert Fehlendes per `winget`,
 2. richtet `apps/resqsim-hub/.venv` ein (Python-Pakete aus `requirements.txt`),
 3. baut die Weboberfläche (`npm run build:web` → `apps/c3-device/dist-web`),
-4. startet den Hub, öffnet die Zentrale und startet den Tunnel.
+4. startet den Hub und öffnet die Zentrale. Der öffentliche Tunnel startet erst per Knopf in der Zentrale (oder mit `-Tunnel`).
 
-Optionen: `RESQSIM_starten.cmd -NoTunnel`, `-NoBrowser`, `-Port 8080`.
+Optionen: `RESQSIM_starten.cmd -Tunnel` (Tunnel gleich mit starten), `-NoBrowser`, `-Port 8080`.
 
 ## Beenden
 Im Startfenster **Strg+C** – oder Doppelklick auf **`RESQSIM_beenden.cmd`** (bzw. `npm run stop`). Das Skript stoppt eine laufende
@@ -31,7 +31,7 @@ New-NetFirewallRule -DisplayName "RESQSIM WebRTC (UDP 8189)" -Direction Inbound 
 New-NetFirewallRule -DisplayName "RESQSIM WebRTC (TCP 8189)" -Direction Inbound -Protocol TCP -LocalPort 8189 -RemoteAddress LocalSubnet -Action Allow -Profile Any
 ```
 Entfernen: `Remove-NetFirewallRule -DisplayName "RESQSIM*"`.
-Manuell: `cd apps/resqsim-hub && .venv\Scripts\python -m resqsim_hub [--no-tunnel] [--open] [--port 8000]`.
+Manuell: `cd apps/resqsim-hub && .venv\Scripts\python -m resqsim_hub [--tunnel] [--open] [--port 8000]`.
 
 Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und MediaMTX → **Private Netzwerke** erlauben
 (Port 8000 für die Seiten, 8189 UDP/TCP für die Videoübertragung im WLAN).
@@ -55,9 +55,9 @@ Alles einrichten und auf einen Blick sehen – öffnet sich beim Start automatis
   Bilder, online seit, Zuschauer. **Empfang** = Antwortzeit der Kamera im Netz (alle 5 s gemessen) und Aussetzer der letzten
   Minute: gut / mittel / schwach / keine Antwort. Die WLAN-Signalstärke selbst melden Kameras nicht einheitlich – schwankende
   Antwortzeiten und Aussetzer zeigen ein schwaches WLAN aber zuverlässig.
-- Kameras hinzufügen/sortieren/umbenennen/entfernen, **Mikrofone**, **Zugang** (Links + QR-Codes), **Link aufs Handy**.
+- Kameras hinzufügen/sortieren/umbenennen/entfernen, **Mikrofone**, **Zugang** (Links + QR-Codes: ▦ an einer Kachel).
 - **Verbundene Geräte**: welche Ansicht auf welchem Gerät (iPad, iPhone, Windows …), lokal oder über den Tunnel, seit wann.
-- **System & Einstellungen**: Hub, Medienserver (↻ neu starten, nicht während einer Aufnahme), ffmpeg, Tunnel (↻ neu starten –
+- **System & Einstellungen**: Hub, Medienserver (↻ neu starten, nicht während einer Aufnahme), ffmpeg, Tunnel (▶ starten / ■ stoppen, ↻ neu starten –
   ergibt eine neue Adresse), Netzwerkadressen, Zugangsschlüssel, automatisches Löschen von Aufnahmen.
 
 ### Debriefer-Ansicht
@@ -78,7 +78,6 @@ Alles einrichten und auf einen Blick sehen – öffnet sich beim Start automatis
   - *RTSP-Adresse*: für Kameras ohne ONVIF.
   - *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
 - **Zugang** (Zentrale): öffentliche Adresse mit QR-Code (Publikum) und Links für alle Ansichten; die Adressen im lokalen Netz.
-- **Link aufs Handy** (Zentrale): Empfänger, die bei jedem Start automatisch die öffentliche Adresse bekommen (siehe unten).
 - **Ereignisse vom Monitor**: Schocks, Analysen, Alarme … (Grundlage für die Szenen-Marker im nächsten Schritt).
 
 ## Monitor-Spiegelung über die öffentliche Adresse
@@ -141,17 +140,15 @@ Ablage: `data/recordings/<id>/` (`session.json` + MP4 je Spur). Spuren liegen au
 Kameras mit H.265 (HEVC) im Hauptstream spielen nicht in jedem Browser – dann in der Kamera H.264 einstellen.
 
 ## Öffentlicher Zugang (Tunnel)
-Beim Start öffnet der Hub automatisch einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
+Auf Knopfdruck (Zentrale → *Zugang* oder *System* → „▶ Tunnel starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
+öffnet der Hub einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
 `https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Zentrale unter *Zugang* (mit QR-Code)
 und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, Teams/Power Automate, Slack).
-- **Link aufs Handy** (Zentrale → *Link aufs Handy* → „＋ Handy hinzufügen“), kostenlos:
-  - *ntfy-App* (Push, keine Nummer): es wird ein geheimes Thema erzeugt; am Handy die ntfy-App installieren und den QR-Code scannen.
-  - Rolle *Team* bekommt Zentrale-, Publikums-, Debriefer- und Instruktor-Link, *Publikum* nur den Zuschauer-Link.
-  - Die Nachricht enthält den Link mit Zugangsschlüssel und läuft über ntfy.sh.
+- Aufs Handy: in der Zentrale unter *Zugang* → *Öffentlich* → ▦ an der gewünschten Ansicht → QR-Code scannen.
 - Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht in den geteilten Links als `?key=…`, danach Cookie für 30 Tage).
   Im lokalen Netz geht es ohne Schlüssel. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
 - Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).
-- Die neue Adresse wird erst angezeigt bzw. verschickt, wenn sie im DNS auflösbar ist (meist 5–30 s nach dem Verbinden).
+- Die neue Adresse wird erst angezeigt bzw. an den Webhook geschickt, wenn sie im DNS auflösbar ist (meist 5–30 s nach dem Verbinden).
   Wer sie zu früh aufruft, bekommt „Website nicht erreichbar“ (`DNS_PROBE_FINISHED_NXDOMAIN`), und der Browser merkt sich das
   einige Minuten. Abhilfe: in Chrome `chrome://net-internals/#dns` → *Clear host cache*, unter Windows `ipconfig /flushdns`,
   am Handy kurz Flugmodus.
@@ -177,13 +174,12 @@ cloudflared ──► öffentlicher Zugang zum Hub
 - `resqsim_hub/tunnel.py` – cloudflared, Adresse auslesen und weitergeben
 - `resqsim_hub/recorder.py` – Aufnahme (ffmpeg je Spur), Marker, Fertigstellen/Wiederherstellen
 - `resqsim_hub/exporter.py` – MP4-Export (Kachelbild/Einzelspur) im Hintergrund
-- `resqsim_hub/notify.py` – Link aufs Handy (ntfy-Push); Empfänger in `data/notify.json`
 - Web: `apps/c3-device/audience.html`, `debrief.html`, `center.html`, `src/av/*`, `src/center/*`
 
 `data/` (Kameras inkl. Passwörter, Schlüssel, Logs) ist lokal und nicht im Repo.
 
 ## Entwicklung
-Hub mit `--no-tunnel` starten, dann `npm run dev` (Vite, Port 5173) – `/media`, `/api`, `/hub` werden an den Hub
+Hub starten (Tunnel ist standardmäßig aus), dann `npm run dev` (Vite, Port 5173) – `/media`, `/api`, `/hub` werden an den Hub
 (`RESQSIM_HUB`, Standard `http://localhost:8000`) weitergereicht. Nach Änderungen an der Weboberfläche für den Hub:
 `npm run build:web`.
 

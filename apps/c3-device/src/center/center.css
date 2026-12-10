@@ -9,11 +9,15 @@ body.center > header .sp { flex: 1; }
 #nav a:hover { color: var(--ink); background: var(--panel2); }
 .recpill { background: var(--red); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-main#main { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 14px; padding: 14px; max-width: 1500px; margin: 0 auto; }
-main#main > section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; min-width: 0;
+/* zwei Spalten: jeder Bereich höchstens halb so breit; nur die Übersicht geht über die ganze Breite */
+main#main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 14px; max-width: 1500px; margin: 0 auto; align-items: start; }
+@media (max-width: 1000px) { main#main { grid-template-columns: minmax(0, 1fr); } }
+main#main > .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+main#main section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; min-width: 0;
   scroll-margin-top: 64px; }
 main#main > section.wide { grid-column: 1 / -1; }
-@media (max-width: 520px) { main#main { grid-template-columns: 1fr; padding: 8px; } }
+.tbl td .reach { white-space: nowrap; }
+@media (max-width: 520px) { main#main { padding: 8px; } }
 
 /* Übersicht */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
@@ -58,4 +62,10 @@ main#main > section.wide { grid-column: 1 / -1; }
 code { font: 12px ui-monospace, Consolas, monospace; background: #121518; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
 .retention { display: block; margin-top: 8px; }
 .retention .days { width: 64px; padding: 2px 6px; }
-#zugang .links-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+#zugang .links-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); margin: 0; align-content: start; }
+.access-row { display: grid; grid-template-columns: 1fr 210px; gap: 14px; align-items: start; margin: 8px 0; }
+.access-row .qr-box { margin: 0; gap: 2px; }
+.access-row .qr-box .qr { width: 190px; height: 190px; margin: 0 0 4px; }
+.access-row .qr-box b { font-size: 13.5px; }
+@media (max-width: 560px) { .access-row { grid-template-columns: 1fr; } }
+.tunnel-row { margin: 0 0 6px; } .tunnel-row > span:first-child { font-size: 12.5px; }

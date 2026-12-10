@@ -59,7 +59,7 @@ export function buildSources() {
       h('th', {}, 'Online seit'), h('th', { title: 'Wie viele Ansichten das Bild gerade abrufen' }, 'Zuschauer'), h('th', {}, ''))),
     tbody);
   const camMsg = h('div');
-  const el = h('section', { id: 'quellen', class: 'wide' },
+  const el = h('section', { id: 'quellen' },
     h('h2', {}, 'Bildquellen', count, h('span', { class: 'sp' })),
     h('div', { class: 'tbl-wrap' }, table), camMsg);
 
