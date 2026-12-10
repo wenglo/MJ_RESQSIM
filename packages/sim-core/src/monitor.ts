@@ -14,10 +14,11 @@ export interface Sensors {
   ecg6: boolean;
   /** Therapieelektroden am Therapiestammkabel */
   pads: PadsType;
-  /** Pads haben Hautkontakt (Impedanz im Bereich) */
+  /** Therapieelektroden am Patienten angelegt, mit Hautkontakt (Instruktor hakt an). Das Therapiekabel ist immer gesteckt. */
   padsContact: boolean;
   spo2: boolean;
   co2: boolean;
+  /** NIBD-Schlauch ist immer gesteckt; true = Manschette am Patienten angelegt (Instruktor hakt an) */
   nibdCuff: boolean;
   temp1: boolean;
   temp2: boolean;
@@ -25,8 +26,8 @@ export interface Sensors {
 }
 
 export const DEFAULT_SENSORS: Sensors = {
-  ecg4: true, electrodesOff: [], ecg6: false, pads: 'none', padsContact: true,
-  spo2: true, co2: true, nibdCuff: true, temp1: false, temp2: false, cprSensor: false,
+  ecg4: true, electrodesOff: [], ecg6: false, pads: 'corpatch', padsContact: false,
+  spo2: true, co2: true, nibdCuff: false, temp1: false, temp2: false, cprSensor: false,
 };
 
 export type NibdMode = 'Erw.' | 'Kind' | 'Neonat';
@@ -110,6 +111,14 @@ export class Monitor {
     this.lastNibdT = null;
   }
 
+  /** Therapieelektroden gesteckt und am Patienten angelegt */
+  padsOn() {
+    return this.sensors.pads !== 'none' && this.sensors.padsContact;
+  }
+  /** Meldung, wenn die Therapieelektroden fehlen (null = angelegt) */
+  padsProblem(): string | null {
+    return this.sensors.pads === 'none' ? 'Therapieelektr. anschl.' : this.sensors.padsContact ? null : 'Therapieelektroden lose';
+  }
   setSensors(p: Partial<Sensors>, t: number) {
     if (p.spo2 && !this.sensors.spo2) this.sensorSince.spo2 = t;
     if (p.co2 && !this.sensors.co2) this.sensorSince.co2 = t;
@@ -232,6 +241,8 @@ export class Monitor {
     const n = this.nibd;
     const dt = this.lastNibdT === null ? 0 : Math.min(0.5, t - this.lastNibdT);
     this.lastNibdT = t;
+    // Manschette während der Messung abgenommen: kein Druckaufbau, Messung bricht ab
+    if (n.phase !== 'idle' && !this.sensors.nibdCuff) return this.nibdFinish(t, null, 'NIBD aufpumpen unmöglich');
     if (n.phase === 'inflating') {
       n.cuff = Math.min(n.initial, n.cuff + NIBD_RATES.inflateMmHgPerS * dt);
       if (n.cuff >= n.initial) n.phase = 'deflating';

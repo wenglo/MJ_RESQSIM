@@ -18,6 +18,8 @@ export type Mode = 'monitor' | 'aed' | 'manual' | 'pacer';
 export type DefiPhase = 'idle' | 'analysing' | 'charging' | 'ready';
 export type UserLevel = 'STANDARD' | 'BETREIBER';
 export type Link = 'ir' | 'radio' | 'none';
+/** längste Alarmtonfolge (hohe Priorität ≈ 2,4 s) plus Reserve */
+const ALARM_SOUND_MS = 3000;
 export type MetronomeMode = 'Aus' | 'Erw. 30:2' | 'Erw. kont.' | 'Kind 30:2' | 'Kind 15:2' | 'Kind kont.';
 export const METRONOME_MODES: MetronomeMode[] = ['Aus', 'Erw. 30:2', 'Erw. kont.', 'Kind 30:2', 'Kind 15:2', 'Kind kont.'];
 
@@ -80,6 +82,8 @@ export interface DeviceState {
     phase: DefiPhase;
     phaseSince: number;
     analysisResult: null | 'shock' | 'noShock';
+    /** Zeitpunkt des Analyseergebnisses (für die Anzeigedauer von „Kein Schock empfohlen“) */
+    resultAt: number | null;
     shocks: number;
     lastShockAt: number | null;
     cprTimerStart: number | null;
@@ -173,7 +177,12 @@ export class Device {
   shockOutcome: null | { rhythm: RhythmId; pulse: boolean } = null;
   private lastQrsBeat = -1;
   private lastAlarmSound = new Map<string, number>();
+  /** zuletzt gespielte Alarmtonfolge (gerätweit, damit sich Alarmtöne nicht überlagern) */
+  private alarmSoundAt = -Infinity;
+  private alarmSoundRank = 0;
   private clockOffset = 0;
+  /** zuletzt im manuellen Modus eingestellte Energie (Sitzung, bis zum Ausschalten) */
+  private manualEnergyIdx: number | null = null;
 
   constructor() {
     this.monitor = new Monitor(this.physio, () => this.clockStr(this.nowMs));
@@ -181,7 +190,7 @@ export class Device {
       if (r) this.log.add(this.nowMs, 'nibd.result', { sys: r.sys, dia: r.dia, map: r.map });
       if (err) { this.log.add(this.nowMs, 'nibd.error', { err }); this.msg(this.nowMs, err); }
     };
-    this.alarms.onRaise = (a) => this.log.add(this.nowMs, 'alarm.raise', { text: a.text, prio: a.priority });
+    this.alarms.onRaise = (a) => this.log.add(this.nowMs, 'alarm.raise', { text: a.text, prio: a.priority, type: a.type });
   }
   private nowMs = 0;
   private scheduled: { at: number; fn: () => void }[] = [];
@@ -197,6 +206,7 @@ export class Device {
    *  (Konfiguration, Alarme, Ansichten, Einsatzdaten). Läuft beim Ausschalten.
    *  Vorgaben des Instruktors (Patient, Sensoren, Szenario, Module/Akkus/Netz, Papier) bleiben. */
   private resetAll() {
+    this.manualEnergyIdx = null;
     this.cfg.reset();
     this.alarms.reset();
     this.monitor.reset();
@@ -205,6 +215,8 @@ export class Device {
     this.viewPacer = { ...VIEW_PACER, curves: [...VIEW_PACER.curves], params: [...VIEW_PACER.params] };
     this.scheduled = [];
     this.lastAlarmSound.clear();
+    this.alarmSoundAt = -Infinity;
+    this.alarmSoundRank = 0;
     this.lastQrsBeat = -1;
     this.cfgBackup = null;
     this.limitsBackup = null;
@@ -215,7 +227,7 @@ export class Device {
       power: 'off', bootUntil: 0, shutdownUntil: 0, mode: 'monitor', poweredOnAt: 0, colors: 'Standard', user: 'STANDARD', locked: null, unlocked: { manDefi: false, pacer: false }, demo: false,
       view: 0, focus: null, overlay: null, panel: null, nibdView: 'big', message: null, qrsVolume: 0, stopwatch: { running: false, startedAt: 0, accMs: 0 },
       patientName: '', einsatzNr: 1,
-      defi: { energyIdx: idxOfEnergy(200), phase: 'idle', phaseSince: 0, analysisResult: null, shocks: 0, lastShockAt: null, cprTimerStart: null, sync: 'auto', syncArmedAt: null, shockLocked: false, reminderAt: null, energyByWheel: true, child: false },
+      defi: { energyIdx: idxOfEnergy(200), phase: 'idle', phaseSince: 0, analysisResult: null, resultAt: null, shocks: 0, lastShockAt: null, cprTimerStart: null, sync: 'auto', syncArmedAt: null, shockLocked: false, reminderAt: null, energyByWheel: true, child: false },
       pacer: { ...PACER.defaults.value, adjust: null, on: false, paused: false, shownPlacement: false, modeMenu: false },
       metronome: { mode: 'Aus', startedAt: 0, lastIdx: -1 },
       modules: { pbox: 'ir', defi: 'ir', batt: { mon: 99, pbox: 88, defi: 95 }, mains: true, adhoc: false },
@@ -224,8 +236,12 @@ export class Device {
     };
   }
 
+  /** Uhrzeit des Geräts zum Simulationszeitpunkt tMs */
+  clockDate(tMs: number) {
+    return new Date(Date.now() + this.clockOffset + (tMs - this.nowMs));
+  }
   clockStr(tMs: number) {
-    const d = new Date(Date.now() + this.clockOffset + (tMs - this.nowMs));
+    const d = this.clockDate(tMs);
     return [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
   }
 
@@ -304,15 +320,21 @@ export class Device {
     this.alarms.evaluate({
       t: t / 1000, measured: m.measured, nibd: m.nibd.last, sensors: m.sensors, defibMode: this.defibMode(),
       vtvf: (p.rhythm === 'VF' || (p.rhythm === 'VT' && p.hr > 150)) && m.leadAvailable(m.autoLead()),
-      apnea: p.rr === 0,
+      apnea: p.rr === 0 && !p.cpr, // während der Reanimation atmet der Patient nicht selbst: kein CO2-Apnoe-Alarm
       system: this.moduleAlarms().map((a) => ({ key: a.key, text: a.text, prio: a.priority })),
     });
     const top = this.alarms.topActive();
     if (top && !this.cfg.get('Alarme.Einstellungen.covert')) {
+      // Eine Tonfolge zur Zeit: Wiederholung im Takt der höchsten Priorität; ein neuer Alarm ertönt sofort,
+      // wenn gerade keine Folge läuft oder er eine höhere Priorität hat (die laufende wird dann abgebrochen).
       const rep = top.priority === 'high' ? 10_000 : top.priority === 'medium' ? 20_000 : Infinity;
-      const last = this.lastAlarmSound.get(top.key);
-      if (last === undefined || (rep !== Infinity && t - last >= rep)) {
+      const rank = ({ high: 3, medium: 2, low: 1, reminder: 0 } as const)[top.priority];
+      const busy = t - this.alarmSoundAt < ALARM_SOUND_MS;
+      const isNew = !this.lastAlarmSound.has(top.key);
+      if ((isNew && (!busy || rank > this.alarmSoundRank)) || t - this.alarmSoundAt >= rep) {
         this.lastAlarmSound.set(top.key, t);
+        this.alarmSoundAt = t;
+        this.alarmSoundRank = rank;
         this.cue({ k: 'alarm', prio: top.priority });
       }
     }
@@ -547,6 +569,8 @@ export class Device {
       return;
     }
     const wasDefi = s.mode === 'aed' || s.mode === 'manual';
+    // Energie im manuellen Modus gilt für die ganze Sitzung (bis zum Ausschalten): beim Verlassen merken
+    if (s.mode === 'manual') this.manualEnergyIdx = s.defi.energyIdx;
     s.mode = m;
     s.overlay = null;
     s.panel = null;
@@ -556,7 +580,10 @@ export class Device {
     if ((m === 'aed' || m === 'manual') && !wasDefi) this.viewDefi = { ...VIEW_DEFI, curves: [...VIEW_DEFI.curves], params: [...VIEW_DEFI.params] };
     if (m === 'aed') this.enterAed(t);
     if (m === 'manual') {
-      s.defi.energyByWheel = true;
+      // zurück nach Manuell: zuletzt eingestellte Energie, bestätigt (rot hinterlegt); erstes Mal: Voreinstellung, Wahl per Drehrad
+      const saved = this.manualEnergyIdx;
+      s.defi.energyIdx = saved ?? idxOfEnergy(Number(this.cfg.get('Defi.Einstellungen.manErw')) || 200);
+      s.defi.energyByWheel = saved === null;
       const auto = String(this.cfg.get('Defi.CPR.autoMan'));
       if (auto !== 'Aus') this.setMetronome(auto as MetronomeMode, t);
     }
@@ -567,7 +594,7 @@ export class Device {
       }
       s.pacer.on = true;
       s.pacer.modeMenu = false;
-      if (this.monitor.sensors.pads !== 'corpatch') this.msg(t, 'Therapieelektr. anschl.');
+      if (this.monitor.sensors.pads !== 'corpatch' || !this.monitor.padsOn()) this.msg(t, this.monitor.padsProblem() ?? 'Therapieelektr. anschl.');
       this.updatePacing(t);
     }
     if (m === 'monitor' || m === 'pacer') {
@@ -581,12 +608,12 @@ export class Device {
     s.defi.analysisResult = null;
     const auto = String(this.cfg.get('Defi.CPR.autoAed'));
     if (auto !== 'Aus') this.setMetronome(auto as MetronomeMode, t);
-    if (this.monitor.sensors.pads === 'none') {
-      // ohne Therapieelektroden zuerst Ansage und Meldung „Therapieelektroden lose“ (Aufnahme Gerät Mattsee)
+    if (!this.monitor.padsOn()) {
+      // ohne (angelegte) Therapieelektroden zuerst Ansage und Meldung „Therapieelektroden lose“ (Aufnahme Gerät Mattsee)
       this.cue({ k: 'voice', text: 'Therapieelektroden lose.' });
       return this.msg(t, 'Therapieelektroden lose');
     }
-    if (this.cfg.get('Defi.Einstellungen.autostart') && this.monitor.sensors.pads === 'corpatch') {
+    if (this.cfg.get('Defi.Einstellungen.autostart') && this.monitor.sensors.pads === 'corpatch' && this.monitor.padsOn()) {
       this.cue({ k: 'voice', text: 'Patienten nicht berühren. Herzrhythmus wird analysiert.' });
       s.defi.phase = 'analysing'; s.defi.phaseSince = t + 3000; // 3 s Vorwarnzeit (GAN S. 72)
       return;
@@ -615,18 +642,17 @@ export class Device {
       s.overlay = { k: 'alarmHistory', idx: 0 }; // 1. Druck: Historie (GAN S. 38)
       return;
     }
-    // 2. Druck (Alarm-Taste oder Drehrad): gewählten Alarm quittieren
+    // weitere Drücke (Alarm-Taste oder Drehrad): gewählten Alarm quittieren; die Historie bleibt offen
     const a = this.alarms.acknowledgeAt(o.idx);
     if (a) {
       this.log.add(t, 'alarm.ack', { text: a.text });
       this.msg(t, `Alarm quittiert: ${a.text}`);
-    } else if (this.alarms.list().some((x) => x.sticky && !x.acknowledged)) {
-      this.msg(t, 'Alarm nicht quittierbar - Ursache beheben');
+      o.idx = Math.max(0, Math.min(o.idx, this.alarms.list().length - 1));
+      return;
     }
-    const rest = this.alarms.list();
-    // quittierte Alarme verschwinden aus der Liste; nichts mehr zu quittieren: Historie schließen
-    if (!rest.some((x) => !x.sticky)) { s.overlay = null; return; }
-    o.idx = Math.min(o.idx, rest.length - 1);
+    // nichts (mehr) zu quittieren: dieser Druck schließt die Historie
+    if (this.alarms.list().some((x) => x.sticky && !x.acknowledged)) this.msg(t, 'Alarm nicht quittierbar - Ursache beheben');
+    s.overlay = null;
   }
 
   // ════════════════════ Drehrad ════════════════════
@@ -1037,8 +1063,8 @@ export class Device {
     }
     if (o?.k === 'skCtx') {
       // gleicher Softkey erneut: in der Liste weiterspringen; Übernahme per Drehrad oder nach 2 s
-      // QRS/PT steht umgekehrt (unten „Aus“): erneuter Druck geht nach oben = lauter
-      if (SK_LISTS[label] === o.which) { o.idx = wrap(o.idx + (o.which === 'QRS' ? -1 : 1), this.skCtxItems(o.which).length); o.until = t + SK_LIST_TIMEOUT_MS; return; }
+      // QRS/PT und Metronom stehen umgekehrt (unten „Aus“): erneuter Druck geht nach oben
+      if (SK_LISTS[label] === o.which) { o.idx = wrap(o.idx + (o.which === 'QRS' || o.which === 'Metronom' ? -1 : 1), this.skCtxItems(o.which).length); o.until = t + SK_LIST_TIMEOUT_MS; return; }
       s.overlay = null;
     }
     switch (s.mode) {
@@ -1155,6 +1181,7 @@ export class Device {
       case '100': case '200':
         if (d.phase === 'ready') this.discharge(t, 'energyChange');
         d.energyIdx = idxOfEnergy(Number(label));
+        d.energyByWheel = false; // per Softkey gewählt = bestätigt (Feld rot hinterlegt)
         this.log.add(t, 'defi.energy', { energyJ: this.energy() });
         return;
       case 'Abbr.':
@@ -1202,7 +1229,8 @@ export class Device {
   private startAnalysis(t: number) {
     const s = this.s;
     const d = s.defi;
-    if (this.monitor.sensors.pads === 'none') { this.msg(t, 'Therapieelektr. anschl.'); return; }
+    const padsProblem = this.monitor.padsProblem();
+    if (padsProblem) { this.msg(t, padsProblem); return; }
     if (d.phase === 'ready' || d.phase === 'charging') this.discharge(t, 'reanalysis');
     d.phase = 'analysing';
     d.phaseSince = t;
@@ -1226,9 +1254,11 @@ export class Device {
         this.chargingDuringAnalysis = true;
         if (this.cfg.get('Defi.Einstellungen.chargeToneAed')) this.cue({ k: 'chargeStart', ms: TIMING.chargeMs.value });
         this.chargeStartedAt = t;
+        this.log.add(t, 'defi.charge', { energyJ: this.energy() });
       }
       if (el >= 8000) {
         d.analysisResult = shockable ? 'shock' : 'noShock';
+        d.resultAt = t;
         d.cprTimerStart = t; // Analyse vorbei: CPR-Timer läuft los
         this.log.add(t, 'aed.result', { result: d.analysisResult });
         if (shockable) {
@@ -1253,7 +1283,7 @@ export class Device {
       d.phase = 'ready';
       d.phaseSince = t;
       this.cue({ k: 'ready' });
-      if (s.mode === 'aed') { this.cue({ k: 'voice', text: 'Schock abgeben.' }); this.msg(t, 'Schock abgeben'); }
+      if (s.mode === 'aed') this.msg(t, 'Schock abgeben'); // keine Sprachansage: gibt es in der Aufnahme des Geräts nicht
       else this.msg(t, 'Bereit zum Schock');
       this.log.add(t, 'defi.ready', { energyJ: this.energy() });
     } else if (d.phase === 'ready' && t - d.phaseSince >= TIMING.readyHoldMs.value) {
@@ -1272,22 +1302,34 @@ export class Device {
       this.msg(t, 'Rhythmuskontrolle durchführen');
       this.cue({ k: 'voice', text: 'Rhythmuskontrolle durchführen.' });
     }
-    if (s.mode === 'aed' && d.cprTimerStart !== null && d.phase === 'idle' && t - d.cprTimerStart >= cycleMs && t - d.cprTimerStart < cycleMs + 50) {
+    // „Drücke Analyse-Taste“ genau einmal je abgelaufenem CPR-Zyklus (nicht je Tick)
+    if (s.mode === 'aed' && d.cprTimerStart !== null && d.phase === 'idle' && t - d.cprTimerStart >= cycleMs && this.analysePromptFor !== d.cprTimerStart) {
+      this.analysePromptFor = d.cprTimerStart;
       this.cue({ k: 'voice', text: 'Drücke Analyse-Taste.' });
       this.msg(t, 'Drücke Analyse-Taste');
     }
   }
   private chargingDuringAnalysis = false;
   private chargeStartedAt: number | null = null;
+  /** CPR-Zyklus (cprTimerStart), für den „Drücke Analyse-Taste“ schon angesagt wurde */
+  private analysePromptFor: number | null = null;
   /** lädt gerade (auch Vorladen während der AED-Analyse) – für den Hochladeton */
   isCharging() {
     return this.s.defi.phase === 'charging' || (this.s.defi.phase === 'analysing' && this.chargingDuringAnalysis);
+  }
+  /** Ladefortschritt 0…1 für den Ladebalken – läuft ab Ladebeginn, auch beim Vorladen während der AED-Analyse */
+  chargeProgress(t: number) {
+    const d = this.s.defi;
+    if (d.phase === 'ready') return 1;
+    const since = d.phase === 'charging' ? d.phaseSince : d.phase === 'analysing' && this.chargingDuringAnalysis ? this.chargeStartedAt : null;
+    return since === null ? 0 : Math.max(0, Math.min(1, (t - since) / TIMING.chargeMs.value));
   }
 
   private charge(t: number) {
     const d = this.s.defi;
     if (d.phase !== 'idle') return;
-    if (this.monitor.sensors.pads === 'none') return this.msg(t, 'Therapieelektr. anschl.');
+    const padsProblem = this.monitor.padsProblem();
+    if (padsProblem) return this.msg(t, padsProblem);
     d.phase = 'charging';
     d.phaseSince = t;
     d.cprTimerStart = d.cprTimerStart ?? t;
@@ -1352,7 +1394,7 @@ export class Device {
   // ════════════════════ Schrittmacher ════════════════════
   private updatePacing(t: number) {
     const p = this.s.pacer;
-    const active = this.s.power !== 'off' && p.on && !p.paused && this.monitor.sensors.pads === 'corpatch';
+    const active = this.s.power !== 'off' && p.on && !p.paused && this.monitor.sensors.pads === 'corpatch' && this.monitor.padsOn();
     // DEMAND ohne gültiges EKG: Stimulation stoppt, Abfrage FIX (GAN S. 88)
     if (active && p.mode === 'DEMAND' && p.intensityMa > 0 && !this.monitor.leadAvailable('II')) {
       if (this.s.overlay?.k !== 'prompt') this.prompt('pacerFix', 'In Schrittmacher-Modus FIX wechseln?', ['Ja', '', '', '', '', '', 'Nein'], t + TIMING.pacerFixPromptTimeoutMs.value);
@@ -1365,7 +1407,7 @@ export class Device {
     const p = this.s.pacer;
     if (!p.on) return;
     // Schrittmacher schaltet ab, wenn die Elektroden entfernt werden (GAN S. 87)
-    if (this.monitor.sensors.pads !== 'corpatch' && p.intensityMa > 0) {
+    if ((this.monitor.sensors.pads !== 'corpatch' || !this.monitor.padsOn()) && p.intensityMa > 0) {
       this.s.pacer = { ...p, ...PACER.defaults.value, on: this.s.mode === 'pacer' };
       this.updatePacing(t);
       this.msg(t, 'Schrittm.-Stromkreis offen');
@@ -1472,7 +1514,7 @@ export class Device {
     if (m.defi === 'none') out.push(mk('DEFI', 'Defibrillator n.v.', 'high'));
     if (Math.min(m.batt.mon, m.batt.pbox, m.batt.defi) < 10 && !m.mains) out.push(mk('AKKU', 'Ladestand niedr.', 'high'));
     if (!this.s.printer.paper) out.push(mk('PAPER', 'Papier prüfen', 'medium'));
-    if (this.s.mode !== 'monitor' && this.monitor.sensors.pads === 'none') out.push(mk('PADS', 'Therapieelektroden lose', 'high'));
+    if (this.s.mode !== 'monitor' && !this.monitor.padsOn()) out.push(mk('PADS', 'Therapieelektroden lose', 'high'));
     return out;
   }
 }

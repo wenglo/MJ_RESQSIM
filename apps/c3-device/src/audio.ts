@@ -37,9 +37,21 @@ export class AudioEngine {
   private master: GainNode | null = null;
   private charge: { o: OscillatorNode; g: GainNode } | null = null;
   private readyOsc: { o: OscillatorNode; g: GainNode } | null = null;
-  private pump: { stop: () => void } | null = null;
+  private pump: { stop: () => void; level: (v: number) => void } | null = null;
   private printer: { stop: () => void } | null = null;
   private noiseBuf: AudioBuffer | null = null;
+  /** alle kurzen, geplanten Klänge (Töne, Klicks) – beim Ausschalten sofort stoppen */
+  private live = new Set<AudioScheduledSourceNode>();
+  /** Töne der laufenden Alarmtonfolge – eine neue Folge bricht sie ab */
+  private alarmNodes: AudioScheduledSourceNode[] = [];
+  private track(n: AudioScheduledSourceNode) {
+    this.live.add(n);
+    n.addEventListener('ended', () => this.live.delete(n));
+    return n;
+  }
+  private kill(nodes: Iterable<AudioScheduledSourceNode>) {
+    for (const n of nodes) { try { n.stop(); } catch { /* noch nicht gestartet oder schon beendet */ } this.live.delete(n); }
+  }
   volume = 0.6;
   enabled = true;
 
@@ -74,14 +86,16 @@ export class AudioEngine {
     o.connect(g).connect(this.master);
     o.start(t0);
     o.stop(t0 + durS + tailS * 2 + 0.02);
+    return this.track(o);
   }
 
   /** Dauertöne an den Gerätezustand koppeln (jeden Frame aufrufen) */
-  sync(state: { ready: boolean; charging: boolean; pumping: boolean; printing: boolean }) {
+  /** pumpLevel: Manschettendruck relativ zum Aufpumpziel (0…1) */
+  sync(state: { ready: boolean; charging: boolean; pumping: boolean; pumpLevel?: number; printing: boolean }) {
     if (!state.ready || !this.enabled) this.stopReady();
     else if (!this.readyOsc) this.startReady();
     if (state.charging && this.enabled) { if (!this.charge) this.startCharge(); } else this.stopCharge();
-    if (state.pumping && this.enabled) { if (!this.pump) this.pump = this.startPump(); } else if (this.pump) { this.pump.stop(); this.pump = null; }
+    if (state.pumping && this.enabled) { if (!this.pump) this.pump = this.startPump(); this.pump?.level(state.pumpLevel ?? 0); } else if (this.pump) { this.pump.stop(); this.pump = null; }
     if (state.printing && this.enabled) { if (!this.printer) this.printer = this.startPrinter(); } else if (this.printer) { this.printer.stop(); this.printer = null; }
   }
   /** Klangfarbe aus Teiltönen (Amplitude je Harmonische, Index 1 = Grundton) */
@@ -125,8 +139,17 @@ export class AudioEngine {
     o.setPeriodicWave(this.wave([0.1, 1, 0.08, 0.18, 0.11, 0, 0.04, 0.04]));
     o.frequency.value = 75.5;
     const out = this.ctx.createGain();
-    o.connect(out);
-    return this.loop([o], out, 0.12);
+    const fade = this.ctx.createGain(); // Ausblenden zum Ende des Aufpumpens
+    o.connect(fade).connect(out);
+    const l = this.loop([o], out, 0.12);
+    return {
+      stop: l.stop,
+      /** ab 30 % des Zieldrucks immer leiser, am Ziel (Manschette wird abgelassen) fast still */
+      level: (p: number) => {
+        const x = Math.min(1, Math.max(0, (p - 0.3) / 0.7));
+        fade.gain.setTargetAtTime(Math.max(0.03, (1 - x) ** 1.5), this.ctx!.currentTime, 0.1);
+      },
+    };
   }
   /** Drucker: breites Rauschen mit Schwerpunkten 500–800 Hz und 3,7 kHz, leicht schnarrend (gemessen) */
   private startPrinter() {
@@ -136,17 +159,17 @@ export class AudioEngine {
     lo.type = 'bandpass'; lo.frequency.value = 620; lo.Q.value = 0.8;
     const hi = this.ctx.createBiquadFilter();
     hi.type = 'bandpass'; hi.frequency.value = 3700; hi.Q.value = 1.2;
-    const hg = this.ctx.createGain(); hg.gain.value = 0.7;
+    const hg = this.ctx.createGain(); hg.gain.value = 0.4; // weniger Zischen
     // Schrittmotor: schnelles Schnarren durch Amplitudenmodulation
     const am = this.ctx.createGain(); am.gain.value = 0.75;
     const lfo = this.ctx.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 129;
-    const depth = this.ctx.createGain(); depth.gain.value = 0.25;
+    const depth = this.ctx.createGain(); depth.gain.value = 0.15; // weniger Schnarren
     lfo.connect(depth).connect(am.gain);
     const out = this.ctx.createGain();
     n.connect(lo).connect(am);
     n.connect(hi).connect(hg).connect(am);
     am.connect(out);
-    return this.loop([n, lfo], out, 0.06); // deutlich leiser als Alarm- und Ladetöne (Rückmeldung: 0,16 zu laut)
+    return this.loop([n, lfo], out, 0.025); // dezent im Hintergrund (Rückmeldungen: 0,16 und 0,06 zu laut)
   }
   /** Ladeton: 495 Hz, alle 100 ms +21,5 Hz, bis das Laden endet (gemessen) */
   private startCharge() {
@@ -172,6 +195,28 @@ export class AudioEngine {
     o.stop(t0 + 0.06);
     this.charge = null;
   }
+  /** Metronom-Klacken: kurzer Holzklang (Körper ~900 Hz) mit hellem Anschlag; bright = letzte 5 vor der Beatmung */
+  private clack(bright: boolean) {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const t0 = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    const f = bright ? 1350 : 900;
+    o.frequency.setValueAtTime(f, t0);
+    o.frequency.exponentialRampToValueAtTime(f * 0.7, t0 + 0.03);
+    og.gain.setValueAtTime(0.28, t0);
+    og.gain.setTargetAtTime(0, t0 + 0.001, 0.009);
+    o.connect(og).connect(this.master);
+    o.start(t0); o.stop(t0 + 0.08); this.track(o);
+    const n = this.noise();
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = bright ? 4200 : 3000; bp.Q.value = 1.5;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.35, t0);
+    ng.gain.setTargetAtTime(0, t0 + 0.0005, 0.003);
+    n.connect(bp).connect(ng).connect(this.master);
+    n.start(t0, Math.random()); n.stop(t0 + 0.03); this.track(n);
+  }
   /** Drehrad-Raste: mechanischer Klick (dumpfer Körper + heller Anschlag, gemessen) */
   click() {
     if (!this.enabled || !this.ctx || !this.master) return;
@@ -180,16 +225,16 @@ export class AudioEngine {
     const og = this.ctx.createGain();
     o.frequency.setValueAtTime(190, t0);
     o.frequency.exponentialRampToValueAtTime(120, t0 + 0.015);
-    og.gain.setValueAtTime(0.22, t0);
-    og.gain.setTargetAtTime(0, t0 + 0.001, 0.004);
+    og.gain.setValueAtTime(0.06, t0); // dezent: Raste soll nur leise mitlaufen
+    og.gain.setTargetAtTime(0, t0 + 0.001, 0.003);
     o.connect(og).connect(this.master);
     o.start(t0); o.stop(t0 + 0.04);
     const n = this.noise();
     const hp = this.ctx.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = 2500;
     const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.18, t0);
-    ng.gain.setTargetAtTime(0, t0 + 0.0005, 0.0012);
+    ng.gain.setValueAtTime(0.04, t0);
+    ng.gain.setTargetAtTime(0, t0 + 0.0005, 0.0008);
     n.connect(hp).connect(ng).connect(this.master);
     n.start(t0, Math.random()); n.stop(t0 + 0.02);
   }
@@ -223,9 +268,12 @@ export class AudioEngine {
       case 'qrs': return this.tone(c.pitch, 0, 0.145, 0.16, 0.02); // QRS/PT-Ton (gemessen: 162 ms hörbar)
       case 'alarm': {
         const pat = ALARM_PATTERN[c.prio];
+        this.kill(this.alarmNodes); // nie zwei Alarmtonfolgen übereinander
+        this.alarmNodes = [];
         let t = 0;
         pat.f.forEach((f, i) => {
-          this.tone(f, t, pat.ms[i] / 1000, pat.gain);
+          const o = this.tone(f, t, pat.ms[i] / 1000, pat.gain);
+          if (o) this.alarmNodes.push(o);
           t += (pat.ms[i] + pat.gapAfter[i]) / 1000;
         });
         return;
@@ -237,12 +285,14 @@ export class AudioEngine {
         return;
       case 'metro':
         // ANNAHME (im Video nicht hörbar)
-        if (c.type === 'comp') return this.tone(1000, 0, 0.05, 0.2, 0.02);
-        if (c.type === 'compHigh') return this.tone(1500, 0, 0.05, 0.2, 0.02); // letzte 5 Töne vor der Beatmung höher (GAN, Metronom)
+        if (c.type === 'comp') return this.clack(false); // Kompression: Klacken (Takt 100/min, Defi.CPR.comp…)
+        if (c.type === 'compHigh') return this.clack(true); // letzte 5 vor der Beatmung heller (GAN, Metronom)
         if (c.type === 'ventIn') return this.tone(600, 0, 0.5, 0.14, 0.08);
         return this.tone(450, 0, 0.5, 0.14, 0.08);
       case 'voice': return this.voice(c.text);
       case 'stopAll':
+        this.kill([...this.live]); // geplante Alarmtöne, Metronom, Klicks
+        this.alarmNodes = [];
         this.stopCharge();
         this.stopReady();
         this.pump?.stop(); this.pump = null;

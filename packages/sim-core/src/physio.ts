@@ -117,7 +117,8 @@ function projection(lead: Lead, axis: number, ventricular: boolean, stMv: number
   const inferior = lead === 'II' || lead === 'III' || lead === 'aVF';
   const reciprocal = lead === 'aVL' || lead === 'I';
   const st = inferior ? stMv : reciprocal ? -stMv * 0.5 : 0;
-  return { p: cosd(ang - 50) * 0.15, qrs: a, s: -0.15 * Math.abs(a), t: cosd(ang - 40) * 0.3, st };
+  // R in II ≈ 1,15 mV (Rückmeldung: Kurven zu niedrig); mehr passt bei mittiger Nulllinie nicht in die Zeile (± 1,25 mV)
+  return { p: cosd(ang - 50) * 0.17, qrs: a * 1.1, s: -0.18 * Math.abs(a), t: cosd(ang - 40) * 0.35, st };
 }
 
 // ───────────── Schläge ─────────────

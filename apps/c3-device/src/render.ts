@@ -688,7 +688,8 @@ export class ScreenRenderer {
     let lead: Lead = id as Lead;
     let label = id;
     // Auto II/DE (Standard beim Start): Beschriftung zeigt immer die automatisch gewählte Ableitung, auch im Monitor-Modus
-    if (id === 'II/DE') { lead = mon.autoLead(); label = lead === 'DE' ? 'DEauto' : 'IIauto'; if (!mon.leadAvailable('II')) label = 'DEauto'; } // ohne EKG-Quelle: „DEauto“ (Foto Mattsee)
+    // automatische Ableitung (DE, sonst II) ist immer mit „DEauto“ beschriftet (Foto Mattsee)
+    if (id === 'II/DE') { lead = mon.autoLead(); label = 'DEauto'; }
     // isoelektrische Linie in der Zeilenmitte: liegt auf der strichlierten Linie (wie ohne Signal, Foto Mattsee)
     return { label, f: (t) => mon.ecg(lead, t), min: -mvSpan * 0.5, max: mvSpan * 0.5, mmPerS: speed('EKG.Einstellungen.speed'), color: 'ecg', ecg: true };
   }
@@ -718,14 +719,14 @@ export class ScreenRenderer {
         this.t('20Hz', 147, top + 10.5, pal.ecg, '12px DV', 'center');
       }
       if (def.ecg) {
-        // 1-mV-Eichzacke (S. 51)
-        const mv = h / (def.max - def.min);
-        const base = top + h - 4 + def.min * mv - (0 - def.min) * 0;
-        const zero = top + (def.max / (def.max - def.min)) * (h - 8) + 4;
+        // 1-mV-Eichzacke (S. 51) im Maßstab der Kurve, unterhalb der strichlierten Nulllinie: oberes Ende knapp
+        // unter der Linie, Fußpunkte 1 mV tiefer, „1mV“ darunter (Foto Mattsee)
+        const mv = (h - 8) / (def.max - def.min);
+        const zero = top + h - 4 - ((0 - def.min) / (def.max - def.min)) * (h - 8);
+        const hi = Math.round(zero) + 3, lo = Math.min(top + h - 12, Math.round(zero + 3 + mv));
         this.ctx.strokeStyle = pal.ecg; this.ctx.lineWidth = 1;
-        this.ctx.beginPath(); this.ctx.moveTo(1, zero); this.ctx.lineTo(4, zero); this.ctx.lineTo(4, zero - mv + 8); this.ctx.lineTo(13, zero - mv + 8); this.ctx.lineTo(13, zero); this.ctx.lineTo(16, zero); this.ctx.stroke();
-        this.t('1mV', 3, top + h - 6, pal.ecg, '8px DV');
-        void base;
+        this.ctx.beginPath(); this.ctx.moveTo(1, lo + 0.5); this.ctx.lineTo(4.5, lo + 0.5); this.ctx.lineTo(4.5, hi + 0.5); this.ctx.lineTo(13.5, hi + 0.5); this.ctx.lineTo(13.5, lo + 0.5); this.ctx.lineTo(17, lo + 0.5); this.ctx.stroke();
+        this.t('1mV', 2, lo + 7, pal.ecg, '8px DV');
         if (i === 0) this.drawHeartAndMarkers(d, pal, top, h, tMs, def.label);
       }
       if (def.depth) {
@@ -790,7 +791,9 @@ export class ScreenRenderer {
       const x = x0 + ((st.lastX - x0 + k) % xw);
       const t = ts - (steps - k) / pxPerS;
       g.clearRect(x, top, Math.min(14, x1 - x), h); // Löschlücke (Breite gemessen ≈ 14 px, S. 94)
-      const v = def.f(t);
+      // EKG: Spitzenwert innerhalb des Pixels (schmale R-Zacken sonst je nach Abtastzeitpunkt zu niedrig)
+      let v = def.f(t);
+      if (def.ecg && v !== null) for (let j = 1; j < 4; j++) { const u = def.f(t - j / (4 * pxPerS)); if (u !== null && Math.abs(u) > Math.abs(v)) v = u; }
       if (v === null) {
         st.lastY = null; // kein Signal: nur die strichlierte Linie (dashedBase) bleibt sichtbar
         continue;
@@ -832,14 +835,19 @@ export class ScreenRenderer {
       this.t(sync === 'auto' ? 'Auto Sync.' : '', 30, y + 103, '#fff', '11px DV');
     }
     // Energiefeld
-    this.rect(211, y + 10, 190, 85, '#fff');
+    // Manuell: Energie wird gewählt (Drehrad aktiv) = weiß mit roter Schrift; bestätigt (Drehrad gedrückt
+    // oder Energie-Softkey) = rot mit weißer Schrift und weißem Rand (Originalgerät). AED: feste Energie, immer rot.
+    const confirmed = s.mode === 'aed' || !df.energyByWheel;
+    const bg = confirmed ? RED : '#fff', fg = confirmed ? '#fff' : RED;
+    this.rect(211, y + 10, 190, 85, bg);
+    if (confirmed) { this.frame(211, y + 10, 190, 85, '#fff'); this.frame(212, y + 11, 188, 83, '#fff'); }
     const charging = df.phase === 'charging';
-    const eCol = df.phase === 'ready' ? RED : charging && Math.floor(tMs / 300) % 2 ? '#ff8080' : RED;
+    const eCol = df.phase === 'ready' ? fg : charging && Math.floor(tMs / 300) % 2 ? (confirmed ? '#ff9a9a' : '#ff8080') : fg;
     this.big(String(d.energy()), 365, y + 50, eCol, 56, 0.82);
-    this.t('J', 382, y + 70, RED, 'bold 22px DV', 'center');
+    this.t('J', 382, y + 70, fg, 'bold 22px DV', 'center');
     // Ladebalken rechts vom Energiefeld (S. 94: schmale Säule)
     this.frame(410, y + 10, 14, 112, '#8b0000');
-    const lp = df.phase === 'charging' ? Math.min(1, (tMs - df.phaseSince) / 5000) : df.phase === 'ready' ? 1 : 0;
+    const lp = d.chargeProgress(tMs);
     if (lp > 0) this.rect(412, y + 120 - 108 * lp, 10, 108 * lp, '#fff');
     // Impedanz NIEDRIG / OK / HOCH
     const pads = d.monitor.sensors;
@@ -866,8 +874,11 @@ export class ScreenRenderer {
     // Bedienhinweis
     let hint = '';
     if (s.mode === 'aed') {
-      hint = df.phase === 'analysing' ? 'Herzrhythmus wird analysiert' : df.phase === 'charging' ? 'Defibrillator wird geladen' : df.phase === 'ready' ? 'Schock abgeben' : df.analysisResult === 'noShock' ? 'Kein Schock empfohlen' : 'Drücke Analyse-Taste';
-      if (d.monitor.sensors.pads === 'none') hint = 'Therapieelektroden lose';
+      // nach „kein Schock“: Meldung so lange wie die Ansage (kein-schock.wav, 1,8 s), dann während des
+      // Tortendiagramms „HLW durchführen“ (wie die Ansage), danach „Drücke Analyse-Taste“
+      const noShockMsg = df.analysisResult === 'noShock' && df.resultAt !== null && tMs - df.resultAt < 1800;
+      hint = df.phase === 'analysing' ? 'Herzrhythmus wird analysiert' : df.phase === 'charging' ? 'Defibrillator wird geladen' : df.phase === 'ready' ? 'Schock abgeben' : noShockMsg ? 'Kein Schock empfohlen' : df.cprTimerStart !== null && rem > 0 ? 'HLW durchführen' : 'Drücke Analyse-Taste';
+      if (!d.monitor.padsOn()) hint = 'Therapieelektroden lose';
     } else {
       hint = df.phase === 'charging' ? 'Defibrillator wird geladen' : df.phase === 'ready' ? (df.syncArmedAt !== null ? 'Warte auf R-Zacke …' : 'Bereit zum Schock') : 'Energie wählen/Energie laden';
     }

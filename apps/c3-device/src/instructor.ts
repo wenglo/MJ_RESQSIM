@@ -513,13 +513,13 @@ const seg = (parent: HTMLElement, label: string, opts: [string, string][], get: 
 };
 const sen = h('div', {});
 seg(sen, 'Therapieelektroden', [['none', 'keine'], ['corpatch', 'Klebe-Pads'], ['paddles', 'Paddles']], (s) => s.sensors.pads, (v) => ({ t: 'sensors', p: { pads: v as 'none' } }));
-sw(sen, 'Pad-Hautkontakt in Ordnung', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }));
+sw(sen, 'Pads angelegt (Hautkontakt)', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }));
 sw(sen, 'EKG-Kabel 4-polig', (s) => s.sensors.ecg4, (v) => ({ t: 'sensors', p: { ecg4: v } }));
 sw(sen, 'Elektrode RA lose', (s) => s.sensors.electrodesOff.includes('RA'), (v) => ({ t: 'sensors', p: { electrodesOff: v ? ['RA'] : [] } }));
 sw(sen, 'EKG-Kabel 6-polig (V1–V6)', (s) => s.sensors.ecg6, (v) => ({ t: 'sensors', p: { ecg6: v } }));
 sw(sen, 'SpO₂-Sensor', (s) => s.sensors.spo2, (v) => ({ t: 'sensors', p: { spo2: v } }));
 sw(sen, 'CO₂-Sensor', (s) => s.sensors.co2, (v) => ({ t: 'sensors', p: { co2: v } }));
-sw(sen, 'NIBD-Manschette', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }));
+sw(sen, 'NIBD-Manschette angelegt', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }));
 sw(sen, 'Temperatursonden T1/T2', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v, temp2: v } }));
 sw(sen, 'CPR-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }));
 rPages.sen = sen;

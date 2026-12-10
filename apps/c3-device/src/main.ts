@@ -263,7 +263,8 @@ function frame() {
     ready: dev.s.power === 'on' && dev.s.defi.phase === 'ready',
     charging: dev.s.power === 'on' && dev.isCharging() && !!dev.cfg.get(dev.s.mode === 'aed' ? 'Defi.Einstellungen.chargeToneAed' : 'Defi.Einstellungen.chargeToneMan'),
     pumping: dev.s.power === 'on' && dev.monitor.nibd.phase === 'inflating',
-    printing: printer.feeding(),
+    pumpLevel: dev.monitor.nibd.initial > 0 ? dev.monitor.nibd.cuff / dev.monitor.nibd.initial : 0,
+    printing: dev.s.power !== 'off' && printer.feeding(),
   });
   renderer.draw(t);
   printer.tick(t);

@@ -7,7 +7,7 @@
  * Kurven, Inhalt von Protokoll/Trendseite, Vorschub beim Ausdruck gespeicherter Daten (50 mm/s).
  * Das Vorschaufenster ist eine Simulationshilfe und gehört nicht zur Geräteoberfläche.
  */
-import type { Device, Lead } from '@resqsim/sim-core';
+import { buildJournal, type Device, type Lead } from '@resqsim/sim-core';
 
 const PX_MM = 6; // Auflösung des Papierbilds
 const PAPER_MM = 106;
@@ -214,11 +214,12 @@ export class PrinterView {
     const nibd = d.monitor.nibd.last;
     const head1 = `corpuls3 · SIMULATION · ${stamp} · Einsatz ${d.s.einsatzNr} · ${d.s.patientName}`;
     const vit = `HF ${m.hf ?? '--'}  SpO2 ${m.spo2 ?? '--'} %  etCO2 ${m.etco2 ?? '--'} mmHg  NIBD ${nibd ? `${nibd.sys}/${nibd.dia} (${nibd.map})` : '--/--'}`;
+    const autoLabel = () => 'DEauto'; // wie am Bildschirm
     const ecgCh = (lead: Lead, label = lead as string): Channel => ({ label, f: (t) => d.monitor.ecg(lead, t), min: -2, max: 2, ecg: true });
     const screenCh = (): Channel[] => d.view().curves.slice(0, 6).map((id) => {
       if (id === 'Pleth') return { label: 'Pleth', f: (t) => d.monitor.pleth(t), min: -0.1, max: 1.35, ecg: false };
       if (id === 'CO2') return { label: 'CO2', f: (t) => d.monitor.co2(t), min: 0, max: 60, ecg: false };
-      if (id === 'II/DE') { const l = d.monitor.autoLead(); return ecgCh(l, l === 'DE' ? 'DEauto' : 'IIauto'); }
+      if (id === 'II/DE') { const l = d.monitor.autoLead(); return ecgCh(l, autoLabel()); }
       return ecgCh(id as Lead);
     });
 
@@ -233,7 +234,7 @@ export class PrinterView {
       const span = 10, speed = 25;
       const paper = new Paper('curves', span * speed * PX_MM + 4 * PX_MM);
       drawHeader(paper.ctx, [head1, kind === 'Schockprotokoll' ? `Schockprotokoll · ${detail.replace('SIMULATION · ', '')}` : `LZ-EKG · ${vit}`]);
-      drawCurveSpan(paper.ctx, [ecgCh(l, l === 'DE' ? 'DEauto' : 'IIauto')], ts - span, speed, 0, span * speed * PX_MM + 4 * PX_MM, [null]);
+      drawCurveSpan(paper.ctx, [ecgCh(l, autoLabel())], ts - span, speed, 0, span * speed * PX_MM + 4 * PX_MM, [null]);
       job = new Printout(kind, kind, paper, span * speed + 4);
     } else if (kind === 'R-EKG' && !detail.includes('kein')) {
       // 2 × 6 Ableitungen, 50 mm/s, je 2,5 s (Format laut Gerät „2x6, 50 mm/s“)
@@ -265,17 +266,61 @@ export class PrinterView {
     for (const j of this.jobs.slice(1)) if (j.finishedAt !== null) j.torn = true;
   }
 
-  private textJob(kind: string, detail: string, head: string[], d: Device, tMs: number) {
-    const lines: string[] = [kind.toUpperCase(), ...head, detail.replace('SIMULATION · ', ''), ''];
-    if (kind === 'Protokoll') {
-      const ev = d.log.all().filter((e) => !['print', 'input'].some((p) => e.type.startsWith(p)) && !e.type.startsWith('key'));
-      const t0 = ev[0]?.t ?? tMs;
-      for (const e of ev.slice(-60)) {
-        const s = Math.max(0, Math.round((e.t - t0) / 1000));
-        const data = e.data ? Object.entries(e.data).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' ') : '';
-        lines.push(`${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}  ${e.type} ${data}`.slice(0, 58));
+  /** Einsatzprotokoll: Kopf, Zusammenfassung, Journal mit Uhrzeit; Therapieeinträge fett */
+  private protocolJob(d: Device, tMs: number) {
+    const j = buildJournal(d, tMs);
+    const m = d.monitor.measured;
+    const nibd = d.monitor.nibd.last;
+    const now = d.clockDate(tMs);
+    const dur = `${Math.floor(j.durationS / 3600)}:${String(Math.floor(j.durationS / 60) % 60).padStart(2, '0')}:${String(j.durationS % 60).padStart(2, '0')}`;
+    type Row = { text: string; size?: number; bold?: boolean; rule?: boolean; gap?: number };
+    const rows: Row[] = [
+      { text: 'EINSATZPROTOKOLL', size: 4.2, bold: true },
+      { text: `corpuls3 · SIMULATION · ${now.toLocaleDateString('de-AT')} ${now.toLocaleTimeString('de-AT')}` },
+      { text: `Einsatz ${d.s.einsatzNr} · Patient: ${d.s.patientName || '—'}` },
+      { text: '', rule: true },
+      { text: `Beginn   ${j.start ? j.start.toLocaleTimeString('de-AT') : '--:--:--'}      Dauer  ${dur}` },
+      { text: `Schocks  ${j.shocks}             Analysen  ${j.analyses}` },
+      { text: `NIBD-Messungen  ${j.nibd}` },
+      { text: `Aktuell  HF ${m.hf ?? '--'}  SpO2 ${m.spo2 ?? '--'} %  etCO2 ${m.etco2 ?? '--'}` },
+      { text: `         NIBD ${nibd ? `${nibd.sys}/${nibd.dia} (${nibd.map}) mmHg` : '--/--'}` },
+      { text: '', rule: true },
+      { text: 'VERLAUF', bold: true, gap: 1 },
+    ];
+    const COLS = 46; // Textspalte neben der Uhrzeit
+    const wrap = (s: string) => {
+      const out: string[] = [];
+      let cur = '';
+      for (const w of s.split(' ')) {
+        if (cur && (cur + ' ' + w).length > COLS) { out.push(cur); cur = w; } else cur = cur ? `${cur} ${w}` : w;
       }
-    } else if (kind === 'Trendseite') {
+      return [...out, cur];
+    };
+    for (const e of j.entries) wrap(e.text).forEach((l, i) => rows.push({ text: `${i ? ' '.repeat(8) : e.time}  ${l}`, bold: e.therapy }));
+    if (!j.entries.length) rows.push({ text: 'keine Einträge' });
+    rows.push({ text: '', rule: true, gap: 1 }, { text: 'Ende des Protokolls', size: 2.5 });
+
+    const lh = (r: Row) => (r.rule ? 2.5 : (r.size ?? 2.9) * 1.42) + (r.gap ?? 0);
+    const lenMm = Math.max(40, 6 + rows.reduce((a, r) => a + lh(r), 0) + 10);
+    const paper = new Paper('text', lenMm * PX_MM);
+    const ctx = paper.ctx;
+    ctx.fillStyle = INK;
+    ctx.textBaseline = 'top';
+    let y = 5;
+    for (const r of rows) {
+      y += r.gap ?? 0;
+      if (r.rule) { ctx.fillRect(3 * PX_MM, (y + 1) * PX_MM, (PAPER_MM - 6) * PX_MM, 0.25 * PX_MM); y += 2.5; continue; }
+      ctx.font = `${r.bold ? 'bold ' : ''}${(r.size ?? 2.9) * PX_MM}px ${FONT}`;
+      ctx.fillText(r.text, 3 * PX_MM, y * PX_MM, (PAPER_MM - 6) * PX_MM);
+      y += lh(r) - (r.gap ?? 0);
+    }
+    return new Printout('Protokoll', 'Einsatzprotokoll', paper, lenMm);
+  }
+
+  private textJob(kind: string, detail: string, head: string[], d: Device, tMs: number) {
+    if (kind === 'Protokoll') return this.protocolJob(d, tMs);
+    const lines: string[] = [kind.toUpperCase(), ...head, detail.replace('SIMULATION · ', ''), ''];
+    if (kind === 'Trendseite') {
       lines.push('Zeit      HF  SpO2  PP  etCO2  AF  NIBD');
       const tr = d.monitor.trend;
       for (const r of tr.slice(-40).filter((_, i, a) => (a.length - 1 - i) % 6 === 0)) {
@@ -308,6 +353,8 @@ export class PrinterView {
     for (const j of this.jobs) {
       if (j.torn) continue;
       if (j.totalMm === null) j.feed(tMs / 1000 - 0.04, running);
+      // ausgeschaltet: Papiervorschub steht sofort (auch beim Ausdruck gespeicherter Daten)
+      if (d.s.power === 'off' && j.totalMm !== null && j.finishedAt === null) continue;
       const wasDone = j.finishedAt !== null;
       // fertig: Papier wird automatisch abgerissen und als Vorschau angezeigt
       if (j.advance(tMs) && !wasDone && j === this.current()) setTimeout(() => { if (!j.torn) { j.torn = true; this.openPreview(j); } }, 700);
