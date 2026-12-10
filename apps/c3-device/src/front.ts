@@ -282,15 +282,21 @@ type ElFn = (tag: 'path' | 'circle' | 'rect', a: Record<string, string | number>
 function icon(el: ElFn, g: Element, kind: Icon, cx: number, cy: number, W: string) {
   const S = { fill: 'none', stroke: W, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
   switch (kind) {
-    case 'bell': // 16 × 17 u
-      el('path', { d: `M${cx - 8} ${cy + 6} C${cx - 5.5} ${cy + 4} ${cx - 5.5} ${cy + 1} ${cx - 5.5} ${cy - 2} C${cx - 5.5} ${cy - 6.5} ${cx - 3.5} ${cy - 8.5} ${cx} ${cy - 8.5} C${cx + 3.5} ${cy - 8.5} ${cx + 5.5} ${cy - 6.5} ${cx + 5.5} ${cy - 2} C${cx + 5.5} ${cy + 1} ${cx + 5.5} ${cy + 4} ${cx + 8} ${cy + 6} Z`, fill: W }, g);
-      el('circle', { cx, cy: cy - 9.3, r: 1.4, fill: W }, g);
-      el('path', { d: `M${cx - 2} ${cy + 6.5} A2 2 0 0 0 ${cx + 2} ${cy + 6.5} Z`, fill: W }, g);
+    case 'bell': {
+      // Glocke mit flacher, gerundeter Kuppe, leicht ausgestellter Krempe und Klöppel (Tastenbild Alarmtaste,
+      // 66 px Tastenkörper → u)
+      const k = 0.74, p = (x: number, y: number) => `${cx + (x - 38) * k} ${cy + (y - 36.5) * k}`;
+      el('path', { d: `M${p(23, 53.5)} L${p(23.5, 51.5)} C${p(26, 49)} ${p(27, 45)} ${p(27.5, 38)} L${p(28.5, 23)} C${p(29, 19)} ${p(31.5, 17)} ${p(35, 17)} L${p(41, 17)} C${p(44.5, 17)} ${p(47, 19)} ${p(47.5, 23)} L${p(48.5, 38)} C${p(49, 45)} ${p(50, 49)} ${p(52.5, 51.5)} L${p(53, 53.5)} Z`, fill: W }, g);
+      el('path', { d: `M${p(35, 53)} L${p(35.5, 56.5)} C${p(36, 58.3)} ${p(40, 58.3)} ${p(40.5, 56.5)} L${p(41, 53)} Z`, fill: W }, g);
       return;
-    case 'flag': // Fahne, Stab schräg
-      el('path', { ...S, d: `M${cx - 7.5} ${cy + 8} L${cx - 0.5} ${cy - 7}`, 'stroke-width': 2.6 }, g);
-      el('path', { d: `M${cx - 1.5} ${cy - 8.5} C${cx + 2} ${cy - 6} ${cx + 4.5} ${cy - 4.2} ${cx + 8.5} ${cy - 5.2} L${cx + 5} ${cy + 2.8} C${cx + 2} ${cy + 3} ${cx} ${cy + 1.2} ${cx - 2.5} ${cy - 0.2} Z`, fill: W }, g);
+    }
+    case 'flag': {
+      // Wimpel (Dreieck) an schräg stehendem Stab (Tastenbild Ereignistaste, 66 px Tastenkörper → u)
+      const k = 0.74, p = (x: number, y: number) => `${cx + (x - 36) * k} ${cy + (y - 36) * k}`;
+      el('path', { ...S, d: `M${p(22.8, 56)} L${p(29.8, 36.5)}`, 'stroke-width': 1.9 * k * 1.15, 'stroke-linecap': 'round' }, g);
+      el('path', { d: `M${p(34.2, 15)} L${p(48.3, 33.2)} L${p(29.3, 37.6)} Z`, fill: W, stroke: W, 'stroke-width': 0.6, 'stroke-linejoin': 'round' }, g);
       return;
+    }
     case 'power': {
       const r = 9.7, a = (40 * Math.PI) / 180;
       const x1 = cx - r * Math.sin(a), x2 = cx + r * Math.sin(a), y = cy + 0.5 - r * Math.cos(a);

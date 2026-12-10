@@ -3,7 +3,8 @@
  * GAN V4.3 (z. B. S. 42, 51–53, 86–100, 108, 145). Geometrie/Farben siehe LAYOUT.
  * Der Renderer liest nur Zustand, er enthält keine Gerätelogik.
  */
-import { AlarmRecord, Device, dialogById, LIMIT_RANGES, LimitKey, Lead, Link, paramLimitKey, MAIN_MENU } from '@resqsim/sim-core';
+import { AlarmRecord, Device, dialogById, EVENTS_PRESET, LIMIT_RANGES, LimitKey, Lead, Link, paramLimitKey, MAIN_MENU } from '@resqsim/sim-core';
+import { KEYS, SCREEN } from './front';
 
 export const W = 640;
 export const H = 480;
@@ -21,6 +22,9 @@ export const LAYOUT = {
   dialog: { x: 96, y: 121, w: 456, h: 334, title: 22 },
   menu: { x: 481, y: 45, row: 30, w: 159 },
 };
+/** Mitte der Funktionstasten SK1–SK7 in Displaypixeln, aus der Frontgeometrie: Beschriftungen stehen genau über
+ *  der jeweiligen Taste (die Tasten sind weiter verteilt als 640/7 – mit gleichen Spalten lagen die äußeren daneben) */
+const SOFT_CX = KEYS.filter((k) => /^SK\d$/.test(k.id)).map((k) => ((k.x + k.w / 2 - SCREEN.x) * 640) / SCREEN.w);
 
 type Pal = Record<'cpr' | 'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' | 'hf' | 'spo2' | 'nibd' | 'co2' | 'ecg' | 'pleth' | 'bar' | 'barText' | 'focus' | 'menuBg' | 'menuLine' | 'menuSel' | 'dlgBg' | 'temp', string>;
 /**
@@ -107,7 +111,86 @@ export class ScreenRenderer {
     c.fillStyle = color;
     c.textAlign = align;
     c.textBaseline = base;
-    c.fillText(s, x, y);
+    // Symbolzeichen (Pfeile, Sterne, Dreiecke, Haken …) immer als Schrift, nie als buntes Emoji (iPadOS/Windows)
+    c.fillText(s.replace(/([\u2190-\u2BFF])(?!\uFE0E)/g, '$1\uFE0E'), x, y);
+  }
+
+  // ─────────── Symbole als Vektorgrafik (statt Emoji-Zeichen, die je nach System bunt erscheinen) ───────────
+  /** Blitz (Schockzähler), h = Höhe, Mittelpunkt x/y */
+  private glyphBolt(x: number, y: number, h: number, c: string) {
+    const g = this.ctx, k = h / 16;
+    const pts: [number, number][] = [[2, -8], [-4.5, 1], [-0.5, 1], [-2.5, 8], [4.5, -1.5], [0.5, -1.5], [3, -8]];
+    g.fillStyle = c; g.beginPath();
+    pts.forEach(([px, py], i) => (i ? g.lineTo(x + px * k, y + py * k) : g.moveTo(x + px * k, y + py * k)));
+    g.closePath(); g.fill();
+  }
+  /** Sanduhr (CPR-Restzeit): zwei gefüllte Dreiecke mit Deckel und Boden */
+  private glyphHourglass(x: number, y: number, h: number, c: string) {
+    const g = this.ctx, w = h * 0.62, hh = h / 2;
+    g.fillStyle = c;
+    g.fillRect(x - w / 2 - 1, y - hh, w + 2, 1.6); g.fillRect(x - w / 2 - 1, y + hh - 1.6, w + 2, 1.6);
+    g.beginPath(); g.moveTo(x - w / 2, y - hh + 1.6); g.lineTo(x + w / 2, y - hh + 1.6); g.lineTo(x, y); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + w / 2, y + hh - 1.6); g.lineTo(x - w / 2, y + hh - 1.6); g.closePath(); g.fill();
+  }
+  /** Glocke (Umriss), auf Wunsch durchgestrichen (Alarm aus) */
+  private glyphBell(x: number, y: number, s: number, c: string, crossed: boolean) {
+    const g = this.ctx, k = s / 12;
+    g.strokeStyle = c; g.lineWidth = Math.max(1, 1.1 * k); g.lineJoin = 'round';
+    g.beginPath();
+    g.moveTo(x - 5 * k, y + 3.5 * k);
+    g.bezierCurveTo(x - 3.6 * k, y + 2 * k, x - 3.8 * k, y - 0.5 * k, x - 3.8 * k, y - 2 * k);
+    g.bezierCurveTo(x - 3.8 * k, y - 5 * k, x - 2 * k, y - 5.6 * k, x, y - 5.6 * k);
+    g.bezierCurveTo(x + 2 * k, y - 5.6 * k, x + 3.8 * k, y - 5 * k, x + 3.8 * k, y - 2 * k);
+    g.bezierCurveTo(x + 3.8 * k, y - 0.5 * k, x + 3.6 * k, y + 2 * k, x + 5 * k, y + 3.5 * k);
+    g.closePath(); g.stroke();
+    g.beginPath(); g.arc(x, y + 4.6 * k, 1.1 * k, 0, Math.PI); g.stroke();
+    if (crossed) { g.beginPath(); g.moveTo(x - 5.5 * k, y + 5.5 * k); g.lineTo(x + 5.5 * k, y - 6 * k); g.stroke(); }
+  }
+  /** Herz (QRS-Marke), gefüllt */
+  private glyphHeart(x: number, y: number, s: number, c: string) {
+    const g = this.ctx, k = s / 14;
+    g.fillStyle = c; g.beginPath();
+    g.moveTo(x, y + 5.5 * k);
+    g.bezierCurveTo(x - 2 * k, y + 3.8 * k, x - 6.5 * k, y + 1 * k, x - 6.5 * k, y - 2.2 * k);
+    g.bezierCurveTo(x - 6.5 * k, y - 4.6 * k, x - 4.8 * k, y - 6 * k, x - 3.2 * k, y - 6 * k);
+    g.bezierCurveTo(x - 1.7 * k, y - 6 * k, x - 0.5 * k, y - 5 * k, x, y - 3.8 * k);
+    g.bezierCurveTo(x + 0.5 * k, y - 5 * k, x + 1.7 * k, y - 6 * k, x + 3.2 * k, y - 6 * k);
+    g.bezierCurveTo(x + 4.8 * k, y - 6 * k, x + 6.5 * k, y - 4.6 * k, x + 6.5 * k, y - 2.2 * k);
+    g.bezierCurveTo(x + 6.5 * k, y + 1 * k, x + 2 * k, y + 3.8 * k, x, y + 5.5 * k);
+    g.closePath(); g.fill();
+  }
+  /** Lautsprecher, an (Schallbögen) oder aus (Kreuz) */
+  private glyphSpeaker(x: number, y: number, on: boolean, c: string) {
+    const g = this.ctx;
+    g.fillStyle = c; g.strokeStyle = c; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(x - 6, y - 2); g.lineTo(x - 3.5, y - 2); g.lineTo(x, y - 5); g.lineTo(x, y + 5); g.lineTo(x - 3.5, y + 2); g.lineTo(x - 6, y + 2); g.closePath(); g.fill();
+    if (on) {
+      g.beginPath(); g.arc(x + 1, y, 3, -Math.PI / 3, Math.PI / 3); g.stroke();
+      g.beginPath(); g.arc(x + 1, y, 5.5, -Math.PI / 3, Math.PI / 3); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(x + 2, y - 2.5); g.lineTo(x + 7, y + 2.5); g.moveTo(x + 7, y - 2.5); g.lineTo(x + 2, y + 2.5); g.stroke();
+    }
+  }
+  /** Schloss (gesperrte Konfigurationsgruppe) */
+  private glyphLock(x: number, y: number, c: string) {
+    const g = this.ctx;
+    g.fillStyle = c; g.strokeStyle = c; g.lineWidth = 1.3;
+    g.fillRect(x - 4, y - 1, 8, 6);
+    g.beginPath(); g.arc(x, y - 2, 2.6, Math.PI, 0); g.lineTo(x + 2.6, y - 1); g.moveTo(x - 2.6, y - 1); g.lineTo(x - 2.6, y - 2); g.stroke();
+  }
+  /** Pfeil nach oben/unten (Alarmgrenzen) */
+  private glyphArrow(x: number, y: number, up: boolean, c: string) {
+    const g = this.ctx, d = up ? -1 : 1;
+    g.fillStyle = c; g.beginPath();
+    g.moveTo(x, y + 5 * d); g.lineTo(x - 4, y + 1 * d); g.lineTo(x - 1.5, y + 1 * d); g.lineTo(x - 1.5, y - 5 * d);
+    g.lineTo(x + 1.5, y - 5 * d); g.lineTo(x + 1.5, y + 1 * d); g.lineTo(x + 4, y + 1 * d); g.closePath(); g.fill();
+  }
+  /** Kontrollkästchen, angehakt oder leer */
+  private glyphCheckbox(x: number, y: number, checked: boolean, c: string) {
+    const g = this.ctx;
+    g.strokeStyle = c; g.lineWidth = 1.2;
+    g.strokeRect(x - 4.5, y - 4.5, 9, 9);
+    if (checked) { g.lineWidth = 1.6; g.beginPath(); g.moveTo(x - 2.8, y); g.lineTo(x - 0.6, y + 2.4); g.lineTo(x + 3, y - 2.8); g.stroke(); }
   }
   private rect(x: number, y: number, w: number, h: number, color: string) {
     this.ctx.fillStyle = color;
@@ -338,7 +421,7 @@ export class ScreenRenderer {
     if (stopwatch) { g.beginPath(); g.moveTo(x - 2, y - 8); g.lineTo(x + 2, y - 8); g.stroke(); }
   }
   private bellCrossed(x: number, y: number, c: string) {
-    this.t('🔕', x, y, c, '12px DV', 'center');
+    this.glyphBell(x, y, 12, c, true);
   }
   private antenna(x: number, y: number, c: string) {
     const g = this.ctx;
@@ -466,7 +549,7 @@ export class ScreenRenderer {
   private alarmGlyph(d: Device, id: string, x: number, y: number, col: string, size: number) {
     const lk = paramLimitKey(id === 'MAD' ? 'NIBD' : id);
     const off = d.defibMode() || (lk ? !d.alarms.limits[lk].on : false);
-    if (off) { this.t('🔕', x, y, col, `${size - 3}px DV`, 'center'); return; }
+    if (off) { this.glyphBell(x, y, size - 3, col, true); return; }
     // Alarmsymbol: Dreieck mit Glocke (umrandet)
     const g = this.ctx;
     const r = size / 2;
@@ -636,7 +719,8 @@ export class ScreenRenderer {
     // Alarmsymbol: Glocke / durchgestrichen im Defi-Modus oder bei Alarm AUS
     const off = d.defibMode() || (lim ? !lim.on : false);
     if (id === 'CPR') this.t('100', x + w - 4, y + 39, col, F.limit, 'right'); // Zielfrequenz (Foto Mattsee), kein Alarm
-    else this.t(off ? '🔕' : '△', x + w - 12, y + 9, col, off ? '11px DV' : 'bold 14px DV', 'center');
+    else if (off) this.glyphBell(x + w - 12, y + 9, 11, col, true);
+    else this.t('△', x + w - 12, y + 9, col, 'bold 14px DV', 'center');
     if (lim && !id.startsWith('NIBD')) {
       const fmt = (v: number | null) => (v === null ? '--' : id.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v));
       this.t(fmt(lim.high), x + w - 4, y + 24, col, F.limit, 'right');
@@ -755,11 +839,11 @@ export class ScreenRenderer {
     this.ctx.font = F.curve;
     const hx = Math.max(38, 3 + this.ctx.measureText(label).width + 12);
     const b = d.physio.lastQrs(tMs / 1000);
-    if (b && tMs / 1000 - b.t < 0.18 && d.monitor.measured.hf !== null) this.t('♥', hx, top + 10, pal.ecg, 'bold 16px DV', 'center');
+    if (b && tMs / 1000 - b.t < 0.18 && d.monitor.measured.hf !== null) this.glyphHeart(hx, top + 10, 14, pal.ecg);
     if (d.s.mode === 'pacer' && d.s.pacer.on && d.s.pacer.intensityMa > 0) {
       // „STIM“ blinkt bei Stimulation, steht bei eingeschaltetem, nicht stimulierendem Schrittmacher (GAN S. 87)
       const stim = d.stimulating(tMs);
-      if (!stim || Math.floor(tMs / 400) % 2 === 0) this.t('♥◆STIM', hx + 14, top + 10, pal.ecg, 'bold 12px DV');
+      if (!stim || Math.floor(tMs / 400) % 2 === 0) { this.glyphHeart(hx + 19, top + 10, 10, pal.ecg); this.t('◆STIM', hx + 25, top + 10, pal.ecg, 'bold 12px DV'); }
     }
   }
 
@@ -869,9 +953,13 @@ export class ScreenRenderer {
     if (rem > 0) { g.fillStyle = RED; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r - 2, -Math.PI / 2 + 2 * Math.PI * (1 - rem / cycle), (3 * Math.PI) / 2); g.closePath(); g.fill(); }
     g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r - 1, 0, Math.PI * 2); g.stroke();
     const mmss = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-    this.t(`${mmss(rem)} ⧗`, 628, y + 26, '#fff', 'bold 14px DV', 'right');
-    this.t(`${df.shocks} ⚡`, 628, y + 66, '#fff', 'bold 14px DV', 'right');
-    this.t(`${df.lastShockAt === null ? '00:00' : mmss((tMs - df.lastShockAt) / 1000)} ⚡`, 628, y + 108, '#fff', 'bold 14px DV', 'right');
+    // Werte rechtsbündig vor dem Symbol; Symbole weiß gezeichnet (Original: weiße Sanduhr bzw. weißer Blitz)
+    this.t(mmss(rem), 614, y + 26, '#fff', 'bold 14px DV', 'right');
+    this.glyphHourglass(623, y + 26, 12, '#fff');
+    this.t(String(df.shocks), 614, y + 66, '#fff', 'bold 14px DV', 'right');
+    this.glyphBolt(623, y + 66, 15, '#fff');
+    this.t(df.lastShockAt === null ? '00:00' : mmss((tMs - df.lastShockAt) / 1000), 614, y + 108, '#fff', 'bold 14px DV', 'right');
+    this.glyphBolt(623, y + 108, 15, '#fff');
     this.rect(5, y + 142, 630, 1, '#fff');
     // Bedienhinweis
     let hint = '';
@@ -930,7 +1018,6 @@ export class ScreenRenderer {
   private drawNibdPanel(d: Device, pal: Pal, tMs: number) {
     const n = d.monitor.nibd;
     const y = 264;
-    const slot = LAYOUT.soft.slot;
     void pal;
     this.rect(0, y, W, 192, BLUE);
     this.t('NIBD', 12, y + 25, '#fff', 'bold 22px DV');
@@ -946,13 +1033,13 @@ export class ScreenRenderer {
     }
     this.nibdArrow(99, sc(n.initial)); // Pfeil auf Höhe des Initialdrucks
     // Werte über den Softkeys: Patientengruppe über [Modus], Initialdruck über [Initial]
-    this.t(n.mode, slot * 0.5, y + 177, '#fff', 'bold 17px DV', 'center');
-    if (d.nibdInitialEdit) { this.rect(slot * 1.5 - 30, y + 166, 60, 22, '#fff'); this.t(String(n.initial), slot * 1.5, y + 177, BLUE, 'bold 17px DV', 'center'); }
-    else this.t(String(n.initial), slot * 1.5, y + 177, '#fff', 'bold 17px DV', 'center');
+    this.t(n.mode, SOFT_CX[0], y + 177, '#fff', 'bold 17px DV', 'center');
+    if (d.nibdInitialEdit) { this.rect(SOFT_CX[1] - 30, y + 166, 60, 22, '#fff'); this.t(String(n.initial), SOFT_CX[1], y + 177, BLUE, 'bold 17px DV', 'center'); }
+    else this.t(String(n.initial), SOFT_CX[1], y + 177, '#fff', 'bold 17px DV', 'center');
     if (n.auto) {
-      this.t(`${n.intervalMin} min`, slot * 2.5, y + 177, '#fff', 'bold 15px DV', 'center');
+      this.t(`${n.intervalMin} min`, SOFT_CX[2], y + 177, '#fff', 'bold 15px DV', 'center');
       const rem = n.nextAt === null ? null : Math.max(0, Math.round(n.nextAt - tMs / 1000));
-      this.t(rem === null ? '--:--' : `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`, slot * 3.5, y + 177, '#fff', 'bold 15px DV', 'center');
+      this.t(rem === null ? '--:--' : `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`, SOFT_CX[3], y + 177, '#fff', 'bold 15px DV', 'center');
     }
     if (d.s.nibdView === 'big') {
       const r = n.last;
@@ -1103,7 +1190,10 @@ export class ScreenRenderer {
     const nibdLocked = s.panel === 'nibd' && performance.now() / 1000 < d.monitor.nibd.lockUntil;
     labels.forEach((l, i) => {
       if (!l) return;
-      const cx = LAYOUT.soft.slot * (i + 0.5);
+      // Beschriftung mittig über der zugehörigen Funktionstaste; am Rand so weit eingerückt, dass sie ganz sichtbar bleibt
+      this.ctx.font = F.soft;
+      const half = (this.ctx.measureText(l).width + (l === 'QRS/PT' ? 26 : 0)) / 2 + 3;
+      const cx = Math.max(half, Math.min(W - half, SOFT_CX[i]));
       if (isTabs && i >= 1 && i <= 3 && dialogById(o.id)?.tabs[i - 1]) {
         // Reiter (S. 53): aktiver Reiter hell, Schrägen an den Seiten
         const active = i - 1 === tabIdx;
@@ -1125,7 +1215,7 @@ export class ScreenRenderer {
       if (s.panel === 'nibd' && l === 'Interv.' && !d.monitor.nibd.auto) col = '#8a9ad8'; // nur bei Intervallmessung (Foto Mattsee)
       if (l === 'QRS/PT') {
         this.t('QRS/PT', cx - 6, y + 12, col, F.soft, 'center');
-        this.t(s.qrsVolume ? '🔊' : '🔇', cx + 32, y + 12, col, '11px DV', 'center');
+        this.glyphSpeaker(cx + 32, y + 12, !!s.qrsVolume, col);
         return;
       }
       if (s.panel === 'nibd' && l === 'Auto' && d.monitor.nibd.auto) { this.rect(cx - 40, y + 2, 80, 20, '#fff'); col = BLUE; }
@@ -1169,8 +1259,9 @@ export class ScreenRenderer {
       case 'alarmHistory': return this.drawAlarmHistory(d, pal, tMs);
       case 'info': return this.drawInfo(o.title, o.lines);
       case 'image': return this.drawImage(d, o.id, o.text);
-      case 'eventList': return this.drawList('Ereignis wählen', ['Ereignis 1', 'Ereignis 2', 'Ereignis 3', 'Ereignis 4', 'Ereignis 5', 'Ereignis 6', 'Ereignis 7', 'Ereignis 8'], o.idx, ['Allgemein', 'Adrenalin', 'Intubation', 'O2', 'Sedierung', 'Bikarbonat', 'Morphin', 'Glukose']);
+      case 'eventList': return this.drawEventList(o.idx, !!d.lastManualEvent());
       case 'einsatz': return this.drawEinsatz(d, o.idx);
+      case 'rekgList': return this.drawRekgList(d, o.e, o.idx);
     }
   }
 
@@ -1258,7 +1349,7 @@ export class ScreenRenderer {
     const items = d.skCtxItems(o.which);
     const slot = { QRS: 0, Ansichten: 1, Trend: 2, Metronom: 0 }[o.which];
     const rh = 24, w = 138;
-    const x = Math.max(2, LAYOUT.soft.slot * slot + 2);
+    const x = Math.max(2, Math.min(W - w - 2, SOFT_CX[slot] - w / 2)); // Liste über der Funktionstaste
     const y = 456 - items.length * rh;
     void pal;
     items.forEach((it, i) => {
@@ -1297,7 +1388,7 @@ export class ScreenRenderer {
       const x = colX[g.col], y = colY[g.col];
       this.rect(x, y, cw, 18, '#000');
       this.t(g.title, x + 3, y + 9, '#fff', F.dlgHead);
-      if (g.locked) this.t('🔒', x + cw - 8, y + 9, '#fff', '10px DV', 'center');
+      if (g.locked) this.glyphLock(x + cw - 8, y + 9, '#fff');
       this.rect(x, y + 18, cw, g.fields.length * rh + 4, '#fff');
       g.fields.forEach((f, i) => {
         const yy = y + 20 + i * rh;
@@ -1347,7 +1438,8 @@ export class ScreenRenderer {
         if (isSel) this.rect(bx, yy - 9, k.startsWith('NIBD') ? 48 : 68, 19, editing ? '#ffdb3a' : '#ff8000');
         const v = lim[side];
         const fmt = v === null ? '--' : k.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v);
-        this.t(`${side === 'low' ? '⬇' : '⬆'}${fmt}`, bx + 3, yy, '#000', F.dlg);
+        this.glyphArrow(bx + 7, yy, side === 'high', '#000');
+        this.t(fmt, bx + 13, yy, '#000', F.dlg);
         i++;
       });
     }
@@ -1362,7 +1454,7 @@ export class ScreenRenderer {
       this.t(v.name, x + 3, y + 9, '#fff', F.dlgHead);
       this.rect(x, y + 18, 142, 66, '#fff');
       if (sel === i) this.frame(x, y, 142, 84, '#ff8000', 2);
-      this.t(i === d.s.view ? '☑' : '☐', x + 134, y + 9, '#fff', '11px DV', 'center');
+      this.glyphCheckbox(x + 134, y + 9, i === d.s.view, '#fff');
       const wrap = (s: string, yy: number) => this.t(s, x + 4, yy, '#000', '10px DV');
       wrap(`Kurven: ${v.curves.slice(0, 3).join(', ')},`, y + 28);
       wrap(v.curves.slice(3).join(', '), y + 41);
@@ -1399,38 +1491,120 @@ export class ScreenRenderer {
     });
   }
 
-  private drawList(title: string, left: string[], sel: number, right: string[]) {
-    const D = LAYOUT.dialog;
-    this.dialogFrame(title);
-    left.forEach((l, i) => {
-      const y = D.y + 30 + i * 24;
-      this.rect(D.x + 6, y, D.w - 12, 23, i === sel ? '#ff8000' : '#fff');
-      this.t(l, D.x + 12, y + 12, '#000', '14px DV');
-      this.t(right[i] ?? '', D.x + 210, y + 12, '#000', '14px DV');
+  /** Vorkonfigurierte Ereignisse (GAN Bild 8-3): Kopf mit Fahne, zwei Spalten auf Grau, gewählte Zeile orange */
+  private drawEventList(sel: number, canDelete: boolean) {
+    const rh = 24, cw = 150, w = cw * 2, x = (W - w) / 2, y = 121;
+    const g = this.ctx;
+    this.rect(x, y, w, rh + EVENTS_PRESET.length * rh, '#d6d3d6');
+    // Kopfzeile: Fahne + Titel, darunter feine Trennlinie
+    g.fillStyle = '#000'; g.strokeStyle = '#000'; g.lineWidth = 1.4;
+    g.beginPath(); g.moveTo(x + 7, y + 19); g.lineTo(x + 10, y + 5); g.stroke();
+    g.beginPath(); g.moveTo(x + 10, y + 5); g.lineTo(x + 18, y + 9); g.lineTo(x + 9, y + 12); g.closePath(); g.fill();
+    this.t('Manuelles Ereignis hinzufügen', x + 22, y + rh / 2, '#000', '14px DV');
+    this.rect(x, y + rh - 1, w, 1, '#8c8a8c');
+    EVENTS_PRESET.forEach((name, i) => {
+      const yy = y + rh + i * rh;
+      if (i === sel) this.rect(x, yy, cw, rh - 1, '#ff8000');
+      this.rect(x, yy + rh - 1, w, 1, '#efefef'); // helle Zeilentrennung
+      this.t(name, x + 4, yy + rh / 2, '#000', '14px DV');
     });
+    this.rect(x + cw, y + rh, 1, EVENTS_PRESET.length * rh, '#efefef'); // Spaltentrennung
+    // „Letztes löschen“: grau, solange kein manuelles Ereignis gespeichert ist; sonst anwählbar (letzter Eintrag)
+    const dy = y + rh + (EVENTS_PRESET.length - 1) * rh;
+    const delSel = sel === EVENTS_PRESET.length;
+    if (delSel) this.rect(x + cw + 1, dy, cw - 1, rh - 1, '#ff8000');
+    this.t('Letztes löschen', x + cw + 6, dy + rh / 2, canDelete ? '#000' : '#a5a3a5', '14px DV');
   }
 
-  private drawEinsatz(d: Device, sel: number) {
-    // Einsatz-Übersicht (S. 202): Tabelle der Einsätze
-    this.rect(0, 25, W, 431, '#fff');
-    this.rect(0, 25, W, 18, BLUE);
-    this.t('Einsatz-Übersicht', 4, 34, '#fff', 'bold 12px DV');
-    this.t(`Anzahl: ${d.s.einsatzNr}`, 250, 34, '#fff', 'bold 12px DV');
-    const head = ['Einsatz', 'Zeit/Datum', 'Pat. ID', 'm/w', 'Alter', 'Gew.', 'Daten'];
-    const xs = [4, 150, 270, 400, 440, 490, 560];
-    this.rect(0, 43, W, 18, '#000');
-    head.forEach((h, i) => this.t(h, xs[i], 52, '#fff', 'bold 11px DV'));
-    const now = new Date();
-    for (let i = 0; i < Math.min(6, d.s.einsatzNr); i++) {
-      const y = 61 + i * 18;
-      this.rect(0, y, W, 18, i === sel ? '#ff8000' : '#fff');
-      const dt = new Date(now.getTime() - i * 86_400_000);
-      const id = `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}${String(i).padStart(6, '0')}`;
-      this.t(id, xs[0], y + 9, '#000', '11px DV');
-      this.t(`${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')} ${dt.getDate()}.${dt.getMonth() + 1}.${dt.getFullYear()}`, xs[1], y + 9, '#000', '11px DV');
-      this.t(i === 0 ? d.s.patientName || '--' : '--', xs[2], y + 9, '#000', '11px DV');
-      for (const k of [3, 4, 5]) this.t('--', xs[k], y + 9, '#000', '11px DV');
+  /** Kopf einer Übersicht (GAN Bild 8-5/8-6): blauer Titelbalken mit Anzahl, Speicher, Status */
+  private overviewBar(title: string, count: number) {
+    this.rect(0, 25, W, 24, BLUE);
+    this.t(title, 3, 37, '#fff', 'bold 13px DV');
+    this.t(`Anzahl: ${count}`, 300, 37, '#fff', 'bold 13px DV');
+    this.t('Speicher: 97 % frei', 405, 37, '#fff', 'bold 13px DV');
+    this.t('Bereit...', 566, 37, '#fff', 'bold 13px DV');
+  }
+  private tableHead(cols: { x: number; w: number; label: string }[], y: number) {
+    this.rect(0, y, W, 24, '#000');
+    for (const c of cols) {
+      this.t(c.label, c.x + c.w / 2, y + 12, '#fff', 'bold 12px DV', 'center');
+      this.rect(c.x + c.w - 1, y, 1, 24, '#fff');
     }
+  }
+  /** Symbole der Spalte „Daten“ (GAN Tabelle 8-2) */
+  private glyphData(kind: 'rekg' | 'cpr' | 'defi', x: number, y: number) {
+    const g = this.ctx;
+    g.strokeStyle = '#000'; g.fillStyle = '#000'; g.lineWidth = 1.3;
+    if (kind === 'cpr') {
+      // Helfer über dem Patienten (Reanimation)
+      g.beginPath(); g.arc(x, y - 5.5, 2, 0, Math.PI * 2); g.fill();
+      g.fillRect(x - 2.5, y - 3, 5, 5);
+      g.fillRect(x - 6, y + 3, 12, 3);
+      g.fillRect(x + 5, y + 2, 2.5, 2.5);
+      return;
+    }
+    g.setLineDash([2.2, 1.6]); g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    g.beginPath();
+    if (kind === 'rekg') { g.moveTo(x - 6, y + 1); g.lineTo(x - 2, y + 1); g.lineTo(x - 0.5, y - 5); g.lineTo(x + 1.5, y + 4); g.lineTo(x + 3, y + 1); g.lineTo(x + 6, y + 1); g.stroke(); }
+    else { g.moveTo(x + 1.5, y - 5); g.lineTo(x - 3, y + 1); g.lineTo(x + 0.5, y + 1); g.lineTo(x - 1.5, y + 5.5); g.lineTo(x + 3.5, y - 1); g.lineTo(x, y - 1); g.closePath(); g.fill(); }
+  }
+
+  /** Einsatz-Übersicht (GAN 8.5.2, Bild 8-5): alle gespeicherten Einsätze, jüngster zuerst */
+  private drawEinsatz(d: Device, sel: number) {
+    this.rect(0, 25, W, 431, '#fff');
+    this.overviewBar('Einsatz-Übersicht', d.einsaetze.length);
+    const cols = [
+      { x: 0, w: 116, label: 'Einsatz' }, { x: 116, w: 124, label: 'Zeit/Datum' }, { x: 240, w: 132, label: 'Pat. ID' },
+      { x: 372, w: 46, label: 'm/w' }, { x: 418, w: 42, label: 'Alter' }, { x: 460, w: 52, label: 'Gew.' },
+      { x: 512, w: 52, label: 'Größe' }, { x: 564, w: 76, label: 'Daten' },
+    ];
+    this.tableHead(cols, 49);
+    const rh = 20, rows = Math.floor((456 - 73) / rh);
+    const first = Math.max(0, Math.min(sel - rows + 1, d.einsaetze.length - rows));
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    for (let r = 0; r < rows; r++) {
+      const i = first + r;
+      const e = d.einsatzInfo(i);
+      if (!e) break;
+      const y = 73 + r * rh, cy = y + rh / 2;
+      if (i === sel) this.rect(0, y, 564, rh, '#ffa500');
+      for (const c of cols.slice(0, -1)) this.rect(c.x + c.w - 1, y, 1, rh, '#c8c8c8');
+      const st = e.start;
+      const vals = [e.id, `${p2(st.getHours())}:${p2(st.getMinutes())} ${p2(st.getDate())}.${p2(st.getMonth() + 1)}.${st.getFullYear()}`, e.patient || '--', '--', '--', '--', '--'];
+      vals.forEach((v, k) => this.t(v, cols[k].x + 2, cy, '#000', '12px DV'));
+      let x = cols[7].x + 10;
+      if (e.rekgs.length) { this.glyphData('rekg', x, cy); } x += 19;
+      if (e.cpr) this.glyphData('cpr', x, cy); x += 19;
+      if (e.defi) this.glyphData('defi', x, cy);
+    }
+  }
+
+  /** R-EKG-Übersicht eines Einsatzes (GAN Bild 8-6) */
+  private drawRekgList(d: Device, ei: number, sel: number) {
+    const e = d.einsatzInfo(ei);
+    this.rect(0, 25, W, 431, '#fff');
+    this.overviewBar('R-EKG-Übersicht', e?.rekgs.length ?? 0);
+    if (!e) return;
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const stamp = (dt: Date) => `${p2(dt.getHours())}:${p2(dt.getMinutes())} ${p2(dt.getDate())}.${p2(dt.getMonth() + 1)}.${dt.getFullYear()}`;
+    this.rect(0, 49, W, 80, '#dedbde');
+    const info: [string, string][] = [
+      [`Einsatz-ID: ${e.id}`, 'Geschlecht: --, Alter: --'], [`Zeit/Datum: ${stamp(e.start)}`, 'Geburtsdatum: --'],
+      [`Patienten-ID: --`, 'Gewicht: --, Größe: --'], [`Name: ${e.patient || '--'}`, `R-EKG-Anzahl: ${e.rekgs.length}`],
+    ];
+    info.forEach(([l, r], k) => { this.t(l, 3, 59 + k * 20, '#000', '13px DV'); this.t(r, 320, 59 + k * 20, '#000', '13px DV'); });
+    const cols = [{ x: 0, w: 120, label: 'Zeit/Datum' }, { x: 120, w: 170, label: 'R-EKG-Nr.' }, { x: 290, w: 140, label: 'Ableitungen' }, { x: 430, w: 210, label: 'Glasgow' }];
+    this.tableHead(cols, 129);
+    e.rekgs.slice(0, 15).forEach((r, k) => {
+      const y = 153 + k * 20, cy = y + 10;
+      if (k === sel) this.rect(0, y, 625, 20, '#ffa500');
+      for (const c of cols.slice(0, -1)) this.rect(c.x + c.w - 1, y, 1, 20, '#c8c8c8');
+      const dt = d.clockDate(r.t);
+      this.t(stamp(dt), 3, cy, '#000', '13px DV');
+      this.t(`R-EKG ${r.nr}`, 123, cy, '#000', '13px DV');
+      this.t(String(r.leads), 293, cy, '#000', '13px DV');
+      this.t('Nein', 433, cy, '#000', '13px DV'); // Glasgow-Interpretation: Option nicht nachgebildet
+    });
   }
 
   /** Elektrodenplatzierung Schrittmacher (Foto Mattsee): Bild über dem grünen Panel, Unterschrift in der Meldungszeile */

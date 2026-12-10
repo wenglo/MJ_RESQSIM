@@ -85,6 +85,11 @@ function rotate(delta: number, source: InputSource) {
 }
 
 function bindFront() {
+  // iPadOS/Safari: ohne das bricht das System einen langen Fingerdruck (Lupe, Textauswahl, Kontextmenü) nach ca. 0,5 s
+  // mit pointercancel ab – die Taste galt dann als losgelassen, ein Langdruck (Einsatz, Ereignis, Alarm, Drucken …) war unmöglich
+  svg.addEventListener('touchstart', (e) => { if ((e.target as Element).closest('.key')) e.preventDefault(); }, { passive: false });
+  svg.style.touchAction = 'none';
+  svg.style.setProperty('-webkit-touch-callout', 'none');
   svg.querySelectorAll<SVGGElement>('.key').forEach((g) => {
     const c = g.dataset.control as ControlId;
     if (c === 'ENC') return;
@@ -247,6 +252,7 @@ if (devMode) buildDevTools();
 
 dev.log.onEvent((e) => {
   if (e.type === 'print') printer.add(String(e.data?.kind), String(e.data?.detail ?? ''), e.t);
+  if (e.type === 'print.stop' && e.data?.reason === 'user') printer.abort(e.t);
   for (const f of logLines) f(e);
 });
 
@@ -257,6 +263,8 @@ const link = connect('device', (m) => {
   if (typeof msg.peers === 'number') netStatus(`Verbunden · ${msg.peers} Instruktor-Gerät(e)`);
 }, (ok) => netStatus(ok ? 'Verbunden · warte auf Instruktor' : 'Kein Relay erreichbar (npm run dev?)'));
 setInterval(() => { link.send({ snapshot: snapshot(dev) }); refreshPanel(); }, 500);
+// Ausdrucke als Dokumente an die Instruktor-Geräte
+printer.onDocument = (doc) => { link.send({ printout: doc }); };
 
 // ───────── Hauptschleife ─────────
 function frame() {
@@ -273,6 +281,7 @@ function frame() {
   });
   renderer.draw(t);
   printer.tick(t);
+  dev.printerBusy = printer.busy();
   // Drehrad-Alarmleuchte und Status-LED (GAN S. 30, Tab. A-12)
   const top = dev.alarms.topActive();
   let led = 'none';
@@ -289,6 +298,7 @@ function frame() {
 }
 
 (window as unknown as { __sim: Simulator }).__sim = sim; // für automatisierte Tests
+(window as unknown as { __printer: PrinterView }).__printer = printer; // für automatisierte Tests (Ausdrucke)
 loadFonts().finally(() => {
   layout();
   requestAnimationFrame(frame);

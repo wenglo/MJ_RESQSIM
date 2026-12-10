@@ -13,6 +13,8 @@ function simRelay(): Plugin {
     if (!server) return;
     const wss = new WebSocketServer({ noServer: true });
     const roles = new Map<WebSocket, string>();
+    /** Ausdrucke der Sitzung (Dokumente für den Instruktor), auch für später verbundene Instruktor-Geräte */
+    let printouts: unknown[] = [];
     const send = (role: string, msg: unknown) => {
       const data = JSON.stringify(msg);
       for (const [ws, r] of roles) if (r === role && ws.readyState === WebSocket.OPEN) ws.send(data);
@@ -22,11 +24,20 @@ function simRelay(): Plugin {
       if (req.url !== '/sim') return; // HMR-WebSocket von Vite nicht anfassen
       wss.handleUpgrade(req, socket, head, (ws) => {
         ws.on('message', (raw) => {
-          let m: { hello?: string; cmd?: unknown; snapshot?: unknown };
+          let m: { hello?: string; cmd?: unknown; snapshot?: unknown; printout?: unknown };
           try { m = JSON.parse(String(raw)); } catch { return; }
-          if (m.hello) { roles.set(ws, m.hello); peers(); return; }
+          if (m.hello) {
+            roles.set(ws, m.hello);
+            peers();
+            if (m.hello === 'instructor' && printouts.length) ws.send(JSON.stringify({ printouts }));
+            return;
+          }
           if (m.cmd && roles.get(ws) === 'instructor') send('device', { cmd: m.cmd });
           if (m.snapshot && roles.get(ws) === 'device') send('instructor', { snapshot: m.snapshot });
+          if (m.printout && roles.get(ws) === 'device') {
+            printouts = [m.printout, ...printouts].slice(0, 30);
+            send('instructor', { printout: m.printout });
+          }
         });
         ws.on('close', () => { roles.delete(ws); peers(); });
       });

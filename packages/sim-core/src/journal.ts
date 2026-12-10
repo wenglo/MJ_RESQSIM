@@ -1,22 +1,30 @@
 /**
- * Einsatzjournal für den Ausdruck „Protokoll“ (Taste Einsatz): lesbare Einträge nur zu einsatzrelevanten
- * Ereignissen (Modus, Analyse, Laden/Schock, Schrittmacher, NIBD, Patientenalarme, Ereignismarken).
- * Bedienschritte, Ansichten, Druckaufträge, Systemmeldungen und Instruktor-Vorgaben bleiben draußen.
- * Inhalt und Formulierungen sind ANNAHME (Ausdruck am Original zu verifizieren, R-01).
+ * Einsatzprotokoll (Taste Einsatz, GAN 8.5.1): chronologische Ereignisliste eines Einsatzes.
+ * Berücksichtigt werden laut GAN: Alarme, Beginn/Ende des Einsatzes, Defibrillationsereignisse, Druckeraktionen,
+ * Einschaltzeit, manuelle Ereignisse, Schrittmacherereignisse, Wechsel in den Monitormodus. Jeder Eintrag hat
+ * Zeitpunkt, Bezeichnung und EKG-Nr. Die Bezeichnungen folgen GAN Tabelle 11-15 („Angaben im Protokoll“).
+ * ANNAHME: Schreibweise einzelner Platzhalter ([TEXT], Impedanz/abgegebene Energie) am Original zu prüfen (R-01).
  */
 import type { Device } from './device';
 import type { SimEvent } from './events';
 
 export interface JournalEntry {
+  /** Simulationszeit (ms) des Ereignisses: Bezug für das EKG im Protokoll */
+  t: number;
   /** Gerätezeit hh:mm:ss */
   time: string;
   text: string;
-  /** Therapie (Analyse, Schock, Schrittmacher) – im Ausdruck hervorgehoben */
+  /** laufende EKG-Nr. im Protokoll */
+  ecgNr: number;
+  /** Therapie (Analyse, Schock, Schrittmacher) */
   therapy: boolean;
 }
 
 export interface Journal {
+  /** Geräteeinsatznummer */
+  id: string;
   start: Date | null;
+  end: Date | null;
   durationS: number;
   shocks: number;
   analyses: number;
@@ -24,65 +32,91 @@ export interface Journal {
   entries: JournalEntry[];
 }
 
-const MODE: Record<string, string> = { monitor: 'Monitor', aed: 'AED', manual: 'Manuelle Defibrillation', pacer: 'Schrittmacher' };
 const DISCHARGE: Record<string, string> = {
-  timeout: 'Zeitüberschreitung', user: 'abgebrochen', reanalysis: 'erneute Analyse', modeChange: 'Moduswechsel', energyChange: 'Energie geändert',
+  timeout: 'Zeitüberschreitung', user: 'Abbruch', reanalysis: 'Analyse', modeChange: 'Moduswechsel', energyChange: 'Energiewechsel',
+};
+const PRINTS: Record<string, string> = {
+  Protokoll: 'Protokollausdruck', Echtzeitausdruck: 'Echtzeitausdruck', 'R-EKG': 'R-EKG-Ausdruck', Schockprotokoll: 'Schock-Protokollausdruck',
 };
 /** Drehrad-Einstellungen: von einer Folge gleicher Einträge zählt nur der letzte */
 const COLLAPSE = new Set(['defi.energy', 'pacer.rate', 'pacer.intensity']);
 
 const hms = (d: Date) => [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
 
-function describe(e: SimEvent): { text: string; therapy?: boolean } | null {
+/** Patientenimpedanz und abgegebene Energie: Simulation, plausibel und reproduzierbar (ANNAHME) */
+export function shockMeasure(energyJ: number, n: number) {
+  const ohm = 68 + ((n * 37) % 23);
+  return { ohm, delivered: Math.round(energyJ * (0.97 + ((n * 13) % 5) / 100)) };
+}
+
+function describe(e: SimEvent, prevMode: { v: string }, shockNr: { n: number }): { text: string; therapy?: boolean } | null {
   const v = (e.data ?? {}) as Record<string, unknown>;
   switch (e.type) {
-    case 'power.on': return { text: 'Gerät eingeschaltet' };
-    case 'mode.change': return { text: `Modus: ${MODE[String(v.mode)] ?? v.mode}` };
-    case 'aed.analysisStart': return { text: 'AED-Analyse gestartet', therapy: true };
-    case 'aed.result': return { text: v.result === 'shock' ? 'Analyse: Schock empfohlen' : 'Analyse: Kein Schock empfohlen', therapy: true };
-    case 'defi.energy': return { text: `Energie gewählt: ${v.energyJ} J` };
-    case 'defi.sync': return { text: `Synchronisation: ${String(v.mode) === 'auto' ? 'Auto Sync' : String(v.mode).toUpperCase()}` };
-    case 'defi.charge': return { text: `Laden auf ${v.energyJ} J`, therapy: true };
-    case 'defi.ready': return { text: `Schockbereit, ${v.energyJ} J` };
-    case 'defi.shock': {
-      const sync = v.mode === 'manual' ? (v.synced ? ', synchronisiert' : ', asynchron') : '';
-      return { text: `SCHOCK ${v.n} abgegeben: ${v.energyJ} J${sync}`, therapy: true };
+    case 'power.on': return { text: 'Einsatz gestartet' };
+    case 'power.off': return { text: 'Einsatz beendet' };
+    case 'mode.change': {
+      const from = prevMode.v, to = String(v.mode);
+      prevMode.v = to;
+      if (to === 'aed') return { text: 'Defibrillator aktiviert (AED)', therapy: true };
+      if (to === 'manual') return { text: 'Defibrillator aktiviert (Man.)', therapy: true };
+      if (to === 'pacer') return { text: 'Schrittmacher-Modus aktiviert', therapy: true };
+      if (from === 'pacer') return { text: 'Schrittmacher-Modus deaktiviert', therapy: true };
+      if (from === 'aed' || from === 'manual') return { text: 'Defibrillator deaktiviert' };
+      return null;
     }
-    case 'defi.internalDischarge': return { text: `Interne Entladung (${DISCHARGE[String(v.reason)] ?? v.reason})` };
-    case 'pacer.mode': return { text: `Schrittmacher ${v.mode}${v.rate ? `, ${v.rate}/min` : ''}`, therapy: true };
-    case 'pacer.rate': return { text: `Stimulationsfrequenz ${v.rate}/min`, therapy: true };
-    case 'pacer.intensity': return { text: `Stimulationsintensität ${v.mA} mA`, therapy: true };
-    case 'pacer.pause': return { text: 'Stimulation angehalten', therapy: true };
-    case 'pacer.resume': return { text: 'Stimulation fortgesetzt', therapy: true };
-    case 'pacer.off': return { text: 'Schrittmacher aus', therapy: true };
-    case 'metronome': return { text: v.mode === 'Aus' ? 'Metronom aus' : `Metronom ${v.mode}` };
+    case 'aed.analysisStart': return { text: 'EKG-Analyse begonnen', therapy: true };
+    case 'aed.result': return { text: v.result === 'shock' ? 'EKG-Analyseergebnis: Schock empfohlen' : 'EKG-Analyseergebnis: Kein Schock empfohlen', therapy: true };
+    case 'defi.energy': return { text: `Energie wählen: ${v.energyJ} J` };
+    case 'defi.charge': return { text: `Beginn Defi hochladen (${v.energyJ} J)`, therapy: true };
+    case 'defi.shock': {
+      shockNr.n++;
+      const j = Number(v.energyJ), m = shockMeasure(j, shockNr.n);
+      const manual = v.mode === 'manual';
+      const base = `Schock ${j} J (${m.delivered} J), ${m.ohm} Ohm (${manual ? 'Man.' : 'AED'})`;
+      return { text: manual ? `${base}; Gew. Sync-Modus: ${v.synced ? 'Sync' : 'Async'}, Angew.: ${v.synced ? 'Sync' : 'Async'}` : base, therapy: true };
+    }
+    case 'defi.internalDischarge': return { text: `Schockbereitschaft beendet (${DISCHARGE[String(v.reason)] ?? v.reason}); Defibrillator intern entladen` };
+    case 'pacer.mode': return { text: `Schrittmacher-Modus ${String(v.mode).toUpperCase()}`, therapy: true };
+    case 'pacer.rate': return { text: `Schrittmacher-Frequenz ${v.rate}/min`, therapy: true };
+    case 'pacer.intensity': return { text: `Schrittmacher-Intensität ${v.mA} mA`, therapy: true };
+    case 'pacer.pause': return { text: 'Schrittmacher-Pause', therapy: true };
+    case 'pacer.off': return { text: 'Schrittmacher-Modus deaktiviert', therapy: true };
+    case 'metronome': return v.mode === 'Aus' ? null : { text: `Metronom ${v.mode}` };
     case 'nibd.start': return { text: 'NIBD-Messung gestartet' };
-    case 'nibd.stop': return { text: 'NIBD-Messung abgebrochen' };
-    case 'nibd.result': return { text: `NIBD ${v.sys}/${v.dia} (${v.map}) mmHg` };
+    case 'nibd.result': return { text: `NIBD-Ergebnis: ${v.sys} / ${v.dia} (${v.map}) mmHg` };
     case 'nibd.error': return { text: `NIBD: ${v.err}` };
-    case 'rekg.start': return { text: `${v.leads === 6 ? '6' : '12'}-Kanal-EKG aufgezeichnet` };
-    case 'device.event': return { text: v.kind === 'manual' ? 'Ereignis markiert' : `Ereignis: ${v.kind}` };
-    case 'alarm.raise': return v.type === 'physio' || v.type === 'techPatient' ? { text: `Alarm: ${v.text}` } : null;
+    case 'rekg.start': return { text: 'R-EKG gespeichert' };
+    case 'device.event': return { text: v.kind === 'manual' ? 'Ereignis aufgezeichnet' : String(v.kind) };
+    case 'device.eventDelete': return { text: 'Letztes Ereignis gelöscht' };
+    case 'print': return PRINTS[String(v.kind)] && !String(v.detail ?? '').startsWith('Kopie') ? { text: PRINTS[String(v.kind)] } : null;
+    case 'alarm.raise': return v.type === 'physio' || v.type === 'techPatient' ? { text: String(v.text) } : null;
+    case 'alarm.suppress': return { text: v.on ? 'Alarmunterdrückung aktiviert' : 'Alarmunterdrückung deaktiv.' };
     default: return null;
   }
 }
 
-/** Journal des laufenden Einsatzes (seit dem letzten Einschalten) bis tMs */
-export function buildJournal(d: Device, tMs: number): Journal {
-  const all = d.log.all();
-  let from = 0;
-  for (let i = all.length - 1; i >= 0; i--) if (all[i].type === 'power.on') { from = i; break; }
-  const ev = all.slice(from).filter((e) => e.t <= tMs);
+/** Protokoll eines Einsatzes (0 = laufender bzw. letzter) bis tMs */
+export function buildJournal(d: Device, tMs: number, einsatz = 0): Journal {
+  const rec = d.einsaetze[einsatz];
+  const ev = d.einsatzEvents(einsatz).filter((e) => e.t <= tMs);
   const entries: JournalEntry[] = [];
   let shocks = 0, analyses = 0, nibd = 0;
+  const prevMode = { v: 'monitor' }, shockNr = { n: 0 };
   ev.forEach((e, i) => {
-    if (COLLAPSE.has(e.type) && ev.slice(i + 1).find((n) => describe(n))?.type === e.type) return;
+    if (e.type === 'power.on') prevMode.v = String((e.data as { mode?: string })?.mode ?? 'monitor');
+    if (COLLAPSE.has(e.type) && ev.slice(i + 1).find((n) => n.type === e.type || ['defi.charge', 'defi.shock', 'mode.change'].includes(n.type))?.type === e.type) return;
     if (e.type === 'defi.shock') shocks++;
     if (e.type === 'aed.analysisStart') analyses++;
     if (e.type === 'nibd.result') nibd++;
-    const x = describe(e);
-    if (x) entries.push({ time: hms(d.clockDate(e.t)), text: x.text, therapy: !!x.therapy });
+    const x = describe(e, prevMode, shockNr);
+    if (x) entries.push({ t: e.t, time: hms(d.clockDate(e.t)), text: x.text, ecgNr: entries.length + 1, therapy: !!x.therapy });
   });
-  const t0 = ev[0]?.t ?? null;
-  return { start: t0 === null ? null : d.clockDate(t0), durationS: t0 === null ? 0 : Math.max(0, Math.round((tMs - t0) / 1000)), shocks, analyses, nibd, entries };
+  const end = rec?.endMs ?? tMs;
+  return {
+    id: rec?.id ?? '--',
+    start: rec ? rec.start : null,
+    end: rec?.endMs != null ? d.clockDate(rec.endMs) : null,
+    durationS: rec ? Math.max(0, Math.round((end - rec.startMs) / 1000)) : 0,
+    shocks, analyses, nibd, entries,
+  };
 }

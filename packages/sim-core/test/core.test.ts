@@ -135,7 +135,9 @@ describe('Ein/Aus (GAN S. 47–49)', () => {
     expect(d.monitor.nibd.auto).toBe(false);
     expect(d.monitor.trend.every((x) => x.t >= 11)).toBe(true);
     expect(d.s.patientName).toBe('');
-    expect(d.s.einsatzNr).toBe(1);
+    expect(d.s.einsatzNr).toBe(2); // neuer Einsatz; der vorige bleibt in der Einsatz-Übersicht (CF-Karte)
+    expect(d.einsaetze.length).toBe(2);
+    expect(d.einsaetze[1].endMs).not.toBeNull();
     expect(d.s.modules.adhoc).toBe(false);
     // Instruktor-Vorgaben bleiben
     expect(d.physio.state.rhythm).toBe('VF');
@@ -637,14 +639,16 @@ describe('Einsatzprotokoll (Journal)', () => {
     press(sim, 'SHOCK', 17600);
     const j = buildJournal(sim.device, 18000);
     const texts = j.entries.map((e) => e.text);
-    expect(texts).toContain('Gerät eingeschaltet');
-    expect(texts).toContain('Modus: AED');
-    expect(texts).toContain('AED-Analyse gestartet');
-    expect(texts).toContain('Analyse: Schock empfohlen');
-    expect(texts.some((x) => /^SCHOCK 1 abgegeben: \d+ J$/.test(x))).toBe(true);
+    // Bezeichnungen laut GAN Tabelle 11-15
+    expect(texts).toContain('Einsatz gestartet');
+    expect(texts).toContain('Defibrillator aktiviert (AED)');
+    expect(texts).toContain('EKG-Analyse begonnen');
+    expect(texts).toContain('EKG-Analyseergebnis: Schock empfohlen');
+    expect(texts.some((x) => /^Schock \d+ J \(\d+ J\), \d+ Ohm \(AED\)$/.test(x))).toBe(true);
+    expect(j.entries.map((e) => e.ecgNr)).toEqual(j.entries.map((_, i) => i + 1));
     expect(j.shocks).toBe(1);
     expect(j.analyses).toBe(1);
-    expect(texts.some((x) => /key|print|=|\./.test(x.replace(/\d+\.\d+/, '')) && !x.startsWith('Alarm'))).toBe(false);
+    expect(texts.some((x) => /key|print|=/.test(x))).toBe(false);
     expect(j.entries.every((e) => /^\d\d:\d\d:\d\d$/.test(e.time))).toBe(true);
   });
 });
@@ -761,5 +765,101 @@ describe('R-EKG', () => {
   });
   it('mit 6-pol. Ergänzungskabel: 12 Kanäle', () => {
     expect(start(true)).toMatchObject({ kind: 'R-EKG', detail: 'SIMULATION · 12-Kanal, 2x6, 50 mm/s' });
+  });
+});
+
+describe('Tortendiagramm (CPR-Zyklus)', () => {
+  it('AED, Schock empfohlen: läuft erst nach dem Schock', () => {
+    const sim = on();
+    sim.device.monitor.setSensors({ pads: 'corpatch', padsContact: true }, 7);
+    sim.device.physio.set({ rhythm: 'VF', pulse: false }, 7);
+    press(sim, 'AED', 7000);
+    press(sim, 'ANALYSE', 8000);
+    run(sim, 8100, 17500);
+    expect(sim.device.s.defi.phase).toBe('ready');
+    expect(sim.device.s.defi.cprTimerStart).toBeNull();
+    press(sim, 'SHOCK', 17600);
+    expect(sim.device.s.defi.cprTimerStart).not.toBeNull();
+  });
+  it('Manuell: Laden startet das Tortendiagramm nicht', () => {
+    const sim = onUnlocked();
+    sim.device.monitor.setSensors({ pads: 'corpatch', padsContact: true }, 7);
+    press(sim, 'MANUAL', 7000);
+    press(sim, 'CHARGE', 7200);
+    run(sim, 7300, 12500);
+    expect(sim.device.s.defi.phase).toBe('ready');
+    expect(sim.device.s.defi.cprTimerStart).toBeNull();
+  });
+});
+
+describe('Einsatz-Übersicht (GAN 8.5.2)', () => {
+  it('Langdruck Einsatz öffnet die Übersicht; Einsätze mit Daten, R-EKG-Übersicht', () => {
+    const sim = on();
+    const d = sim.device;
+    expect(d.einsaetze.length).toBe(1);
+    expect(d.einsaetze[0].id).toMatch(/^\d{14}$/);
+    sim.feed({ kind: 'down', control: 'EINSATZ', t: 7000, source: 'test' });
+    run(sim, 7000, 10200);
+    sim.feed({ kind: 'up', control: 'EINSATZ', t: 10300, source: 'test' });
+    expect(d.s.overlay?.k).toBe('einsatz');
+    expect(d.log.all().some((e) => e.type === 'print' && e.t >= 7000)).toBe(false); // kein Protokollausdruck
+    expect(d.einsatzInfo(0)?.rekgs.length).toBe(0);
+    press(sim, 'SK4', 10500); // R-EKG: keins vorhanden
+    expect(d.s.overlay?.k).toBe('einsatz');
+  });
+});
+
+describe('Ereignisliste: Letztes löschen (GAN Bild 8-3, Tab. 11-15)', () => {
+  it('erst anwählbar, wenn ein manuelles Ereignis gespeichert ist; löscht das letzte', () => {
+    const sim = on();
+    const d = sim.device;
+    const open = (t: number) => { sim.feed({ kind: 'down', control: 'EVENT', t, source: 'test' }); run(sim, t, t + 3200); sim.feed({ kind: 'up', control: 'EVENT', t: t + 3300, source: 'test' }); };
+    open(7000);
+    expect(d.s.overlay?.k).toBe('eventList');
+    sim.feed({ kind: 'rotate', delta: -1, t: 10500, source: 'test' }); // rückwärts: ohne Ereignis kein „Letztes löschen“
+    expect(d.s.overlay?.k === 'eventList' && d.s.overlay.idx).toBe(7);
+    press(sim, 'ENC', 10600); // Glukose
+    expect(d.lastManualEvent()).not.toBeNull();
+    open(11000);
+    sim.feed({ kind: 'rotate', delta: -1, t: 14500, source: 'test' });
+    expect(d.s.overlay?.k === 'eventList' && d.s.overlay.idx).toBe(8);
+    press(sim, 'ENC', 14600);
+    expect(d.lastManualEvent()).toBeNull();
+    expect(buildJournal(d, 15000).entries.map((e) => e.text)).toContain('Letztes Ereignis gelöscht');
+  });
+});
+
+describe('Einsatz-Übersicht: Rückkehr aus Trend und LZ-EKG', () => {
+  it('Zurück aus dem Trend führt in die Einsatz-Übersicht, nicht auf den Startbildschirm', () => {
+    const sim = on();
+    const d = sim.device;
+    const openOverview = (t: number) => { sim.feed({ kind: 'down', control: 'EINSATZ', t, source: 'test' }); run(sim, t, t + 3200); sim.feed({ kind: 'up', control: 'EINSATZ', t: t + 3300, source: 'test' }); };
+    openOverview(7000);
+    press(sim, 'SK2', 10500); // Trend
+    expect(d.s.panel).toBe('trendTable');
+    press(sim, 'BACK', 10700);
+    expect(d.s.panel).toBeNull();
+    expect(d.s.overlay?.k).toBe('einsatz');
+    press(sim, 'SK3', 10900); // LZ-EKG
+    expect(d.s.panel).toBe('lz');
+    press(sim, 'SK7', 11100); // Schließen
+    expect(d.s.overlay?.k).toBe('einsatz');
+    press(sim, 'SK7', 11300); // Übersicht schließen
+    expect(d.s.overlay).toBeNull();
+    press(sim, 'BACK', 11500);
+    expect(d.s.overlay).toBeNull(); // kein erneuter Rücksprung
+  });
+});
+
+describe('Taste Drucken während eines Ausdrucks', () => {
+  it('bricht auch einen gespeicherten Ausdruck (Protokoll) ab, statt einen Echtzeitausdruck zu starten', () => {
+    const sim = on();
+    const d = sim.device;
+    press(sim, 'EINSATZ', 7000); // Protokoll
+    d.printerBusy = true; // Drucker meldet: Ausdruck läuft
+    press(sim, 'PRINT', 8000);
+    expect(d.log.all().some((e) => e.type === 'print.stop' && e.data?.reason === 'user')).toBe(true);
+    expect(d.log.all().filter((e) => e.type === 'print' && e.data?.kind === 'Echtzeitausdruck').length).toBe(0);
+    expect(d.s.printer.running).toBe(false);
   });
 });

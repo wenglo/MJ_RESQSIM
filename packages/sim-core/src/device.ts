@@ -46,7 +46,24 @@ export type Overlay =
   | { k: 'info'; title: string; lines: [string, string][] }
   | { k: 'image'; id: 'pacerPlacement' | 'cprSensor'; text: string }
   | { k: 'eventList'; idx: number }
-  | { k: 'einsatz'; idx: number };
+  | { k: 'einsatz'; idx: number }
+  /** R-EKG-Übersicht eines Einsatzes (GAN Bild 8-6): e = Index in der Einsatz-Übersicht */
+  | { k: 'rekgList'; e: number; idx: number };
+
+/** Gespeicherter Einsatz (Einsatz-Übersicht, GAN 8.5.2): vom Einschalten bis zum Ausschalten */
+export interface EinsatzRec {
+  /** Geräteeinsatznummer, aus Datum und Uhrzeit des Einschaltens (z. B. 20200605080707) */
+  id: string;
+  start: Date;
+  startMs: number;
+  endMs: number | null;
+  patient: string;
+}
+export interface EinsatzInfo extends EinsatzRec {
+  rekgs: { t: number; nr: number; leads: number }[];
+  cpr: boolean;
+  defi: boolean;
+}
 
 export type Panel = null | 'nibd' | 'trendGraph' | 'trendTable' | 'lz' | 'rekg';
 
@@ -183,6 +200,63 @@ export class Device {
   private clockOffset = 0;
   /** zuletzt im manuellen Modus eingestellte Energie (Sitzung, bis zum Ausschalten) */
   private manualEnergyIdx: number | null = null;
+  /** Drucker gibt gerade einen Ausdruck aus (vom Druckermodul gemeldet, wie ein Hardwarestatus) */
+  printerBusy = false;
+  /** aus der Einsatz-Übersicht geöffnete Ansicht (Trend, LZ-EKG): Zurück/Schließen kehrt dorthin zurück */
+  private panelReturn: Overlay | null = null;
+  /** Panel schließen; aus der Einsatz-Übersicht geöffnet → zurück in die Übersicht */
+  private closePanel() {
+    this.s.panel = null;
+    if (this.panelReturn) { this.s.overlay = this.panelReturn; this.panelReturn = null; }
+  }
+  /** Einsätze dieser Sitzung, jüngster zuerst (bleiben beim Ausschalten erhalten wie auf der CF-Karte) */
+  einsaetze: EinsatzRec[] = [];
+
+  /** Index des Eintrags „Letztes löschen“ in der Ereignisliste (GAN Bild 8-3) */
+  static readonly EVENT_DELETE_IDX = EVENTS_PRESET.length;
+  /** zuletzt gespeichertes, noch nicht gelöschtes manuelles Ereignis des laufenden Einsatzes */
+  lastManualEvent() {
+    const ev = this.einsatzEvents(0);
+    let open = 0;
+    for (let i = ev.length - 1; i >= 0; i--) {
+      if (ev[i].type === 'device.eventDelete') open++;
+      else if (ev[i].type === 'device.event') { if (open === 0) return ev[i]; open--; }
+    }
+    return null;
+  }
+  /** Auswahl in der Ereignisliste bestätigen: Ereignis speichern bzw. das letzte löschen (GAN Tabelle 11-15) */
+  private confirmEvent(idx: number, t: number) {
+    if (idx === Device.EVENT_DELETE_IDX) {
+      const last = this.lastManualEvent();
+      if (!last) return;
+      this.log.add(t, 'device.eventDelete', { kind: (last.data as { kind?: string })?.kind, at: last.t });
+      return this.msg(t, 'Letztes Ereignis gelöscht');
+    }
+    this.log.add(t, 'device.event', { kind: EVENTS_PRESET[idx] });
+    this.msg(t, `Ereignis aufgezeichnet: ${EVENTS_PRESET[idx]}`);
+  }
+
+  /** Ereignisse eines Einsatzes (0 = laufender bzw. letzter) */
+  einsatzEvents(i = 0) {
+    const e = this.einsaetze[i];
+    if (!e) return [];
+    return this.log.all().filter((x) => x.t >= e.startMs && (e.endMs === null || x.t <= e.endMs));
+  }
+  /** Daten eines Einsatzes für Einsatz-Übersicht und Ausdrucke */
+  einsatzInfo(i = 0): EinsatzInfo | null {
+    const e = this.einsaetze[i];
+    if (!e) return null;
+    const ev = this.einsatzEvents(i);
+    const rekgs = ev.filter((x) => x.type === 'rekg.start').map((x, n) => ({ t: x.t, nr: n + 1, leads: Number((x.data as { leads?: number })?.leads ?? 12) }));
+    const has = (...types: string[]) => ev.some((x) => types.includes(x.type));
+    return {
+      ...e,
+      patient: i === 0 && e.endMs === null ? this.s.patientName : e.patient,
+      rekgs,
+      cpr: has('aed.analysisStart', 'metronome') || ev.some((x) => x.type === 'mode.change' && ['aed', 'manual'].includes(String((x.data as { mode?: string })?.mode))),
+      defi: has('defi.shock', 'defi.charge'),
+    };
+  }
 
   constructor() {
     this.monitor = new Monitor(this.physio, () => this.clockStr(this.nowMs));
@@ -394,10 +468,17 @@ export class Device {
     this.monitor.nibd.mode = String(this.cfg.get('NIBD.Einstellungen.patient')) as NibdMode;
     this.monitor.nibd.initial = NIBD_INITIAL[this.monitor.nibd.mode].def;
     this.monitor.nibd.intervalMin = Number(this.cfg.get('NIBD.Einstellungen.interval'));
-    this.log.add(t, 'power.on', { mode });
+    const st = this.clockDate(t);
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const id = `${st.getFullYear()}${p2(st.getMonth() + 1)}${p2(st.getDate())}${p2(st.getHours())}${p2(st.getMinutes())}${p2(st.getSeconds())}`;
+    this.einsaetze.unshift({ id, start: st, startMs: t, endMs: null, patient: '' });
+    this.einsaetze = this.einsaetze.slice(0, 200);
+    this.s.einsatzNr = this.einsaetze.length;
+    this.log.add(t, 'power.on', { mode, einsatz: id });
   }
   private powerOff(t: number, reason: string) {
     this.log.add(t, 'power.off', { reason });
+    if (this.einsaetze[0] && this.einsaetze[0].endMs === null) { this.einsaetze[0].endMs = t; this.einsaetze[0].patient = this.s.patientName; }
     this.physio.setPacing({ active: false, rate: 70, ma: 0, demand: true }, t / 1000);
     this.cue({ k: 'stopAll' });
     this.monitor.nibdStop(t / 1000);
@@ -419,6 +500,7 @@ export class Device {
     s.overlay = null;
     s.focus = null;
     s.panel = null;
+    this.panelReturn = null;
     s.view = 0;
     s.nibdView = 'big';
     s.pacer.modeMenu = false;
@@ -460,7 +542,7 @@ export class Device {
       case 'ALARM': return this.alarmKey(t);
       case 'PRINT': return this.printKey(t);
       case 'EINSATZ':
-        this.print(t, 'Protokoll', `Einsatz ${s.einsatzNr}`);
+        this.print(t, 'Protokoll', `Einsatz ${this.einsaetze[0]?.id ?? ''}`);
         return this.msg(t, 'Protokollausdruck');
       case 'BACK': return this.back(t);
       case 'ENC': return this.encoderPress(t);
@@ -482,7 +564,7 @@ export class Device {
         this.log.add(t, 'alarm.suppress', { on: this.alarms.suppressed(t / 1000) });
         return this.msg(t, this.alarms.suppressed(t / 1000) ? 'Alarm AUS' : 'Alarm EIN');
       case 'EVENT':
-        s.overlay = { k: 'eventList', idx: 1 };
+        s.overlay = { k: 'eventList', idx: 0 };
         return;
       case 'EINSATZ':
         s.overlay = { k: 'einsatz', idx: 0 };
@@ -552,7 +634,7 @@ export class Device {
 
   private setMode(m: Mode, t: number) {
     const s = this.s;
-    if (s.mode === m) { s.overlay = null; s.panel = null; return; }
+    if (s.mode === m) { s.overlay = null; s.panel = null; this.panelReturn = null; return; }
     // Bei laufendem Schrittmacher: Abfrage vor Wechsel in Defi-Modus (GAN S. 87)
     if ((m === 'aed' || m === 'manual') && this.pacerActive()) {
       return this.prompt('pacerOff', 'Schrittmacher ausschalten?', ['Ja', '', '', '', '', '', 'Nein']);
@@ -574,6 +656,7 @@ export class Device {
     s.mode = m;
     s.overlay = null;
     s.panel = null;
+    this.panelReturn = null;
     s.focus = null;
     this.log.add(t, 'mode.change', { mode: m });
     // Wechsel in die Defi-Modi: Kurven und Parameter der Defi-Ansicht (Foto Mattsee)
@@ -629,7 +712,7 @@ export class Device {
     if (o?.k === 'config' && o.editing) { o.editing = false; return; }
     if (o) { s.overlay = null; return; }
     if (s.mode === 'pacer' && s.pacer.modeMenu) { s.pacer.modeMenu = false; return; }
-    if (s.panel) { s.panel = null; return; }
+    if (s.panel) { this.closePanel(); return; }
     if (s.focus !== null) { s.focus = null; return; }
     void t;
   }
@@ -667,13 +750,9 @@ export class Device {
     if (o?.k === 'skCtx') return this.skCtxPress(o, t);
     if (o?.k === 'config') return this.configPress(o, t);
     if (o?.k === 'alarmHistory') { this.alarmKey(t); return; }
-    if (o?.k === 'eventList') {
-      this.log.add(t, 'device.event', { kind: EVENTS_PRESET[o.idx] });
-      this.msg(t, `Ereignis aufgezeichnet: ${EVENTS_PRESET[o.idx]}`);
-      s.overlay = null;
-      return;
-    }
-    if (o?.k === 'einsatz' || o?.k === 'info') { s.overlay = null; return; }
+    if (o?.k === 'eventList') { this.confirmEvent(o.idx, t); s.overlay = null; return; }
+    if (o?.k === 'info') { s.overlay = null; return; }
+    if (o?.k === 'einsatz' || o?.k === 'rekgList') return; // Auswahl nur mit dem Rad, Aktionen über Softkeys
     if (s.mode === 'manual' && s.defi.energyByWheel) {
       // Drücken beendet Energiewahl per Rad → danach nur Softkeys (GAN S. 80)
       s.defi.energyByWheel = false;
@@ -706,8 +785,14 @@ export class Device {
     if (o?.k === 'skCtx') { o.idx = wrap(o.idx + delta, this.skCtxItems(o.which).length); o.until = t + SK_LIST_TIMEOUT_MS; return; }
     if (o?.k === 'config') return this.configRotate(o, delta, t);
     if (o?.k === 'alarmHistory') { o.idx = wrap(o.idx + delta, Math.max(1, this.alarms.list().length)); return; }
-    if (o?.k === 'eventList') { o.idx = wrap(o.idx + delta, EVENTS_PRESET.length); return; }
-    if (o?.k === 'einsatz') { o.idx = wrap(o.idx + delta, 6); return; }
+    if (o?.k === 'eventList') {
+      // „Letztes löschen“ ist der letzte Eintrag der Liste, anwählbar nur, wenn es ein manuelles Ereignis zu löschen gibt
+      const n = EVENTS_PRESET.length + (this.lastManualEvent() ? 1 : 0);
+      o.idx = wrap(o.idx + delta, n);
+      return;
+    }
+    if (o?.k === 'einsatz') { o.idx = Math.max(0, Math.min(this.einsaetze.length - 1, o.idx + delta)); return; }
+    if (o?.k === 'rekgList') { o.idx = Math.max(0, Math.min((this.einsatzInfo(o.e)?.rekgs.length ?? 1) - 1, o.idx + delta)); return; }
     if (s.mode === 'manual' && s.defi.energyByWheel && (s.defi.phase === 'idle' || s.defi.phase === 'ready')) {
       if (s.defi.phase === 'ready') this.discharge(t, 'energyChange'); // ANNAHME
       s.defi.energyIdx = clamp(s.defi.energyIdx + delta, ENERGY.length);
@@ -794,7 +879,7 @@ export class Device {
         this.physio.set({ rhythm: 'SR', hr: 60, pulse: true, spo2: 99, etco2: 39, rr: 15 }, t / 1000);
         this.log.add(t, 'demo.on');
         return this.msg(t, 'Demo-Modus ein');
-      case 'System.Ereignisse': s.overlay = { k: 'eventList', idx: 1 }; return;
+      case 'System.Ereignisse': s.overlay = { k: 'eventList', idx: 0 }; return;
       case 'System.Pairing starten':
         s.modules.adhoc = false;
         this.log.add(t, 'modules.pairing');
@@ -1008,6 +1093,7 @@ export class Device {
     if (o?.k === 'alarmHistory') return ['', '', '', '', '', '', 'Schließen'];
     if (o?.k === 'eventList') return ['', '', '', '', '', 'Abbr.', 'OK'];
     if (o?.k === 'einsatz') return ['Protokoll', 'Trend', 'LZ-EKG', 'R-EKG', 'CPR', '', 'Schließen'];
+    if (o?.k === 'rekgList') return ['Einst.', 'Drucken', 'Senden', 'ECGmax', '', '', 'Schließen'];
     if (o?.k === 'info') return ['', '', '', '', '', '', 'OK'];
     if (s.mode === 'monitor') {
       if (s.panel === 'nibd') {
@@ -1049,16 +1135,31 @@ export class Device {
     }
     if (o?.k === 'alarmHistory' || o?.k === 'info') { s.overlay = null; return; }
     if (o?.k === 'eventList') {
-      if (label === 'OK') { this.log.add(t, 'device.event', { kind: EVENTS_PRESET[o.idx] }); this.msg(t, `Ereignis aufgezeichnet: ${EVENTS_PRESET[o.idx]}`); }
+      if (label === 'OK') this.confirmEvent(o.idx, t);
       s.overlay = null;
       return;
     }
     if (o?.k === 'einsatz') {
+      const e = this.einsatzInfo(o.idx);
+      const current = o.idx === 0 && e?.endMs === null;
       if (label === 'Schließen') s.overlay = null;
-      else if (label === 'Protokoll') this.print(t, 'Protokoll', `Einsatz ${s.einsatzNr}`);
-      else if (label === 'Trend') { s.overlay = null; s.panel = 'trendTable'; }
-      else if (label === 'LZ-EKG') { s.overlay = null; s.panel = 'lz'; }
+      else if (!e) return;
+      else if (label === 'Protokoll') { this.print(t, 'Protokoll', `Einsatz ${e.id}`); this.msg(t, 'Protokollausdruck'); }
+      else if (label === 'R-EKG') {
+        if (!e.rekgs.length) return this.msg(t, 'Kein R-EKG vorhanden');
+        s.overlay = { k: 'rekgList', e: o.idx, idx: 0 };
+      } else if (!current) this.notYet(t, `Einsatz-Übersicht [${label}] eines früheren Einsatzes`);
+      else if (label === 'Trend') { this.panelReturn = { ...o }; s.overlay = null; s.panel = 'trendTable'; }
+      else if (label === 'LZ-EKG') { this.panelReturn = { ...o }; s.overlay = null; s.panel = 'lz'; }
       else this.notYet(t, `Einsatz-Übersicht [${label}]`);
+      return;
+    }
+    if (o?.k === 'rekgList') {
+      const e = this.einsatzInfo(o.e);
+      const r = e?.rekgs[o.idx];
+      if (label === 'Schließen') s.overlay = { k: 'einsatz', idx: o.e };
+      else if (label === 'Drucken' && e && r) this.print(t, 'R-EKG', `Kopie · Einsatz ${e.id} · R-EKG ${r.nr} · ${r.leads === 6 ? '6-Kanal, 1x6' : '12-Kanal, 2x6'}, 50 mm/s`);
+      else if (label) this.notYet(t, `R-EKG-Übersicht [${label}]`);
       return;
     }
     if (o?.k === 'skCtx') {
@@ -1120,7 +1221,7 @@ export class Device {
       return;
     }
     if (s.panel === 'lz') {
-      if (label === 'Schließen') s.panel = null;
+      if (label === 'Schließen') this.closePanel();
       if (label === 'Zoom+') s.lz.zoom = Math.min(8, s.lz.zoom * 2);
       if (label === 'Zoom-') s.lz.zoom = Math.max(1, s.lz.zoom / 2);
       if (label === 'Drucken') this.print(t, 'LZ-EKG', 'Abschnitt');
@@ -1131,7 +1232,7 @@ export class Device {
       case 'QRS/PT': return this.openSkList('QRS', this.skCtxItems('QRS').indexOf(s.qrsVolume ? String(s.qrsVolume) : 'Aus'), t);
       case 'Ansichten': return this.openSkList('Ansichten', s.view, t);
       case 'Trend': return this.openSkList('Trend', s.panel === 'trendTable' ? 1 : 0, t);
-      case 'Kurven': s.panel = null; return;
+      case 'Kurven': this.closePanel(); return;
       case 'LZ-EKG': s.panel = 'lz'; return;
       case 'R-EKG':
         s.panel = 'rekg';
@@ -1238,7 +1339,7 @@ export class Device {
     d.phaseSince = t;
     d.analysisResult = null;
     d.shockLocked = false;
-    d.cprTimerStart = null; // CPR-Timer (Tortendiagramm) steht während der Analyse und läuft erst nach ihrem Ende los
+    d.cprTimerStart = null; // Tortendiagramm steht während der Analyse; läuft nach „kein Schock“ bzw. erst nach dem Schock los
     this.log.add(t, 'aed.analysisStart');
     this.cue({ k: 'voice', text: 'Patienten nicht berühren. Herzrhythmus wird analysiert.' });
     this.msg(t, 'Patienten nicht berühren - Herzrhythmus wird analysiert');
@@ -1261,7 +1362,6 @@ export class Device {
       if (el >= 8000) {
         d.analysisResult = shockable ? 'shock' : 'noShock';
         d.resultAt = t;
-        d.cprTimerStart = t; // Analyse vorbei: CPR-Timer läuft los
         this.log.add(t, 'aed.result', { result: d.analysisResult });
         if (shockable) {
           // keine Ansage „Schock empfohlen“: bei schockbarem Rhythmus wird direkt geladen (Gerät Mattsee)
@@ -1334,7 +1434,7 @@ export class Device {
     if (padsProblem) return this.msg(t, padsProblem);
     d.phase = 'charging';
     d.phaseSince = t;
-    d.cprTimerStart = d.cprTimerStart ?? t;
+    // Tortendiagramm startet erst mit dem Schock (deliverShock), nicht schon beim Laden
     this.msg(t, 'Defibrillator wird geladen');
     if (this.cfg.get('Defi.Einstellungen.chargeToneMan')) this.cue({ k: 'chargeStart', ms: TIMING.chargeMs.value });
     this.log.add(t, 'defi.charge', { energyJ: this.energy() });
@@ -1388,6 +1488,8 @@ export class Device {
     this.chargingDuringAnalysis = false;
     if (was === 'ready' || was === 'charging') {
       this.log.add(t, 'defi.internalDischarge', { reason });
+      // Schock verfallen (30 s nicht ausgelöst): Reanimation geht weiter, CPR-Zyklus läuft los
+      if (reason === 'timeout') d.cprTimerStart = t;
       if (reason === 'timeout' || reason === 'user') this.msg(t, 'Schock abgebrochen');
       if (this.s.mode === 'manual' && this.cfg.get('Defi.Einstellungen.reminder')) d.reminderAt = t + 120_000;
     }
@@ -1471,7 +1573,12 @@ export class Device {
   // ════════════════════ Drucker (virtuell) ════════════════════
   private printKey(t: number) {
     const p = this.s.printer;
-    if (p.running) { p.running = false; this.log.add(t, 'print.stop'); return this.msg(t, 'Druckvorgang abgebrochen'); }
+    // Drucken bricht jeden laufenden Druckvorgang ab: Protokoll, R-EKG, Echtzeitausdruck (GAN S. 38)
+    if (p.running || this.printerBusy) {
+      p.running = false;
+      this.log.add(t, 'print.stop', { reason: 'user' });
+      return this.msg(t, 'Druckvorgang abgebrochen');
+    }
     if (!p.paper) return this.msg(t, 'Papier prüfen');
     p.running = true;
     p.since = t;

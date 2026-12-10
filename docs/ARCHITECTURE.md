@@ -135,4 +135,4 @@ MJ_RESQSIM/
 └── notebooks/                   ← Experimente (ONVIF usw.)
 ```
 
-**Rechtliches:** Herstellerunterlagen, Original-Screenshots, Fonts und Audiodateien gehören **nicht** in ein öffentliches Repository. Sie liegen lokal im ignorierten `reference/`-Ordner, bis der Umfang der Herstellerfreigabe schriftlich geklärt ist (Q-031).
+**Rechtliches:** Herstellerunterlagen, Original-Screenshots, Fonts und Audiodateien gehören **nicht** in ein öffentliches Repository. Sie liegen lokal im ignorierten `reference/`-Ordner, bis der Umfang der Herstellerfreigabe schriftlich geklärt ist (Q-031). Ausnahme: corpuls-Logo und Wortmarke „corpuls³“ sind vom Hersteller freigegeben (2026-12-10) und liegen in `apps/c3-device/src/assets/`.
