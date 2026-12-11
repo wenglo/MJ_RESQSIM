@@ -257,14 +257,39 @@ dev.log.onEvent((e) => {
 });
 
 // Netzwerk: Befehle vom Instruktor annehmen, Zustand regelmäßig melden
+/** Bildschirmspiegel für die Instruktor-Ansicht „Monitor“: nur solange angefordert (spart Bandbreite) */
+let mirrorUntil = 0;
+const mirrorCanvas = document.createElement('canvas');
+mirrorCanvas.width = 480;
+mirrorCanvas.height = 360;
+/** Kennung dieser Geräteseite: je Tab, übersteht Neuladen (der Instruktor bleibt beim selben Gerät) */
+const DEV_ID = (() => {
+  const mk = () => Math.random().toString(36).slice(2, 8);
+  try {
+    let id = sessionStorage.getItem('resqsim.devId');
+    if (!id) { id = mk(); sessionStorage.setItem('resqsim.devId', id); }
+    return id;
+  } catch { return mk(); }
+})();
 const link = connect('device', (m) => {
-  const msg = m as { cmd?: Command; peers?: number };
-  if (msg.cmd) { applyCommand(dev, msg.cmd, now()); refreshPanel(); }
+  const msg = m as { cmd?: Command; to?: string; peers?: number };
+  // Befehle an ein anderes Gerät (mehrere Geräteseiten am selben Server) nicht ausführen
+  if (msg.cmd && typeof msg.cmd === 'object' && (!msg.to || msg.to === DEV_ID)) {
+    if (msg.cmd.t === 'mirror') mirrorUntil = now() + 5000;
+    else { try { applyCommand(dev, msg.cmd, now()); } catch (err) { console.warn('Instruktor-Befehl verworfen', msg.cmd, err); } }
+    refreshPanel();
+  }
   if (typeof msg.peers === 'number') netStatus(`Verbunden · ${msg.peers} Instruktor-Gerät(e)`);
 }, (ok) => netStatus(ok ? 'Verbunden · warte auf Instruktor' : 'Kein Relay erreichbar (npm run dev?)'));
-setInterval(() => { link.send({ snapshot: snapshot(dev) }); refreshPanel(); }, 500);
+setInterval(() => { link.send({ snapshot: { ...snapshot(dev), dev: DEV_ID } }); refreshPanel(); }, 500);
+setInterval(() => {
+  if (now() > mirrorUntil || dev.s.power === 'off' || !screen.width) return;
+  const x = mirrorCanvas.getContext('2d')!;
+  x.drawImage(screen, 0, 0, mirrorCanvas.width, mirrorCanvas.height);
+  link.send({ screen: mirrorCanvas.toDataURL('image/jpeg', 0.7), dev: DEV_ID });
+}, 500);
 // Ausdrucke als Dokumente an die Instruktor-Geräte
-printer.onDocument = (doc) => { link.send({ printout: doc }); };
+printer.onDocument = (doc) => { link.send({ printout: doc, dev: DEV_ID }); };
 
 // ───────── Hauptschleife ─────────
 /** Hauptschleife: ein Fehler in einem einzelnen Frame darf die Simulation nicht dauerhaft anhalten */

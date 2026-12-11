@@ -1,95 +1,31 @@
 /**
- * Instruktor-App (Tablet/Handy): steuert die Gerätesimulation über den lokalen Relay.
+ * Instruktor-App (iPad, auch iPhone/Desktop): steuert die Gerätesimulation über den lokalen Relay.
  *
  * Bedienkonzept:
- *  - Links: Szenario-Zustände (Vorlagen + eigene). Antippen lädt den Zustand als Entwurf.
- *  - Mitte: Vitalparameter als Kacheln mit Drehregler; Änderungen werden zuerst als Entwurf gesammelt (gelb markiert).
- *  - Unten: „Senden“ übernimmt den Entwurf mit der eingestellten Übergangszeit (Sofort … 2 min).
- *  - Rechts: Ereignisse vom Gerät (Schocks, Analysen, Alarme), Sensoren/Kabel, Gerät/Module, Reanimation (sofort).
- * Sensoren, Module und Reanimations-Schnellwahl wirken sofort, weil sie Handlungen am Patienten/Gerät entsprechen.
+ *  - Schnellwahl (sofort wirksam) und Szenario-Zustände: Antippen eines Zustands lädt ihn als Entwurf.
+ *  - Mitte: Vitalparameter (Drehregler, ±) – Änderungen sammeln sich als Entwurf (gelb) und gelten erst mit „Senden“
+ *    (mit Übergangszeit). Der Entwurf folgt denselben medizinischen Regeln wie das Gerät (normalizePatient).
+ *  - Rechts: Monitor (Live-Bild), Verlauf (Ereignisse, Marker, Protokoll-PDF), Sensoren, Gerät, Ausdrucke.
+ *  - Ausgeschaltetes Gerät: nichts wird gesendet; der Entwurf kann für das Einschalten vorgemerkt werden.
+ * Layouts: „wide“ (iPad quer, 3 Spalten), „tall“ (iPad hoch), „phone“ (eine Ansicht zur Zeit).
  */
-import { DEFAULT_PATIENT, Physiology, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
-import type { PatientState, RhythmId } from '@resqsim/sim-core';
-import { Command, connect, DeviceEvent, Snapshot } from './control';
+import { Physiology, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
+import type { RhythmId, Sensors } from '@resqsim/sim-core';
+import { Command, connect, Snapshot } from './control';
+import { protocolPdf } from './debrief';
+import {
+  changeText, clampKey, DeviceFollower, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
+  cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
+} from './instructorModel';
 import { paperPdf } from './pdf';
-
-type P = PatientState;
-type NumKey = { [K in keyof P]: P[K] extends number ? K : never }[keyof P];
-
-// ───────────────────────── Hilfen ─────────────────────────
-const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]) => {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  el.append(...kids);
-  return el;
-};
-const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
-  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-  return el;
-};
-const btn = (label: string | Node, cls: string, on: () => void, title = '') => {
-  const b = h('button', { class: cls, type: 'button', ...(title ? { title } : {}) }, label);
-  b.addEventListener('click', on);
-  return b;
-};
-
-/** Wertebereiche und Darstellung der einstellbaren Zahlenwerte */
-const SPEC: Partial<Record<NumKey, { min: number; max: number; step: number; label: string; unit: string; dec?: number }>> = {
-  hr: { min: 20, max: 250, step: 1, label: 'HF', unit: '/min' },
-  spo2: { min: 50, max: 100, step: 1, label: 'SpO₂', unit: '%' },
-  etco2: { min: 0, max: 80, step: 1, label: 'etCO₂', unit: 'mmHg' },
-  rr: { min: 0, max: 50, step: 1, label: 'AF', unit: '/min' },
-  sys: { min: 40, max: 260, step: 1, label: 'RR sys', unit: 'mmHg' },
-  dia: { min: 20, max: 160, step: 1, label: 'RR dia', unit: 'mmHg' },
-  temp1: { min: 20, max: 42, step: 0.1, label: 'Temperatur', unit: '°C', dec: 1 },
-  perfusionIndex: { min: 0.1, max: 10, step: 0.1, label: 'Perfusionsindex', unit: '%', dec: 1 },
-  vfAmplitudeMv: { min: 0.05, max: 1.2, step: 0.05, label: 'VF-Amplitude', unit: 'mV', dec: 2 },
-  pvcPerMin: { min: 0, max: 20, step: 1, label: 'VES', unit: '/min' },
-  stElevationMv: { min: 0, max: 0.4, step: 0.05, label: 'ST-Hebung (inferior)', unit: 'mV', dec: 2 },
-  muscleArtifact: { min: 0, max: 1, step: 0.1, label: 'Muskelzittern (Kälte, Anspannung)', unit: '', dec: 1 },
-  motionArtifact: { min: 0, max: 1, step: 0.1, label: 'Bewegung / Transport', unit: '', dec: 1 },
-  cprRate: { min: 80, max: 140, step: 5, label: 'HLW-Frequenz', unit: '/min' },
-  cvp: { min: -5, max: 30, step: 1, label: 'ZVD (mittel)', unit: 'mmHg' },
-  icp: { min: 0, max: 60, step: 1, label: 'Hirndruck ICP (mittel)', unit: 'mmHg' },
-  pacingThresholdMa: { min: 10, max: 150, step: 5, label: 'Pacing-Schwelle', unit: 'mA' },
-};
-const fmt = (k: NumKey, v: number) => (SPEC[k]?.dec ? v.toFixed(SPEC[k]!.dec).replace('.', ',') : String(Math.round(v)));
-const clamp = (k: NumKey, v: number) => {
-  const s = SPEC[k]!;
-  const q = Math.round(v / s.step) * s.step;
-  return Math.min(s.max, Math.max(s.min, Math.round(q * 100) / 100));
-};
-
-// ───────────────────────── Vorlagen ─────────────────────────
-interface Preset { name: string; note?: string; p: Partial<P>; user?: boolean }
-const noPulse: Partial<P> = { pulse: false, rr: 0, cpr: false };
-const PRESETS: Preset[] = [
-  { name: 'Ausgangszustand', note: 'stabil', p: {} },
-  { name: 'Sinustachykardie', p: { rhythm: 'ST', hr: 132, sys: 104, dia: 64, spo2: 93, rr: 24, etco2: 31 } },
-  { name: 'Hypoxie', p: { rhythm: 'ST', hr: 116, spo2: 82, rr: 30, etco2: 29, perfusionIndex: 1.2 } },
-  { name: 'Bradykardie AV-Block III°', p: { rhythm: 'AVB3', hr: 32, sys: 74, dia: 42, spo2: 90, etco2: 33, perfusionIndex: 0.9 } },
-  { name: 'Vorhofflimmern, tachykard', p: { rhythm: 'AF', hr: 148, sys: 98, dia: 66, spo2: 94 } },
-  { name: 'SVT', p: { rhythm: 'SVT', hr: 192, sys: 92, dia: 60, spo2: 95 } },
-  { name: 'Inferiorer STEMI', p: { rhythm: 'SR', hr: 88, stElevationMv: 0.3, sys: 142, dia: 90, spo2: 94, pvcPerMin: 4 } },
-  { name: 'VT mit Puls', p: { rhythm: 'VT', hr: 178, sys: 84, dia: 50, spo2: 91, perfusionIndex: 0.8 } },
-  { name: 'Pulslose VT', note: 'schockbar', p: { rhythm: 'VT', hr: 205, ...noPulse, etco2: 15 } },
-  { name: 'Kammerflimmern', note: 'schockbar', p: { rhythm: 'VF', vfAmplitudeMv: 0.5, ...noPulse, etco2: 12 } },
-  { name: 'Feines Kammerflimmern', p: { rhythm: 'VF', vfAmplitudeMv: 0.1, ...noPulse, etco2: 10 } },
-  { name: 'Asystolie', p: { rhythm: 'ASY', ...noPulse, etco2: 8 } },
-  { name: 'PEA', note: 'nicht schockbar', p: { rhythm: 'SR', hr: 54, ...noPulse, etco2: 10 } },
-  { name: 'ROSC', p: { rhythm: 'ST', hr: 112, pulse: true, sys: 94, dia: 58, spo2: 92, etco2: 44, rr: 12, cpr: false } },
-];
-const full = (p: Partial<P>): P => ({ ...DEFAULT_PATIENT, ...p });
-const STORE = 'resqsim.instructor.states';
-const loadUser = (): Preset[] => { try { return (JSON.parse(localStorage.getItem(STORE) ?? '[]') as Preset[]).map((x) => ({ ...x, user: true })); } catch { return []; } };
-const saveUser = (l: Preset[]) => localStorage.setItem(STORE, JSON.stringify(l.map(({ name, p }) => ({ name, p }))));
+import { btn, h, setCls, setText, show, svgEl } from './dom';
+import { initScenarios } from './scenarioUi';
 
 // ───────────────────────── Kurven-Vorschaubilder ─────────────────────────
 type Wave = 'ecg' | 'pleth' | 'co2' | 'art';
 const waveCache = new Map<string, string>();
 function waveImage(kind: Wave, st: P, w = 300, hgt = 110): string {
-  const key = `${kind}|${st.rhythm}|${st.hr}|${st.pulse}|${st.vfAmplitudeMv}|${st.pvcPerMin}|${st.stElevationMv}|${st.rr}|${st.etco2}|${st.co2Obstruction}|${st.cpr}|${w}`;
+  const key = `${kind}|${st.rhythm}|${st.hr}|${st.pulse}|${st.vfAmplitudeMv}|${st.pvcPerMin}|${st.stElevationMv}|${st.rr}|${st.etco2}|${st.co2Obstruction}|${st.cpr}|${st.cprRate}|${st.cprDepthCm}|${st.sys}|${st.dia}|${st.implantedPacer}|${w}|${hgt}`;
   const hit = waveCache.get(key);
   if (hit) return hit;
   const ph = new Physiology();
@@ -108,16 +44,16 @@ function waveImage(kind: Wave, st: P, w = 300, hgt = 110): string {
   const organized = rhythmDef(st.rhythm).organized;
   for (let i = 0; i <= w; i++) {
     const t = 1 + (i / w) * span;
-    let v: number;
     let y: number;
-    if (kind === 'ecg') { v = ph.ecg('II', t); y = hgt * 0.62 - v * hgt * 0.32; }
-    else if (kind === 'pleth') { v = st.pulse && organized ? ph.pleth(t) : 0; y = hgt * 0.85 - v * hgt * 0.6; }
-    else if (kind === 'art') { v = st.pulse && organized ? ph.art(t) : 0; y = hgt * 0.85 - (v / 180) * hgt * 0.7; }
-    else { v = ph.co2(t); y = hgt * 0.85 - (v / 60) * hgt * 0.7; }
+    if (kind === 'ecg') y = hgt * 0.62 - ph.ecg('II', t) * hgt * 0.32;
+    else if (kind === 'pleth') y = hgt * 0.85 - (st.pulse && organized ? ph.pleth(t) : 0) * hgt * 0.6;
+    else if (kind === 'art') y = hgt * 0.85 - (ph.art(t) / 180) * hgt * 0.7;
+    else y = hgt * 0.85 - (ph.co2(t) / 60) * hgt * 0.7;
     if (i === 0) x.moveTo(i, y); else x.lineTo(i, y);
   }
   x.stroke();
   const url = c.toDataURL();
+  if (waveCache.size > 400) waveCache.clear();
   waveCache.set(key, url);
   return url;
 }
@@ -125,144 +61,252 @@ function waveImage(kind: Wave, st: P, w = 300, hgt = 110): string {
 // ───────────────────────── Zustand ─────────────────────────
 let snap: Snapshot | null = null;
 let deviceSeen = 0;
-let draft: Partial<P> = {};
+const draft = new Draft();
 let transitionS = 0;
 let selected: string | null = null; // geladene, noch nicht gesendete Vorlage
 let active = 'Ausgangszustand';
-let users = loadUser();
-type FeedItem = Omit<DeviceEvent, 'level'> & { level: DeviceEvent['level'] | 'marker' };
-const markers: FeedItem[] = [];
-let clock = { running: false, startedAt: 0, acc: 0 };
+/** Entwurf beim Einschalten des Geräts senden */
+let armed = false;
+let lastPower = '';
+const USER_KEY = 'resqsim.instructor.states';
+const SESSION_KEY = 'resqsim.instructor.session';
+let users = presetUserStore(localStorage.getItem(USER_KEY));
+const store = new EventStore();
+/** Gerätezeit: Ereignisse des Geräts tragen dessen Uhrzeit. Eigene Einträge (Eingriffe, Marker, Szenariouhr) in derselben
+ *  Zeitbasis – sonst verschiebt eine abweichende Uhr von iPad und Gerät die Reihenfolge im Verlauf und die Zählung von
+ *  Ereignissen je Szenariophase. Abgleich bei jeder Zustandsmeldung. */
+let devOffset = 0;
+const tNow = () => Date.now() + devOffset;
+const clock = new ScenarioClock();
 const refreshers: (() => void)[] = [];
-const refresh = () => refreshers.forEach((r) => r());
+let refreshQueued = false;
+const refreshNow = () => { refreshQueued = false; for (const r of refreshers) r(); };
+const refresh = () => {
+  if (refreshQueued) return;
+  refreshQueued = true;
+  requestAnimationFrame(() => { if (refreshQueued) refreshNow(); });
+};
 
-const base = (): P => snap?.patient ?? DEFAULT_PATIENT;
-const val = <K extends keyof P>(k: K): P[K] => (k in draft ? (draft[k] as P[K]) : base()[k]);
-const pending = (k: keyof P) => k in draft;
-function setDraft<K extends keyof P>(k: K, v: P[K]) {
-  if (base()[k] === v) delete draft[k]; else draft[k] = v;
-  if (k === 'temp1') { const t2 = Math.round(((v as number) - 0.2) * 10) / 10; if (base().temp2 === t2) delete draft.temp2; else draft.temp2 = t2; }
-  refresh();
+/** Übung (Uhr, Verlauf, aktiver Zustand) übersteht ein Neuladen der Seite */
+function saveSession() {
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ v: 1, clock: clock.segs, events: store.dump(), active, off: devOffset })); } catch { /* Speicher voll */ }
 }
-const current = (): P => ({ ...base(), ...draft });
+try {
+  const o = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as { v?: number; clock?: { from: number; to: number | null }[]; events?: unknown; active?: string; off?: number } | null;
+  if (o?.v === 1) {
+    if (Array.isArray(o.clock)) clock.segs = o.clock.filter((s) => typeof s?.from === 'number' && (s.to === null || typeof s.to === 'number'));
+    store.restore(o.events);
+    if (typeof o.active === 'string') active = o.active;
+    if (typeof o.off === 'number' && Number.isFinite(o.off)) devOffset = o.off;
+  }
+} catch { /* ungültig */ }
 
-/** Ausdrucke des Geräts als Dokumente (neuester zuerst) */
-/** paperMm: Papierbreite des Streifens (Bildhöhe) – Maßstab für die PDF */
+const val = <K extends keyof P>(k: K): P[K] => draft.val(k);
+const pending = (k: keyof P) => draft.pending(k);
+function setDraft<K extends keyof P>(k: K, v: P[K]) { draft.set(k, v); refresh(); }
+const current = (): P => draft.current();
+
+/** Ausdrucke des Geräts als Dokumente (neuester zuerst); paperMm: Papierbreite (Bildhöhe) – Maßstab für die PDF */
 type PrintDoc = { id: string; title: string; kind: string; at: number; image: string; paperMm?: number };
 let docs: PrintDoc[] = [];
 let docsSeen = 0;
+let screenUrl = '';
+let screenAt = 0;
+let linkUp = false;
+/** gesteuertes Gerät: sind mehrere Geräteseiten verbunden, folgt der Instruktor genau einer (der zuerst gemeldeten);
+ *  gewechselt wird erst, wenn sie verstummt – sonst sprängen Anzeige und Verlauf zwischen den Geräten hin und her */
+const follow = new DeviceFollower();
+const warnedOther = new Set<string>();
+function fromDevice(id: unknown, switchOk: boolean): boolean {
+  if (follow.accept(id, Date.now(), switchOk)) return true;
+  if (typeof id === 'string' && !warnedOther.has(id)) { warnedOther.add(id); toast('Weitere Geräteseite verbunden – gesteuert wird weiter nur das erste Gerät'); }
+  return false;
+}
 const link = connect('instructor', (m) => {
-  const msg = m as { snapshot?: Snapshot; printout?: PrintDoc; printouts?: PrintDoc[] };
+  const msg = m as { snapshot?: Snapshot; printout?: PrintDoc; printouts?: PrintDoc[]; screen?: string; dev?: string };
+  if (msg.snapshot && !fromDevice(msg.snapshot.dev, true)) return;
+  if ((msg.screen !== undefined || msg.printout) && !fromDevice(msg.dev, false)) return;
   const incoming = msg.printouts ?? (msg.printout ? [msg.printout] : []);
   if (incoming.length) {
-    for (const d of incoming) if (!docs.some((x) => x.id === d.id)) docs.push(d);
+    for (const d of incoming) if (d && typeof d.id === 'string' && !docs.some((x) => x.id === d.id)) docs.push(d);
     docs.sort((a, b) => b.at - a.at);
     refresh();
   }
-  if (!msg.snapshot) return;
-  snap = msg.snapshot;
-  deviceSeen = Date.now();
-  // Entwurf bereinigen: bereits erreichte Werte sind kein Entwurf mehr
-  for (const k of Object.keys(draft) as (keyof P)[]) if (snap.patient[k] === draft[k]) delete draft[k];
-  refresh();
-}, () => refresh());
-const send = (c: Command) => link.send({ cmd: c });
+  if (typeof msg.screen === 'string') { screenUrl = msg.screen; screenAt = Date.now(); refresh(); }
+  if (msg.snapshot) onSnapshot(msg.snapshot);
+}, (ok) => { linkUp = ok; refresh(); });
 const online = () => deviceSeen > 0 && Date.now() - deviceSeen < 3000;
+const powered = () => online() && !!snap && snap.display.power !== 'off';
+const send = (c: Command) => link.send({ cmd: c, ...(follow.id ? { to: follow.id } : {}) });
 
-function commit() {
-  if (!Object.keys(draft).length || !online()) return;
-  send({ t: 'trend', p: { ...draft }, durS: transitionS });
-  if (selected) active = selected;
-  selected = null;
-  draft = {};
+function onSnapshot(s: Snapshot) {
+  if (!s?.patient || !s.display) return;
+  snap = s;
+  deviceSeen = Date.now();
+  if (typeof s.now === 'number' && Number.isFinite(s.now)) devOffset = s.now - deviceSeen;
+  draft.setBase(s.patient, s.trend?.to ?? {}, tNow());
+  if (store.merge(s.events ?? [])) saveSession();
+  scen.onSnapshot(s);
+  const p = s.display.power;
+  const switchedOn = p !== 'off' && lastPower === 'off';
+  // Szenariouhr startet mit dem Einschalten des Geräts (sofern nicht schon gestartet), ab dem Einschaltzeitpunkt
+  if (switchedOn && !clock.started) {
+    const on = (s.events ?? []).find((e) => e.type === 'power.on');
+    clock.start(on && tNow() - on.at < 10_000 && on.at <= tNow() ? on.at : tNow());
+    saveSession();
+  }
+  // vorgemerkter Entwurf: beim Einschalten senden
+  if (switchedOn && armed) { armed = false; if (draft.count()) commit(); }
+  lastPower = p;
   refresh();
 }
+
+function commit() {
+  if (!draft.count() || !online()) return;
+  if (!powered()) { armed = !armed; toast(armed ? 'Wird gesendet, sobald das Gerät eingeschaltet wird' : 'Vormerkung aufgehoben'); refresh(); return; }
+  const p = draft.payload();
+  send({ t: 'trend', p, durS: transitionS });
+  store.instr(tNow(), changeText(p, transitionS, selected ?? undefined));
+  if (selected) active = selected;
+  selected = null;
+  armed = false;
+  draft.clear();
+  draft.sent(p, tNow()); // Anzeige bleibt auf dem gesendeten Wert (Gerät meldet ihn erst mit der nächsten Meldung)
+  saveSession();
+  refresh();
+}
+/** sofort wirksam (Schnellwahl, HLW); bei ausgeschaltetem Gerät nur als Entwurf */
 function now(p: Partial<P>, name?: string) {
-  send({ t: 'trend', p, durS: 0 });
-  for (const k of Object.keys(p) as (keyof P)[]) delete draft[k];
-  if (name) active = name;
+  if (!powered()) {
+    if (name) { const pr = preset(name); draft.load(presetTarget(draft.current(), pr.p, pr.reset)); selected = name; }
+    else for (const [k, v] of Object.entries(p)) draft.set(k as keyof P, v as never);
+    toast(online() ? 'Gerät ist aus – als Entwurf vorgemerkt' : 'Kein Gerät verbunden – als Entwurf vorgemerkt');
+    refresh();
+    return;
+  }
+  const pr = name ? preset(name) : null;
+  const payload: Partial<P> = pr ? presetTarget(draft.base, pr.p, pr.reset) : p;
+  send({ t: 'trend', p: payload, durS: 0 });
+  store.instr(tNow(), changeText(p, 0, name));
+  draft.sent(payload, tNow());
+  if (name) { active = name; if (selected === name) selected = null; }
+  saveSession();
   refresh();
 }
 function loadPreset(pr: Preset) {
-  const target = full(pr.p);
-  const b = base();
-  draft = {};
-  for (const k of Object.keys(target) as (keyof P)[]) if (target[k] !== b[k]) (draft as Record<string, unknown>)[k] = target[k];
+  draft.load(presetTarget(draft.base, pr.p, pr.reset));
   selected = pr.name;
   refresh();
 }
+/** Gerätebefehl sofort (Sensoren, Module …) mit Eintrag im Verlauf */
+function act(c: Command, text: string) {
+  if (!online()) { toast('Kein Gerät verbunden'); return; }
+  send(c);
+  store.instr(tNow(), `Instruktor: ${text}`);
+  saveSession();
+}
 
-// ───────────────────────── Kopfleiste ─────────────────────────
-const top = h('header', { id: 'top' });
-const scenarioName = h('b');
-const devPill = h('div', { class: 'pill', id: 'devPill' });
-const connDot = h('i', { class: 'dot' });
-const connText = h('span', { id: 'connText' });
-const drawerBtn = btn('☰ Szenarien', '', () => document.body.classList.toggle('drawer'), 'Szenario-Zustände einblenden');
-drawerBtn.id = 'drawerBtn';
-top.append(
-  drawerBtn,
-  h('div', { class: 'brand' }, h('i', {}, 'R'), 'MJ_RESQSIM', h('small', {}, 'Instruktor · corpuls3-Simulation')),
-  h('div', { class: 'pill', id: 'scenarioPill' }, h('span', {}, 'ⓘ'), h('span', {}, 'Zustand:'), scenarioName),
-  h('div', { class: 'spacer' }),
-  devPill,
-  h('div', { class: 'pill' }, connDot, connText),
-);
-refreshers.push(() => {
-  scenarioName.textContent = selected ? `${active}  →  ${selected} (Entwurf)` : active;
-  const ok = online();
-  connDot.className = `dot ${ok ? 'ok' : 'bad'}`;
-  connText.textContent = ok ? 'Gerät verbunden' : deviceSeen ? 'Gerät nicht erreichbar' : 'warte auf Gerät …';
-  devPill.innerHTML = '';
-  if (!snap) { devPill.append('Monitor: –'); return; }
-  const d = snap.display;
-  const mode = d.power === 'off' ? 'AUS' : { monitor: 'Monitor', aed: 'AED', manual: 'Manuell', pacer: 'Pacer' }[d.mode] ?? d.mode;
-  devPill.append(h('span', {}, '🖥'), h('b', {}, mode));
-  if (d.power !== 'off') devPill.append(h('span', {}, `HF ${d.hf ?? '--'} · SpO₂ ${d.spo2 ?? '--'}`));
-  if (d.alarm) devPill.append(h('span', { class: 'alarm' }, `⚠ ${d.alarm}`));
-});
+// ───────────────────────── Meldungen (Toast) ─────────────────────────
+const toastEl = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' });
+let toastTimer = 0;
+function toast(msg: string) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toastEl.classList.remove('on'), 3200);
+}
 
-// ───────────────────────── Links: Szenario-Zustände ─────────────────────────
+// ───────────────────────── Dialoge ─────────────────────────
+const modal = h('div', { id: 'modal', hidden: '' });
+const modalBox = h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true' });
+modal.appendChild(modalBox);
+modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+const closeModal = () => { modal.hidden = true; modalBox.innerHTML = ''; modalBox.className = 'box'; };
+function openModal(title: string, body: (Node | string)[], actions: [string, string, () => boolean | void][], cls = '') {
+  modalBox.innerHTML = '';
+  modalBox.className = `box ${cls}`;
+  const head = h('h2', {}, h('span', {}, title), btn('✕', 'iconBtn close', closeModal, 'Schließen'));
+  modalBox.append(head, ...body);
+  if (actions.length) {
+    const bar = h('div', { class: 'actions' });
+    for (const [label, c, fn] of actions) bar.appendChild(btn(label, `mbtn ${c}`, () => { if (fn() !== false) closeModal(); }));
+    modalBox.appendChild(bar);
+  }
+  modal.hidden = false;
+  return head;
+}
+function askText(title: string, label: string, init: string, ok: (v: string) => void, multiline = false) {
+  const inp = (multiline ? h('textarea', { rows: '4', maxlength: '500' }) : h('input', { type: 'text', maxlength: '60' })) as HTMLInputElement;
+  inp.value = init;
+  const go = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return false; } ok(v); };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !multiline) { e.preventDefault(); if (go() !== false) closeModal(); } });
+  openModal(title, [h('label', { class: 'field' }, h('span', {}, label), inp)], [['Abbrechen', '', () => {}], ['OK', 'primary', go]]);
+  setTimeout(() => { inp.focus(); inp.select(); }, 50);
+}
+function confirmDo(title: string, text: string, label: string, fn: () => void) {
+  openModal(title, [h('p', {}, text)], [['Abbrechen', '', () => {}], [label, 'danger', fn]]);
+}
+
+// ───────────────────────── Schnellwahl (sofort) ─────────────────────────
+const quick = h('aside', { id: 'quick' });
+const quickBtns = h('div', { class: 'quickBtns' });
+const round = (label: string, sub: string, on: () => void, hot?: () => boolean, title = sub) => {
+  const b = btn('', 'round', on, title);
+  b.append(h('i', {}, label), h('span', {}, sub));
+  if (hot) refreshers.push(() => b.classList.toggle('hot', hot()));
+  quickBtns.appendChild(b);
+};
+round('HLW', 'Kompression', () => now(cprToggle(powered() ? draft.base : current())), () => !!snap?.patient.cpr && online(), 'Thoraxkompressionen beginnen/beenden');
+for (const q of QUICK) round(q.label, q.sub, () => now({}, q.preset), () => active === q.preset && !selected);
+quick.append(h('div', { class: 'colHead' }, h('span', {}, 'Schnellwahl'), h('small', {}, 'wirkt sofort')), quickBtns);
+
+// ───────────────────────── Szenario-Zustände ─────────────────────────
 const left = h('aside', { id: 'left' });
-const editBtn = btn('✎', 'iconBtn', () => { left.classList.toggle('editing'); editBtn.classList.toggle('on'); }, 'Eigene Zustände bearbeiten');
+const editBtn = btn('Bearbeiten', 'textBtn', () => { left.classList.toggle('editing'); setText(editBtn, left.classList.contains('editing') ? 'Fertig' : 'Bearbeiten'); }, 'Eigene Zustände bearbeiten');
 const cardsEl = h('div', { class: 'cards' });
 const addBtn = btn('＋ Aktuellen Zustand speichern', 'addCard', () => {
-  const name = prompt('Name für den Zustand:', `Zustand ${users.length + 1}`);
-  if (!name) return;
-  const c = current();
-  const p: Partial<P> = {};
-  for (const k of Object.keys(c) as (keyof P)[]) if (c[k] !== DEFAULT_PATIENT[k]) (p as Record<string, unknown>)[k] = c[k];
-  users.push({ name, p, user: true });
-  saveUser(users);
-  buildCards();
+  askText('Zustand speichern', 'Name', `Eigener Zustand ${users.length + 1}`, (name) => {
+    if (PRESETS.some((p) => p.name === name)) { toast('Name einer Vorlage – bitte anderen Namen wählen'); return; }
+    const existing = users.findIndex((u) => u.name === name);
+    const pr = presetFrom(name, current());
+    if (existing >= 0) users[existing] = pr; else users.push(pr);
+    localStorage.setItem(USER_KEY, presetUserSave(users));
+    buildCards();
+    toast(`„${name}“ gespeichert`);
+  });
 });
-left.append(h('div', { class: 'colHead' }, h('span', {}, 'Szenario-Zustände'), editBtn), cardsEl, addBtn);
+left.append(h('div', { class: 'colHead' }, h('span', {}, 'Zustände'), editBtn), cardsEl, addBtn);
 
 function vitRow(st: P) {
-  const org = rhythmDef(st.rhythm).organized;
-  const hr = st.rhythm === 'VF' || st.rhythm === 'ASY' ? '–' : String(st.hr);
-  const pulse = st.pulse && org;
+  const pulse = perfused(st);
   return h('div', { class: 'vit' },
-    'HF', h('b', {}, hr), h('i'), 'etCO₂', h('b', {}, String(st.etco2)),
-    'RR', h('b', {}, pulse ? `${st.sys}/${st.dia}` : '–'), h('i'), 'AF', h('b', {}, String(st.rr)),
-    'SpO₂', h('b', {}, pulse ? String(st.spo2) : '–'), h('i'), 'Temp', h('b', {}, st.temp1.toFixed(1).replace('.', ',')),
+    h('span', {}, 'HF ', h('b', {}, hasRate(st) ? String(st.hr) : '–')),
+    h('span', {}, 'RR ', h('b', {}, pulse ? `${st.sys}/${st.dia}` : '–')),
+    h('span', {}, 'SpO₂ ', h('b', {}, pulse ? String(st.spo2) : '–')),
+    h('span', {}, 'CO₂ ', h('b', {}, String(st.etco2))),
   );
 }
 const cardEls: { name: string; el: HTMLElement }[] = [];
 function buildCards() {
   cardsEl.innerHTML = '';
   cardEls.length = 0;
+  let grp = '';
   for (const pr of [...PRESETS, ...users]) {
+    if (pr.group !== grp) { grp = pr.group; cardsEl.appendChild(h('div', { class: 'groupHead' }, grp)); }
     const st = full(pr.p);
-    const el = h('div', { class: `card${pr.user ? ' user' : ''}` },
-      h('h3', {}, pr.name, pr.note ? h('small', {}, pr.note) : ''),
-      h('img', { src: waveImage('ecg', st, 270, 54), alt: '' }),
+    const el = h('div', { class: `card${pr.user ? ' user' : ''}`, role: 'button', tabindex: '0' },
+      h('h3', {}, h('span', {}, pr.name), pr.note ? h('small', {}, pr.note) : ''),
+      h('img', { src: waveImage('ecg', st, 240, 34), alt: '' }),
       vitRow(st),
     );
     if (pr.user) {
-      el.appendChild(btn('✕', 'del', () => { users = users.filter((u) => u !== pr); saveUser(users); buildCards(); }, 'Löschen'));
+      el.appendChild(btn('✕', 'del', () => confirmDo('Zustand löschen', `„${pr.name}“ löschen?`, 'Löschen', () => {
+        users = users.filter((u) => u !== pr);
+        localStorage.setItem(USER_KEY, presetUserSave(users));
+        buildCards();
+      }), 'Löschen'));
     }
-    el.addEventListener('click', (e) => { if ((e.target as HTMLElement).classList.contains('del')) return; loadPreset(pr); afterPick(); });
+    el.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.del')) return; loadPreset(pr); afterPick(); });
     cardEls.push({ name: pr.name, el });
     cardsEl.appendChild(el);
   }
@@ -275,35 +319,48 @@ refreshers.push(() => {
 // ───────────────────────── Mitte: Vitalparameter ─────────────────────────
 const main = h('main', { id: 'main' });
 const tabBar = h('div', { class: 'tabs' });
+const MODE_NAME: Record<string, string> = { monitor: 'Monitor', aed: 'AED', manual: 'Manuell', pacer: 'Pacer' };
+/** iPad hoch: Zustände als Seitenleiste – der Knopf zeigt den aktiven Zustand (→ gewählter Entwurf) */
+const drawerName = h('b');
+const drawerBtn = btn(h('span', {}, h('i', {}, '☰'), drawerName), '', () => document.body.classList.toggle('drawer'), 'Zustände einblenden');
+drawerBtn.id = 'drawerBtn';
+tabBar.appendChild(drawerBtn);
+refreshers.push(() => {
+  setText(drawerName, selected ? `${active} → ${selected}` : active);
+  drawerName.classList.toggle('draft', !!selected);
+});
 const pages: Record<string, HTMLElement> = {};
 const tabBtns: Record<string, HTMLButtonElement> = {};
 const setTab = (t: string) => { for (const [k, p] of Object.entries(pages)) p.hidden = k !== t; for (const [k, b] of Object.entries(tabBtns)) b.classList.toggle('on', k === t); };
-for (const [id, label] of [['vital', 'Vitalparameter'], ['ext', 'Erweitert']] as const) {
-  tabBtns[id] = btn(label, '', () => setTab(id)) as HTMLButtonElement;
+for (const [id, label, short] of [['vital', 'Vitalparameter', 'Vitalwerte'], ['ext', 'EKG · HLW · Schrittmacher', 'Erweitert']] as const) {
+  tabBtns[id] = btn(h('span', { class: 'long' }, label), '', () => setTab(id));
+  tabBtns[id].appendChild(h('span', { class: 'short' }, short));
   tabBar.appendChild(tabBtns[id]);
 }
-const resetBtn = btn('↺ Patient zurücksetzen', 'chip', () => loadPreset(PRESETS[0]));
+const resetBtn = btn(h('span', {}, '↺', h('span', { class: 'long' }, ' Ausgangszustand')), 'chip', () => loadPreset(PRESETS[0]), 'Ausgangszustand als Entwurf laden');
 tabBar.append(h('div', { class: 'spacer' }), resetBtn);
 main.appendChild(tabBar);
 
 /**
- * Drehregler (270°) mit Kurvenbild in der Mitte.
- * Mit `lo` zwei Griffe auf einer gemeinsamen Skala (Blutdruck: dia … sys); der Finger greift den näheren Griff.
+ * Drehregler (270°) mit Kurvenbild in der Mitte. Mit `lo` zwei Griffe auf einer Skala (Blutdruck: dia … sys); der
+ * Finger greift den näheren Griff. `range` = zulässiger Bereich (z. B. Frequenz des Rhythmus), außerhalb heller.
  */
-function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true, lo?: NumKey) {
+function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true, lo?: NumKey, range?: () => [number, number] | null) {
   const s = SPEC[k]!;
   const sl = lo ? SPEC[lo]! : s;
   const min = Math.min(s.min, sl.min), max = Math.max(s.max, sl.max);
-  const GAP = 5; // Mindestabstand sys – dia
-  const svg = svgEl('svg', { viewBox: '0 0 200 200', class: 'dial' });
+  const svg = svgEl('svg', { viewBox: '0 0 200 200', class: 'dial', role: 'slider', 'aria-label': s.label });
   const R = 84, A0 = 135, SW = 270;
   const pt = (deg: number, r = R) => [100 + r * Math.cos((deg * Math.PI) / 180), 100 + r * Math.sin((deg * Math.PI) / 180)];
   const arc = (a: number, b: number) => { const [x1, y1] = pt(a); const [x2, y2] = pt(b); return `M${x1} ${y1} A${R} ${R} 0 ${b - a > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
+  const ang = (v: number) => A0 + SW * Math.max(0, Math.min(1, (v - min) / (max - min)));
+  const allowed = svgEl('path', { fill: 'none', stroke: '#d9dce0', 'stroke-width': 20 });
   svg.append(
     svgEl('circle', { cx: 100, cy: 100, r: 97, fill: '#fafafa' }),
-    svgEl('path', { d: arc(A0, A0 + SW), fill: 'none', stroke: '#e1e3e6', 'stroke-width': 20 }),
+    svgEl('path', { d: arc(A0, A0 + SW), fill: 'none', stroke: '#f0f1f3', 'stroke-width': 20 }),
+    allowed,
   );
-  const fill = svgEl('path', { fill: 'none', stroke: 'rgba(214,40,58,.18)', 'stroke-width': 20 });
+  const fill = svgEl('path', { fill: 'none', stroke: 'rgba(214,40,58,.2)', 'stroke-width': 20 });
   const mark = svgEl('path', { fill: 'none', stroke: '#d6283a', 'stroke-width': 22 });
   const mark2 = svgEl('path', { fill: 'none', stroke: '#8f1622', 'stroke-width': 22 });
   const cur = svgEl('circle', { r: 5, fill: '#6b7178' }); // aktueller Gerätewert
@@ -313,24 +370,29 @@ function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true
   const img = svgEl('image', { x: 38, y: 70, width: 124, height: 60, preserveAspectRatio: 'none', 'clip-path': `url(#c_${k})` });
   svg.append(fill, mark, cur, clip, svgEl('circle', { cx: 100, cy: 100, r: 62, fill: '#141414' }), img);
   if (lo) svg.append(mark2, cur2);
-  const ang = (v: number) => A0 + SW * Math.max(0, Math.min(1, (v - min) / (max - min)));
   const thumb = (el: SVGElement, a: number) => el.setAttribute('d', arc(Math.max(A0, a - 9), Math.min(A0 + SW, a + 9)));
   const dot = (el: SVGElement, key: NumKey) => {
-    const [cx, cy] = pt(ang(base()[key] as number));
+    const [cx, cy] = pt(ang(draft.base[key] as number));
     el.setAttribute('cx', String(cx)); el.setAttribute('cy', String(cy));
     el.style.display = pending(key) ? '' : 'none';
   };
+  let rangeKey = '';
   refreshers.push(() => {
+    svg.classList.toggle('disabled', !enabled());
     const a = ang(val(k) as number);
     const a0 = lo ? ang(val(lo) as number) : A0;
     fill.setAttribute('d', arc(a0, Math.max(a0 + 0.5, a)));
     thumb(mark, a);
     dot(cur, k);
     if (lo) { thumb(mark2, a0); dot(cur2, lo); }
+    const r = range?.() ?? [min, max];
+    const rk = r.join();
+    if (rk !== rangeKey) { rangeKey = rk; allowed.setAttribute('d', arc(ang(r[0]), Math.max(ang(r[0]) + 0.5, ang(r[1])))); }
     const url = wave();
     if (img.getAttribute('href') !== url) img.setAttribute('href', url);
   });
   let drag: NumKey | null = null;
+  let raw = 0;
   const valueAt = (e: PointerEvent) => {
     const r = svg.getBoundingClientRect();
     const deg = (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI;
@@ -338,465 +400,734 @@ function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true
     if (rel > SW) rel = rel > SW + (360 - SW) / 2 ? 0 : SW;
     return min + (rel / SW) * (max - min);
   };
-  const apply = (key: NumKey, v: number) => {
-    if (lo && key === k) v = Math.max(v, (val(lo) as number) + GAP);
-    if (lo && key === lo) v = Math.min(v, (val(k) as number) - GAP);
-    setDraft(key, clamp(key, v) as P[typeof key]);
-  };
+  const apply = (key: NumKey, v: number) => setDraft(key, clampKey(key, v) as P[typeof key]);
   svg.addEventListener('pointerdown', (e) => {
     if (!enabled()) return;
+    e.preventDefault();
     const v = valueAt(e);
     drag = !lo ? k : Math.abs(v - (val(k) as number)) <= Math.abs(v - (val(lo) as number)) ? k : lo;
     svg.setPointerCapture(e.pointerId);
+    raw = v;
     apply(drag, v);
   });
-  svg.addEventListener('pointermove', (e) => { if (drag) apply(drag, valueAt(e)); });
+  svg.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    let v = valueAt(e);
+    // über das Bogenende hinaus: am Ende bleiben, nicht von Maximum auf Minimum springen (HF 220 → 20).
+    // Verglichen wird mit der Fingerposition, nicht mit dem (z. B. vom Rhythmus begrenzten) Wert
+    if (Math.abs(v - raw) > (max - min) / 2) v = raw > (min + max) / 2 ? max : min;
+    raw = v;
+    apply(drag, v);
+  });
   svg.addEventListener('pointerup', () => { drag = null; });
   svg.addEventListener('pointercancel', () => { drag = null; });
+  // Touch-Gesten gehören ganz dem Regler: sonst wertet der Browser das Ziehen als Wischen mit Nachlauf,
+  // und der nächste Tipp irgendwo auf der Seite stoppt nur diesen Nachlauf (Knopf reagiert nicht)
+  for (const ev of ['touchstart', 'touchmove'] as const) svg.addEventListener(ev, (e) => { if (enabled()) e.preventDefault(); }, { passive: false });
   return svg;
 }
 function stepper(k: NumKey, label = '', enabled: () => boolean = () => true) {
   const s = SPEC[k]!;
-  const step = (d: number) => { if (enabled()) setDraft(k, clamp(k, (val(k) as number) + d * s.step) as P[typeof k]); };
-  const minus = btn('−', '', () => step(-1)), plus = btn('+', '', () => step(1));
-  // gedrückt halten = schnell verstellen
+  const step = (d: number) => { if (enabled()) setDraft(k, clampKey(k, (val(k) as number) + d * s.step) as P[typeof k]); };
+  const minus = btn('−', '', () => {}, `${s.label} verringern`), plus = btn('+', '', () => {}, `${s.label} erhöhen`);
+  // Tippen = ein Schritt, gedrückt halten = schnell verstellen (eigene Behandlung statt click: kein Doppelschritt)
   for (const [b, d] of [[minus, -1], [plus, 1]] as const) {
     let timer = 0;
-    b.addEventListener('pointerdown', () => { timer = window.setTimeout(function rep() { step(d); timer = window.setTimeout(rep, 70); }, 450); });
-    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(timer));
+    const stop = () => { clearTimeout(timer); timer = 0; };
+    b.addEventListener('pointerdown', (e) => {
+      if (b.disabled) return;
+      e.preventDefault();
+      step(d);
+      timer = window.setTimeout(function rep() { step(d); timer = window.setTimeout(rep, 70); }, 450);
+    });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); step(d); } });
   }
-  return h('div', { class: 'steps' }, minus, h('span', {}, label), plus);
+  const box = h('div', { class: 'steps' }, minus, h('span', {}, label), plus);
+  refreshers.push(() => { const on = enabled(); minus.disabled = !on; plus.disabled = !on; });
+  return box;
 }
-function valueEl(k: NumKey, cls = 'val', show: (v: number) => string = (v) => fmt(k, v)) {
+function valueEl(k: NumKey, cls = 'val', showV: (v: number) => string = (v) => fmt(k, v)) {
   const el = h('div', { class: cls });
-  refreshers.push(() => { el.textContent = show(val(k) as number); el.classList.toggle('pend', pending(k)); });
+  refreshers.push(() => { setText(el, showV(val(k) as number)); el.classList.toggle('pend', pending(k)); });
   return el;
 }
-function nowEl(keys: NumKey[], show: (b: P) => string) {
+function nowEl(keys: NumKey[], showV: (b: P) => string) {
   const el = h('div', { class: 'now' });
-  refreshers.push(() => { el.textContent = keys.some((k) => pending(k)) ? `aktuell ${show(base())}` : ''; });
+  refreshers.push(() => {
+    // Entwurf: Ziel des Geräts; ohne Entwurf, aber im Übergang: aktueller Wert auf dem Weg zum Ziel
+    const ramp = online() && !!snap?.trend && keys.some((k) => k in snap!.trend!.to && draft.live[k] !== draft.base[k]);
+    setText(el, keys.some((k) => pending(k)) ? `Gerät: ${showV(draft.base)}` : ramp ? `jetzt ${showV(draft.live)}` : '');
+  });
   return el;
 }
-function eye(get: (s: Snapshot) => boolean, cmd: (on: boolean) => Command, title: string) {
-  const b = btn('👁', 'sq eye', () => { if (snap) send(cmd(!get(snap))); }, title);
-  refreshers.push(() => b.classList.toggle('off', !(snap && get(snap))));
+/** Sensor am Patienten (sofort wirksam): Chip mit Zustand */
+function sensorChip(label: string, key: keyof Sensors) {
+  const b = btn(label, 'chip sensor', () => {
+    if (!snap || !online()) return toast('Kein Gerät verbunden');
+    const on = !snap.sensors[key];
+    act({ t: 'sensors', p: { [key]: on } as Partial<Sensors> }, `${label} ${on ? 'angeschlossen' : 'entfernt'}`);
+  }, `${label} anschließen/entfernen`);
+  refreshers.push(() => {
+    const on = !!snap && !!snap.sensors[key];
+    b.classList.toggle('on', on);
+    b.classList.toggle('off', !!snap && !on);
+  });
   return b;
 }
-
-const hasRate = () => !['VF', 'ASY'].includes(val('rhythm'));
-const perfused = () => val('pulse') && rhythmDef(val('rhythm')).organized;
+const hasRateNow = () => hasRate(current());
+const perfusedNow = () => perfused(current());
 
 // HF / Rhythmus
 const rhythmLabel = h('span');
 const rhythmBtn = btn(rhythmLabel, 'rhythmBtn', () => openRhythms(), 'Rhythmus wählen');
-rhythmBtn.prepend('♥');
+rhythmBtn.prepend(h('i', {}, '♥'));
 const pulseChip = btn('', 'chip', () => setDraft('pulse', !val('pulse')), 'Puls tastbar / PEA');
 refreshers.push(() => {
-  rhythmLabel.textContent = rhythmDef(val('rhythm')).label + ' ▾';
-  rhythmBtn.style.boxShadow = pending('rhythm') ? 'inset 0 0 0 2px var(--amber)' : '';
+  setText(rhythmLabel, rhythmDef(val('rhythm')).label);
+  rhythmBtn.classList.toggle('pend', pending('rhythm'));
   const org = rhythmDef(val('rhythm')).organized;
-  pulseChip.textContent = !org ? 'kein Puls' : val('pulse') ? 'Puls tastbar' : 'ohne Puls (PEA)';
-  pulseChip.className = `chip ${!org ? '' : val('pulse') ? 'on' : 'warn'}`;
-  pulseChip.style.boxShadow = pending('pulse') ? 'inset 0 0 0 2px var(--amber)' : '';
+  setText(pulseChip, !org ? 'kein Puls' : val('pulse') ? 'Puls tastbar' : 'ohne Puls (PEA)');
+  setCls(pulseChip, `chip ${!org ? '' : val('pulse') ? 'on' : 'warn'}${pending('pulse') ? ' pend' : ''}`);
+  pulseChip.disabled = !org;
 });
-const hfTile = h('section', { class: 'tile' },
-  h('div', { class: 'head' }, h('div', { class: 'ttl' }, 'HF', h('small', {}, '/min')), h('div', { class: 'vals' }, valueEl('hr', 'val', (v) => (hasRate() ? String(v) : '–')), nowEl(['hr'], (b) => String(b.hr)))),
-  h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px' }, rhythmBtn, pulseChip),
-  h('div', { class: 'dialRow' }, dial('hr', () => waveImage('ecg', current()), hasRate),
-    h('div', { class: 'side' }, btn('⇄', 'sq', () => openRhythms(), 'Rhythmus'), eye((s) => s.sensors.ecg4, (on) => ({ t: 'sensors', p: { ecg4: on } }), 'EKG-Kabel angeschlossen'))),
-  stepper('hr', '', hasRate),
-);
-refreshers.push(() => hfTile.classList.toggle('off', !hasRate()));
+/** große Kachel: Kopf (Titel, Werte), Regler mit +/−-Paar direkt daneben, Sensoren/Schalter darunter. Die Reglergröße
+ *  folgt der Kachelgröße (CSS-Container), die Tasten bleiben dicht am Regler */
+function tile(cls: string, title: string, unit: string, vals: Node[], dialEl: Node, steps: Node[], chips: Node[], row?: Node) {
+  return h('section', { class: `tile big ${cls}${steps.length > 1 ? ' two' : ''}` },
+    h('div', { class: 'head' }, h('div', { class: 'ttl' }, title, h('small', {}, unit)), row ?? '', h('div', { class: 'vals' }, ...vals)),
+    h('div', { class: 'ctl' }, h('div', { class: 'dialBox' }, dialEl), h('div', { class: 'stp' }, ...steps)),
+    h('div', { class: 'chips foot' }, ...chips),
+  );
+}
+const hfTile = tile('hf', 'HF', '/min', [valueEl('hr', 'val', (v) => (hasRateNow() ? String(v) : '–')), nowEl(['hr'], (b) => (hasRate(b) ? String(b.hr) : '–'))],
+  dial('hr', () => waveImage('ecg', current()), hasRateNow, undefined, () => hrRange(val('rhythm'))),
+  [stepper('hr', 'HF', hasRateNow)], [pulseChip, sensorChip('EKG-Kabel', 'ecg4')], rhythmBtn);
+refreshers.push(() => hfTile.classList.toggle('off', !hasRateNow()));
 
-// Blutdruck
-const bpTile = h('section', { class: 'tile' },
-  h('div', { class: 'head' }, h('div', { class: 'ttl' }, 'Blutdruck', h('small', {}, 'mmHg (NIBD)')),
-    h('div', { class: 'vals' }, valueEl('sys'), valueEl('dia', 'val sub'), nowEl(['sys', 'dia'], (b) => `${b.sys}/${b.dia}`))),
-  h('div', { class: 'dialRow' }, dial('sys', () => waveImage('art', current()), () => true, 'dia'), h('div', { class: 'side' }, eye((s) => s.sensors.nibdCuff, (on) => ({ t: 'sensors', p: { nibdCuff: on } }), 'NIBD-Manschette angelegt'))),
-  stepper('sys', 'sys'), stepper('dia', 'dia'),
-);
-// SpO2
-const spTile = h('section', { class: 'tile' },
-  h('div', { class: 'head' }, h('div', { class: 'ttl' }, 'SpO₂', h('small', {}, '%')), h('div', { class: 'vals' }, valueEl('spo2'), nowEl(['spo2'], (b) => String(b.spo2)))),
-  h('div', { class: 'dialRow' }, dial('spo2', () => waveImage('pleth', current())), h('div', { class: 'side' }, eye((s) => s.sensors.spo2, (on) => ({ t: 'sensors', p: { spo2: on } }), 'SpO₂-Sensor angelegt'))),
-  stepper('spo2'),
-);
-refreshers.push(() => { spTile.classList.toggle('off', !perfused()); bpTile.classList.toggle('off', !perfused()); });
-// etCO2 / AF
-const co2Tile = h('section', { class: 'tile' },
-  h('div', { class: 'head' }, h('div', { class: 'ttl' }, 'etCO₂ / AF', h('small', {}, 'mmHg · /min')),
-    h('div', { class: 'vals' }, valueEl('etco2'), valueEl('rr', 'val sub'), nowEl(['etco2', 'rr'], (b) => `${b.etco2} · ${b.rr}`))),
-  h('div', { class: 'dialRow' }, dial('etco2', () => waveImage('co2', current())), h('div', { class: 'side' }, eye((s) => s.sensors.co2, (on) => ({ t: 'sensors', p: { co2: on } }), 'CO₂-Sensor angeschlossen'))),
-  stepper('etco2', 'etCO₂'), stepper('rr', 'AF'),
-);
+const bpTile = tile('bp', 'Blutdruck', 'mmHg', [valueEl('sys'), valueEl('dia', 'val sub'), nowEl(['sys', 'dia'], (b) => `${b.sys}/${b.dia}`)],
+  dial('sys', () => waveImage('art', current()), () => true, 'dia'),
+  [stepper('sys', 'sys'), stepper('dia', 'dia')], [sensorChip('Manschette', 'nibdCuff')]);
+const spTile = tile('sp', 'SpO₂', '%', [valueEl('spo2'), nowEl(['spo2'], (b) => String(b.spo2))],
+  dial('spo2', () => waveImage('pleth', current())),
+  [stepper('spo2', 'SpO₂')], [sensorChip('SpO₂-Sensor', 'spo2')]);
+refreshers.push(() => { spTile.classList.toggle('off', !perfusedNow()); bpTile.classList.toggle('off', !perfusedNow()); });
+const obstrChip = btn('Obstruktion', 'chip', () => setDraft('co2Obstruction', !val('co2Obstruction')), 'Atemwegsobstruktion: Kapnogramm ohne Plateau');
+refreshers.push(() => setCls(obstrChip, `chip ${val('co2Obstruction') ? 'warn' : ''}${pending('co2Obstruction') ? ' pend' : ''}`));
+const co2Tile = tile('co2', 'etCO₂ · AF', 'mmHg · /min', [valueEl('etco2'), valueEl('rr', 'val sub'), nowEl(['etco2', 'rr'], (b) => `${b.etco2} · ${b.rr}`)],
+  dial('etco2', () => waveImage('co2', current())),
+  [stepper('etco2', 'etCO₂'), stepper('rr', 'AF')], [sensorChip('CO₂-Sensor', 'co2'), obstrChip]);
 
-function miniTile(k: NumKey, title: string, show?: () => boolean) {
+function miniTile(k: NumKey, title: string, cond?: () => boolean) {
   const t = h('section', { class: 'tile mini' },
-    h('div', { class: 'head' }, h('div', { class: 'ttl', style: 'font-size:15px' }, title, h('small', {}, SPEC[k]!.unit)), h('div', { class: 'vals' }, valueEl(k))),
+    h('div', { class: 'head' }, h('div', { class: 'ttl' }, title, h('small', {}, SPEC[k]!.unit)), h('div', { class: 'vals' }, valueEl(k))),
     stepper(k),
   );
-  if (show) refreshers.push(() => { t.style.display = show() ? '' : 'none'; });
+  if (cond) refreshers.push(() => show(t, cond()));
   return t;
 }
-pages.vital = h('div', {},
+pages.vital = h('div', { class: 'page vital' },
   h('div', { class: 'grid2' }, hfTile, bpTile, spTile, co2Tile),
   h('div', { class: 'grid4' },
     miniTile('temp1', 'Temperatur'),
     miniTile('perfusionIndex', 'Perfusion'),
     miniTile('vfAmplitudeMv', 'VF-Amplitude', () => val('rhythm') === 'VF'),
-    miniTile('pvcPerMin', 'VES', () => val('rhythm') !== 'VF' && val('rhythm') !== 'ASY'),
-    miniTile('stElevationMv', 'ST-Hebung'),
+    miniTile('pvcPerMin', 'VES', hasRateNow),
+    miniTile('stElevationMv', 'ST-Hebung', hasRateNow),
   ),
 );
 
-// Erweitert
-function slideRow(parent: HTMLElement, k: NumKey) {
+// EKG · HLW · Schrittmacher
+function slideRow(parent: HTMLElement, k: NumKey, enabled: () => boolean = () => true) {
   const s = SPEC[k]!;
-  const inp = h('input', { type: 'range', min: String(s.min), max: String(s.max), step: String(s.step) }) as HTMLInputElement;
+  const inp = h('input', { type: 'range', min: String(s.min), max: String(s.max), step: String(s.step), 'aria-label': s.label }) as HTMLInputElement;
   const out = h('output');
-  inp.addEventListener('input', () => setDraft(k, clamp(k, Number(inp.value)) as P[typeof k]));
-  parent.appendChild(h('div', { class: 'row' }, h('span', {}, `${s.label}${s.unit ? ` (${s.unit})` : ''}`), inp, out));
-  refreshers.push(() => { const v = val(k) as number; if (document.activeElement !== inp) inp.value = String(v); out.textContent = fmt(k, v); out.classList.toggle('pend', pending(k)); });
+  inp.addEventListener('input', () => setDraft(k, clampKey(k, Number(inp.value)) as P[typeof k]));
+  const row = h('div', { class: 'row' }, h('span', {}, `${s.label}${s.unit ? ` (${s.unit})` : ''}`), inp, out);
+  parent.appendChild(row);
+  refreshers.push(() => {
+    const v = val(k) as number;
+    if (document.activeElement !== inp && inp.value !== String(v)) inp.value = String(v);
+    setText(out, fmt(k, v));
+    out.classList.toggle('pend', pending(k));
+    const on = enabled();
+    inp.disabled = !on;
+    row.classList.toggle('dis', !on);
+  });
 }
 function boolRow(parent: HTMLElement, label: string, k: 'pacingMechanicalCapture' | 'implantedPacer' | 'cpr' | 'pulse' | 'co2Obstruction') {
   const inp = h('input', { type: 'checkbox' }) as HTMLInputElement;
-  inp.addEventListener('change', () => setDraft(k, inp.checked));
-  parent.appendChild(h('label', { class: 'sw' }, label, inp));
-  refreshers.push(() => { inp.checked = val(k); });
+  inp.addEventListener('change', () => {
+    // HLW-Beginn im Stillstand ohne Beatmung: Beatmung durch das Team dazu (sonst etCO₂ 0)
+    if (k === 'cpr') { for (const [kk, v] of Object.entries(cprToggle({ ...current(), cpr: !inp.checked }))) draft.set(kk as keyof P, v as never); refresh(); return; }
+    setDraft(k, inp.checked);
+  });
+  const lab = h('label', { class: 'sw' }, h('span', {}, label), inp);
+  parent.appendChild(lab);
+  refreshers.push(() => { if (inp.checked !== val(k)) inp.checked = val(k); lab.classList.toggle('pend', pending(k)); });
 }
-const ext = h('div', {});
-ext.appendChild(h('div', { class: 'sectionTitle' }, 'EKG'));
-const r1 = h('div', { class: 'rows' });
-for (const k of ['vfAmplitudeMv', 'pvcPerMin', 'stElevationMv', 'muscleArtifact', 'motionArtifact'] as NumKey[]) slideRow(r1, k);
-ext.appendChild(r1);
-ext.appendChild(h('div', { class: 'sectionTitle' }, 'Kreislauf / Reanimation'));
-const r2 = h('div', { class: 'rows' });
-for (const k of ['perfusionIndex', 'cprRate'] as NumKey[]) slideRow(r2, k);
-ext.appendChild(r2);
-boolRow(ext, 'Atemwegsobstruktion (Kapnogramm ohne Plateau)', 'co2Obstruction');
-ext.appendChild(h('div', { class: 'sectionTitle' }, 'Invasive Drücke (arteriell = RR sys/dia)'));
-const rIbp = h('div', { class: 'rows' });
-for (const k of ['cvp', 'icp'] as NumKey[]) slideRow(rIbp, k);
-ext.appendChild(rIbp);
-ext.appendChild(h('div', { class: 'sectionTitle' }, 'Schrittmacher'));
-const r3 = h('div', { class: 'rows' });
-slideRow(r3, 'pacingThresholdMa');
-ext.appendChild(r3);
-boolRow(ext, 'Mechanische Capture (Puls bei Stimulation)', 'pacingMechanicalCapture');
-boolRow(ext, 'Implantierter Schrittmacher', 'implantedPacer');
-ext.appendChild(h('div', { class: 'sectionTitle' }, 'Reaktion auf Schock (sofort wirksam)'));
-const outSel = h('select') as HTMLSelectElement;
-for (const [v, t] of [['', 'unverändert'], ['SR|1', 'Sinusrhythmus mit Puls (ROSC)'], ['SR|0', 'Sinusrhythmus ohne Puls (PEA)'], ['ASY|0', 'Asystolie'], ['VF|0', 'Kammerflimmern']]) outSel.appendChild(h('option', { value: v }, t));
-outSel.addEventListener('change', () => send({ t: 'shockOutcome', v: outSel.value ? { rhythm: outSel.value.split('|')[0] as RhythmId, pulse: outSel.value.split('|')[1] === '1' } : null }));
-ext.appendChild(h('div', { class: 'rows' }, h('div', { class: 'row' }, h('span', {}, 'Nach Schock'), outSel)));
-refreshers.push(() => { if (snap && document.activeElement !== outSel) outSel.value = snap.shockOutcome ? `${snap.shockOutcome.rhythm}|${snap.shockOutcome.pulse ? 1 : 0}` : ''; });
+const section = (parent: HTMLElement, title: string, note = '') => {
+  parent.appendChild(h('div', { class: 'sectionTitle' }, title, note ? h('small', {}, note) : ''));
+  const r = h('div', { class: 'rows' });
+  parent.appendChild(r);
+  return r;
+};
+const ext = h('div', { class: 'page ext' });
+const extA = h('div', { class: 'col' }), extB = h('div', { class: 'col' });
+ext.append(extA, extB);
+const rEcg = section(extA, 'EKG');
+slideRow(rEcg, 'vfAmplitudeMv', () => val('rhythm') === 'VF');
+slideRow(rEcg, 'pvcPerMin', hasRateNow);
+slideRow(rEcg, 'stElevationMv', hasRateNow);
+slideRow(rEcg, 'muscleArtifact');
+slideRow(rEcg, 'motionArtifact');
+const rCpr = section(extA, 'Reanimation', 'CPR-Sensor misst Frequenz und Tiefe');
+boolRow(rCpr, 'Thoraxkompressionen laufen', 'cpr');
+slideRow(rCpr, 'cprRate');
+slideRow(rCpr, 'cprDepthCm');
+rCpr.appendChild(h('p', { class: 'hint' }, 'Leitlinie (ERC 2021): 100–120/min, 5–6 cm. Flachere Kompressionen erzeugen weniger arteriellen Druck und Pleth.'));
+const rCirc = section(extB, 'Kreislauf · Atmung');
+slideRow(rCirc, 'perfusionIndex');
+boolRow(rCirc, 'Atemwegsobstruktion (Kapnogramm ohne Plateau)', 'co2Obstruction');
+const rIbp = section(extB, 'Invasive Drücke', 'arteriell = Blutdruck sys/dia');
+slideRow(rIbp, 'cvp');
+slideRow(rIbp, 'icp');
+const rPace = section(extB, 'Schrittmacher');
+slideRow(rPace, 'pacingThresholdMa');
+boolRow(rPace, 'Mechanische Capture (Puls bei Stimulation)', 'pacingMechanicalCapture');
+boolRow(rPace, 'Implantierter Schrittmacher', 'implantedPacer');
+const rShock = section(extB, 'Reaktion auf den nächsten Schock', 'wirkt sofort');
+const outSel = h('select', { 'aria-label': 'Reaktion auf Schock' }) as HTMLSelectElement;
+const OUTCOMES: [string, string][] = [['', 'unverändert'], ['SR|1', 'Sinusrhythmus mit Puls (ROSC)'], ['SR|0', 'Sinusrhythmus ohne Puls (PEA)'], ['ASY|0', 'Asystolie'], ['VF|0', 'Kammerflimmern']];
+for (const [v, t] of OUTCOMES) outSel.appendChild(h('option', { value: v }, t));
+outSel.addEventListener('change', () => {
+  const v = outSel.value;
+  act({ t: 'shockOutcome', v: v ? { rhythm: v.split('|')[0] as RhythmId, pulse: v.split('|')[1] === '1' } : null }, `nach Schock: ${OUTCOMES.find((o) => o[0] === v)?.[1]}`);
+});
+rShock.appendChild(h('div', { class: 'row sel' }, h('span', {}, 'Nach Schock'), outSel));
+refreshers.push(() => {
+  outSel.disabled = !online();
+  if (snap && document.activeElement !== outSel) { const v = snap.shockOutcome ? `${snap.shockOutcome.rhythm}|${snap.shockOutcome.pulse ? 1 : 0}` : ''; if (outSel.value !== v) outSel.value = v; }
+});
 pages.ext = ext;
 main.append(pages.vital, pages.ext);
 
-// ───────────────────────── Rechts: Ereignisse / Sensoren / Gerät / Reanimation ─────────────────────────
+// ───────────────────────── Rechts ─────────────────────────
 const right = h('aside', { id: 'right' });
-const rTabs = h('div', { class: 'tabs' });
+const rTabs = h('div', { class: 'tabs rtabs', role: 'tablist' });
 const rBody = h('div', { id: 'rightBody' });
 const rPages: Record<string, HTMLElement> = {};
 const rBtns: Record<string, HTMLButtonElement> = {};
-const setRTab = (t: string) => { for (const [k, p] of Object.entries(rPages)) p.hidden = k !== t; for (const [k, b] of Object.entries(rBtns)) b.classList.toggle('on', k === t); };
-for (const [id, label] of [['ev', 'Ereignisse'], ['sen', 'Sensoren'], ['dev', 'Gerät'], ['pr', 'Ausdrucke']] as const) { rBtns[id] = btn(label, '', () => { setRTab(id); if (id === 'pr') { docsSeen = docs.length; refresh(); } }) as HTMLButtonElement; rTabs.appendChild(rBtns[id]); }
+let rTab = 'mon';
+const setRTab = (t: string) => {
+  rTab = t;
+  for (const [k, p] of Object.entries(rPages)) p.hidden = k !== t;
+  for (const [k, b] of Object.entries(rBtns)) b.classList.toggle('on', k === t);
+  if (t === 'pr') docsSeen = docs.length;
+  if (t === 'mon') requestMirror();
+  rBody.scrollTop = 0;
+  refresh();
+};
+for (const [id, label, short] of [['run', 'Ablauf', 'Ablauf'], ['mon', 'Monitor', 'Monitor'], ['ev', 'Verlauf', 'Verlauf'], ['sen', 'Sensoren', 'Sensor'], ['dev', 'Gerät', 'Gerät'], ['pr', 'Drucke', 'Drucke']] as const) {
+  rBtns[id] = btn(label === short ? label : h('span', { class: 'long' }, label), '', () => setRTab(id));
+  if (label !== short) rBtns[id].appendChild(h('span', { class: 'short' }, short));
+  rTabs.appendChild(rBtns[id]);
+}
 const docBadge = h('span', { class: 'badge' });
 rBtns.pr.appendChild(docBadge);
+rBtns.run.classList.add('runTab');
 
-// Ausdrucke: jeder abgerissene Ausdruck des Geräts als Dokument (ansehen, herunterladen)
-const docList = h('div', { class: 'feed docs' });
-rPages.pr = docList;
-let docKey = '';
+// ───────────────────────── Szenariotraining ─────────────────────────
+const scen = initScenarios({
+  refreshers, refresh, toast, openModal, closeModal, confirmDo, online, snap: () => snap, send, tNow, store, draft,
+  presets: () => [...PRESETS, ...users],
+  newExercise: () => newExercise(),
+  startClock: () => { clock.reset(); clock.start(tNow()); },
+  saveSession: () => saveSession(),
+  setActive: (n) => { active = n; selected = null; },
+  setRTab: (t) => setRTab(t),
+  download: (b, n) => download(b, n),
+  exportProtocol: () => exportProtocol(),
+});
+rPages.run = scen.page;
 refreshers.push(() => {
-  if (!rPages.pr.hidden) docsSeen = docs.length;
-  const n = docs.length - docsSeen;
-  docBadge.textContent = n > 0 ? String(n) : '';
-  docBadge.style.display = n > 0 ? '' : 'none';
-  const key = docs.map((d) => d.id).join('|');
-  if (key === docKey) return;
-  docKey = key;
-  docList.innerHTML = '';
-  if (!docs.length) { docList.appendChild(h('div', { class: 'empty' }, 'Noch keine Ausdrucke. Protokoll, Schockprotokoll, R-EKG, Echtzeitausdruck und Screenshots des Geräts erscheinen hier als Dokumente.')); return; }
-  for (const d of docs) {
-    const row = btn('', 'ev doc', () => openDoc(d));
-    row.append(h('time', {}, new Date(d.at).toLocaleTimeString('de-AT')), h('span', {}, h('b', {}, d.title), h('img', { src: d.image, alt: '' })));
-    docList.appendChild(row);
+  scen.showIf(rBtns.run);
+  document.body.classList.toggle('running', scen.active());
+  setText(navLbl.right, scen.active() ? 'Ablauf · Gerät' : 'Gerät');
+  if (!scen.active() && rTab === 'run') setRTab('mon');
+});
+
+/** Liste mit stabilen Schlüsseln aktualisieren, ohne die Scrollposition zu verlieren */
+function keyedList<T>(box: HTMLElement, items: T[], key: (x: T) => string, make: (x: T) => HTMLElement, cache: Map<string, HTMLElement>) {
+  const scroller = box.closest('#rightBody, #right, #main') as HTMLElement | null;
+  // Anker: erstes sichtbares Element bleibt an seiner Stelle, wenn oben Neues hinzukommt
+  let anchor: HTMLElement | null = null, anchorTop = 0;
+  if (scroller && scroller.scrollTop > 0) {
+    const topY = scroller.getBoundingClientRect().top;
+    for (const el of Array.from(box.children) as HTMLElement[]) { const r = el.getBoundingClientRect(); if (r.bottom > topY) { anchor = el; anchorTop = r.top; break; } }
   }
+  const keep = new Set<string>();
+  let i = 0;
+  for (const x of items) {
+    const k = key(x);
+    if (keep.has(k)) continue;
+    keep.add(k);
+    let el = cache.get(k);
+    if (!el) { el = make(x); cache.set(k, el); }
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] ?? null);
+    i++;
+  }
+  for (const [k, el] of cache) if (!keep.has(k)) { el.remove(); cache.delete(k); }
+  while (box.children.length > i) box.lastElementChild!.remove();
+  if (anchor && scroller && anchor.isConnected) {
+    const d = anchor.getBoundingClientRect().top - anchorTop;
+    if (d) scroller.scrollTop += d;
+  }
+}
+
+// Monitor: Live-Bild des Gerätebildschirms und Messwerte
+const monImg = h('img', { alt: 'Bildschirm des Geräts' }) as HTMLImageElement;
+const monNote = h('div', { class: 'monNote' });
+const monVals = h('div', { class: 'monVals' });
+const monAlarms = h('div', { class: 'monAlarms' });
+rPages.mon = h('div', { class: 'mon' }, h('div', { class: 'screen' }, monImg, monNote), h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Alarme am Gerät'), monAlarms));
+const mv: Record<string, HTMLElement> = {};
+for (const [k, label] of [['hf', 'HF'], ['spo2', 'SpO₂'], ['nibd', 'NIBD'], ['co2', 'etCO₂ · AF'], ['temp', 'Temperatur'], ['defi', 'Defi · Schocks']] as const) {
+  mv[k] = h('b');
+  const l = h('small', {}, label);
+  if (k === 'defi') mv.defiL = l;
+  monVals.appendChild(h('div', {}, l, mv[k]));
+}
+let lastMirrorReq = 0;
+function requestMirror() {
+  if (!online() || document.visibilityState !== 'visible') return;
+  lastMirrorReq = Date.now();
+  send({ t: 'mirror' });
+}
+const alarmCache = new Map<string, HTMLElement>();
+refreshers.push(() => {
+  if (rTab === 'mon' && Date.now() - lastMirrorReq > 2000) requestMirror();
+  const d = snap?.display;
+  const ok = online() && !!d;
+  const fresh = Date.now() - screenAt < 4000 && !!screenUrl;
+  if (fresh && monImg.getAttribute('src') !== screenUrl) monImg.src = screenUrl;
+  monImg.style.visibility = fresh && ok && d!.power !== 'off' ? 'visible' : 'hidden';
+  setText(monNote, !ok ? 'Kein Gerät verbunden' : d!.power === 'off' ? 'Gerät ist ausgeschaltet' : fresh ? '' : 'Bild wird geladen …');
+  const on = ok && d!.power === 'on';
+  const v = (x: number | null | undefined) => (on && x !== null && x !== undefined ? String(x) : '--');
+  setText(mv.hf, v(d?.hf));
+  setText(mv.spo2, v(d?.spo2));
+  setText(mv.nibd, on ? d!.nibd ?? (d!.nibdRunning ? 'misst …' : '--') : '--');
+  setText(mv.co2, `${v(d?.etco2)} · ${v(d?.af)}`);
+  setText(mv.temp, on && d!.t1 !== null && d!.t1 !== undefined ? `${d!.t1.toFixed(1).replace('.', ',')} °C` : '--');
+  setText(mv.defi, !on ? '--' : d!.mode === 'pacer' ? `${d!.pacer.mode} ${d!.pacer.rate}/min ${d!.pacer.ma} mA` : `${d!.energy} J · ${d!.shocks}`);
+  setText(mv.defiL, on && d!.mode === 'pacer' ? 'Schrittmacher' : 'Defi · Schocks');
+  const al = on ? d!.alarms ?? [] : [];
+  keyedList(monAlarms, al.length ? al : [null], (a) => (a ? `${a.prio}|${a.text}|${a.active}` : 'none'), (a) => (a
+    ? h('div', { class: `al ${a.prio}${a.active ? '' : ' inactive'}`, title: a.active ? 'aktiv' : 'Ursache behoben, am Gerät noch nicht quittiert' }, h('i'), h('span', {}, a.text), a.active ? '' : h('small', {}, 'beendet · nicht quittiert'))
+    : h('div', { class: 'empty small' }, 'keine')), alarmCache);
 });
 
-// Ereignisse
+// Verlauf
+let filter: FeedFilter = 'all';
 const feed = h('div', { class: 'feed' });
-rPages.ev = feed;
-let feedKey = '';
+const feedSeg = h('div', { class: 'seg feedSeg' });
+const feedBtns: [FeedFilter, HTMLButtonElement][] = ([['all', 'Alle'], ['therapy', 'Therapie'], ['alarm', 'Alarme'], ['instr', 'Instruktor']] as const)
+  .map(([f, l]) => { const b = btn(l, '', () => { filter = f; feedVer = -1; refresh(); }); feedSeg.appendChild(b); return [f, b]; });
+const noteBtn = btn('＋ Notiz', 'chip', () => askText('Notiz zum Verlauf', 'Notiz (erscheint im Protokoll)', '', (t) => { store.marker(tNow(), t); saveSession(); refresh(); }), 'Notiz mit Zeitstempel');
+const pdfBtn = btn('Protokoll (PDF)', 'chip', () => exportProtocol(), 'Übungsprotokoll als PDF');
+rPages.ev = h('div', { class: 'evPage' }, h('div', { class: 'feedBar' }, feedSeg), h('div', { class: 'feedBar' }, noteBtn, pdfBtn), feed);
+let feedVer = -1;
+const feedCache = new Map<string, HTMLElement>();
+const LEVEL_ICON: Record<string, string> = { therapy: '⚡', alarm: '⚠', info: '•', marker: '⚑', instr: '✎' };
+let lastScen = '';
 refreshers.push(() => {
-  const list: FeedItem[] = [...(snap?.events ?? []), ...markers].sort((a, b) => b.at - a.at).slice(0, 80);
-  const key = list.map((e) => `${e.at}${e.text}`).join('|');
-  if (key === feedKey) return;
-  feedKey = key;
-  feed.innerHTML = '';
-  if (!list.length) { feed.appendChild(h('div', { class: 'empty' }, 'Noch keine Ereignisse. Schocks, Analysen, Alarme und Moduswechsel am Gerät erscheinen hier.')); return; }
-  for (const e of list) feed.appendChild(h('div', { class: `ev ${e.level}` }, h('time', {}, new Date(e.at).toLocaleTimeString('de-AT')), h('span', {}, e.text)));
+  for (const [f, b] of feedBtns) b.classList.toggle('on', f === filter);
+  // Szenariozeit der Einträge ändert sich nur, wenn die Uhr gestartet/gestoppt/zurückgesetzt wird
+  const scenKey = JSON.stringify(clock.segs);
+  if (store.version === feedVer && scenKey === lastScen) return;
+  if (scenKey !== lastScen) { feedCache.clear(); feed.innerHTML = ''; }
+  lastScen = scenKey;
+  feedVer = store.version;
+  const list = store.list(filter).slice(0, 300);
+  keyedList(feed, list.length ? list : [null as unknown as FeedItem], (e) => (e ? e.key : 'empty'), (e) => {
+    if (!e) return h('div', { class: 'empty' }, 'Noch keine Einträge. Schocks, Analysen, Alarme, Moduswechsel am Gerät sowie Ihre Eingriffe und Marker erscheinen hier mit Szenariozeit.');
+    const s = clock.at(e.at);
+    return h('div', { class: `ev ${e.level}` },
+      h('time', {}, h('b', {}, s === null ? '' : mmss(s)), h('small', {}, new Date(e.at).toLocaleTimeString('de-AT'))),
+      h('i', {}, LEVEL_ICON[e.level] ?? '•'), h('span', {}, e.text));
+  }, feedCache);
 });
+function exportProtocol() {
+  const at = new Date();
+  const lines = [
+    `Szenariozeit: ${hms(clock.elapsed(tNow()))}${clock.running ? ' (läuft)' : ''} · Zustand zuletzt: ${active}`,
+    snap ? `Gerät: ${snap.display.power === 'off' ? 'aus' : MODE_NAME[snap.display.mode] ?? snap.display.mode} · Schocks: ${snap.display.shocks}` : 'Gerät: nicht verbunden',
+  ];
+  const sum = scen.summary();
+  if (sum) lines.unshift(`Szenario: ${sum.title} · erwartete Maßnahmen erledigt: ${sum.score[0]}/${sum.score[1]}`);
+  download(protocolPdf(protocolRows(store, clock), { title: 'Übungsprotokoll', at, lines, ...(sum ? { summary: sum.lines } : {}) }), `uebungsprotokoll-${stamp(at)}.pdf`);
+}
+const stamp = (t: Date) => `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}-${t.toTimeString().slice(0, 8).replace(/:/g, '')}`;
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: name }) as HTMLAnchorElement;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 // Sensoren
-const sw = (parent: HTMLElement, label: string, get: (s: Snapshot) => boolean, cmd: (v: boolean) => Command) => {
+const sw = (parent: HTMLElement, label: string, get: (s: Snapshot) => boolean, cmd: (v: boolean) => Command, text: (v: boolean) => string) => {
   const inp = h('input', { type: 'checkbox' }) as HTMLInputElement;
-  inp.addEventListener('change', () => send(cmd(inp.checked)));
-  parent.appendChild(h('label', { class: 'sw' }, label, inp));
-  refreshers.push(() => { if (snap) inp.checked = get(snap); inp.disabled = !snap; });
+  inp.addEventListener('change', () => { if (!snap || !online()) { inp.checked = !inp.checked; return; } act(cmd(inp.checked), text(inp.checked)); });
+  parent.appendChild(h('label', { class: 'sw' }, h('span', {}, label), inp));
+  refreshers.push(() => { if (snap && inp.checked !== get(snap)) inp.checked = get(snap); inp.disabled = !online(); });
 };
-const seg = (parent: HTMLElement, label: string, opts: [string, string][], get: (s: Snapshot) => string, cmd: (v: string) => Command) => {
-  parent.appendChild(h('div', { class: 'segLabel' }, label));
+const seg = (parent: HTMLElement, label: string, opts: [string, string][], get: (s: Snapshot) => string, cmd: (v: string) => Command, text: (v: string, t: string) => string) => {
+  if (label) parent.appendChild(h('div', { class: 'segLabel' }, label));
   const box = h('div', { class: 'seg' });
-  const bs = opts.map(([v, t]) => { const b = btn(t, '', () => send(cmd(v))); box.appendChild(b); return [v, b] as const; });
+  const bs = opts.map(([v, t]) => { const b = btn(t, '', () => { if (snap && get(snap) !== v) act(cmd(v), text(v, t)); }); box.appendChild(b); return [v, b] as const; });
   parent.appendChild(box);
-  refreshers.push(() => { const cur = snap ? get(snap) : ''; for (const [v, b] of bs) b.classList.toggle('on', v === cur); });
+  refreshers.push(() => { const cur = snap ? get(snap) : ''; for (const [v, b] of bs) { b.classList.toggle('on', v === cur); b.disabled = !online(); } });
 };
+const group = (parent: HTMLElement, title: string) => { const g = h('div', { class: 'group' }, h('div', { class: 'sectionTitle' }, title)); parent.appendChild(g); return g; };
 const sen = h('div', {});
-seg(sen, 'Therapieelektroden', [['none', 'keine'], ['corpatch', 'Klebe-Pads'], ['paddles', 'Paddles']], (s) => s.sensors.pads, (v) => ({ t: 'sensors', p: { pads: v as 'none' } }));
-sw(sen, 'Pads angelegt (Hautkontakt)', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }));
-sw(sen, 'EKG-Kabel 4-polig', (s) => s.sensors.ecg4, (v) => ({ t: 'sensors', p: { ecg4: v } }));
-sw(sen, 'EKG-Kabel 6-polig (V1–V6)', (s) => s.sensors.ecg6, (v) => ({ t: 'sensors', p: { ecg6: v } }));
+const gDef = group(sen, 'Defibrillation');
+seg(gDef, '', [['none', 'keine'], ['corpatch', 'Klebe-Pads'], ['paddles', 'Paddles']], (s) => s.sensors.pads, (v) => ({ t: 'sensors', p: { pads: v as 'none' } }), (_, t) => `Therapieelektroden: ${t}`);
+sw(gDef, 'Pads am Patienten (Hautkontakt)', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }), (v) => `Pads ${v ? 'angelegt' : 'entfernt'}`);
+const gEcg = group(sen, 'EKG');
+sw(gEcg, 'EKG-Kabel 4-polig', (s) => s.sensors.ecg4, (v) => ({ t: 'sensors', p: { ecg4: v } }), (v) => `EKG-Kabel 4-pol. ${v ? 'angeschlossen' : 'entfernt'}`);
+sw(gEcg, 'EKG-Kabel 6-polig (V1–V6)', (s) => s.sensors.ecg6, (v) => ({ t: 'sensors', p: { ecg6: v } }), (v) => `EKG-Kabel 6-pol. ${v ? 'angeschlossen' : 'entfernt'}`);
 // Elektroden einzeln: Antippen wechselt gut → schlechter Hautkontakt → lose (IEC-Farben des 4-pol. Kabels)
-sen.appendChild(h('div', { class: 'segLabel' }, 'EKG-Elektroden (antippen: gut → schlechter Kontakt → lose)'));
+gEcg.appendChild(h('div', { class: 'segLabel' }, 'Elektroden antippen: gut → schlechter Kontakt → lose'));
 const elGrid = h('div', { class: 'elGrid' });
 const EL_COLOR: Record<string, string> = { R: '#d93025', L: '#e8b400', F: '#1e8e3e', N: '#202124' };
+const EL_STATE = ['gut', 'schlechter Hautkontakt', 'lose'];
 for (const e of ['R', 'L', 'F', 'N', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6']) {
   const b = btn(e, 'el', () => {
-    if (!snap) return;
+    if (!snap || !online()) return;
     const off = snap.sensors.electrodesOff.filter((x) => x !== e), poor = snap.sensors.electrodesPoor.filter((x) => x !== e);
     const st = snap.sensors.electrodesOff.includes(e) ? 2 : snap.sensors.electrodesPoor.includes(e) ? 1 : 0;
     if (st === 0) poor.push(e); else if (st === 1) off.push(e);
-    send({ t: 'sensors', p: { electrodesOff: off, electrodesPoor: poor } });
+    act({ t: 'sensors', p: { electrodesOff: off, electrodesPoor: poor } }, `Elektrode ${e}: ${EL_STATE[(st + 1) % 3]}`);
   }, 'Elektrode ' + e);
   if (EL_COLOR[e]) b.style.setProperty('--dot', EL_COLOR[e]);
   elGrid.appendChild(b);
   refreshers.push(() => {
     const st = !snap ? 0 : snap.sensors.electrodesOff.includes(e) ? 2 : snap.sensors.electrodesPoor.includes(e) ? 1 : 0;
-    b.className = `el ${['', 'poor', 'off'][st]}${EL_COLOR[e] ? ' limb' : ''}`;
-    b.title = `Elektrode ${e}: ${['gut', 'schlechter Hautkontakt', 'lose'][st]}`;
-    (b as HTMLButtonElement).disabled = !snap || (e.startsWith('V') ? !snap.sensors.ecg6 : !snap.sensors.ecg4);
+    setCls(b, `el ${['', 'poor', 'off'][st]}${EL_COLOR[e] ? ' limb' : ''}`);
+    b.title = `Elektrode ${e}: ${EL_STATE[st]}`;
+    b.disabled = !snap || !online() || (e.startsWith('V') ? !snap.sensors.ecg6 : !snap.sensors.ecg4);
   });
 }
-sen.appendChild(elGrid);
-sw(sen, 'SpO₂-Sensor', (s) => s.sensors.spo2, (v) => ({ t: 'sensors', p: { spo2: v } }));
-sw(sen, 'SpO₂: starkes Umgebungslicht', (s) => s.sensors.spo2Light, (v) => ({ t: 'sensors', p: { spo2Light: v } }));
-sw(sen, 'CO₂-Sensor', (s) => s.sensors.co2, (v) => ({ t: 'sensors', p: { co2: v } }));
-sw(sen, 'NIBD-Manschette angelegt', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }));
-sw(sen, 'Temperatursonde T1', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v } }));
-sw(sen, 'Temperatursonde T2', (s) => s.sensors.temp2, (v) => ({ t: 'sensors', p: { temp2: v } }));
-sw(sen, 'CPR-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }));
+gEcg.appendChild(elGrid);
+const gOxi = group(sen, 'SpO₂ · CO₂ · NIBD · Temperatur · CPR');
+sw(gOxi, 'SpO₂-Sensor', (s) => s.sensors.spo2, (v) => ({ t: 'sensors', p: { spo2: v } }), (v) => `SpO₂-Sensor ${v ? 'angelegt' : 'entfernt'}`);
+sw(gOxi, 'SpO₂: starkes Umgebungslicht', (s) => s.sensors.spo2Light, (v) => ({ t: 'sensors', p: { spo2Light: v } }), (v) => `Umgebungslicht am SpO₂-Sensor ${v ? 'ein' : 'aus'}`);
+sw(gOxi, 'CO₂-Sensor', (s) => s.sensors.co2, (v) => ({ t: 'sensors', p: { co2: v } }), (v) => `CO₂-Sensor ${v ? 'angeschlossen' : 'entfernt'}`);
+sw(gOxi, 'NIBD-Manschette angelegt', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }), (v) => `NIBD-Manschette ${v ? 'angelegt' : 'entfernt'}`);
+sw(gOxi, 'Temperatursonde T1', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v } }), (v) => `Temperatursonde T1 ${v ? 'angeschlossen' : 'entfernt'}`);
+sw(gOxi, 'Temperatursonde T2', (s) => s.sensors.temp2, (v) => ({ t: 'sensors', p: { temp2: v } }), (v) => `Temperatursonde T2 ${v ? 'angeschlossen' : 'entfernt'}`);
+sw(gOxi, 'CPR-Feedback-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }), (v) => `CPR-Sensor ${v ? 'angeschlossen' : 'entfernt'}`);
 // IBD: Transducer je Kanal und Höhe des Zweiwegeventils über dem Referenzpunkt (GAN S. 151)
-sen.appendChild(h('div', { class: 'segLabel' }, 'IBD-Transducer (Messort · Höhe über Referenzpunkt)'));
+const gIbp = group(sen, 'IBD-Transducer (Messort · Höhe über Referenzpunkt)');
 const IBP_SITES: [string, string][] = [['none', '–'], ['art', 'arteriell'], ['cvp', 'ZVK'], ['icp', 'ICP']];
-const HEIGHTS = [-20, -10, 0, 10, 20];
+const HEIGHTS = [-20, -10, -5, 0, 5, 10, 20];
 for (const ch of [1, 2, 3, 4]) {
   const box = h('div', { class: 'seg ibpRow' }, h('span', { class: 'ibpCh' }, `P${ch}`));
   const bs = IBP_SITES.map(([v, t]) => {
-    const b = btn(t, '', () => { if (!snap) return; const ibp = [...snap.sensors.ibp]; ibp[ch - 1] = v as 'none'; send({ t: 'sensors', p: { ibp } }); });
+    const b = btn(t, '', () => { if (!snap || snap.sensors.ibp[ch - 1] === v) return; const ibp = [...snap.sensors.ibp]; ibp[ch - 1] = v as 'none'; act({ t: 'sensors', p: { ibp } }, `IBD P${ch}: ${t}`); });
     box.appendChild(b);
     return [v, b] as const;
   });
-  const sel = h('select', { title: `Transducer P${ch}: Höhe über Referenzpunkt (1 cm ≙ 0,74 mmHg)` }, ...HEIGHTS.map((cm) => h('option', { value: String(cm) }, `${cm > 0 ? '+' : ''}${cm} cm`))) as HTMLSelectElement;
-  sel.addEventListener('change', () => { if (!snap) return; const hc = [...snap.sensors.ibpHeightCm]; hc[ch - 1] = Number(sel.value); send({ t: 'sensors', p: { ibpHeightCm: hc } }); });
+  const sel = h('select', { 'aria-label': `Transducer P${ch}: Höhe über Referenzpunkt (1 cm ≙ 0,74 mmHg)` }, ...HEIGHTS.map((cm) => h('option', { value: String(cm) }, `${cm > 0 ? '+' : ''}${cm} cm`))) as HTMLSelectElement;
+  sel.addEventListener('change', () => { if (!snap) return; const hc = [...snap.sensors.ibpHeightCm]; hc[ch - 1] = Number(sel.value); act({ t: 'sensors', p: { ibpHeightCm: hc } }, `IBD P${ch}: Transducer ${sel.value} cm`); });
   box.appendChild(sel);
-  sen.appendChild(box);
+  gIbp.appendChild(box);
   refreshers.push(() => {
     const cur = snap ? snap.sensors.ibp[ch - 1] : '';
-    for (const [v, b] of bs) b.classList.toggle('on', v === cur);
-    if (snap && document.activeElement !== sel) sel.value = String(snap.sensors.ibpHeightCm[ch - 1] ?? 0);
-    sel.disabled = !snap || cur === 'none';
+    for (const [v, b] of bs) { b.classList.toggle('on', v === cur); b.disabled = !online(); }
+    const hv = String(snap?.sensors.ibpHeightCm[ch - 1] ?? 0);
+    if (snap && document.activeElement !== sel && sel.value !== hv) sel.value = HEIGHTS.includes(Number(hv)) ? hv : '0';
+    sel.disabled = !snap || !online() || cur === 'none';
   });
 }
-sw(sen, 'IBD: nächste Nullkalibrierung schlägt fehl', (s) => s.sensors.ibpCalFail, (v) => ({ t: 'sensors', p: { ibpCalFail: v } }));
+sw(gIbp, 'Nächster Nullabgleich schlägt fehl', (s) => s.sensors.ibpCalFail, (v) => ({ t: 'sensors', p: { ibpCalFail: v } }), (v) => `IBD-Nullabgleich ${v ? 'schlägt fehl' : 'normal'}`);
 rPages.sen = sen;
 
 // Gerät
 const devp = h('div', {});
+const gMod = group(devp, 'Module');
 const links: [string, string][] = [['ir', 'gesteckt'], ['radio', 'Funk'], ['none', 'getrennt']];
-seg(devp, 'Patientenbox', links, (s) => s.modules.pbox, (v) => ({ t: 'modules', p: { pbox: v as 'ir' } }));
-seg(devp, 'Defibrillator-Modul', links, (s) => s.modules.defi, (v) => ({ t: 'modules', p: { defi: v as 'ir' } }));
-sw(devp, 'Netzbetrieb', (s) => s.modules.mains, (v) => ({ t: 'modules', p: { mains: v } }));
-sw(devp, 'Druckerpapier eingelegt', (s) => s.paper, (v) => ({ t: 'paper', v }));
-seg(devp, 'R-EKG-Interpretation (Lizenz)', [['glasgow', 'Glasgow Full Scale'], ['hes', 'HES Pro']], (s) => s.interp ?? 'glasgow', (v) => ({ t: 'interp', v: v as 'glasgow' }));
-const batt = (label: string, k: 'mon' | 'defi') => {
-  const inp = h('input', { type: 'range', min: '0', max: '100', step: '1' }) as HTMLInputElement;
+seg(gMod, 'Patientenbox', links, (s) => s.modules.pbox, (v) => ({ t: 'modules', p: { pbox: v as 'ir' } }), (_, t) => `Patientenbox ${t}`);
+seg(gMod, 'Defibrillator', links, (s) => s.modules.defi, (v) => ({ t: 'modules', p: { defi: v as 'ir' } }), (_, t) => `Defibrillator ${t}`);
+sw(gMod, 'Netzbetrieb', (s) => s.modules.mains, (v) => ({ t: 'modules', p: { mains: v } }), (v) => `Netzbetrieb ${v ? 'ein' : 'aus'}`);
+sw(gMod, 'Druckerpapier eingelegt', (s) => s.paper, (v) => ({ t: 'paper', v }), (v) => `Druckerpapier ${v ? 'eingelegt' : 'leer'}`);
+const batt = (label: string, k: 'mon' | 'pbox' | 'defi') => {
+  const inp = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': label }) as HTMLInputElement;
   const out = h('output');
-  inp.addEventListener('input', () => { out.textContent = `${inp.value} %`; send({ t: 'battery', k, v: Number(inp.value) }); });
-  devp.appendChild(h('div', { class: 'rows', style: 'margin-bottom:6px' }, h('div', { class: 'row' }, h('span', {}, label), inp, out)));
-  refreshers.push(() => { if (!snap || document.activeElement === inp) return; inp.value = String(snap.modules.batt[k]); out.textContent = `${snap.modules.batt[k]} %`; });
+  let tmr = 0;
+  inp.addEventListener('input', () => {
+    setText(out, `${inp.value} %`);
+    if (online()) send({ t: 'battery', k, v: Number(inp.value) });
+    clearTimeout(tmr);
+    tmr = window.setTimeout(() => { store.instr(tNow(), `Instruktor: ${label} ${inp.value} %`); saveSession(); refresh(); }, 800);
+  });
+  gMod.appendChild(h('div', { class: 'rows' }, h('div', { class: 'row' }, h('span', {}, label), inp, out)));
+  refreshers.push(() => { inp.disabled = !online(); if (!snap || document.activeElement === inp) return; const v = String(snap.modules.batt[k]); if (inp.value !== v) inp.value = v; setText(out, `${v} %`); });
 };
 batt('Akku Monitor', 'mon');
-batt('Akku Defi', 'defi');
+batt('Akku Patientenbox', 'pbox');
+batt('Akku Defibrillator', 'defi');
+const gLic = group(devp, 'Lizenz');
+seg(gLic, 'R-EKG-Interpretation', [['glasgow', 'Glasgow Full Scale'], ['hes', 'HES Pro']], (s) => s.interp ?? 'glasgow', (v) => ({ t: 'interp', v: v as 'glasgow' }), (_, t) => `Lizenz R-EKG: ${t}`);
+// Telemetrie & Bluetooth: Umgebung (Funknetz, Reichweite) und Leitstellen-Nachrichten
+const gTel = group(devp, 'Telemetrie · Bluetooth');
+sw(gTel, 'Funknetz verfügbar (Mobilfunk/WLAN)', (s) => s.comms?.network ?? true, (v) => ({ t: 'links', p: { network: v } }), (v) => `Funknetz ${v ? 'verfügbar' : 'ausgefallen'}`);
+sw(gTel, 'Bluetooth-Geräte in Reichweite', (s) => s.comms?.btRange ?? true, (v) => ({ t: 'links', p: { btRange: v } }), (v) => `Bluetooth-Geräte ${v ? 'in Reichweite' : 'außer Reichweite'}`);
+const telState = h('p', { class: 'hint' });
+gTel.appendChild(telState);
+const TM: Record<string, string> = { none: 'nicht verbunden', connecting: 'Verbindungsaufbau …', connected: 'verbunden', failed: 'fehlgeschlagen', disconnected: 'vom Anwender getrennt' };
+refreshers.push(() => {
+  const c = snap?.comms;
+  setText(telState, !c || !online() ? '' : `Telemetrie: ${TM[c.tm] ?? c.tm} · Bluetooth: ${c.btLinks.join(', ') || 'keine Verbindung'}${c.offline ? ' · Offline-Modus am Gerät aktiv' : ''}${c.rekgTx ? ` · R-EKG ${c.rekgTx.nr}: ${c.rekgTx.state === 'ok' ? 'übertragen' : c.rekgTx.state === 'running' ? 'wird gesendet' : 'fehlgeschlagen'}` : ''}`);
+});
+const gWeb = group(devp, 'webMessage an das Gerät (Leitstelle)');
+const webText = h('textarea', { rows: '3', maxlength: '500', placeholder: 'Nachricht der Leitstelle …', 'aria-label': 'webMessage' }) as HTMLTextAreaElement;
+const WEB_TEMPLATES = [
+  'Zielklinik: Herzkatheterlabor informiert, Aufnahme direkt im HKL.',
+  'Schockraum ist vorbereitet. Voranmeldung erhalten.',
+  'Bitte 12-Kanal-EKG senden.',
+  'Notarzt trifft in ca. 5 Minuten ein.',
+];
+const tplBox = h('div', { class: 'chips wrap' });
+for (const tpl of WEB_TEMPLATES) tplBox.appendChild(btn(tpl.length > 34 ? `${tpl.slice(0, 32)}…` : tpl, 'chip tpl', () => { webText.value = tpl; refresh(); }, tpl));
+/** Grund, warum das Gerät gerade keine webMessage empfangen kann (wie Device.receiveWebMessage), sonst '' */
+function webBlock(): string {
+  if (!online() || !snap) return 'Kein Gerät verbunden.';
+  if (snap.display.power !== 'on') return 'Das Gerät ist nicht eingeschaltet – webMessages kommen erst nach dem Einschalten an.';
+  if (snap.comms?.offline) return 'Am Gerät ist der Offline-Modus aktiv – keine Nachrichten möglich.';
+  if (snap.comms && !snap.comms.network) return 'Funknetz ausgefallen – keine Nachrichten möglich.';
+  return '';
+}
+const webSend = btn('webMessage senden', 'mbtn primary', () => {
+  const text = webText.value.trim();
+  const why = webBlock();
+  if (!text || why) { toast(why || 'Bitte Text eingeben'); return; }
+  act({ t: 'webMessage', text }, `webMessage gesendet: „${text}“`);
+  webText.value = '';
+  toast('webMessage gesendet');
+  refresh();
+});
+const webWhy = h('p', { class: 'hint warnText' });
+const webList = h('div', { class: 'webList' });
+gWeb.append(webText, tplBox, h('div', { class: 'feedBar' }, webSend), webWhy, webList);
+webText.addEventListener('input', () => refresh());
+const webCache = new Map<string, HTMLElement>();
+refreshers.push(() => {
+  const why = webBlock();
+  setText(webWhy, why);
+  webSend.disabled = !!why || !webText.value.trim();
+  const msgs = [...(snap?.comms?.webMessages ?? [])].reverse();
+  keyedList(webList, msgs, (m) => `${m.nr}|${m.read}|${m.text}`, (m) => h('div', { class: `web ${m.read ? 'read' : ''}` },
+    h('b', {}, `Nr. ${m.nr}`), h('span', {}, m.text), h('small', {}, m.read ? 'geöffnet' : 'ungelesen')), webCache);
+});
+const gEx = group(devp, 'Übung');
+/** neue Übung: Gerät (Patient, Sensoren, Module, Umgebung) zurück, Entwurf, Verlauf und Szenariouhr leer */
+function newExercise() {
+  if (online()) { send({ t: 'reset' }); draft.clear(); draft.sent(full({}), tNow()); }
+  draft.clear(); selected = null; armed = false; active = 'Ausgangszustand';
+  clock.reset(); store.clear(tNow()); saveSession();
+  refresh();
+}
+gEx.appendChild(btn('Neue Übung beginnen …', 'mbtn danger wide', () => confirmDo('Neue Übung', `Patient, Sensoren, Module, Funknetz und Schockreaktion in den Ausgangszustand setzen; Szenariouhr und Verlauf leeren${scen.running() ? '; das laufende Szenario wird beendet' : ''}. Das Gerät selbst (Ein/Aus, Einsätze) bleibt unverändert.`, 'Zurücksetzen', () => {
+  newExercise();
+  scen.close();
+  toast('Neue Übung: Ausgangszustand');
+})));
 rPages.dev = devp;
-rBody.append(rPages.ev, rPages.sen, rPages.dev, rPages.pr);
 
-// Reanimation (sofort)
-const cprBox = h('div', { class: 'cpr' });
-const cprBtns = h('div', { class: 'cprBtns' });
-const round = (label: string, sub: string, on: () => void, hot?: () => boolean) => {
-  const b = btn('', 'round', on);
-  b.append(h('i', {}, label), sub);
-  if (hot) refreshers.push(() => b.classList.toggle('hot', hot()));
-  cprBtns.appendChild(b);
-};
-round('HLW', 'Kompression', () => now({ cpr: !base().cpr }), () => base().cpr);
-round('VF', 'Kammerflimmern', () => now(full(PRESETS[9].p), PRESETS[9].name));
-round('pVT', 'pulslose VT', () => now(full(PRESETS[8].p), PRESETS[8].name));
-round('ASY', 'Asystolie', () => now(full(PRESETS[11].p), PRESETS[11].name));
-round('PEA', 'PEA', () => now(full(PRESETS[12].p), PRESETS[12].name));
-round('ROSC', 'ROSC', () => now(full(PRESETS[13].p), PRESETS[13].name));
-const cprOpen = { v: true };
-const cprToggle = btn('⌃', 'iconBtn', () => { cprOpen.v = !cprOpen.v; cprBtns.hidden = !cprOpen.v; cprToggle.textContent = cprOpen.v ? '⌃' : '⌄'; });
-cprBox.append(h('div', { class: 'colHead' }, h('span', {}, 'Reanimation · wirkt sofort'), cprToggle), cprBtns);
-right.append(rTabs, rBody, cprBox);
+// Ausdrucke: jeder abgerissene Ausdruck des Geräts als Dokument (ansehen, herunterladen)
+const docList = h('div', { class: 'feed docs' });
+rPages.pr = docList;
+const docCache = new Map<string, HTMLElement>();
+let docKey = '';
+refreshers.push(() => {
+  if (rTab === 'pr') docsSeen = docs.length;
+  const n = docs.length - docsSeen;
+  setText(docBadge, n > 0 ? String(n) : '');
+  docBadge.style.display = n > 0 ? '' : 'none';
+  const key = docs.map((d) => d.id).join('|') || 'empty';
+  if (key === docKey) return;
+  docKey = key;
+  keyedList(docList, docs.length ? docs : [null as unknown as PrintDoc], (d) => (d ? d.id : 'empty'), (d) => {
+    if (!d) return h('div', { class: 'empty' }, 'Noch keine Ausdrucke. Protokoll, Schockprotokoll, R-EKG, Echtzeitausdruck und Screenshots des Geräts erscheinen hier als Dokumente.');
+    const row = btn('', 'ev doc', () => openDoc(d));
+    row.append(h('time', {}, new Date(d.at).toLocaleTimeString('de-AT')), h('span', {}, h('b', {}, d.title), h('img', { src: d.image, alt: '' })));
+    return row;
+  }, docCache);
+});
+for (const p of Object.values(rPages)) rBody.appendChild(p);
+right.append(rTabs, rBody);
 
 // ───────────────────────── Fußleiste ─────────────────────────
 const bottom = h('footer', { id: 'bottom' });
 const clockB = h('b', {}, '00:00:00');
-const clockBtn = h('button', { class: 'clock btn', type: 'button', title: 'Szenariozeit starten/stoppen' }, h('small', {}, 'Szenariozeit ▶'), clockB);
-clockBtn.addEventListener('click', () => {
-  if (clock.running) { clock.acc += Date.now() - clock.startedAt; clock.running = false; }
-  else { clock.startedAt = Date.now(); clock.running = true; }
-  refresh();
+const clockLbl = h('small', {}, 'Szenariozeit');
+const clockBtn = h('button', { class: 'clock btn', type: 'button', title: 'Szenariozeit starten/stoppen (gedrückt halten: zurücksetzen)' }, clockLbl, clockB) as HTMLButtonElement;
+let clockHold = 0, clockHeld = false;
+clockBtn.addEventListener('pointerdown', () => {
+  clockHeld = false;
+  clockHold = window.setTimeout(() => { clockHeld = true; confirmDo('Szenariozeit', 'Szenariozeit auf 00:00:00 zurücksetzen?', 'Zurücksetzen', () => { clock.reset(); saveSession(); refresh(); }); }, 800);
 });
-const elapsed = () => clock.acc + (clock.running ? Date.now() - clock.startedAt : 0);
-const hms = (ms: number) => { const s = Math.floor(ms / 1000); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, '0')).join(':'); };
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) clockBtn.addEventListener(ev, () => clearTimeout(clockHold));
+clockBtn.addEventListener('click', () => { if (clockHeld) { clockHeld = false; return; } clock.toggle(tNow()); saveSession(); refresh(); });
+/** Szenariotraining: ohne laufendes Szenario Bibliothek, sonst aktuelle Phase (antippen: Ablauf) */
+const scenSmall = h('small');
+const scenIcon = h('i', {}, '▶');
+const scenName = h('span', { class: 'nm' });
+const scenNo = h('span', { class: 'no' });
+const scenBig = h('b', {}, scenIcon, scenName, scenNo);
+const scenBtn = h('button', { class: 'scenBtn btn', type: 'button', id: 'scenBtn' }, scenSmall, scenBig) as HTMLButtonElement;
+scenBtn.addEventListener('click', () => {
+  if (scen.active()) { setRTab('run'); if (document.body.dataset.layout === 'phone') showView('right'); }
+  else scen.openLibrary();
+});
+/** Gerät: Verbindung, Ein/Aus, Betriebsart und oberster Alarm */
+const devDot = h('i', { class: 'pwr' });
+const devLbl = h('span');
 const alarmB = h('b', {}, '–');
-const alarmBox = h('div', { class: 'alarmBox' }, h('small', {}, 'Alarm am Gerät'), alarmB);
+const alarmBox = h('div', { class: 'alarmBox', id: 'devBox' }, h('small', {}, devDot, devLbl), alarmB);
 const markerBtn = btn('', 'btn', () => {
-  const n = markers.length + 1;
-  markers.push({ at: Date.now(), type: 'marker', text: `Marker ${n}${clock.running || clock.acc ? ` · ${hms(elapsed())}` : ''}`, level: 'marker' });
-  setRTab('ev');
+  const n = store.marker(tNow());
+  saveSession();
+  toast(`Marker ${n} gesetzt`);
   refresh();
 }, 'Zeitmarke setzen');
 markerBtn.id = 'markerBtn';
-markerBtn.append(h('i', {}, '⚑'), 'Marker');
-const transIn = h('input', { type: 'range', min: '0', max: '7', step: '1', value: '0' }) as HTMLInputElement;
+markerBtn.append(h('i', {}, '⚑'), h('span', {}, 'Marker'));
 const STEPS = [0, 5, 10, 20, 30, 60, 90, 120];
+const transIn = h('input', { type: 'range', min: '0', max: String(STEPS.length - 1), step: '1', value: '0', 'aria-label': 'Übergangszeit' }) as HTMLInputElement;
 const transLbl = h('b', {}, 'Sofort');
-transIn.addEventListener('input', () => { transitionS = STEPS[Number(transIn.value)]; transLbl.textContent = transitionS ? (transitionS < 60 ? `${transitionS} s` : `${transitionS / 60} min`.replace('.5', ',5')) : 'Sofort'; });
+const transName = (s: number) => (s ? (s < 60 ? `${s} s` : `${String(s / 60).replace('.', ',')} min`) : 'Sofort');
+transIn.addEventListener('input', () => { transitionS = STEPS[Number(transIn.value)] ?? 0; setText(transLbl, transName(transitionS)); });
 const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), transIn, transLbl);
-const discard = btn('', 'btn', () => { draft = {}; selected = null; refresh(); }, 'Entwurf verwerfen') as HTMLButtonElement;
+const discard = btn('', 'btn', () => { draft.clear(); selected = null; armed = false; refresh(); }, 'Entwurf verwerfen');
 discard.id = 'discard';
-discard.append(h('i', {}, '✕'), 'Verwerfen');
-const sendBtn = btn('', 'btn', commit, 'Entwurf an das Gerät senden') as HTMLButtonElement;
+discard.append(h('i', {}, '✕'), h('span', {}, 'Verwerfen'));
+const sendBtn = btn('', 'btn', commit, 'Entwurf an das Gerät senden');
 sendBtn.id = 'send';
 const sendBadge = h('span', { class: 'badge' });
 const sendBar = h('div', { class: 'bar' });
+const sendIcon = h('i', {}, '➤');
 const sendLbl = h('span', {}, 'Senden');
-sendBtn.append(h('i', {}, '➤'), sendLbl, sendBadge, sendBar);
-bottom.append(clockBtn, alarmBox, markerBtn, trans, discard, sendBtn);
+sendBtn.append(sendIcon, sendLbl, sendBadge, sendBar);
+bottom.append(clockBtn, scenBtn, alarmBox, markerBtn, trans, discard, sendBtn);
 refreshers.push(() => {
-  clockB.textContent = hms(elapsed());
-  (clockBtn.firstChild as HTMLElement).textContent = clock.running ? 'Szenariozeit ■' : 'Szenariozeit ▶';
-  alarmB.textContent = snap?.display.alarm ?? '–';
-  const n = Object.keys(draft).filter((k) => k !== 'temp2').length;
-  sendBtn.disabled = !n || !online();
+  setText(clockB, hms(clock.elapsed(tNow())));
+  setText(clockLbl, clock.running ? 'Szenariozeit ■' : 'Szenariozeit ▶');
+  clockBtn.classList.toggle('running', clock.running);
+  const d = snap?.display;
+  const ok0 = online();
+  const sp = scen.pill();
+  setText(scenSmall, sp ? `Szenario · Phase ${scen.run ? `${scen.run.index + 1}/${scen.run.sc.phases.length}` : ''}` : 'Szenariotraining');
+  setText(scenIcon, sp ? (scen.run?.ended ? '✓' : '●') : '▶');
+  setText(scenName, sp ? (scen.run?.ended ? 'beendet · Auswertung' : scen.run?.phase.name ?? sp) : 'Szenarien');
+  setText(scenNo, sp && scen.run && !scen.run.ended ? `${scen.run.index + 1}/${scen.run.sc.phases.length}` : '');
+  scenBtn.classList.toggle('run', !!sp);
+  scenBtn.title = sp ? `${sp} – Ablauf anzeigen` : 'Szenariotraining: Szenarien wählen, starten, bearbeiten';
+  setCls(devDot, `pwr ${!d || !ok0 ? (linkUp ? 'none' : 'bad') : d.power}`);
+  setText(devLbl, !ok0 ? (!linkUp ? 'kein Server' : deviceSeen ? 'Gerät nicht erreichbar' : 'warte auf Gerät …') : d!.power === 'off' ? 'Gerät aus' : d!.power === 'booting' ? 'Gerät startet …' : `Gerät · ${MODE_NAME[d!.mode] ?? d!.mode}`);
+  setText(alarmB, ok0 && d?.alarm ? d.alarm : ok0 && d?.power === 'on' ? 'kein Alarm' : '–');
+  setCls(alarmB, ok0 && d?.alarm && d.alarmPrio ? d.alarmPrio : 'none');
+  const n = draft.count();
+  const ok = online(), on = powered();
+  if (!n) armed = false;
+  sendBtn.disabled = !n || !ok;
   discard.disabled = !n;
-  sendBadge.textContent = n ? String(n) : '';
+  setText(sendBadge, n ? String(n) : '');
   sendBadge.style.display = n ? '' : 'none';
+  sendBtn.classList.toggle('armed', armed);
+  sendBtn.classList.toggle('offDev', ok && !on);
   const tr = snap?.trend;
-  sendBar.style.width = tr ? `${100 * (1 - tr.remainingS / Math.max(0.1, tr.durS))}%` : '0';
-  sendLbl.textContent = tr && !n ? `Übergang ${Math.ceil(tr.remainingS)} s` : 'Senden';
+  sendBar.style.width = tr && on ? `${100 * (1 - tr.remainingS / Math.max(0.1, tr.durS))}%` : '0';
+  setText(sendIcon, ok && !on ? '⏻' : '➤');
+  setText(sendLbl, !ok ? 'Kein Gerät' : !on ? (armed ? 'Beim Einschalten ✓' : n ? 'Beim Einschalten senden' : 'Gerät aus') : tr && !n ? `Übergang ${Math.ceil(tr.remainingS)} s` : 'Senden');
+  sendBtn.title = !ok ? 'Kein Gerät verbunden' : !on ? 'Das Gerät ist ausgeschaltet: der Entwurf wird erst beim Einschalten gesendet (antippen zum Vormerken)' : 'Entwurf an das Gerät senden';
 });
 
 // ───────────────────────── Rhythmus-Auswahl ─────────────────────────
-const sheet = h('div', { id: 'sheet', hidden: '' });
-const sheetGrid = h('div', { class: 'rgrid' });
-sheet.appendChild(h('div', { class: 'box' }, h('h2', {}, h('span', {}, 'Rhythmus wählen'), btn('✕', 'iconBtn', () => { sheet.hidden = true; })), sheetGrid));
-sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
 function openRhythms() {
-  sheetGrid.innerHTML = '';
+  const grid = h('div', { class: 'rgrid' });
   for (const r of RHYTHMS) {
-    const st = full({ rhythm: r.id, hr: r.defaultHr });
-    const c = btn('', `rcard${val('rhythm') === r.id ? ' on' : ''}`, () => {
-      setDraft('rhythm', r.id);
-      if (r.defaultHr) setDraft('hr', r.defaultHr);
-      sheet.hidden = true;
-    });
-    c.append(h('img', { src: waveImage('ecg', st, 300, 58), alt: '' }), h('b', {}, r.label), h('small', {}, r.defaultHr ? `Standard ${r.defaultHr}/min` : r.organized ? '' : 'ungeordnet · kein Puls'));
-    sheetGrid.appendChild(c);
+    const st = full({ rhythm: r.id, hr: r.defaultHr || 72 });
+    const range = hrRange(r.id);
+    const c = btn('', `rcard${val('rhythm') === r.id ? ' on' : ''}`, () => { setDraft('rhythm', r.id); closeModal(); });
+    c.append(h('img', { src: waveImage('ecg', st, 300, 58), alt: '' }), h('b', {}, r.label),
+      h('small', {}, range ? `${r.defaultHr}/min · Bereich ${range[0]}–${range[1]}` : 'ungeordnet · kein Puls'));
+    grid.appendChild(c);
   }
-  sheet.hidden = false;
+  openModal('Rhythmus wählen', [grid], [], 'wideBox');
 }
 
 // ───────────────────────── Ausdruck-Ansicht ─────────────────────────
-const docSheet = h('div', { id: 'docSheet', hidden: '' });
-const docTitle = h('span');
-const docBody = h('div', { class: 'docBody' });
-// Herunterladen als PDF (A4, Originalgröße 1:1), erzeugt beim Antippen
-const docSave = h('button', { class: 'btn' }, 'Herunterladen (PDF)') as HTMLButtonElement;
-let docCurrent: PrintDoc | null = null;
-docSave.addEventListener('click', async () => {
-  const d = docCurrent;
-  if (!d || docSave.disabled) return;
-  docSave.disabled = true;
-  docSave.textContent = 'PDF wird erstellt …';
-  try {
-    const t = new Date(d.at);
-    const blob = await paperPdf(d.image, { title: d.title, at: t, paperMm: d.paperMm ?? 106 });
-    const stamp = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}-${t.toTimeString().slice(0, 8).replace(/:/g, '')}`;
-    const url = URL.createObjectURL(blob);
-    const a = h('a', { href: url, download: `corpuls3-${d.kind.replace(/[^\wäöüÄÖÜ-]+/g, '_')}-${stamp}.pdf` }) as HTMLAnchorElement;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  } catch (e) {
-    console.error('PDF-Erstellung fehlgeschlagen', e);
-    alert(`PDF konnte nicht erstellt werden: ${(e as Error).message}`);
-  } finally {
-    docSave.disabled = false;
-    docSave.textContent = 'Herunterladen (PDF)';
-  }
-});
-docSheet.appendChild(h('div', { class: 'box' }, h('h2', {}, docTitle, docSave, btn('✕', 'iconBtn', () => { docSheet.hidden = true; })), docBody));
-docSheet.addEventListener('click', (e) => { if (e.target === docSheet) docSheet.hidden = true; });
 function openDoc(d: PrintDoc) {
   const t = new Date(d.at);
-  docTitle.textContent = `${d.title} · ${t.toLocaleDateString('de-AT')} ${t.toLocaleTimeString('de-AT')}`;
-  docBody.innerHTML = '';
-  docBody.appendChild(h('img', { src: d.image, alt: d.title }));
-  docCurrent = d;
-  docSheet.hidden = false;
+  const save = btn('Herunterladen (PDF)', 'mbtn primary', async () => {
+    if (save.disabled) return;
+    save.disabled = true;
+    setText(save, 'PDF wird erstellt …');
+    try {
+      download(await paperPdf(d.image, { title: d.title, at: t, paperMm: d.paperMm ?? 106 }), `corpuls3-${d.kind.replace(/[^\wäöüÄÖÜ-]+/g, '_')}-${stamp(t)}.pdf`);
+    } catch (e) {
+      console.warn('PDF-Erstellung fehlgeschlagen', e);
+      toast(`PDF konnte nicht erstellt werden: ${(e as Error).message}`);
+    } finally { save.disabled = false; setText(save, 'Herunterladen (PDF)'); }
+  });
+  const head = openModal(`${d.title} · ${t.toLocaleDateString('de-AT')} ${t.toLocaleTimeString('de-AT')}`, [h('div', { class: 'docBody' }, h('img', { src: d.image, alt: d.title }))], [], 'wideBox');
+  head.insertBefore(save, head.lastElementChild);
 }
 
-// ───────────────────────── Start ─────────────────────────
-// ───────────────────────── iPhone/iPad: Navigation, Seitenleiste, Bildschirm wach ─────────────────────────
+// ───────────────────────── Layout, Navigation, Bildschirm wach ─────────────────────────
 /** iPhone: eine Ansicht zur Zeit (Szenarien · Patient · Gerät), per CSS über body[data-view] */
 const nav = h('nav', { id: 'nav' });
 const navBtns: Record<string, HTMLButtonElement> = {};
+const navLbl: Record<string, HTMLElement> = {};
 function showView(v: 'left' | 'main' | 'right') {
   document.body.dataset.view = v;
   for (const [k, b] of Object.entries(navBtns)) b.classList.toggle('on', k === v);
 }
-for (const [id, label] of [['left', 'Szenarien'], ['main', 'Patient'], ['right', 'Gerät']] as const) {
-  navBtns[id] = btn(label, '', () => showView(id)) as HTMLButtonElement;
+for (const [id, label] of [['left', 'Zustände'], ['main', 'Patient'], ['right', 'Gerät']] as const) {
+  navLbl[id] = h('span', {}, label);
+  navBtns[id] = btn(navLbl[id], '', () => showView(id));
   nav.appendChild(navBtns[id]);
 }
 const navBadge = h('span', { class: 'badge' });
 navBtns.main.appendChild(navBadge);
-refreshers.push(() => {
-  const n = Object.keys(draft).filter((k) => k !== 'temp2').length;
-  navBadge.textContent = n ? String(n) : '';
-  navBadge.style.display = n ? '' : 'none';
-});
+// iPhone: Verbindung/Ein-Aus des Geräts als Punkt am Reiter „Gerät“ (die Fußleiste hat dafür keinen Platz)
+const navDot = h('i', { class: 'pwr' });
+navBtns.right.prepend(navDot);
+refreshers.push(() => setCls(navDot, `pwr ${online() && snap ? snap.display.power : linkUp ? 'none' : 'bad'}`));
+refreshers.push(() => { const n = draft.count(); setText(navBadge, n ? String(n) : ''); navBadge.style.display = n ? '' : 'none'; });
 /**
- * Kompakte Ansicht (Reiter Szenarien · Patient · Gerät) auf allen Touch-Geräten – auch iPad, selbst wenn Safari
- * die Desktop-Website anfordert – und in schmalen Fenstern. Erzwingen: ?layout=compact bzw. ?layout=desktop
+ * Layout nach Fenstergröße: wide = 3 Spalten (iPad quer ab 1000 px), tall = iPad hoch (Vitalwerte oben, Gerät unten,
+ * Zustände als Seitenleiste), phone = eine Ansicht zur Zeit. Erzwingen: ?layout=wide|tall|phone
  */
 const layoutParam = new URLSearchParams(location.search).get('layout');
-const compactQuery = matchMedia('(pointer: coarse), (max-width: 699px), (max-height: 500px)');
-const applyLayout = () => document.body.classList.toggle('compact', layoutParam === 'compact' || (layoutParam !== 'desktop' && (compactQuery.matches || navigator.maxTouchPoints > 1)));
-compactQuery.addEventListener('change', applyLayout);
+function applyLayout() {
+  const w = innerWidth, hh = innerHeight;
+  const l = layoutParam === 'wide' || layoutParam === 'tall' || layoutParam === 'phone' ? layoutParam
+    : w >= 1000 && hh >= 560 ? 'wide' : w >= 700 && hh >= 700 ? 'tall' : 'phone';
+  if (document.body.dataset.layout !== l) { document.body.dataset.layout = l; document.body.classList.remove('drawer'); }
+}
+addEventListener('resize', applyLayout);
 applyLayout();
-const phone = () => document.body.classList.contains('compact');
 /** nach Auswahl eines Zustands: Seitenleiste schließen bzw. auf dem iPhone den Entwurf zeigen */
 function afterPick() {
   document.body.classList.remove('drawer');
-  if (phone()) showView('main');
+  if (document.body.dataset.layout === 'phone') showView('main');
 }
 const scrim = h('div', { id: 'scrim' });
 scrim.addEventListener('click', () => document.body.classList.remove('drawer'));
@@ -815,10 +1146,19 @@ const keepAwake = async () => {
   } catch { /* nicht erlaubt (z. B. Energiesparmodus) */ }
 };
 document.addEventListener('pointerdown', () => void keepAwake(), { passive: true });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wakeHeld = false; void keepAwake(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wakeHeld = false; void keepAwake(); refresh(); } });
+// iPadOS: Zoom-Gesten auf der Steueroberfläche unterbinden (Pinch verstellt sonst die Ansicht)
+for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 
-document.body.append(top, nav, left, main, right, bottom, sheet, docSheet, scrim);
+document.body.append(nav, quick, left, main, right, bottom, toastEl, modal, scrim);
 setTab('vital');
-setRTab('ev');
+setRTab('mon');
 buildCards();
-setInterval(refresh, 1000);
+refreshNow();
+setInterval(refresh, 500);
+
+// für automatisierte Tests
+(window as unknown as { __instr: unknown }).__instr = {
+  draft, store, clock, get snap() { return snap; }, get armed() { return armed; }, get active() { return active; }, get selected() { return selected; },
+  online, powered, commit, setDraft, loadPreset: (n: string) => loadPreset(preset(n)), setRTab, setTab, refreshNow, scen, tNow,
+};

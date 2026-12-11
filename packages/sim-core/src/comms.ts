@@ -107,11 +107,21 @@ export class Comms {
   webMessages: WebMessage[] = [];
   /** Einsatz-Upload läuft (Upload-Bildschirm) */
   upload: null | { i: number; n: number } = null;
+  /** Instruktor: Funknetz (Mobilfunk/WLAN) mit ausreichender Empfangsqualität verfügbar */
+  network = true;
+  /** Instruktor: Bluetooth-Gegenstellen (corpuls cpr, Beatmungsgerät) in Reichweite */
+  btRange = true;
+  /** ereignisartige Systemalarme (Tab. 11-1): bestehen, bis sie am Gerät bestätigt werden */
+  sysAlarms: { key: string; text: string; short: string; prio: 'medium' | 'low' }[] = [];
+  private alarmSeq = 0;
+  raise(text: string, short: string, prio: 'medium' | 'low') {
+    this.sysAlarms.push({ key: `COMMS${++this.alarmSeq}`, text, short, prio });
+  }
 
   /** neuer Einsatz: Verbindungen und Nachrichten verwerfen, Konfiguration behalten */
   session() {
     this.tm = 'none'; this.bt = 'none'; this.btLinks = []; this.btPending = null; this.scanFound = []; this.scanning = false;
-    this.discoverableUntil = 0; this.rekgTx = null; this.webMessages = []; this.upload = null;
+    this.discoverableUntil = 0; this.rekgTx = null; this.webMessages = []; this.upload = null; this.sysAlarms = [];
   }
   /** Werkszustand (z. B. Instruktor „Reset“) */
   factory() {

@@ -156,14 +156,14 @@ export class Monitor {
     // außerhalb des Messbereichs 70–150/min: „--“ (GAN Anhang)
     return this.sensors.cprSensor && p.cpr ? inRange(Math.round(p.cprRate), DISPLAY_RANGE.cpr) : null;
   }
-  /** CPR-Sensor: Kompressionstiefe in cm (null ohne Sensor oder ohne Kompressionen). ANNAHME: Tiefe 5,0–6,0 cm
-   *  (im Zielbereich), synchron zu Druck-, Pleth- und EKG-Störung */
+  /** CPR-Sensor: Kompressionstiefe in cm (null ohne Sensor oder ohne Kompressionen). Mittlere Tiefe gibt der Instruktor vor (cprDepthCm)
+   *  ± 0,5 cm, synchron zu Druck-, Pleth- und EKG-Störung */
   cprDepth(t: number): number | null {
     const p = this.physio.state;
     if (!this.sensors.cprSensor || !p.cpr) return null;
-    // Stärke 0,7–1,0 → Tiefe 5,0–6,0 cm
+    // Stärke 0,7–1,0 → Tiefe ± 0,5 cm um die vom Instruktor vorgegebene mittlere Tiefe
     const a = cprStrength(t, p.cprRate);
-    return (cprCompression(t, p.cprRate) / a) * (5 + (a - 0.7) / 0.3);
+    return (cprCompression(t, p.cprRate) / a) * (p.cprDepthCm + (a - 0.85) / 0.3);
   }
   /** Gerätedaten verwerfen (NIBD, Trends, Messwerte); Sensoren gibt der Instruktor vor und bleiben. */
   reset() {

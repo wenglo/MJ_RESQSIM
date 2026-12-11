@@ -346,6 +346,84 @@ describe('Physiologie', () => {
     let max = 0; for (let t = 4; t < 8; t += 0.01) max = Math.max(max, p.pleth(t));
     expect(max).toBe(0);
   });
+  it('Wertänderung bei gleichem Rhythmus: Herz schlägt weiter (kein Aussetzer, auch bei Änderungen 4×/s)', () => {
+    const p = new Physiology();
+    p.set({ rhythm: 'SR', hr: 70 }, 0);
+    for (let t = 0; t < 30; t += 0.05) {
+      p.advance(t, 3);
+      // Übergang: HF 70 → 130 in 20 s, 4 Werte pro Sekunde (wie der Instruktor-Übergang)
+      if (Math.round(t * 100) % 25 === 0 && t <= 20) p.set({ hr: Math.round(70 + 3 * t) }, t);
+    }
+    const qrs = p.beatsBetween(0.5, 29).map((b) => b.t);
+    const rr = qrs.slice(1).map((x, i) => x - qrs[i]);
+    expect(Math.max(...rr)).toBeLessThan((60 / 70) * 1.1);
+    for (let i = 1; i < rr.length; i++) expect(rr[i]).toBeLessThan(rr[i - 1] * 1.25);
+    expect(p.detectedRate(29, 6)).toBeGreaterThan(120);
+  });
+  it('Rhythmuswechsel (z. B. Kammerflimmern) wirkt sofort, Pulsverlust ab dem nächsten Schlag', () => {
+    const p = new Physiology();
+    p.set({ rhythm: 'SR', hr: 70 }, 0);
+    p.advance(0, 10);
+    p.set({ rhythm: 'VF', pulse: false }, 5);
+    expect(p.beatsBetween(5.0001, 10).filter((b) => b.kind !== 'Pblocked').length).toBe(0);
+    const q = new Physiology();
+    q.set({ rhythm: 'SR', hr: 70 }, 0);
+    q.advance(0, 10);
+    q.set({ pulse: false }, 5); // PEA: Rhythmus bleibt
+    q.advance(5, 5);
+    expect(q.beatsBetween(5.0001, 10).every((b) => !b.perfusing)).toBe(true);
+  });
+  // Übergang wie beim Instruktor: 4× pro Sekunde set(); liefert QRS-Zeiten und blockierte P-Wellen
+  const ramp = (rhythm: 'AVB2W' | 'AVB2M' | 'AVB3' | 'SB' | 'IVR', hr: number, change: (t: number) => Partial<import('../src').PatientState>, until = 30) => {
+    const p = new Physiology();
+    p.set({ rhythm, hr }, 0);
+    for (let t = 0; t < until; t += 0.05) {
+      p.advance(t, 3);
+      if (Math.round(t * 100) % 25 === 0 && t > 1 && t < until - 4) p.set(change(t), t);
+    }
+    const all = p.beatsBetween(2, until - 1);
+    return { qrs: all.filter((b) => b.kind !== 'Pblocked').map((b) => b.t), blocked: all.filter((b) => b.kind === 'Pblocked').length, p };
+  };
+  const meanRate = (q: number[]) => (60 * (q.length - 1)) / (q[q.length - 1] - q[0]);
+  it('AV-Block II° während eines Übergangs: Kammerfrequenz und blockierte P-Wellen bleiben (Blutdruck- und HF-Rampe)', () => {
+    for (const rhythm of ['AVB2W', 'AVB2M'] as const) {
+      const bp = ramp(rhythm, 50, (t) => ({ sys: Math.round(120 - t) }));
+      expect(meanRate(bp.qrs), `${rhythm} Blutdruck-Rampe`).toBeGreaterThan(42);
+      expect(meanRate(bp.qrs), `${rhythm} Blutdruck-Rampe`).toBeLessThan(58);
+      expect(bp.blocked, `${rhythm} blockierte P`).toBeGreaterThan(rhythm === 'AVB2M' ? 15 : 4);
+      const hr = ramp(rhythm, 40, (t) => ({ hr: Math.min(60, Math.round(40 + t)) }));
+      expect(meanRate(hr.qrs), `${rhythm} HF-Rampe`).toBeGreaterThan(38);
+      expect(meanRate(hr.qrs), `${rhythm} HF-Rampe`).toBeLessThan(62);
+      expect(hr.blocked, `${rhythm} blockierte P (HF-Rampe)`).toBeGreaterThan(rhythm === 'AVB2M' ? 15 : 4);
+    }
+  });
+  it('sehr langsamer Ersatzrhythmus (20/min) während eines Übergangs: keine Nulllinie', () => {
+    for (const rhythm of ['AVB3', 'IVR'] as const) {
+      // ungünstigster Fall: Frequenz ändert sich bei jedem Schritt (20 ↔ 21/min)
+      const r = ramp(rhythm, 20, (t) => ({ hr: 20 + (Math.round(t * 4) % 2) }), 40);
+      const rr = r.qrs.slice(1).map((x, i) => x - r.qrs[i]);
+      expect(Math.max(...rr), rhythm).toBeLessThan(3.3);
+      expect(r.qrs.length, rhythm).toBeGreaterThan(10);
+    }
+    // AV-Block III°: Vorhof läuft dissoziiert weiter (P-Wellen ≈ 80/min)
+    const a = ramp('AVB3', 30, (t) => ({ hr: Math.round(30 + t / 2) }));
+    expect(a.blocked / 27).toBeGreaterThan(1.1);
+  });
+  it('Schrittmacher: Wertänderungen während der Stimulation lassen keine Spikes ohne Antwort zurück', () => {
+    const p = new Physiology();
+    p.set({ rhythm: 'AVB3', hr: 30, pacingThresholdMa: 60, pacingMechanicalCapture: true }, 0);
+    p.setPacing({ active: true, rate: 70, ma: 80, demand: false }, 0);
+    for (let t = 0; t < 20; t += 0.05) {
+      p.advance(t, 3);
+      if (Math.round(t * 100) % 25 === 0) p.set({ spo2: 90 + (Math.round(t * 4) % 5) }, t);
+    }
+    const spikes = p.spikesBetween(1, 19);
+    const paced = p.beatsBetween(1, 19.1).filter((b) => b.kind === 'Paced').map((b) => b.t);
+    // jeder Spike mit Capture-Antwort, Spikes im Stimulationsintervall 60/70 s
+    for (const s of spikes) expect(paced.some((b) => b > s && b - s < 0.06)).toBe(true);
+    const iv = spikes.slice(1).map((x, i) => x - spikes[i]);
+    for (const x of iv) expect(x).toBeCloseTo(60 / 70, 1);
+  });
   it('schockbar nach Anhang H: VF > 0,14 mV, VT > 180/min', () => {
     const p = new Physiology();
     p.set({ rhythm: 'VF', vfAmplitudeMv: 0.5 }, 0); expect(p.shockable()).toBe(true);

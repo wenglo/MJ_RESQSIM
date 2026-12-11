@@ -1670,22 +1670,32 @@ export class ScreenRenderer {
     });
   }
 
+  /** Alarmhistorie: klappt aus der Status-/Alarmzeile oben links auf (aktiver Bereich 1 unter der Taste Alarm,
+   *  GAN Bild 4-5), Zeilen wie Bild 3-16 – Prioritätskästchen, Meldung, Uhrzeit des Auftretens (S. 38); die letzten
+   *  8 Alarme sichtbar (S. 29), Höhe nach Anzahl, Auswahl orange */
   private drawAlarmHistory(d: Device, pal: Pal, tMs: number) {
-    const D = LAYOUT.dialog;
     const list = d.alarms.list();
     void pal; void tMs;
-    this.dialogFrame('Alarmhistorie');
-    if (!list.length) { this.t('Keine Alarme', D.x + D.w / 2, D.y + 60, '#000', F.dlg, 'center'); return; }
+    const x = 0, y = LAYOUT.status.h, w = ALARM_W, rh = 24;
+    const rows = Math.max(1, Math.min(8, list.length));
+    const h = rows * rh + 4;
+    this.rect(x, y, w, h, '#dedbde');
+    this.frame(x, y, w, h, '#8c8a8c');
+    if (!list.length) { this.t('Keine Alarme', x + 8, y + 2 + rh / 2, '#000', F.dlg); return; }
     const sel = (d.s.overlay as { idx?: number } | null)?.idx ?? 0;
     const first = Math.max(0, Math.min(sel - 7, list.length - 8)); // Auswahl bleibt sichtbar
     list.slice(first, first + 8).forEach((a, j) => {
       const i = first + j;
-      const y = D.y + 28 + j * 24;
-      this.rect(D.x + 6, y, D.w - 12, 22, i === sel ? '#ff8000' : '#dedbde');
-      this.prioBox(D.x + 8, y + 1, a.priority);
-      this.t(a.text, D.x + 42, y + 11, a.sticky ? '#c50000' : a.active ? '#000' : '#666', 'bold 14px DV');
+      const ry = y + 2 + j * rh;
+      this.rect(x + 2, ry, w - 4, rh - 2, i === sel ? '#ff8000' : '#dedbde');
+      if (j) this.rect(x + 2, ry - 1, w - 4, 1, '#fff');
+      this.prioBox(x + 3, ry + 1, a.priority);
       const dt = new Date(Date.now() - (performance.now() / 1000 - a.since) * 1000);
-      this.t(`${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}:${String(dt.getSeconds()).padStart(2, '0')}`, D.x + D.w - 10, y + 11, '#000', F.dlg, 'right');
+      const time = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}:${String(dt.getSeconds()).padStart(2, '0')}`;
+      this.t(time, x + w - 6, ry + 11, '#000', F.dlg, 'right');
+      this.ctx.font = F.dlg;
+      const tw = this.ctx.measureText(time).width;
+      this.clipText(a.text, x + 36, ry + 11, a.sticky ? '#c50000' : a.active ? '#000' : '#666', 'bold 14px DV', w - 36 - tw - 14);
     });
   }
 

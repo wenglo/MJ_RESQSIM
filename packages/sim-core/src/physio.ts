@@ -78,6 +78,8 @@ export interface PatientState {
   /** laufende Thoraxkompressionen (CPR-Artefakt) */
   cpr: boolean;
   cprRate: number;
+  /** mittlere Kompressionstiefe der Thoraxkompressionen in cm (Ziel 5–6 cm, ERC 2021); bestimmt den erzeugten Druck */
+  cprDepthCm: number;
   /** Schwellwert für elektrische Capture bei transkutaner Stimulation (mA) */
   pacingThresholdMa: number;
   /** Folgt der elektrischen Capture eine mechanische (tastbarer Puls)? */
@@ -89,7 +91,7 @@ export interface PatientState {
 export const DEFAULT_PATIENT: PatientState = {
   rhythm: 'SR', hr: 72, pulse: true, vfAmplitudeMv: 0.5, pvcPerMin: 0, stElevationMv: 0,
   spo2: 97, perfusionIndex: 3.5, etco2: 38, rr: 14, sys: 128, dia: 82, temp1: 36.8, temp2: 36.6,
-  cvp: 6, icp: 10, muscleArtifact: 0, motionArtifact: 0, co2Obstruction: false, cpr: false, cprRate: 110,
+  cvp: 6, icp: 10, muscleArtifact: 0, motionArtifact: 0, co2Obstruction: false, cpr: false, cprRate: 110, cprDepthCm: 5.5,
   pacingThresholdMa: 60, pacingMechanicalCapture: true, implantedPacer: false,
 };
 
@@ -103,6 +105,12 @@ export const RHYTHM_HR: Partial<Record<RhythmId, [number, number]>> = {
   // Tachykardien: definitionsgemäß ≥ 100/min
   SVT: [100, 280], VT: [100, 280],
 };
+
+/** Erzeugter Kompressionsdruck relativ zur leitliniengerechten Tiefe (5,5 cm): flachere Kompressionen erzeugen
+ *  annähernd proportional weniger Druck (Babbs, Resuscitation 2006; ANNAHME: linear, max. 120 %) */
+export function cprDepthGain(s: Pick<PatientState, 'cprDepthCm'>): number {
+  return Math.min(1.2, Math.max(0.15, s.cprDepthCm / 5.5));
+}
 
 /** Medizinisch widerspruchsfreier Zustand: Sinusrhythmus-Bezeichnung folgt der Frequenz (< 60 Brady-, > 100
  *  Tachykardie), Frequenz im Definitionsbereich des Rhythmus, Blutdruckamplitude ≥ 10 mmHg, Werte im
@@ -118,6 +126,7 @@ export function normalizePatient(p: PatientState): PatientState {
   s.dia = Math.max(10, Math.min(s.dia, s.sys - 10));
   s.cvp = Math.min(40, Math.max(-5, s.cvp));
   s.icp = Math.min(80, Math.max(0, s.icp));
+  s.cprDepthCm = Math.min(8, Math.max(1, s.cprDepthCm));
   s.sys = Math.max(s.sys, s.dia + 10);
   return s;
 }
@@ -246,6 +255,7 @@ export class Physiology {
       partial = rest;
     }
     const before = this.state.rhythm;
+    const prev = this.state;
     if (!this.timeline.length) this.timeline.push({ t: -Infinity, state: this.state });
     this.state = { ...this.state, ...partial };
     if (partial.rhythm && partial.rhythm !== before && partial.hr === undefined) this.state.hr = rhythmDef(this.state.rhythm).defaultHr;
@@ -256,12 +266,57 @@ export class Physiology {
     const cutT = t - Physiology.HISTORY_S;
     if (this.timeline.length > 1 && this.timeline[1].t < cutT) this.timeline = this.timeline.slice(Math.max(0, lowerBound(this.timeline, cutT, (x) => x.t) - 1));
     const rhythmChanged = this.state.rhythm !== before;
-    // zukünftige Schläge verwerfen, damit Änderungen sofort greifen
-    this.beats = this.beats.filter((b) => b.t <= t);
-    this.generatedUntil = Math.max(t, this.beats.length ? this.beats[this.beats.length - 1].t : t);
-    // Vorhoftakt neu ansetzen: vorausberechnete Vorhoferregungen wurden eben mit verworfen
+    // Werte ohne Einfluss auf die Schlagfolge (Blutdruck, SpO₂, etCO₂, Temperatur …): Schläge unverändert lassen
+    const st = this.state;
+    const beatsChange = rhythmChanged || st.hr !== prev.hr || st.pvcPerMin !== prev.pvcPerMin || st.pulse !== prev.pulse
+      || st.pacingThresholdMa !== prev.pacingThresholdMa || st.pacingMechanicalCapture !== prev.pacingMechanicalCapture;
+    if (!beatsChange) return;
+    // Rhythmuswechsel: zukünftige Schläge verwerfen, neuer Rhythmus ab jetzt. Gleicher Rhythmus (Frequenz, Puls …):
+    // der unmittelbar nächste Schlag bleibt, die Änderung gilt ab dem folgenden – sonst schöbe jede Änderung (ein
+    // Übergang setzt 4×/s) den nächsten Schlag immer wieder um ein ganzes RR-Intervall hinaus: kein Schlag, Nulllinie.
+    // SR/SB/ST sind derselbe Sinusrhythmus, nur nach der Frequenz benannt: Umbenennen bei 60 bzw. 100/min ist
+    // kein Rhythmuswechsel (sonst fiele beim Übergang über 100/min ein Schlag aus)
+    const SINUS = ['SR', 'SB', 'ST'];
+    const sameRhythm = !rhythmChanged || (SINUS.includes(before) && SINUS.includes(st.rhythm));
+    let keep = t;
+    let kept: Beat | undefined;
+    if (sameRhythm) {
+      // nächster Kammerschlag (bei langsamen Rhythmen bis 6 s entfernt: HF ≥ 10/min)
+      kept = this.beats.find((b) => b.t > t && b.kind !== 'Pblocked');
+      if (kept && kept.t - t <= 7) keep = kept.t; else kept = undefined;
+    }
+    const droppedBeats = this.beats.filter((b) => b.t > keep);
+    this.beats = this.beats.filter((b) => b.t <= keep);
+    // vorausgeplante Schrittmacherspikes mit verwerfen (sonst stünden Spikes ohne Antwort da – sähe aus wie ein
+    // Capture-Verlust); der Stimulationstakt läuft mit dem ersten verworfenen Spike unverändert weiter
+    const dropped = this.spikes.filter((x) => x > keep);
+    if (dropped.length) { this.nextPace = dropped[0]; this.spikes = this.spikes.filter((x) => x <= keep); }
+    // Pulsverlust ohne Rhythmuswechsel (PEA): auch der verbliebene Schlag wirft nicht mehr aus
+    if (!st.pulse) for (const b of this.beats) if (b.t > t) b.perfusing = false;
+    this.generatedUntil = Math.max(keep, this.beats.length ? this.beats[this.beats.length - 1].t : keep);
+    // Vorhoftakt: beim Rhythmuswechsel neu ansetzen. Gleicher Rhythmus: Vorhof läuft im Takt weiter – sonst stünde
+    // bei AV-Block II° nach jeder Änderung eine P-Welle direkt hinter dem behaltenen Schlag (falsche Kammerfrequenz,
+    // keine blockierten P-Wellen)
     this.nextP = null;
-    if (rhythmChanged) this.wenck = 0;
+    if (!sameRhythm || !kept) { this.wenck = 0; return; }
+    const hr = Math.max(10, st.hr);
+    if (st.rhythm === 'AVB2W' && kept.pr !== null) {
+      // Wenckebach: Zähler = übergeleitete Schläge seit der letzten blockierten P-Welle
+      let n = 0;
+      for (let i = this.beats.length - 1; i >= 0 && this.beats[i].kind !== 'Pblocked'; i--) if (this.beats[i].kind === 'N') n++;
+      this.wenck = Math.min(3, n);
+      this.nextP = kept.t - kept.pr + (60 / hr) * 0.75;
+    } else if (st.rhythm === 'AVB2M' && kept.pr !== null) {
+      // 2:1: blockierte P-Welle der Gruppe des behaltenen Schlags bleibt, nächste Gruppe im neuen Takt
+      const pT = kept.t - kept.pr;
+      const pp = 60 / hr / 2;
+      this.push({ t: pT + pp, kind: 'Pblocked', pr: null, perfusing: false });
+      this.nextP = pT + 2 * pp;
+    } else if (st.rhythm === 'AVB3') {
+      // dissoziierte Vorhoftätigkeit läuft unverändert weiter
+      const p = droppedBeats.find((b) => b.kind === 'Pblocked');
+      if (p) this.nextP = p.t;
+    }
   }
 
   setPacing(p: { active: boolean; rate: number; ma: number; demand: boolean }, t: number) {
@@ -514,7 +569,7 @@ export class Physiology {
       v += x < 0 ? 0 : rise * fall;
     }
     // Thoraxkompressionen erzeugen pulsatile Volumenschwankungen im Finger (Kompressionsfrequenz)
-    if (s.cpr) v += 0.5 * cprCompression(t, s.cprRate);
+    if (s.cpr) v += 0.5 * cprDepthGain(s) * cprCompression(t, s.cprRate);
     // Fingerbewegung: unregelmäßige, große Schwankungen der Lichtabsorption (venöses Blut, Sensorverschiebung)
     if (s.motionArtifact > 0) v += s.motionArtifact * (0.55 * vnoise(t, 1.4, 301) + 0.3 * vnoise(t, 4.5, 302));
     return v;
@@ -543,7 +598,7 @@ export class Physiology {
   art(t: number): number {
     const s = this.state;
     if (this.circulation()) return s.dia + (s.sys - s.dia) * this.arterialPulse(t);
-    return FILLING_MMHG + (s.cpr ? 65 * cprCompression(t, s.cprRate) : 0);
+    return FILLING_MMHG + (s.cpr ? 65 * cprDepthGain(s) * cprCompression(t, s.cprRate) : 0);
   }
 
   /** Zentraler Venendruck in mmHg: a-Welle (Vorhofkontraktion; fehlt bei Vorhofflimmern, „Kanonen-a-Welle“ bei
@@ -551,7 +606,7 @@ export class Physiology {
    *  y-Senke; Abfall bei Spontaninspiration. */
   cvp(t: number): number {
     const s = this.state;
-    if (!this.circulation()) return Math.max(s.cvp, FILLING_MMHG) + (s.cpr ? 45 * cprCompression(t, s.cprRate) : 0);
+    if (!this.circulation()) return Math.max(s.cvp, FILLING_MMHG) + (s.cpr ? 45 * cprDepthGain(s) * cprCompression(t, s.cprRate) : 0);
     let v = s.cvp;
     for (const b of this.beatsBetween(t - 1.2, t + 0.3)) {
       const pT = b.kind === 'Pblocked' ? b.t : b.pr ? b.t - b.pr : null;
@@ -587,7 +642,8 @@ export class Physiology {
     const s = this.state;
     if (s.rr <= 0) return 0;
     if (this.circulation()) return s.etco2;
-    if (s.cpr) return Math.min(s.etco2, 20);
+    // flache Kompressionen: weniger Auswurf, weniger CO₂ zur Lunge (wie Druck- und Plethkurve)
+    if (s.cpr) return Math.max(3, Math.min(s.etco2, 20) * Math.min(1, cprDepthGain(s)));
     return Math.min(s.etco2, 3);
   }
   /** etCO2 folgt dem Kreislauf verzögert: Abfall über ≈ 20 s (Auswaschen), Anstieg bei ROSC rasch (≈ 5 s) */

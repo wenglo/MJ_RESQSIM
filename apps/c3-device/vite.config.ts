@@ -15,6 +15,7 @@ function simRelay(): Plugin {
     const roles = new Map<WebSocket, string>();
     /** Ausdrucke der Sitzung (Dokumente für den Instruktor), auch für später verbundene Instruktor-Geräte */
     let printouts: unknown[] = [];
+    let lastSnapshot = '';
     const send = (role: string, msg: unknown) => {
       const data = JSON.stringify(msg);
       for (const [ws, r] of roles) if (r === role && ws.readyState === WebSocket.OPEN) ws.send(data);
@@ -24,22 +25,27 @@ function simRelay(): Plugin {
       if (req.url !== '/sim') return; // HMR-WebSocket von Vite nicht anfassen
       wss.handleUpgrade(req, socket, head, (ws) => {
         ws.on('message', (raw) => {
-          let m: { hello?: string; cmd?: unknown; snapshot?: unknown; printout?: unknown };
+          let m: { hello?: string; cmd?: unknown; to?: unknown; dev?: unknown; snapshot?: unknown; printout?: unknown; screen?: unknown };
           try { m = JSON.parse(String(raw)); } catch { return; }
           if (m.hello) {
             roles.set(ws, m.hello);
             peers();
             if (m.hello === 'instructor' && printouts.length) ws.send(JSON.stringify({ printouts }));
+            // letzter Gerätezustand sofort, nicht erst mit der nächsten Meldung
+            if (m.hello === 'instructor' && lastSnapshot) ws.send(lastSnapshot);
             return;
           }
-          if (m.cmd && roles.get(ws) === 'instructor') send('device', { cmd: m.cmd });
-          if (m.snapshot && roles.get(ws) === 'device') send('instructor', { snapshot: m.snapshot });
+          // to: Zielgerät (mehrere Geräteseiten offen) – jedes Gerät nimmt nur eigene Befehle an
+          if (m.cmd && roles.get(ws) === 'instructor') send('device', { cmd: m.cmd, ...(typeof m.to === 'string' ? { to: m.to } : {}) });
+          const dev = typeof m.dev === 'string' ? { dev: m.dev } : {};
+          if (m.snapshot && roles.get(ws) === 'device') { lastSnapshot = JSON.stringify({ snapshot: m.snapshot }); send('instructor', { snapshot: m.snapshot }); }
+          if (typeof m.screen === 'string' && roles.get(ws) === 'device') send('instructor', { screen: m.screen, ...dev });
           if (m.printout && roles.get(ws) === 'device') {
             printouts = [m.printout, ...printouts].slice(0, 30);
-            send('instructor', { printout: m.printout });
+            send('instructor', { printout: m.printout, ...dev });
           }
         });
-        ws.on('close', () => { roles.delete(ws); peers(); });
+        ws.on('close', () => { if (roles.get(ws) === 'device') lastSnapshot = ''; roles.delete(ws); peers(); });
       });
     });
   };

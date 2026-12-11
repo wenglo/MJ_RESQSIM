@@ -528,3 +528,157 @@ describe('Einsatz-Übersicht früherer Einsätze (GAN 8.5.2)', () => {
     expect(d.s.overlay).toMatchObject({ k: 'config', id: 'Drucker.Kurven', tab: 2 });
   });
 });
+
+describe('Instruktor: Funknetz, Bluetooth-Reichweite, Systemalarme (GAN 9.4.2, 9.5, Tab. 11-1)', () => {
+  const rekg = (sim: Simulator) => {
+    sim.device.monitor.setSensors({ ecg6: true }, T / 1000);
+    sk(sim, 'R-EKG'); tick(sim, 11000, 100); sk(sim, 'Start'); sk(sim, 'OK'); tick(sim, 3000, 100);
+  };
+  const alarm = (d: Device, text: string) => d.alarms.list().find((a) => a.text === text);
+  it('R-EKG senden ohne Funknetz: Übertragung scheitert, Systemalarm „Fehler R-EKG-Übertragung“ (niedrig) bis zur Bestätigung', () => {
+    const sim = boot();
+    const d = sim.device;
+    d.setLinks({ network: false }, T);
+    rekg(sim);
+    sk(sim, 'Senden');
+    press(sim, 'ENC');
+    expect(d.comms.rekgTx?.state).toBe('running');
+    tick(sim, 6000, 100);
+    expect(d.comms.rekgTx?.state).toBe('fail');
+    expect(d.comms.tm).toBe('failed');
+    expect(alarm(d, 'Fehler R-EKG-Übertragung')?.priority).toBe('low');
+    expect(alarm(d, 'Fehler Server-Verbindung')?.priority).toBe('low');
+    // Bestätigen mit der Alarmtaste: Alarm verschwindet und kommt nicht wieder
+    press(sim, 'ALARM'); press(sim, 'ALARM'); press(sim, 'ALARM'); tick(sim, 2000, 100); // Historie öffnen, zwei quittieren
+    expect(alarm(d, 'Fehler R-EKG-Übertragung')).toBeUndefined();
+    expect(alarm(d, 'Fehler Server-Verbindung')).toBeUndefined();
+    expect(d.comms.sysAlarms).toHaveLength(0);
+    press(sim, 'ALARM'); // nichts mehr zu quittieren: Historie schließt
+    expect(d.s.overlay).toBeNull();
+    // wieder Netz: erneut senden gelingt
+    d.setLinks({ network: true }, T);
+    sk(sim, 'Senden'); press(sim, 'ENC'); tick(sim, 6000, 100);
+    expect(d.comms.rekgTx?.state).toBe('ok');
+  });
+  it('Funkabriss während der Übertragung: sofort „Fehler R-EKG-Übertragung“, Telemetrie fehlgeschlagen', () => {
+    const sim = boot();
+    const d = sim.device;
+    rekg(sim);
+    sk(sim, 'Senden'); press(sim, 'ENC');
+    tick(sim, 2000, 100);
+    d.setLinks({ network: false }, T);
+    expect(d.comms.rekgTx?.state).toBe('fail');
+    expect(d.comms.tm).toBe('failed');
+    expect(d.s.message?.text).toBe('Fehler R-EKG-Übertragung');
+    tick(sim, 500);
+    expect(alarm(d, 'Fehler R-EKG-Übertragung')).toBeDefined();
+    // späteres Erfolgs-Ereignis der abgebrochenen Übertragung darf den Zustand nicht überschreiben
+    tick(sim, 5000, 100);
+    expect(d.comms.rekgTx?.state).toBe('fail');
+  });
+  it('Telemetrie ► Verbinden ohne Funknetz: Aufbau blinkt, dann „fehlgeschlagen“ mit Systemalarm', () => {
+    const sim = boot();
+    const d = sim.device;
+    d.setLinks({ network: false }, T);
+    menu(sim, 'Telemetrie', 'Verbinden');
+    expect(d.comms.tm).toBe('connecting');
+    tick(sim, 4500, 100);
+    expect(d.comms.tm).toBe('failed');
+    expect(alarm(d, 'Fehler Server-Verbindung')).toBeDefined();
+  });
+  it('webMessage nur mit Funknetz; Einsatz-Upload ohne Netz bricht ab', () => {
+    const sim = boot();
+    const d = sim.device;
+    d.setLinks({ network: false }, T);
+    expect(d.receiveWebMessage('Test', T)).toBe(false);
+    menu(sim, 'Telemetrie', 'Einsatz-Upload');
+    sk(sim, 'OK');
+    expect(d.s.message?.text).toBe('Einsatz-Upload abgebrochen');
+    expect(d.s.power).toBe('on');
+    d.setLinks({ network: true }, T);
+    expect(d.receiveWebMessage('Test', T)).toBe(true);
+  });
+  it('Bluetooth außer Reichweite: Verbinden scheitert mit Meldung und Alarm „BT-Verbind. fehlgeschl.“ (mittel); Scan findet nichts', () => {
+    const sim = boot();
+    const d = sim.device;
+    d.setLinks({ btRange: false }, T);
+    menu(sim, 'Bluetooth', 'Verbinden');
+    press(sim, 'ENC');
+    expect(d.comms.bt).toBe('connecting');
+    tick(sim, 3500);
+    expect(d.comms.bt).toBe('failed');
+    expect(d.comms.btLinks).toHaveLength(0);
+    expect(d.s.message?.text).toBe('BT-Verbindung fehlgeschlagen');
+    expect(alarm(d, 'BT-Verbind. fehlgeschl.')?.priority).toBe('medium');
+    menu(sim, 'Bluetooth', 'Verbinden');
+    sk(sim, 'Scan');
+    tick(sim, 3500);
+    expect(d.comms.scanFound).toHaveLength(0);
+    expect(d.s.message?.text).toBe('Scan fehlgeschlagen');
+  });
+  it('Abriss einer bestehenden Bluetooth-Verbindung: „BT-Verbindung fehlgeschlagen“, Verbindung weg', () => {
+    const sim = boot();
+    const d = sim.device;
+    menu(sim, 'Bluetooth', 'Verbinden'); press(sim, 'ENC'); tick(sim, 3500);
+    expect(d.comms.btLinks).toHaveLength(1);
+    d.setLinks({ btRange: false }, T);
+    expect(d.comms.btLinks).toHaveLength(0);
+    expect(d.comms.bt).toBe('failed');
+    expect(d.s.message?.text).toBe('BT-Verbindung fehlgeschlagen');
+    expect(d.log.all().some((e) => e.type === 'bt.lost')).toBe(true);
+  });
+  it('Umgebung bleibt über Aus/Ein erhalten, Kommunikationsalarme nicht (neuer Einsatz)', () => {
+    const sim = boot();
+    const d = sim.device;
+    d.setLinks({ network: false, btRange: false }, T);
+    menu(sim, 'Telemetrie', 'Verbinden'); tick(sim, 4500, 100);
+    expect(d.comms.sysAlarms.length).toBe(1);
+    press(sim, 'POWER'); sk(sim, 'OK'); tick(sim, 4000, 100); press(sim, 'POWER', 150); tick(sim, 6500, 100);
+    expect(d.comms.network).toBe(false);
+    expect(d.comms.btRange).toBe(false);
+    expect(d.comms.sysAlarms).toHaveLength(0);
+  });
+});
+
+describe('CPR-Qualität: Kompressionstiefe vom Instruktor (ERC 2021: 5–6 cm)', () => {
+  const peak = (sim: Simulator, f: (t: number) => number | null) => { let m = 0; for (let t = T / 1000 - 3; t < T / 1000; t += 0.01) m = Math.max(m, f(t) ?? 0); return m; };
+  it('flache Kompressionen senken auch das etCO₂ (weniger Auswurf); leitliniengerecht 10–20 mmHg', () => {
+    const sim = boot();
+    const d = sim.device;
+    d.physio.set({ rhythm: 'VF', pulse: false, rr: 10, etco2: 18, cpr: true, cprDepthCm: 5.5 }, T / 1000);
+    tick(sim, 60000, 100);
+    const deep = d.physio.etco2();
+    expect(deep).toBeGreaterThanOrEqual(17);
+    expect(deep).toBeLessThanOrEqual(20);
+    d.physio.set({ cprDepthCm: 2 }, T / 1000);
+    tick(sim, 90000, 100);
+    const shallow = d.physio.etco2();
+    expect(shallow).toBeLessThan(deep * 0.5);
+    expect(shallow).toBeGreaterThanOrEqual(3);
+    // tiefer als 6 cm hebt das etCO₂ nicht über den eingestellten Wert
+    d.physio.set({ cprDepthCm: 7 }, T / 1000);
+    tick(sim, 30000, 100);
+    expect(d.physio.etco2()).toBeLessThanOrEqual(18.01);
+  });
+  it('CPR-Sensor misst die eingestellte Tiefe; flache Kompressionen erzeugen weniger Druck', () => {
+    const sim = boot();
+    const d = sim.device;
+    d.monitor.setSensors({ cprSensor: true, ibp: ['art', 'none', 'none', 'none'] }, T / 1000);
+    d.physio.set({ rhythm: 'VF', pulse: false, rr: 0, cpr: true, cprDepthCm: 5.5 }, T / 1000);
+    tick(sim, 4000, 50);
+    const deep = peak(sim, (t) => d.monitor.cprDepth(t));
+    const artDeep = peak(sim, (t) => d.physio.art(t));
+    expect(deep).toBeGreaterThan(5.0);
+    expect(deep).toBeLessThan(6.1);
+    d.physio.set({ cprDepthCm: 3 }, T / 1000);
+    tick(sim, 4000, 50);
+    const flat = peak(sim, (t) => d.monitor.cprDepth(t));
+    const artFlat = peak(sim, (t) => d.physio.art(t));
+    expect(flat).toBeGreaterThan(2.5);
+    expect(flat).toBeLessThan(3.6);
+    expect(artFlat).toBeLessThan(artDeep * 0.7);
+    // Tiefe wird begrenzt (physikalisch möglich)
+    d.physio.set({ cprDepthCm: 20 }, T / 1000);
+    expect(d.physio.state.cprDepthCm).toBe(8);
+  });
+});

@@ -390,10 +390,6 @@ export class Device {
   private cue(c: Cue) {
     this.cues.push(c);
   }
-  private notYet(t: number, what: string) {
-    this.msg(t, `[SIM] ${what} – nicht nachgebildet`, true);
-    this.log.add(t, 'sim.notImplemented', { what });
-  }
   energy() {
     return ENERGY[this.s.defi.energyIdx];
   }
@@ -537,12 +533,16 @@ export class Device {
         ...this.moduleAlarms().map((a) => ({ key: a.key, text: a.text, short: a.short, prio: a.priority })),
         // eingehende webMessage: Alarm niedriger Priorität, bis sie geöffnet wird (GAN 9.7)
         ...this.comms.webMessages.filter((w) => !w.read).map((w) => ({ key: `WEBMSG${w.nr}`, text: `webMessage Nr. ${w.nr}`, prio: 'low' as const })),
+        // Fehler R-EKG-Übertragung, Fehler Server-Verbindung, BT-Verbind. fehlgeschl. (Tab. 11-1): bis zur Bestätigung
+        ...this.comms.sysAlarms,
       ],
       ibp: m.measured.ibp,
       // „Kein EKG-Kabel (Schrittm.)“: DEMAND braucht das EKG des 4-pol. Kabels – fehlt das Kabel oder liefert es keine
       // Extremitätenableitung (alle Elektroden lose), stimuliert der Schrittmacher starr
       tech: { ...m.techState(), pacerNoEcg: this.s.pacer.on && this.s.pacer.mode === 'DEMAND' && this.s.pacer.intensityMa > 0 && !(['I', 'II', 'III'] as Lead[]).some((l) => m.leadAvailable(l)) },
     });
+    const c = this.comms;
+    if (c.sysAlarms.length) c.sysAlarms = c.sysAlarms.filter((a) => !this.alarms.history.some((h) => h.key === a.key && h.acknowledged));
     const top = this.alarms.topActive();
     if (top && !this.cfg.get('Alarme.Einstellungen.covert')) {
       // Eine Tonfolge zur Zeit: Wiederholung im Takt der höchsten Priorität; ein neuer Alarm ertönt sofort,
@@ -1131,7 +1131,10 @@ export class Device {
         return this.print(t, 'CPR summary', lines.join('\n'));
       }
       default:
-        return this.notYet(t, `${menu} ► ${item}`);
+        // jeder Menüpunkt hat seine Funktion; ein Eintrag ohne Fall hier ist ein Fehler im Simulator – im Protokoll
+        // vermerkt, damit der Systemtest „jeder Hauptmenüpunkt“ ihn findet (für den Anwender ohne Wirkung)
+        this.log.add(t, 'sim.unhandledMenu', { what: `${menu} ► ${item}` });
+        return;
     }
   }
   private cfgBackup: Map<string, string | number | boolean | null> | null = null;
@@ -2250,7 +2253,9 @@ export class Device {
         this.msg(t, 'Scan läuft...');
         this.later(t + COMMS_TIMING.btScanMs, () => {
           c.scanning = false;
-          c.scanFound = BT_SCAN_FOUND.filter((f) => !c.btDevices.some((d) => d.mac === f.mac));
+          // ohne Gegenstelle in Reichweite findet der Scan nichts: „Scan fehlgeschlagen“ (GAN Tab. 11-2)
+          c.scanFound = c.btRange ? BT_SCAN_FOUND.filter((f) => !c.btDevices.some((d) => d.mac === f.mac)) : [];
+          if (!c.btRange) this.msg(this.nowMs, 'Scan fehlgeschlagen');
         });
         return;
       case '◄': if (o.idx > 0) { o.idx--; this.webOpen(o.idx, t); } return;
@@ -2298,6 +2303,13 @@ export class Device {
     this.log.add(t, 'telemetry.connecting');
     this.later(t + COMMS_TIMING.tmConnectMs, () => {
       if (c.tm !== 'connecting') return;
+      if (!c.network) {
+        // Server nicht gefunden (kein Funknetz): Symbol „Verbindung fehlgeschlagen“, Systemalarm (Tab. 11-1)
+        c.tm = 'failed';
+        c.raise('Fehler Server-Verbindung', 'Fehler Server-Verb.', 'low');
+        this.log.add(this.nowMs, 'telemetry.failed');
+        return;
+      }
       c.tm = 'connected';
       this.log.add(this.nowMs, 'telemetry.connected');
     });
@@ -2326,24 +2338,57 @@ export class Device {
     this.listClose(true, t);
     if (!r) return;
     this.sendRekg = null;
-    if (c.offline || (!this.cfg.get('Telemetrie.Einstellungen.gsm') && !this.cfg.get('Telemetrie.Einstellungen.wlan'))) {
-      c.rekgTx = { state: 'fail', target, nr: r.nr, since: t };
-      this.log.add(t, 'rekg.sendFail', { nr: r.nr, target });
-      return this.msg(t, 'Fehler R-EKG-Übertragung');
-    }
+    if (c.offline || (!this.cfg.get('Telemetrie.Einstellungen.gsm') && !this.cfg.get('Telemetrie.Einstellungen.wlan'))) return this.rekgFail(r.nr, target, t);
     if (c.tm !== 'connected') this.tmConnect(t);
     c.rekgTx = { state: 'running', target, nr: r.nr, since: t };
     this.log.add(t, 'rekg.send', { nr: r.nr, target });
     this.later(t + COMMS_TIMING.rekgSendMs, () => {
       if (c.rekgTx?.state !== 'running') return;
+      // Abriss der Funkverbindung bzw. kein Netz: „Fehler R-EKG-Übertragung“ (GAN 9.4.2)
+      if (!c.network || c.tm !== 'connected') return this.rekgFail(r.nr, target, this.nowMs);
       c.rekgTx = { ...c.rekgTx, state: 'ok', since: this.nowMs };
       this.log.add(this.nowMs, 'rekg.sent', { nr: r.nr, target });
     });
   }
+  /** R-EKG-Übertragung fehlgeschlagen: Symbol mit Kreuz, Alarmmeldung „Fehler R-EKG-Übertragung“ (Systemalarm, niedrige
+   *  Priorität, Tab. 11-1) */
+  private rekgFail(nr: number, target: string, t: number) {
+    const c = this.comms;
+    c.rekgTx = { state: 'fail', target, nr, since: t };
+    c.raise('Fehler R-EKG-Übertragung', 'Fehler R-EKG-Übertr.', 'low');
+    this.log.add(t, 'rekg.sendFail', { nr, target });
+    this.msg(t, 'Fehler R-EKG-Übertragung');
+  }
+  /** Instruktor: Funknetz bzw. Bluetooth-Reichweite ändern. Ein Abriss trennt bestehende Verbindungen (GAN 9.4.2, 9.5). */
+  setLinks(p: { network?: boolean; btRange?: boolean }, t: number) {
+    const c = this.comms;
+    if (p.network !== undefined && p.network !== c.network) {
+      c.network = p.network;
+      this.log.add(t, 'comms.network', { on: c.network });
+      if (!c.network && this.s.power === 'on') {
+        if (c.rekgTx?.state === 'running') this.rekgFail(c.rekgTx.nr, c.rekgTx.target, t);
+        if (c.tm === 'connected' || c.tm === 'connecting') {
+          c.tm = 'failed';
+          c.raise('Fehler Server-Verbindung', 'Fehler Server-Verb.', 'low');
+          this.log.add(t, 'telemetry.failed');
+        }
+      }
+    }
+    if (p.btRange !== undefined && p.btRange !== c.btRange) {
+      c.btRange = p.btRange;
+      this.log.add(t, 'comms.btRange', { on: c.btRange });
+      if (!c.btRange && this.s.power === 'on' && c.btLinks.length) {
+        for (const l of c.btLinks) this.log.add(t, 'bt.lost', { device: l.name });
+        c.btLinks = [];
+        c.bt = 'failed';
+        this.msg(t, 'BT-Verbindung fehlgeschlagen');
+      }
+    }
+  }
   /** Einsatz-Upload (GAN 9.4.3): Einsätze nacheinander hochladen, Protokoll drucken, Gerät ausschalten */
   private startUpload(t: number) {
     const c = this.comms;
-    if (c.offline) { this.log.add(t, 'upload.abort'); return this.msg(t, 'Einsatz-Upload abgebrochen'); }
+    if (c.offline || !c.network) { this.log.add(t, 'upload.abort'); return this.msg(t, 'Einsatz-Upload abgebrochen'); }
     const n = Math.max(1, this.einsaetze.length);
     const ids = this.einsaetze.map((e) => e.id);
     this.log.add(t, 'upload.start', { n });
@@ -2353,7 +2398,7 @@ export class Device {
       this.msg(at, `Einsatz ${i} von ${n} wird hochgeladen`);
       this.later(at + COMMS_TIMING.uploadPerEinsatzMs, () => {
         if (this.s.power !== 'on' || !c.upload) return;
-        if (c.offline) { c.upload = null; this.s.overlay = null; this.log.add(this.nowMs, 'upload.abort'); return this.msg(this.nowMs, 'Einsatz-Upload abgebrochen'); }
+        if (c.offline || !c.network) { c.upload = null; this.s.overlay = null; this.log.add(this.nowMs, 'upload.abort'); return this.msg(this.nowMs, 'Einsatz-Upload abgebrochen'); }
         if (i < n) return step(i + 1, this.nowMs);
         c.upload = null;
         this.s.overlay = null;
@@ -2395,7 +2440,13 @@ export class Device {
     this.later(t + COMMS_TIMING.btConnectMs, () => {
       if (c.btPending !== e) return;
       c.btPending = null;
-      if (!this.btAvailable()) { c.bt = 'failed'; return this.msg(this.nowMs, 'BT-Verbindung fehlgeschlagen'); }
+      if (!this.btAvailable() || !c.btRange) {
+        // Gegenstelle nicht erreichbar: Meldung und Systemalarm „BT-Verbind. fehlgeschl.“ (mittlere Priorität, Tab. 11-1)
+        c.bt = 'failed';
+        c.raise('BT-Verbind. fehlgeschl.', 'BT-Verb. fehlg.', 'medium');
+        this.log.add(this.nowMs, 'bt.failed', { device: e.name });
+        return this.msg(this.nowMs, 'BT-Verbindung fehlgeschlagen');
+      }
       c.btLinks.push(e);
       c.bt = 'connected';
       this.log.add(this.nowMs, 'bt.connected', { device: e.name });
@@ -2426,7 +2477,7 @@ export class Device {
   /** Nachricht von corpuls.mission LIVE empfangen (Instruktor). false = keine Verbindung möglich (Offline-Modus) */
   receiveWebMessage(text: string, t: number): boolean {
     const c = this.comms;
-    if (this.s.power !== 'on' || c.offline) return false;
+    if (this.s.power !== 'on' || c.offline || !c.network) return false;
     const nr = (c.webMessages[c.webMessages.length - 1]?.nr ?? 0) + 1;
     c.webMessages.push({ nr, text, t, read: false, printed: false });
     this.log.add(t, 'webmessage.received', { nr, text });
@@ -2470,7 +2521,7 @@ export class Device {
       st.handsOnS += dt;
       st.compressions += (rate * dt) / 60;
       const p = this.physio.state;
-      const depth = 5 + (cprStrength(ts, p.cprRate) - 0.7) / 0.3;
+      const depth = p.cprDepthCm + (cprStrength(ts, p.cprRate) - 0.85) / 0.3;
       st.depthSum += depth * dt;
       if (depth >= 5 && depth <= 6) st.inDepth += dt;
       if (rate >= 100 && rate <= 120) st.inRate += dt;

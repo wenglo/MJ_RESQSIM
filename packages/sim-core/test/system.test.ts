@@ -89,6 +89,7 @@ describe('Hauptmenü: jeder Menüpunkt über das Drehrad', () => {
         expect(effect, `${menu.label} ► ${item}: keine sichtbare Wirkung`).toBeTruthy();
         // jede Funktion ist nach Handbuch umgesetzt – kein Platzhalter
         expect(d.s.message?.text ?? '', `${menu.label} ► ${item}`).not.toMatch(/nicht nachgebildet/);
+        expect(d.log.all().filter((e) => e.type === 'sim.unhandledMenu').map((e) => (e.data as { what: string }).what), `${menu.label} ► ${item}`).toEqual([]);
         if (o?.k === 'config') expect(dialogById(o.id), o.id).toBeTruthy();
         tick(sim, 1500);
         check(sim, `${menu.label}.${item} +1,5 s`);
