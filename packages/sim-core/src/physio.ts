@@ -11,7 +11,7 @@
  * (VALIDATION_MATRIX PHY-001…004). Für das Training werden die Rhythmen von RS/NFS/Arzt freigegeben.
  */
 
-import { leadArtifact, cprWave, cprCompression, vnoise, type ArtifactInput } from './artifacts';
+import { leadArtifact, cprCompression, vnoise, type ArtifactInput } from './artifacts';
 
 export type RhythmId =
   | 'SR' | 'SB' | 'ST' | 'AF' | 'AFL' | 'SVT' | 'AVB1' | 'AVB2W' | 'AVB2M' | 'AVB3'
@@ -112,11 +112,36 @@ export function cprDepthGain(s: Pick<PatientState, 'cprDepthCm'>): number {
   return Math.min(1.2, Math.max(0.15, s.cprDepthCm / 5.5));
 }
 
+/** Physikalisch mögliche Grenzen je Zahlenwert. Weiter gefasst als die Instruktor-Regler: sie schützen die
+ *  Simulation vor fremden Daten (Netzwerkbefehle, Szenario-Dateien), nicht vor klinisch Ungewöhnlichem. */
+export const PATIENT_LIMITS: { [K in keyof PatientState]?: [number, number] } = {
+  hr: [0, 300], vfAmplitudeMv: [0, 3], pvcPerMin: [0, 60], stElevationMv: [-1, 1], spo2: [0, 100], perfusionIndex: [0, 20],
+  etco2: [0, 150], rr: [0, 80], sys: [0, 300], dia: [0, 250], temp1: [-10, 60], temp2: [-10, 60], muscleArtifact: [0, 1],
+  motionArtifact: [0, 1], cvp: [-5, 40], icp: [0, 80], cprRate: [0, 200], cprDepthCm: [1, 8], pacingThresholdMa: [0, 200],
+};
+
+/** Nur bekannte Schlüssel mit dem richtigen Typ und endlichen Zahlen – alles andere verwerfen */
+export function validPatientPartial(x: unknown): Partial<PatientState> {
+  const out: Record<string, unknown> = {};
+  if (!x || typeof x !== 'object') return out;
+  for (const [k, v] of Object.entries(x)) {
+    if (!(k in DEFAULT_PATIENT)) continue;
+    const d = (DEFAULT_PATIENT as unknown as Record<string, unknown>)[k];
+    if (typeof v !== typeof d || (typeof v === 'number' && !Number.isFinite(v))) continue;
+    if (k === 'rhythm' && !RHYTHMS.some((r) => r.id === v)) continue;
+    out[k] = v;
+  }
+  return out as Partial<PatientState>;
+}
+
 /** Medizinisch widerspruchsfreier Zustand: Sinusrhythmus-Bezeichnung folgt der Frequenz (< 60 Brady-, > 100
  *  Tachykardie), Frequenz im Definitionsbereich des Rhythmus, Blutdruckamplitude ≥ 10 mmHg, Werte im
  *  physikalisch möglichen Bereich. */
 export function normalizePatient(p: PatientState): PatientState {
   const s = { ...p };
+  for (const [k, [lo, hi]] of Object.entries(PATIENT_LIMITS) as [keyof PatientState, [number, number]][]) {
+    (s as Record<string, unknown>)[k] = Math.min(hi, Math.max(lo, s[k] as number));
+  }
   if (s.rhythm === 'SR' || s.rhythm === 'SB' || s.rhythm === 'ST') s.rhythm = s.hr < 60 ? 'SB' : s.hr > 100 ? 'ST' : 'SR';
   const r = RHYTHM_HR[s.rhythm];
   if (r) s.hr = Math.min(r[1], Math.max(r[0], s.hr));
@@ -249,11 +274,9 @@ export class Physiology {
   }
 
   set(partial: Partial<PatientState>, t: number) {
-    // unbekannte Rhythmus-ID (z. B. aus Szenario oder Instruktor-Befehl) ignorieren: sonst bricht die Simulation dauerhaft ab
-    if (partial.rhythm !== undefined && !RHYTHMS.some((r) => r.id === partial.rhythm)) {
-      const { rhythm: _ignored, ...rest } = partial;
-      partial = rest;
-    }
+    // Werte von außen (Instruktor-Befehl, Szenario-Datei): unbekannte Schlüssel, falsche Typen, NaN und unbekannte
+    // Rhythmus-IDs verwerfen – sonst bricht die Simulation dauerhaft ab (NaN breitet sich in alle Kurven aus)
+    partial = validPatientPartial(partial);
     const before = this.state.rhythm;
     const prev = this.state;
     if (!this.timeline.length) this.timeline.push({ t: -Infinity, state: this.state });
@@ -329,6 +352,11 @@ export class Physiology {
     this.nextP = null;
   }
 
+  /** Stimuliert der externe Schrittmacher (eingeschaltet, Intensität > 0, nicht pausiert)? */
+  pacingActive() {
+    return this.pacing.active && this.pacing.ma > 0;
+  }
+
   /** Elektrische Capture laut Zustand (kein Signal-Analyseverfahren, sondern Szenario-Parameter). */
   capture() {
     return this.pacing.active && this.pacing.ma >= this.state.pacingThresholdMa;
@@ -373,6 +401,13 @@ export class Physiology {
         this.spikes.push(t);
         this.nextPace = t + interval;
         if (this.capture()) {
+          if (s.rhythm === 'AVB3') {
+            // totaler AV-Block: der Sinusknoten schlägt unabhängig weiter – P-Wellen dissoziiert zwischen den
+            // stimulierten Komplexen (wie ohne Stimulation, 80/min)
+            const pInt = 0.75;
+            if (this.nextP === null || this.nextP < prev - pInt) this.nextP = prev + 0.2;
+            while (this.nextP < t + 0.04) { this.push({ t: this.nextP, kind: 'Pblocked', pr: null, perfusing: false }); this.nextP += pInt; }
+          }
           this.push({ t: t + 0.04, kind: 'Paced', pr: null, perfusing: s.pacingMechanicalCapture, spike: true });
         } else {
           // keine Capture: Spike ohne Antwort, Eigenrhythmus läuft weiter
@@ -532,6 +567,11 @@ export class Physiology {
       // Ausflusstrakt); rechtsventrikuläre Stimulation (Pads): LSB-Bild mit überdrehter Linksachse (−60°)
       const pr = projection(lead, b.kind === 'Paced' ? -60 : 90, true, 0);
       const fast = s.rhythm === 'VT' ? 0.75 : 1;
+      if (b.kind === 'Paced') {
+        // transkutan stimulierter Komplex: sehr breit (≈ 180–200 ms) und hoch, große diskordante T-Welle –
+        // daran erkennt man die elektrische Capture
+        return pr.qrs * 1.7 * gauss(x, 0.01, 0.042) + pr.s * 0.9 * gauss(x, 0.08, 0.04) + pr.t * 1.4 * gauss(x, 0.32, 0.08);
+      }
       return (
         pr.qrs * 1.2 * gauss(x, 0, 0.035 * fast) +
         pr.s * 0.8 * gauss(x, 0.06 * fast, 0.035 * fast) +

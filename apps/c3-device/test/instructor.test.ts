@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PATIENT, normalizePatient, RHYTHMS, rhythmDef, Simulator, type PatientState } from '@resqsim/sim-core';
 import { applyCommand, describe as describeEvent, snapshot, tickTrend, type Command } from '../src/control';
 import { protocolPages, wrap } from '../src/debrief';
-import {
+import { MARKER_SUGGESTIONS, MAX_DOCS, mergeDocs,
   changeText, cprToggle, DeviceFollower, Draft, EventStore, full, hasRate, hrRange, perfused, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
   type NumKey,
 } from '../src/instructorModel';
@@ -562,3 +562,38 @@ describe('Zustandsmeldung: laufende Übergänge', () => {
   });
 });
 
+
+describe('Marker-Vorschläge', () => {
+  it('eindeutig, kurz genug für das Textfeld, keine Geräteereignisse doppelt', () => {
+    const all = MARKER_SUGGESTIONS.flatMap((g) => g.items);
+    expect(all.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(all).size).toBe(all.length);
+    for (const t of all) expect(t.length).toBeLessThanOrEqual(60);
+    // Schock und Analyse protokolliert das Gerät selbst
+    expect(all.some((t) => /schock|analyse/i.test(t))).toBe(false);
+  });
+  it('Marker mit Vorschlag landet nummeriert im Verlauf', () => {
+    const s = new EventStore();
+    expect(s.marker(1000, 'Adrenalin 1 mg')).toBe(1);
+    expect(s.marker(2000)).toBe(2);
+    expect(s.dump().items.map((i) => i.text)).toEqual(['Marker 1: Adrenalin 1 mg', 'Marker 2']);
+  });
+});
+
+describe('Ausdrucke beim Instruktor', () => {
+  const img = 'data:image/jpeg;base64,AAAA';
+  const doc = (i: number, extra: Record<string, unknown> = {}) => ({ id: `d${i}`, title: `Doc ${i}`, kind: 'x', at: 1000 + i, image: img, ...extra });
+  it('begrenzt auf die neuesten, ohne Doppelte, neueste zuerst', () => {
+    let docs = mergeDocs([], Array.from({ length: 70 }, (_, i) => doc(i)));
+    expect(docs).toHaveLength(MAX_DOCS);
+    expect(docs[0].id).toBe('d69');
+    expect(docs.at(-1)!.id).toBe(`d${70 - MAX_DOCS}`);
+    docs = mergeDocs(docs, [doc(69), doc(70)]);
+    expect(docs).toHaveLength(MAX_DOCS);
+    expect(docs[0].id).toBe('d70');
+  });
+  it('ungültige Einträge und fremde Bildadressen werden verworfen', () => {
+    const docs = mergeDocs([], [null, 'x', { id: 1 }, doc(1, { at: NaN }), doc(2, { image: 'https://evil.example/p.gif' }), doc(3, { image: 'javascript:alert(1)' }), doc(4, { title: 5 }), doc(5)]);
+    expect(docs.map((d) => d.id)).toEqual(['d5']);
+  });
+});

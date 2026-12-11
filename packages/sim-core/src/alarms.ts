@@ -222,7 +222,6 @@ export class AlarmEngine {
       if (i.apnea && i.sensors.co2) conds.push(catalogCond('APNOE', ALARM_DELAY_S.apnea));
     }
     // technische Patientenalarme / Systemalarme (auch im Defi-Modus), Texte und Prioritäten GAN Tab. 11-1
-    const s = i.sensors;
     const x = i.tech ?? NO_TECH;
     const off = x.electrodesOff;
     // eine lose Elektrode: Name im Text (Schlüssel je Elektrode, damit ein Wechsel als neuer Alarm erscheint)

@@ -312,6 +312,34 @@ export function protocolRows(store: EventStore, clock: ScenarioClock): { scen: s
 
 /** Sind mehrere Geräteseiten am Server, folgt der Instruktor genau einer: der zuerst gemeldeten, bis sie SILENT_MS
  *  verstummt (dann der nächsten). Meldungen anderer Geräte werden verworfen, Befehle gehen nur an das gefolgte Gerät. */
+/** Ausdruck des Geräts als Bild (Dokumente des Instruktors) */
+export type PrintDoc = { id: string; title: string; kind: string; at: number; image: string; paperMm?: number };
+/** Höchstzahl gehaltener Ausdrucke: jeder ist ein Bild von bis zu einigen MB – ohne Grenze füllt ein langer
+ *  Kurstag den Speicher des iPads (Safari beendet den Tab) */
+export const MAX_DOCS = 60;
+/** neue Ausdrucke übernehmen: nur gültige Einträge mit eingebettetem Bild, ohne Doppelte, neueste zuerst, begrenzt */
+export function mergeDocs(docs: readonly PrintDoc[], incoming: readonly unknown[], max = MAX_DOCS): PrintDoc[] {
+  const out = [...docs];
+  for (const x of incoming) {
+    const d = x as Partial<PrintDoc> | null;
+    if (!d || typeof d !== 'object' || typeof d.id !== 'string' || typeof d.title !== 'string' || typeof d.at !== 'number' || !Number.isFinite(d.at)) continue;
+    // nur eingebettete Bilder: keine Anfragen an fremde Adressen aus dem Instruktor-Tablet
+    if (typeof d.image !== 'string' || !/^data:image\/(png|jpeg);base64,/.test(d.image)) continue;
+    if (out.some((o) => o.id === d.id)) continue;
+    out.push({ id: d.id, title: d.title.slice(0, 120), kind: typeof d.kind === 'string' ? d.kind : '', at: d.at, image: d.image, ...(typeof d.paperMm === 'number' ? { paperMm: d.paperMm } : {}) });
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, max);
+}
+
+/** Vorschläge für Marker (Nachbesprechung): Maßnahmen, die das Gerät selbst nicht protokolliert – Schocks, Analysen,
+ *  Alarme und Moduswechsel erscheinen ohnehin im Verlauf. Reihenfolge nach ALS-Ablauf (ERC 2021). */
+export const MARKER_SUGGESTIONS: readonly { group: string; items: readonly string[] }[] = [
+  { group: 'Reanimation', items: ['Kreislaufstillstand erkannt', 'HLW-Beginn', 'Helferwechsel', 'Rhythmuskontrolle', 'Pulskontrolle', 'HLW-Pause zu lang', 'ROSC erkannt'] },
+  { group: 'Medikamente', items: ['Adrenalin 1 mg', 'Amiodaron 300 mg', 'Amiodaron 150 mg', 'Volumen', 'Atropin', 'Analgesie/Sedierung'] },
+  { group: 'Atemweg · Zugang', items: ['Sauerstoff', 'Beutel-Masken-Beatmung', 'Supraglottischer Atemweg', 'Intubation', 'i.v.-Zugang', 'i.o.-Zugang'] },
+  { group: 'Team · Nachbesprechung', items: ['Reversible Ursachen (4 H / HITS)', 'Gute Teamkommunikation', 'Unklare Kommunikation', 'Nachbesprechen', 'Gut gemacht'] },
+];
+
 export class DeviceFollower {
   static SILENT_MS = 3000;
   id = '';

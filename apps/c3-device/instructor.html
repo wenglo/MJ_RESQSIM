@@ -14,8 +14,8 @@
   <style>
     :root {
       --bar: #2a2e33; --bar2: #353a40; --bg: #e4e6e9; --tile: #f4f5f6; --tile2: #ffffff; --line: #d5d8dc;
-      --ink: #23272b; --muted: #6f767e; --red: #d6283a; --amber: #f2c94c; --amber2: #fff3cc;
-      --active: #efe2bd; --green: #2fa05a; --blue: #2f6fd6;
+      --ink: #23272b; --muted: #5a6168; --red: #d6283a; --amber: #f2c94c; --amber2: #fff3cc;
+      --active: #efe2bd; --green: #1f7f45; --blue: #2f6fd6;
       --dial: 120px; --botH: 62px;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -130,6 +130,12 @@
     .tile.big.two .steps button { width: 50px; }
     .dial { width: 100%; aspect-ratio: 1; display: block; touch-action: none; }
     .dial.disabled { opacity: .35; }
+    .dial:focus { outline: none; }
+    .dial:focus-visible { outline: 3px solid #1f6feb; outline-offset: 2px; border-radius: 50%; }
+    .dialIcon { pointer-events: none; }
+    .dialIcon.beat .anim { transform-box: fill-box; transform-origin: center; animation: dialBeat var(--beat, 1s) ease-out infinite; }
+    @keyframes dialBeat { 0% { transform: scale(1); } 12% { transform: scale(1.09); } 30% { transform: scale(.98); } 45%, 100% { transform: scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .dialIcon.beat .anim { animation: none; } }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chips.wrap { margin: 6px 0; }
     .chip { border: 0; border-radius: 16px; padding: 7px 11px; background: var(--tile2); font-size: 13px; font-weight: 500; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -373,6 +379,14 @@
     .issues .error { background: #fbe3e5; color: #a3121f; }
     .issues .warn { background: var(--amber2); color: #6b5300; }
     .issues .ok { background: #e4f4e9; color: #2c5a3a; }
+    #modal .box.markBox { width: min(680px, 96vw); }
+    .markGrp { display: grid; gap: 5px; }
+    .markGrp small { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .markList { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip.markChip { min-height: 40px; padding: 8px 13px; font-size: 14px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+    .chip.markChip:active { background: #fde8ea; }
+    .markOwn { display: flex; gap: 8px; }
+    .markOwn input { flex: 1; min-width: 0; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); font-size: 15px; }
     #modal .box.tallBox { height: 92dvh; max-height: 92dvh; }
     .scLib .groupHead { margin-top: 12px; }
     .scGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; margin-top: 6px; }

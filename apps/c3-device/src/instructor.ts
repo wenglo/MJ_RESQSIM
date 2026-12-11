@@ -14,7 +14,7 @@ import type { RhythmId, Sensors } from '@resqsim/sim-core';
 import { Command, connect, Snapshot } from './control';
 import { protocolPdf } from './debrief';
 import {
-  changeText, clampKey, DeviceFollower, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
+  changeText, clampKey, DeviceFollower, MARKER_SUGGESTIONS, mergeDocs, type PrintDoc, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
   cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
 } from './instructorModel';
 import { paperPdf } from './pdf';
@@ -107,9 +107,9 @@ function setDraft<K extends keyof P>(k: K, v: P[K]) { draft.set(k, v); refresh()
 const current = (): P => draft.current();
 
 /** Ausdrucke des Geräts als Dokumente (neuester zuerst); paperMm: Papierbreite (Bildhöhe) – Maßstab für die PDF */
-type PrintDoc = { id: string; title: string; kind: string; at: number; image: string; paperMm?: number };
 let docs: PrintDoc[] = [];
-let docsSeen = 0;
+/** Zeitpunkt des neuesten angesehenen Ausdrucks (Zähler „neu“ – auch bei voller Liste richtig) */
+let docsSeenAt = 0;
 let screenUrl = '';
 let screenAt = 0;
 let linkUp = false;
@@ -123,16 +123,15 @@ function fromDevice(id: unknown, switchOk: boolean): boolean {
   return false;
 }
 const link = connect('instructor', (m) => {
-  const msg = m as { snapshot?: Snapshot; printout?: PrintDoc; printouts?: PrintDoc[]; screen?: string; dev?: string };
+  const msg = m as { snapshot?: Snapshot; printout?: unknown; printouts?: unknown; screen?: string; dev?: string };
   if (msg.snapshot && !fromDevice(msg.snapshot.dev, true)) return;
   if ((msg.screen !== undefined || msg.printout) && !fromDevice(msg.dev, false)) return;
-  const incoming = msg.printouts ?? (msg.printout ? [msg.printout] : []);
+  const incoming = Array.isArray(msg.printouts) ? msg.printouts : msg.printout ? [msg.printout] : [];
   if (incoming.length) {
-    for (const d of incoming) if (d && typeof d.id === 'string' && !docs.some((x) => x.id === d.id)) docs.push(d);
-    docs.sort((a, b) => b.at - a.at);
+    docs = mergeDocs(docs, incoming);
     refresh();
   }
-  if (typeof msg.screen === 'string') { screenUrl = msg.screen; screenAt = Date.now(); refresh(); }
+  if (typeof msg.screen === 'string' && (msg.screen === '' || msg.screen.startsWith('data:image/'))) { screenUrl = msg.screen; screenAt = Date.now(); refresh(); }
   if (msg.snapshot) onSnapshot(msg.snapshot);
 }, (ok) => { linkUp = ok; refresh(); });
 const online = () => deviceSeen > 0 && Date.now() - deviceSeen < 3000;
@@ -221,11 +220,20 @@ const modal = h('div', { id: 'modal', hidden: '' });
 const modalBox = h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true' });
 modal.appendChild(modalBox);
 modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-const closeModal = () => { modal.hidden = true; modalBox.innerHTML = ''; modalBox.className = 'box'; };
+let modalReturn: HTMLElement | null = null;
+const closeModal = () => {
+  modal.hidden = true; modalBox.innerHTML = ''; modalBox.className = 'box';
+  // Fokus zurück zum auslösenden Knopf (Tastatur, Bildschirmleser)
+  if (modalReturn?.isConnected) modalReturn.focus({ preventScroll: true });
+  modalReturn = null;
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) { e.preventDefault(); closeModal(); } });
 function openModal(title: string, body: (Node | string)[], actions: [string, string, () => boolean | void][], cls = '') {
   modalBox.innerHTML = '';
   modalBox.className = `box ${cls}`;
-  const head = h('h2', {}, h('span', {}, title), btn('✕', 'iconBtn close', closeModal, 'Schließen'));
+  const head = h('h2', { id: 'modalTitle' }, h('span', {}, title), btn('✕', 'iconBtn close', closeModal, 'Schließen'));
+  modalBox.setAttribute('aria-labelledby', 'modalTitle');
+  if (modal.hidden) modalReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   modalBox.append(head, ...body);
   if (actions.length) {
     const bar = h('div', { class: 'actions' });
@@ -233,6 +241,8 @@ function openModal(title: string, body: (Node | string)[], actions: [string, str
     modalBox.appendChild(bar);
   }
   modal.hidden = false;
+  // Fokus in den Dialog (sofern nicht ein Eingabefeld ihn gleich selbst nimmt)
+  setTimeout(() => { if (!modal.hidden && !modalBox.contains(document.activeElement)) (modalBox.querySelector('.actions .primary, .actions button, button') as HTMLElement | null)?.focus({ preventScroll: true }); }, 60);
   return head;
 }
 function askText(title: string, label: string, init: string, ok: (v: string) => void, multiline = false) {
@@ -307,6 +317,8 @@ function buildCards() {
       }), 'Löschen'));
     }
     el.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.del')) return; loadPreset(pr); afterPick(); });
+    // role="button": auch mit Enter/Leertaste auswählbar
+    el.addEventListener('keydown', (e) => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); loadPreset(pr); afterPick(); } });
     cardEls.push({ name: pr.name, el });
     cardsEl.appendChild(el);
   }
@@ -341,15 +353,51 @@ const resetBtn = btn(h('span', {}, '↺', h('span', { class: 'long' }, ' Ausgang
 tabBar.append(h('div', { class: 'spacer' }), resetBtn);
 main.appendChild(tabBar);
 
+/** Symbole in der Reglermitte (24er-Raster, Strichzeichnung): Herz mit EKG-Zacke, Manometer, Tropfen mit O₂, Lunge */
+type DialIcon = 'heart' | 'gauge' | 'drop' | 'lungs';
+const DIAL_ICON: Record<DialIcon, { color: string; paths: string[]; text?: string }> = {
+  heart: { color: '#1d9a4f', paths: [
+    'M19.5 13.6c1.6-1.6 2.5-3.2 2.5-5.1A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 1.9.9 3.5 2.5 5.1L12 21z',
+    'M3.5 11.5h4.6l1.4-2.6 2.2 5.4 2.1-7.3 1.7 4.5h5',
+  ] },
+  gauge: { color: '#d6283a', paths: [
+    'M4.2 18.5a9 9 0 1 1 15.6 0',
+    'M12 13.5 16 8.6',
+    'M12 5.2v1.6 M6.1 7.7l1.1 1.1 M17.9 7.7l-1.1 1.1 M3.6 13h1.6 M18.8 13h1.6',
+  ] },
+  drop: { color: '#c28a00', paths: ['M12 21.5a6.8 6.8 0 0 0 6.8-6.8c0-2-1-3.8-2.9-5.4S12.5 5.4 12 2.6c-.5 2.8-1.9 5.1-3.9 6.7S5.2 12.7 5.2 14.7A6.8 6.8 0 0 0 12 21.5z'], text: 'O₂' },
+  lungs: { color: '#3d6fb4', paths: [
+    'M12 3v8.5 M12 11.5 9.8 13.4 M12 11.5l2.2 1.9',
+    'M8.6 7.6C6 6.8 3.6 9.6 3.1 13.6c-.4 3.4-.2 5.9 1.8 6.3 2.5.5 4.4-.4 4.9-2.6.5-2.1.3-6.1-1.2-9.7z',
+    'M15.4 7.6c2.6-.8 5 2 5.5 6 .4 3.4.2 5.9-1.8 6.3-2.5.5-4.4-.4-4.9-2.6-.5-2.1-.3-6.1 1.2-9.7z',
+  ] },
+};
+function dialIcon(kind: DialIcon): SVGElement {
+  const ic = DIAL_ICON[kind];
+  const g = svgEl('g', { class: `dialIcon ${kind}`, fill: 'none', stroke: ic.color, 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  const inner = svgEl('g', { transform: 'translate(59.2 58.5) scale(3.4)' });
+  for (const d of ic.paths) inner.appendChild(svgEl('path', { d }));
+  if (ic.text) {
+    const t = svgEl('text', { x: 12, y: 16.6, 'text-anchor': 'middle', fill: ic.color, stroke: 'none', 'font-size': 6, 'font-weight': 700, 'font-family': 'system-ui, sans-serif' });
+    t.textContent = ic.text;
+    inner.appendChild(t);
+  }
+  // eigene Gruppe für die Animation: eine CSS-Transformation würde sonst das transform-Attribut ersetzen
+  const anim = svgEl('g', { class: 'anim' });
+  anim.appendChild(inner);
+  g.appendChild(anim);
+  return g;
+}
+
 /**
- * Drehregler (270°) mit Kurvenbild in der Mitte. Mit `lo` zwei Griffe auf einer Skala (Blutdruck: dia … sys); der
+ * Drehregler (270°) mit Symbol in der Mitte. Mit `lo` zwei Griffe auf einer Skala (Blutdruck: dia … sys); der
  * Finger greift den näheren Griff. `range` = zulässiger Bereich (z. B. Frequenz des Rhythmus), außerhalb heller.
  */
-function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true, lo?: NumKey, range?: () => [number, number] | null) {
+function dial(k: NumKey, icon: DialIcon, enabled: () => boolean = () => true, lo?: NumKey, range?: () => [number, number] | null) {
   const s = SPEC[k]!;
   const sl = lo ? SPEC[lo]! : s;
   const min = Math.min(s.min, sl.min), max = Math.max(s.max, sl.max);
-  const svg = svgEl('svg', { viewBox: '0 0 200 200', class: 'dial', role: 'slider', 'aria-label': s.label });
+  const svg = svgEl('svg', { viewBox: '0 0 200 200', class: 'dial', role: 'slider', 'aria-label': s.label, tabindex: 0, 'aria-valuemin': s.min, 'aria-valuemax': s.max });
   const R = 84, A0 = 135, SW = 270;
   const pt = (deg: number, r = R) => [100 + r * Math.cos((deg * Math.PI) / 180), 100 + r * Math.sin((deg * Math.PI) / 180)];
   const arc = (a: number, b: number) => { const [x1, y1] = pt(a); const [x2, y2] = pt(b); return `M${x1} ${y1} A${R} ${R} 0 ${b - a > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
@@ -365,10 +413,8 @@ function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true
   const mark2 = svgEl('path', { fill: 'none', stroke: '#8f1622', 'stroke-width': 22 });
   const cur = svgEl('circle', { r: 5, fill: '#6b7178' }); // aktueller Gerätewert
   const cur2 = svgEl('circle', { r: 5, fill: '#6b7178' });
-  const clip = svgEl('clipPath', { id: `c_${k}` });
-  clip.appendChild(svgEl('circle', { cx: 100, cy: 100, r: 62 }));
-  const img = svgEl('image', { x: 38, y: 70, width: 124, height: 60, preserveAspectRatio: 'none', 'clip-path': `url(#c_${k})` });
-  svg.append(fill, mark, cur, clip, svgEl('circle', { cx: 100, cy: 100, r: 62, fill: '#141414' }), img);
+  const ico = dialIcon(icon);
+  svg.append(fill, mark, cur, svgEl('circle', { cx: 100, cy: 100, r: 62, fill: '#fff', stroke: '#e3e6ea', 'stroke-width': 1.5 }), ico);
   if (lo) svg.append(mark2, cur2);
   const thumb = (el: SVGElement, a: number) => el.setAttribute('d', arc(Math.max(A0, a - 9), Math.min(A0 + SW, a + 9)));
   const dot = (el: SVGElement, key: NumKey) => {
@@ -388,8 +434,19 @@ function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true
     const r = range?.() ?? [min, max];
     const rk = r.join();
     if (rk !== rangeKey) { rangeKey = rk; allowed.setAttribute('d', arc(ang(r[0]), Math.max(ang(r[0]) + 0.5, ang(r[1])))); }
-    const url = wave();
-    if (img.getAttribute('href') !== url) img.setAttribute('href', url);
+    const v = val(k) as number;
+    if (svg.getAttribute('aria-valuenow') !== String(v)) {
+      svg.setAttribute('aria-valuenow', String(v));
+      svg.setAttribute('aria-valuetext', `${fmt(k, v)} ${s.unit}${lo ? ` / ${fmt(lo, val(lo) as number)} ${sl.unit}` : ''}`.trim());
+    }
+    svg.setAttribute('aria-disabled', String(!enabled()));
+    if (icon === 'heart') {
+      // Herz schlägt mit der eingestellten Frequenz – nur bei tastbarem Puls
+      const p = current();
+      const beat = hasRate(p) && perfused(p) && p.hr > 0;
+      ico.classList.toggle('beat', beat);
+      if (beat) ico.style.setProperty('--beat', `${(60 / p.hr).toFixed(3)}s`);
+    }
   });
   let drag: NumKey | null = null;
   let raw = 0;
@@ -418,6 +475,17 @@ function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true
     if (Math.abs(v - raw) > (max - min) / 2) v = raw > (min + max) / 2 ? max : min;
     raw = v;
     apply(drag, v);
+  });
+  // Tastatur (WCAG 2.1.1): Pfeile = ein Schritt, Bild auf/ab = zehn Schritte, Pos1/Ende = Bereichsgrenzen
+  svg.addEventListener('keydown', (e) => {
+    if (!enabled()) return;
+    const cur = val(k) as number;
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (d !== undefined) apply(k, cur + d * s.step);
+    else if (e.key === 'Home') apply(k, s.min);
+    else if (e.key === 'End') apply(k, s.max);
+    else return;
+    e.preventDefault();
   });
   svg.addEventListener('pointerup', () => { drag = null; });
   svg.addEventListener('pointercancel', () => { drag = null; });
@@ -501,21 +569,21 @@ function tile(cls: string, title: string, unit: string, vals: Node[], dialEl: No
   );
 }
 const hfTile = tile('hf', 'HF', '/min', [valueEl('hr', 'val', (v) => (hasRateNow() ? String(v) : '–')), nowEl(['hr'], (b) => (hasRate(b) ? String(b.hr) : '–'))],
-  dial('hr', () => waveImage('ecg', current()), hasRateNow, undefined, () => hrRange(val('rhythm'))),
+  dial('hr', 'heart', hasRateNow, undefined, () => hrRange(val('rhythm'))),
   [stepper('hr', 'HF', hasRateNow)], [pulseChip, sensorChip('EKG-Kabel', 'ecg4')], rhythmBtn);
 refreshers.push(() => hfTile.classList.toggle('off', !hasRateNow()));
 
 const bpTile = tile('bp', 'Blutdruck', 'mmHg', [valueEl('sys'), valueEl('dia', 'val sub'), nowEl(['sys', 'dia'], (b) => `${b.sys}/${b.dia}`)],
-  dial('sys', () => waveImage('art', current()), () => true, 'dia'),
+  dial('sys', 'gauge', () => true, 'dia'),
   [stepper('sys', 'sys'), stepper('dia', 'dia')], [sensorChip('Manschette', 'nibdCuff')]);
 const spTile = tile('sp', 'SpO₂', '%', [valueEl('spo2'), nowEl(['spo2'], (b) => String(b.spo2))],
-  dial('spo2', () => waveImage('pleth', current())),
+  dial('spo2', 'drop'),
   [stepper('spo2', 'SpO₂')], [sensorChip('SpO₂-Sensor', 'spo2')]);
 refreshers.push(() => { spTile.classList.toggle('off', !perfusedNow()); bpTile.classList.toggle('off', !perfusedNow()); });
 const obstrChip = btn('Obstruktion', 'chip', () => setDraft('co2Obstruction', !val('co2Obstruction')), 'Atemwegsobstruktion: Kapnogramm ohne Plateau');
 refreshers.push(() => setCls(obstrChip, `chip ${val('co2Obstruction') ? 'warn' : ''}${pending('co2Obstruction') ? ' pend' : ''}`));
 const co2Tile = tile('co2', 'etCO₂ · AF', 'mmHg · /min', [valueEl('etco2'), valueEl('rr', 'val sub'), nowEl(['etco2', 'rr'], (b) => `${b.etco2} · ${b.rr}`)],
-  dial('etco2', () => waveImage('co2', current())),
+  dial('etco2', 'lungs'),
   [stepper('etco2', 'etCO₂'), stepper('rr', 'AF')], [sensorChip('CO₂-Sensor', 'co2'), obstrChip]);
 
 function miniTile(k: NumKey, title: string, cond?: () => boolean) {
@@ -622,8 +690,8 @@ let rTab = 'mon';
 const setRTab = (t: string) => {
   rTab = t;
   for (const [k, p] of Object.entries(rPages)) p.hidden = k !== t;
-  for (const [k, b] of Object.entries(rBtns)) b.classList.toggle('on', k === t);
-  if (t === 'pr') docsSeen = docs.length;
+  for (const [k, b] of Object.entries(rBtns)) { b.classList.toggle('on', k === t); b.setAttribute('aria-selected', String(k === t)); }
+  if (t === 'pr') docsSeenAt = docs[0]?.at ?? 0;
   if (t === 'mon') requestMirror();
   rBody.scrollTop = 0;
   refresh();
@@ -631,6 +699,7 @@ const setRTab = (t: string) => {
 for (const [id, label, short] of [['run', 'Ablauf', 'Ablauf'], ['mon', 'Monitor', 'Monitor'], ['ev', 'Verlauf', 'Verlauf'], ['sen', 'Sensoren', 'Sensor'], ['dev', 'Gerät', 'Gerät'], ['pr', 'Drucke', 'Drucke']] as const) {
   rBtns[id] = btn(label === short ? label : h('span', { class: 'long' }, label), '', () => setRTab(id));
   if (label !== short) rBtns[id].appendChild(h('span', { class: 'short' }, short));
+  rBtns[id].setAttribute('role', 'tab');
   rTabs.appendChild(rBtns[id]);
 }
 const docBadge = h('span', { class: 'badge' });
@@ -895,7 +964,7 @@ refreshers.push(() => {
   setText(telState, !c || !online() ? '' : `Telemetrie: ${TM[c.tm] ?? c.tm} · Bluetooth: ${c.btLinks.join(', ') || 'keine Verbindung'}${c.offline ? ' · Offline-Modus am Gerät aktiv' : ''}${c.rekgTx ? ` · R-EKG ${c.rekgTx.nr}: ${c.rekgTx.state === 'ok' ? 'übertragen' : c.rekgTx.state === 'running' ? 'wird gesendet' : 'fehlgeschlagen'}` : ''}`);
 });
 const gWeb = group(devp, 'webMessage an das Gerät (Leitstelle)');
-const webText = h('textarea', { rows: '3', maxlength: '500', placeholder: 'Nachricht der Leitstelle …', 'aria-label': 'webMessage' }) as HTMLTextAreaElement;
+const webText = h('textarea', { rows: '3', maxlength: '500', placeholder: 'Nachricht der Leitstelle …', 'aria-label': 'Nachricht der Leitstelle' }) as HTMLTextAreaElement;
 const WEB_TEMPLATES = [
   'Zielklinik: Herzkatheterlabor informiert, Aufnahme direkt im HKL.',
   'Schockraum ist vorbereitet. Voranmeldung erhalten.',
@@ -955,8 +1024,8 @@ rPages.pr = docList;
 const docCache = new Map<string, HTMLElement>();
 let docKey = '';
 refreshers.push(() => {
-  if (rTab === 'pr') docsSeen = docs.length;
-  const n = docs.length - docsSeen;
+  if (rTab === 'pr') docsSeenAt = docs[0]?.at ?? 0;
+  const n = docs.filter((d) => d.at > docsSeenAt).length;
   setText(docBadge, n > 0 ? String(n) : '');
   docBadge.style.display = n > 0 ? '' : 'none';
   const key = docs.map((d) => d.id).join('|') || 'empty';
@@ -1000,12 +1069,26 @@ const devDot = h('i', { class: 'pwr' });
 const devLbl = h('span');
 const alarmB = h('b', {}, '–');
 const alarmBox = h('div', { class: 'alarmBox', id: 'devBox' }, h('small', {}, devDot, devLbl), alarmB);
-const markerBtn = btn('', 'btn', () => {
-  const n = store.marker(tNow());
+/** Marker: Zeitpunkt gilt ab dem Tippen (nicht ab der Auswahl); Vorschlag antippen setzt ihn sofort */
+function setMarker(at: number, note = '') {
+  const n = store.marker(at, note);
   saveSession();
-  toast(`Marker ${n} gesetzt`);
+  toast(note ? `Marker ${n}: ${note}` : `Marker ${n} gesetzt`);
   refresh();
-}, 'Zeitmarke setzen');
+}
+function openMarker() {
+  const at = tNow();
+  const inp = h('input', { type: 'text', maxlength: '60', placeholder: 'eigener Text …' }) as HTMLInputElement;
+  const custom = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return false; } setMarker(at, v); };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (custom() !== false) closeModal(); } });
+  const groups = MARKER_SUGGESTIONS.map((g) => h('section', { class: 'markGrp' }, h('small', {}, g.group),
+    h('div', { class: 'markList' }, ...g.items.map((it) => btn(it, 'chip markChip', () => { setMarker(at, it); closeModal(); })))));
+  openModal(`Marker · ${clock.started ? hms(clock.elapsed(at)) : new Date(at - devOffset).toLocaleTimeString('de-AT')}`, [
+    ...groups,
+    h('div', { class: 'markOwn' }, inp, btn('Setzen', 'mbtn', () => { if (custom() !== false) closeModal(); })),
+  ], [['Abbrechen', '', () => {}], ['Nur Zeitmarke', 'primary', () => setMarker(at)]], 'markBox');
+}
+const markerBtn = btn('', 'btn', openMarker, 'Marker setzen (mit Vorschlägen)');
 markerBtn.id = 'markerBtn';
 markerBtn.append(h('i', {}, '⚑'), h('span', {}, 'Marker'));
 const STEPS = [0, 5, 10, 20, 30, 60, 90, 120];

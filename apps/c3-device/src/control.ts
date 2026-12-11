@@ -4,7 +4,7 @@
  * Teilnehmer sehen nur die Geräteoberfläche; Szenarioparameter bleiben beim Instruktor.
  */
 import type { Device, PatientState, RhythmId, Sensors } from '@resqsim/sim-core';
-import { DEFAULT_PATIENT, DEFAULT_SENSORS, rhythmDef } from '@resqsim/sim-core';
+import { DEFAULT_PATIENT, DEFAULT_SENSORS, RHYTHMS, rhythmDef, validPatientPartial } from '@resqsim/sim-core';
 
 export type Command =
   | { t: 'patient'; p: Partial<PatientState> }
@@ -211,25 +211,50 @@ export function describe(type: string, d: Record<string, unknown> = {}): { text:
 /** Bezug Gerätezeit → Epoche je Gerät: einmal festgelegt, damit Zeitstempel zwischen Meldungen nicht schwanken */
 const epochs = new WeakMap<Device, number>();
 
+const LINKS = ['ir', 'radio', 'none'];
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+/** Befehle kommen unauthentisiert über das LAN (oder aus Szenario-Dateien): jeder Wert wird hier geprüft,
+ *  Ungültiges verworfen – der Gerätezustand bleibt immer gültig */
 export function applyCommand(dev: Device, c: Command, tMs: number) {
   const ts = tMs / 1000;
+  if (!isObj(c)) return;
   switch (c.t) {
-    case 'trend': return startTrend(dev, c.p, c.durS, tMs);
-    case 'patient': trends.delete(dev); return dev.physio.set(c.p, ts);
+    case 'trend': {
+      if (!isObj(c.p)) return;
+      // Übergangsdauer: ungültig = sofort; höchstens 10 min (Instruktor bietet bis 2 min)
+      const durS = typeof c.durS === 'number' && Number.isFinite(c.durS) ? Math.min(600, Math.max(0, c.durS)) : 0;
+      return startTrend(dev, validPatientPartial(c.p), durS, tMs);
+    }
+    case 'patient': if (!isObj(c.p)) return; trends.delete(dev); return dev.physio.set(c.p, ts);
     case 'patientReset': trends.delete(dev); return dev.physio.set({ ...DEFAULT_PATIENT }, ts);
-    case 'sensors': return dev.monitor.setSensors(c.p, ts);
+    case 'sensors': if (!isObj(c.p)) return; return dev.monitor.setSensors(c.p, ts);
     case 'modules': {
-      const { mains, ...links } = c.p;
-      if (mains !== undefined) dev.s.modules.mains = mains;
+      if (!isObj(c.p)) return;
+      const { mains, pbox, defi } = c.p;
+      if (typeof mains === 'boolean') dev.s.modules.mains = mains;
+      const links = { ...(LINKS.includes(pbox as string) ? { pbox } : {}), ...(LINKS.includes(defi as string) ? { defi } : {}) };
       if (Object.keys(links).length) dev.setModules(links, tMs);
       return;
     }
-    case 'battery': dev.s.modules.batt[c.k] = Math.min(100, Math.max(0, Math.round(c.v))); return;
-    case 'paper': dev.s.printer.paper = c.v; return;
-    case 'shockOutcome': dev.shockOutcome = c.v; return;
-    case 'interp': dev.licenses = { glasgowFull: c.v === 'glasgow', hesPro: c.v === 'hes' }; return;
-    case 'links': return dev.setLinks(c.p, tMs);
+    case 'battery':
+      if ((c.k === 'mon' || c.k === 'pbox' || c.k === 'defi') && typeof c.v === 'number' && Number.isFinite(c.v)) dev.s.modules.batt[c.k] = Math.min(100, Math.max(0, Math.round(c.v)));
+      return;
+    case 'paper': if (typeof c.v === 'boolean') dev.s.printer.paper = c.v; return;
+    case 'shockOutcome': {
+      const v = c.v as unknown;
+      if (v === null) dev.shockOutcome = null;
+      else if (isObj(v) && RHYTHMS.some((r) => r.id === v.rhythm) && typeof v.pulse === 'boolean') dev.shockOutcome = { rhythm: v.rhythm as RhythmId, pulse: v.pulse };
+      return;
+    }
+    case 'interp': if (c.v === 'glasgow' || c.v === 'hes') dev.licenses = { glasgowFull: c.v === 'glasgow', hesPro: c.v === 'hes' }; return;
+    case 'links': {
+      if (!isObj(c.p)) return;
+      const p = { ...(typeof c.p.network === 'boolean' ? { network: c.p.network } : {}), ...(typeof c.p.btRange === 'boolean' ? { btRange: c.p.btRange } : {}) };
+      if (Object.keys(p).length) dev.setLinks(p, tMs);
+      return;
+    }
     case 'webMessage': {
+      if (typeof c.text !== 'string') return;
       const text = c.text.trim().slice(0, 500);
       if (text) dev.receiveWebMessage(text, tMs);
       return;
@@ -319,7 +344,12 @@ export function connect(role: 'device' | 'instructor', onMsg: (m: unknown) => vo
   const go = () => {
     ws = new WebSocket(url);
     ws.onopen = () => { open = true; ws!.send(JSON.stringify({ hello: role })); onState?.(true); };
-    ws.onmessage = (e) => { try { onMsg(JSON.parse(String(e.data))); } catch { /* ignorieren */ } };
+    ws.onmessage = (e) => {
+      let m: unknown;
+      try { m = JSON.parse(String(e.data)); } catch { return; } // kaputte Nachricht: ignorieren
+      // Fehler in der Verarbeitung sind Programmfehler: sichtbar machen statt verschlucken
+      try { onMsg(m); } catch (err) { console.error('Nachricht konnte nicht verarbeitet werden', err); }
+    };
     ws.onclose = () => { open = false; onState?.(false); setTimeout(go, 1500); };
     ws.onerror = () => ws?.close();
   };

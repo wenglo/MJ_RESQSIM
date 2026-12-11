@@ -640,6 +640,49 @@ describe('Schrittmacher (GAN S. 85–92)', () => {
     const paced = sim.device.physio.beatsBetween(9, 15).filter((b) => b.kind === 'Paced');
     expect(paced.length).toBeGreaterThan(4);
   });
+  it('AV-Block III° mit Capture: Vorhöfe schlagen dissoziiert weiter (P-Wellen zwischen den stimulierten Komplexen)', () => {
+    const p = new Physiology();
+    p.set({ rhythm: 'AVB3', hr: 35, pacingThresholdMa: 50 }, 0);
+    p.setPacing({ active: true, rate: 70, ma: 80, demand: false }, 0.5);
+    for (let t = 0.5; t < 20; t += 0.25) p.advance(t);
+    const b = p.beatsBetween(5, 17);
+    expect(b.filter((x) => x.kind === 'Paced').length).toBeGreaterThan(12);
+    const pw = b.filter((x) => x.kind === 'Pblocked').map((x) => x.t);
+    // Sinusknoten unverändert ≈ 80/min
+    expect(pw.length).toBeGreaterThanOrEqual(14);
+    for (let i = 1; i < pw.length; i++) expect(pw[i] - pw[i - 1]).toBeCloseTo(0.75, 2);
+    // ohne AV-Block (Sinusbradykardie) keine zusätzlichen P-Wellen
+    const q = new Physiology();
+    q.set({ rhythm: 'SB', hr: 40, pacingThresholdMa: 50 }, 0);
+    q.setPacing({ active: true, rate: 70, ma: 80, demand: false }, 0.5);
+    for (let t = 0.5; t < 10; t += 0.25) q.advance(t);
+    expect(q.beatsBetween(3, 10).some((x) => x.kind === 'Pblocked')).toBe(false);
+  });
+  it('während der Stimulation zeigt „II/DE auto“ das EKG über das Kabel: Spikes und breite stimulierte Komplexe', () => {
+    const sim = on();
+    const d = sim.device;
+    d.monitor.setSensors({ pads: 'corpatch', padsContact: true, ecg4: true, electrodesOff: [] }, 7);
+    d.physio.set({ rhythm: 'AVB3', hr: 35, pacingThresholdMa: 50 }, 7);
+    expect(d.monitor.autoLead()).toBe('DE'); // ohne Stimulation: Therapieelektroden bevorzugt (GAN S. 71)
+    press(sim, 'PACER', 7000);
+    press(sim, 'SK4', 7100);
+    press(sim, 'SK3', 7160);
+    rot(sim, 18, 7200);
+    run(sim, 7300, 15000);
+    expect(d.monitor.autoLead()).toBe('II');
+    const b = d.physio.beatsBetween(11, 15).find((x) => x.kind === 'Paced')!;
+    // Spike in II sichtbar, breiter Komplex (|QRS| ≥ 0,7 mV, > 60 ms über 0,3 mV) und diskordante T-Welle
+    const sp = d.physio.spikesBetween(b.t - 0.06, b.t)[0];
+    expect(d.physio.ecg('II', sp)).toBeGreaterThan(1);
+    const xs = Array.from({ length: 400 }, (_, i) => b.t - 0.1 + i * 0.001).filter((x) => Math.abs(x - sp) > 0.006);
+    const v = xs.map((x) => d.physio.ecg('II', x));
+    expect(Math.min(...v)).toBeLessThan(-0.7);
+    expect(v.filter((y) => y < -0.3).length).toBeGreaterThan(60);
+    expect(Math.max(...v.slice(300))).toBeGreaterThan(0.2);
+    // Pause: wieder DE
+    d.physio.setPacing({ active: false, rate: 70, ma: 0, demand: true }, 15);
+    expect(d.monitor.autoLead()).toBe('DE');
+  });
 });
 
 describe('Metronom (GAN S. 93)', () => {

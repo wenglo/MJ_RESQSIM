@@ -77,7 +77,6 @@ export class ScreenRenderer {
   private wctx: CanvasRenderingContext2D;
   private strips = new Map<string, Strip>();
   private layoutKey = '';
-  private bigCache = new Map<string, HTMLCanvasElement>();
 
   private scale = 1;
   constructor(private canvas: HTMLCanvasElement, private dev: () => Device) {
@@ -484,11 +483,7 @@ export class ScreenRenderer {
     g.beginPath(); g.moveTo(x, y - 2); g.lineTo(x, y + 8); g.stroke();
     g.beginPath(); g.arc(x, y - 3, 4, Math.PI * 0.8, Math.PI * 2.2); g.stroke();
   }
-  private wifi(x: number, y: number, c: string) {
-    const g = this.ctx;
-    g.strokeStyle = c; g.lineWidth = 2;
-    for (const r of [3, 7, 11]) { g.beginPath(); g.arc(x, y + 4, r, Math.PI * 1.25, Math.PI * 1.75); g.stroke(); }
-  }
+
   private battery(x: number, y: number, c: string, pct: number) {
     this.frame(x, y + 1, 8, 13, c);
     this.rect(x + 2, y - 1, 4, 2, c);
@@ -1273,11 +1268,26 @@ export class ScreenRenderer {
       }
       g.strokeStyle = pal.ecg; g.lineWidth = 1; g.beginPath();
       const n = Math.floor(shown * pxPerS);
+      const yOf = (v: number) => Math.max(top + 2, Math.min(top + rowH - 2, base - v * gain));
+      // Ein Bildpunkt umfasst ≈ 10 Abtastwerte (250 Hz bei 26 px/s): Minimum und Maximum je Bildpunkt zeichnen, an einem
+      // festen Zeitraster ausgerichtet. Früher ein Wert je Bildpunkt an gleitender Position – schmale R-Zacken wurden
+      // je nach Frame getroffen oder verfehlt, die Ableitungen flackerten.
+      const endBin = Math.floor(end * pxPerS + 1e-6);
+      const dt = 1 / Device.REKG_RATE;
+      let started = false;
       for (let x = 0; x <= n; x++) {
-        const v = recorded(end - shown + x / pxPerS);
-        if (v === null) continue;
-        const y = Math.max(top + 2, Math.min(top + rowH - 2, base - v * gain));
-        if (x === 0) g.moveTo(x0 + x, y); else g.lineTo(x0 + x, y);
+        const a = (endBin - n + x) / pxPerS, b = a + 1 / pxPerS;
+        let lo = Infinity, hi = -Infinity, tLo = 0, tHi = 0;
+        for (let tt = Math.ceil(a / dt - 1e-6) * dt; tt < b - 1e-9; tt += dt) {
+          const v = recorded(tt);
+          if (v === null) continue;
+          if (v < lo) { lo = v; tLo = tt; }
+          if (v > hi) { hi = v; tHi = tt; }
+        }
+        if (lo === Infinity) continue;
+        const [first, second] = tLo <= tHi ? [lo, hi] : [hi, lo];
+        if (!started) { g.moveTo(x0 + x, yOf(first)); started = true; } else g.lineTo(x0 + x, yOf(first));
+        if (second !== first) g.lineTo(x0 + x, yOf(second));
       }
       g.stroke();
     });

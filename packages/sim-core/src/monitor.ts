@@ -3,7 +3,7 @@
  * die ANGEZEIGTEN Werte – abhängig von Sensoren, Mittelung, Messabläufen und Fehlern.
  */
 import { Lead, Physiology } from './physio';
-import { cprCompression, cprStrength, leadElectrodes, LIMB_ELECTRODES, type ArtifactInput } from './artifacts';
+import { cprCompression, cprStrength, ELECTRODES, leadElectrodes, LIMB_ELECTRODES, type ArtifactInput } from './artifacts';
 import type { TechState } from './alarms';
 
 export type PadsType = 'none' | 'corpatch' | 'paddles';
@@ -50,6 +50,30 @@ export const DEFAULT_SENSORS: Sensors = {
   spo2: true, spo2Light: false, co2: true, nibdCuff: false, temp1: false, temp2: false, cprSensor: false,
   ibp: ['none', 'none', 'none', 'none'], ibpHeightCm: [0, 0, 0, 0], ibpCalFail: false,
 };
+
+const PADS: PadsType[] = ['none', 'corpatch', 'paddles'];
+const IBP_SITES: IbpSite[] = ['none', 'art', 'cvp', 'icp'];
+/** Sensorangaben von außen (Instruktor-Befehl, Szenario): nur bekannte Schlüssel mit gültigem Typ und Wertebereich.
+ *  Ein Text statt einer Liste bei `electrodesOff` brachte sonst jede Bildschirmaktualisierung zum Absturz. */
+export function validSensorsPartial(x: unknown, cur: Sensors = DEFAULT_SENSORS): Partial<Sensors> {
+  const out: Partial<Sensors> = {};
+  if (!x || typeof x !== 'object') return out;
+  const o = x as Record<string, unknown>;
+  for (const k of Object.keys(DEFAULT_SENSORS) as (keyof Sensors)[]) {
+    if (!(k in o)) continue;
+    const v = o[k];
+    if (k === 'electrodesOff' || k === 'electrodesPoor') {
+      if (Array.isArray(v)) out[k] = [...new Set(v.filter((e): e is string => ELECTRODES.includes(e as never)))];
+    } else if (k === 'ibp') {
+      if (Array.isArray(v)) out.ibp = cur.ibp.map((c, i) => (i < v.length ? (IBP_SITES.includes(v[i] as IbpSite) ? (v[i] as IbpSite) : 'none') : c));
+    } else if (k === 'ibpHeightCm') {
+      if (Array.isArray(v)) out.ibpHeightCm = cur.ibpHeightCm.map((c, i) => (i < v.length ? (typeof v[i] === 'number' && Number.isFinite(v[i]) ? Math.max(-100, Math.min(100, v[i] as number)) : 0) : c));
+    } else if (k === 'pads') {
+      if (PADS.includes(v as PadsType)) out.pads = v as PadsType;
+    } else if (typeof v === 'boolean') (out as Record<string, unknown>)[k] = v;
+  }
+  return out;
+}
 
 export type NibdMode = 'Erw.' | 'Kind' | 'Neonat';
 export interface NibdResult { sys: number; dia: number; map: number; t: number; quality: number; clock: string }
@@ -246,7 +270,8 @@ export class Monitor {
   padsProblem(): string | null {
     return this.sensors.pads === 'none' ? 'Therapieelektr. anschl.' : this.sensors.padsContact ? null : 'Therapieelektroden lose';
   }
-  setSensors(p: Partial<Sensors>, t: number) {
+  setSensors(raw: Partial<Sensors>, t: number) {
+    const p = validSensorsPartial(raw, this.sensors);
     if (p.spo2 && !this.sensors.spo2) this.sensorSince.spo2 = t;
     if (p.co2 && !this.sensors.co2) this.sensorSince.co2 = t;
     this.sensors = { ...this.sensors, ...p, ...(p.ibp ? { ibp: [...p.ibp] } : {}), ...(p.ibpHeightCm ? { ibpHeightCm: [...p.ibpHeightCm] } : {}) };
@@ -293,8 +318,12 @@ export class Monitor {
     return leadElectrodes(lead).every((e) => e === 'N' || !s.electrodesOff.includes(e));
   }
 
-  /** II/DE auto: DE bevorzugt, sobald gültiges Signal über Therapieelektroden (GAN S. 71) */
+  /** II/DE auto: DE bevorzugt, sobald gültiges Signal über Therapieelektroden (GAN S. 71).
+   *  Bei laufender Stimulation führen die Therapieelektroden den Schrittmacherstrom: das EKG kommt dann über das
+   *  EKG-Kabel (DEMAND braucht es ohnehin, GAN S. 88) – nur dort sind Spikes und stimulierte Komplexe zu sehen
+   *  (in DE nicht darstellbar, GAN S. 85). */
   autoLead(): Lead {
+    if (this.physio.pacingActive() && this.leadAvailable('II')) return 'II';
     if (this.leadAvailable('DE')) return 'DE';
     return 'II';
   }
