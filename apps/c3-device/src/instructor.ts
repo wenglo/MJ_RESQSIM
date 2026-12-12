@@ -2,17 +2,19 @@
  * Instruktor-App (iPad, auch iPhone/Desktop): steuert die Gerätesimulation über den lokalen Relay.
  *
  * Bedienkonzept:
- *  - Schnellwahl (sofort wirksam) und Szenario-Zustände: Antippen eines Zustands lädt ihn als Entwurf.
- *  - Mitte: Vitalparameter (Drehregler, ±) – Änderungen sammeln sich als Entwurf (gelb) und gelten erst mit „Senden“
+ *  - Links (bis zum Rand) Reiter: Vitalparameter · Schnellwahl (Sofort-Tasten, Zustände als Entwurf) · Szenarien
+ *    (Liste bzw. Ablauf eines laufenden Szenarios) · EKG/HLW/Schrittmacher.
+ *  - Vitalparameter (Drehregler, ±) – Änderungen sammeln sich als Entwurf (gelb) und gelten erst mit „Senden“
  *    (mit Übergangszeit). Der Entwurf folgt denselben medizinischen Regeln wie das Gerät (normalizePatient).
  *  - Rechts: Monitor (Live-Bild), Verlauf (Ereignisse, Marker, Protokoll-PDF), Sensoren, Gerät, Ausdrucke.
  *  - Ausgeschaltetes Gerät: nichts wird gesendet; der Entwurf kann für das Einschalten vorgemerkt werden.
- * Layouts: „wide“ (iPad quer, 3 Spalten), „tall“ (iPad hoch), „phone“ (eine Ansicht zur Zeit).
+ * Layouts: „wide“ (iPad quer, Patient + Gerät nebeneinander), „tall“ (iPad hoch), „phone“ (eine Ansicht zur Zeit).
  */
 import { Physiology, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { RhythmId, Sensors } from '@resqsim/sim-core';
 import { Command, connect, Snapshot } from './control';
 import { protocolPdf } from './debrief';
+import { initDebrief } from './debriefUi';
 import {
   changeText, clampKey, DeviceFollower, MARKER_SUGGESTIONS, mergeDocs, type PrintDoc, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
   cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
@@ -70,6 +72,11 @@ let armed = false;
 let lastPower = '';
 const USER_KEY = 'resqsim.instructor.states';
 const SESSION_KEY = 'resqsim.instructor.session';
+/** Jeder Start des Instruktors beginnt im Ausgangszustand: keine Übung, kein Szenario, kein Debriefing, Reiter
+ *  „Vitalparameter“. Erhalten bleiben nur eigene Szenarien und gespeicherte Zustände. */
+for (const k of ['session', 'tab', 'run', 'prep', 'vitals', 'lastRun', 'debrief']) {
+  try { localStorage.removeItem(`resqsim.instructor.${k}`); } catch { /* privat */ }
+}
 let users = presetUserStore(localStorage.getItem(USER_KEY));
 const store = new EventStore();
 /** Gerätezeit: Ereignisse des Geräts tragen dessen Uhrzeit. Eigene Einträge (Eingriffe, Marker, Szenariouhr) in derselben
@@ -87,7 +94,7 @@ const refresh = () => {
   requestAnimationFrame(() => { if (refreshQueued) refreshNow(); });
 };
 
-/** Übung (Uhr, Verlauf, aktiver Zustand) übersteht ein Neuladen der Seite */
+/** Übung (Uhr, Verlauf, aktiver Zustand) sichern – wird beim nächsten Start verworfen (Ausgangszustand) */
 function saveSession() {
   try { localStorage.setItem(SESSION_KEY, JSON.stringify({ v: 1, clock: clock.segs, events: store.dump(), active, off: devOffset })); } catch { /* Speicher voll */ }
 }
@@ -110,6 +117,8 @@ const current = (): P => draft.current();
 let docs: PrintDoc[] = [];
 /** Zeitpunkt des neuesten angesehenen Ausdrucks (Zähler „neu“ – auch bei voller Liste richtig) */
 let docsSeenAt = 0;
+/** Ausdrucke bis zu diesem Zeitpunkt gehören zu einer abgeschlossenen Übung */
+let docsSince = 0;
 let screenUrl = '';
 let screenAt = 0;
 let linkUp = false;
@@ -128,7 +137,7 @@ const link = connect('instructor', (m) => {
   if ((msg.screen !== undefined || msg.printout) && !fromDevice(msg.dev, false)) return;
   const incoming = Array.isArray(msg.printouts) ? msg.printouts : msg.printout ? [msg.printout] : [];
   if (incoming.length) {
-    docs = mergeDocs(docs, incoming);
+    docs = mergeDocs(docs, incoming).filter((d) => d.at > docsSince);
     refresh();
   }
   if (typeof msg.screen === 'string' && (msg.screen === '' || msg.screen.startsWith('data:image/'))) { screenUrl = msg.screen; screenAt = Date.now(); refresh(); }
@@ -257,8 +266,7 @@ function confirmDo(title: string, text: string, label: string, fn: () => void) {
   openModal(title, [h('p', {}, text)], [['Abbrechen', '', () => {}], [label, 'danger', fn]]);
 }
 
-// ───────────────────────── Schnellwahl (sofort) ─────────────────────────
-const quick = h('aside', { id: 'quick' });
+// ───────────────────────── Reiter „Schnellwahl“: Sofort-Tasten und Zustände ─────────────────────────
 const quickBtns = h('div', { class: 'quickBtns' });
 const round = (label: string, sub: string, on: () => void, hot?: () => boolean, title = sub) => {
   const b = btn('', 'round', on, title);
@@ -268,16 +276,12 @@ const round = (label: string, sub: string, on: () => void, hot?: () => boolean, 
 };
 round('HLW', 'Kompression', () => now(cprToggle(powered() ? draft.base : current())), () => !!snap?.patient.cpr && online(), 'Thoraxkompressionen beginnen/beenden');
 for (const q of QUICK) round(q.label, q.sub, () => now({}, q.preset), () => active === q.preset && !selected);
-const quickHead = h('div', { class: 'colHead' }, h('span', {}, 'Schnellwahl'), h('small', {}, 'wirkt sofort'));
-// Läuft ein Szenario, steht hier sein Ablauf statt der Schnellwahl – HLW bleibt als eigene Taste erreichbar
-const runHlw = btn(h('span', {}, h('b', {}, 'HLW'), h('small', {}, 'Kompression ein/aus')), 'runHlw', () => now(cprToggle(powered() ? draft.base : current())), 'Thoraxkompressionen beginnen/beenden');
+// HLW-Taste im Ablauf eines Szenarios (Reanimation ohne Reiterwechsel)
+const runHlw = btn(h('span', {}, h('b', {}, 'HLW'), h('small', {}, 'ein/aus')), 'chip runHlw', () => now(cprToggle(powered() ? draft.base : current())), 'Thoraxkompressionen beginnen/beenden');
 refreshers.push(() => runHlw.classList.toggle('hot', !!snap?.patient.cpr && online()));
-const runBox = h('div', { class: 'runBox' }, runHlw);
-quick.append(quickHead, quickBtns, runBox);
-
-// ───────────────────────── Szenario-Zustände ─────────────────────────
-const left = h('aside', { id: 'left' });
-const editBtn = btn('Bearbeiten', 'textBtn', () => { left.classList.toggle('editing'); setText(editBtn, left.classList.contains('editing') ? 'Fertig' : 'Bearbeiten'); }, 'Eigene Zustände bearbeiten');
+const runBox = h('div', { class: 'runBox' });
+const quickPage = h('div', { class: 'page quickPage' });
+const editBtn = btn('Bearbeiten', 'textBtn', () => { quickPage.classList.toggle('editing'); setText(editBtn, quickPage.classList.contains('editing') ? 'Fertig' : 'Bearbeiten'); }, 'Eigene Zustände bearbeiten');
 const cardsEl = h('div', { class: 'cards' });
 const addBtn = btn('＋ Aktuellen Zustand speichern', 'addCard', () => {
   askText('Zustand speichern', 'Name', `Eigener Zustand ${users.length + 1}`, (name) => {
@@ -290,15 +294,14 @@ const addBtn = btn('＋ Aktuellen Zustand speichern', 'addCard', () => {
     toast(`„${name}“ gespeichert`);
   });
 });
-// Läuft ein Szenario, stehen hier seine Phasen statt der Vorlagen (umschaltbar)
-let presetsInRun = false;
-const toPhases = btn('Phasen', 'textBtn', () => { presetsInRun = false; refresh(); }, 'Phasen des laufenden Szenarios zeigen');
-const presetHead = h('div', { class: 'colHead' }, h('span', {}, 'Zustände'), toPhases, editBtn);
+quickPage.append(
+  h('div', { class: 'secHead' }, h('b', {}, 'Sofort'), h('small', {}, 'wirkt ohne Senden')),
+  quickBtns,
+  h('div', { class: 'secHead' }, h('b', {}, 'Zustände'), h('small', {}, 'antippen = Entwurf, dann Senden'), editBtn),
+  cardsEl, addBtn);
+// Phasen des laufenden Szenarios (Reiter „Szenarien“), antippen = springen
 const phaseCards = h('div', { class: 'cards phaseCards' });
-const phaseWrap = h('div', { class: 'phaseWrap' },
-  h('div', { class: 'colHead' }, h('span', {}, 'Phasen'), btn('Vorlagen', 'textBtn', () => { presetsInRun = true; refresh(); }, 'Zustandsvorlagen zeigen')),
-  phaseCards);
-left.append(phaseWrap, presetHead, cardsEl, addBtn);
+const phaseWrap = h('div', { class: 'phaseWrap' }, h('div', { class: 'secHead' }, h('b', {}, 'Phasen'), h('small', {}, 'antippen = springen')), phaseCards);
 
 function vitRow(st: P) {
   const pulse = perfused(st);
@@ -344,12 +347,6 @@ let phaseKey = '';
 const phaseEls: { id: string; el: HTMLElement; small: HTMLElement }[] = [];
 refreshers.push(() => {
   const ph = scen.phases();
-  const inRun = ph.length > 0;
-  const showPh = inRun && !presetsInRun;
-  phaseWrap.hidden = !showPh;
-  presetHead.hidden = cardsEl.hidden = addBtn.hidden = showPh;
-  toPhases.hidden = !inRun;
-  if (!inRun) presetsInRun = false;
   const key = ph.map((p) => p.id).join('|') + (scen.run?.sc.id ?? '');
   if (key !== phaseKey) {
     phaseKey = key;
@@ -380,25 +377,33 @@ refreshers.push(() => {
 const main = h('main', { id: 'main' });
 const tabBar = h('div', { class: 'tabs' });
 const MODE_NAME: Record<string, string> = { monitor: 'Monitor', aed: 'AED', manual: 'Manuell', pacer: 'Pacer' };
-/** iPad hoch: Zustände als Seitenleiste – der Knopf zeigt den aktiven Zustand (→ gewählter Entwurf) */
-const drawerName = h('b');
-const drawerBtn = btn(h('span', {}, h('i', {}, '☰'), drawerName), '', () => document.body.classList.toggle('drawer'), 'Zustände einblenden');
-drawerBtn.id = 'drawerBtn';
-tabBar.appendChild(drawerBtn);
-refreshers.push(() => {
-  setText(drawerName, selected ? `${active} → ${selected}` : active);
-  drawerName.classList.toggle('draft', !!selected);
-});
 const pages: Record<string, HTMLElement> = {};
 const tabBtns: Record<string, HTMLButtonElement> = {};
-const setTab = (t: string) => { for (const [k, p] of Object.entries(pages)) p.hidden = k !== t; for (const [k, b] of Object.entries(tabBtns)) b.classList.toggle('on', k === t); };
-for (const [id, label, short] of [['vital', 'Vitalparameter', 'Vitalwerte'], ['ext', 'EKG · HLW · Schrittmacher', 'Erweitert']] as const) {
+let tab = 'vital';
+const setTab = (t: string) => {
+  if (!pages[t]) t = 'vital';
+  tab = t;
+  for (const [k, p] of Object.entries(pages)) p.hidden = k !== t;
+  for (const [k, b] of Object.entries(tabBtns)) { b.classList.toggle('on', k === t); b.setAttribute('aria-selected', String(k === t)); }
+  main.scrollTop = 0;
+  if (document.body.dataset.layout === 'phone') showView('main');
+};
+tabBar.setAttribute('role', 'tablist');
+const tabBtn = (id: string, label: string, short: string) => {
   tabBtns[id] = btn(h('span', { class: 'long' }, label), '', () => setTab(id));
   tabBtns[id].appendChild(h('span', { class: 'short' }, short));
-  tabBar.appendChild(tabBtns[id]);
-}
-const resetBtn = btn(h('span', {}, '↺', h('span', { class: 'long' }, ' Ausgangszustand')), 'chip', () => loadPreset(PRESETS[0]), 'Ausgangszustand als Entwurf laden');
-tabBar.append(h('div', { class: 'spacer' }), resetBtn);
+  tabBtns[id].setAttribute('role', 'tab');
+  tabBtns[id].dataset.tab = id;
+  return tabBtns[id];
+};
+// links der Patient (frei steuern), rechts der Ablauf des Trainings: Szenario → Debriefing
+const resetBtn = btn('↺', 'chip resetBtn', () => loadPreset(PRESETS[0]), 'Patientenwerte: Ausgangszustand als Entwurf laden');
+tabBar.append(tabBtn('vital', 'Vitalparameter', 'Werte'), tabBtn('quick', 'Schnellwahl', 'Schnell'), tabBtn('ext', 'EKG · HLW · Schrittmacher', 'EKG'), resetBtn,
+  h('div', { class: 'spacer' }), tabBtn('scen', 'Szenarien', 'Szenario'), tabBtn('debrief', 'Debriefing', 'Debrief'));
+// laufendes Szenario: Punkt am Reiter
+const scenLive = h('i', { class: 'live' });
+const scenPhNo = h('small', { class: 'liveNo' });
+tabBtns.scen.append(scenLive, scenPhNo);
 main.appendChild(tabBar);
 
 /** halbe Breite des Reglergriffs und Fangbereich in Grad (Griff plus Toleranz für den Finger) */
@@ -590,22 +595,24 @@ function tile(cls: string, title: string, unit: string, vals: Node[], dialEl: No
     h('div', { class: 'chips foot' }, ...chips),
   );
 }
+/** Bild in der Mitte der Drehregler: feste Beispielkurve (Ausgangszustand) – ändert sich beim Verstellen nicht */
+const DIAL_ART = full({});
 const hfTile = tile('hf', 'HF', '/min', [valueEl('hr', 'val', (v) => (hasRateNow() ? String(v) : '–')), nowEl(['hr'], (b) => (hasRate(b) ? String(b.hr) : '–'))],
-  dial('hr', () => waveImage('ecg', current()), hasRateNow, undefined, () => hrRange(val('rhythm'))),
+  dial('hr', () => waveImage('ecg', DIAL_ART), hasRateNow, undefined, () => hrRange(val('rhythm'))),
   [stepper('hr', 'HF', hasRateNow)], [pulseChip, sensorChip('EKG-Kabel', 'ecg4')], rhythmBtn);
 refreshers.push(() => hfTile.classList.toggle('off', !hasRateNow()));
 
 const bpTile = tile('bp', 'Blutdruck', 'mmHg', [valueEl('sys'), valueEl('dia', 'val sub'), nowEl(['sys', 'dia'], (b) => `${b.sys}/${b.dia}`)],
-  dial('sys', () => waveImage('art', current()), () => true, 'dia'),
+  dial('sys', () => waveImage('art', DIAL_ART), () => true, 'dia'),
   [stepper('sys', 'sys'), stepper('dia', 'dia')], [sensorChip('Manschette', 'nibdCuff')]);
 const spTile = tile('sp', 'SpO₂', '%', [valueEl('spo2'), nowEl(['spo2'], (b) => String(b.spo2))],
-  dial('spo2', () => waveImage('pleth', current())),
+  dial('spo2', () => waveImage('pleth', DIAL_ART)),
   [stepper('spo2', 'SpO₂')], [sensorChip('SpO₂-Sensor', 'spo2')]);
 refreshers.push(() => { spTile.classList.toggle('off', !perfusedNow()); bpTile.classList.toggle('off', !perfusedNow()); });
 const obstrChip = btn('Obstruktion', 'chip', () => setDraft('co2Obstruction', !val('co2Obstruction')), 'Atemwegsobstruktion: Kapnogramm ohne Plateau');
 refreshers.push(() => setCls(obstrChip, `chip ${val('co2Obstruction') ? 'warn' : ''}${pending('co2Obstruction') ? ' pend' : ''}`));
 const co2Tile = tile('co2', 'etCO₂ · AF', 'mmHg · /min', [valueEl('etco2'), valueEl('rr', 'val sub'), nowEl(['etco2', 'rr'], (b) => `${b.etco2} · ${b.rr}`)],
-  dial('etco2', () => waveImage('co2', current())),
+  dial('etco2', () => waveImage('co2', DIAL_ART)),
   [stepper('etco2', 'etCO₂'), stepper('rr', 'AF')], [sensorChip('CO₂-Sensor', 'co2'), obstrChip]);
 
 function miniTile(k: NumKey, title: string, cond?: () => boolean) {
@@ -700,7 +707,9 @@ refreshers.push(() => {
   if (snap && document.activeElement !== outSel) { const v = snap.shockOutcome ? `${snap.shockOutcome.rhythm}|${snap.shockOutcome.pulse ? 1 : 0}` : ''; if (outSel.value !== v) outSel.value = v; }
 });
 pages.ext = ext;
-main.append(pages.vital, pages.ext);
+pages.quick = quickPage;
+pages.scen = h('div', { class: 'page scenPage' });
+main.append(pages.vital, pages.quick, pages.scen, pages.ext);
 
 // ───────────────────────── Rechts ─────────────────────────
 const right = h('aside', { id: 'right' });
@@ -735,17 +744,48 @@ const scen = initScenarios({
   startClock: () => { clock.reset(); clock.start(tNow()); },
   saveSession: () => saveSession(),
   setActive: (n) => { active = n; selected = null; },
-  showRun: () => { quick.scrollTop = 0; if (document.body.dataset.layout === 'phone') showView('left'); },
+  showRun: () => setTab('scen'),
+  showScenTab: () => setTab('scen'),
+  showDebrief: () => setTab('debrief'),
+  finish: () => askFinish(),
+  hlwBtn: runHlw,
   download: (b, n) => download(b, n),
   exportProtocol: () => exportProtocol(),
 });
 runBox.appendChild(scen.page);
+// unter dem Ablauf: Vitalwerte frei ändern, auch während des Szenarios (Entwurf → unten „Senden“ mit Übergangszeit)
+const runRhythmLbl = h('b');
+const runRhythm = btn(runRhythmLbl, 'rhythmBtn', () => openRhythms(), 'Rhythmus wählen');
+runRhythm.prepend(h('i', {}, '♥'));
+refreshers.push(() => { setText(runRhythmLbl, rhythmDef(val('rhythm')).label); runRhythm.classList.toggle('pend', pending('rhythm')); });
+const runMini = (k: NumKey, title: string, on?: () => boolean) => {
+  const t = miniTile(k, title);
+  if (on) refreshers.push(() => t.classList.toggle('off', !on()));
+  return t;
+};
+runBox.appendChild(h('div', { class: 'runVitals' },
+  h('div', { class: 'secHead' }, h('b', {}, 'Vitalwerte'), h('small', {}, 'frei ändern · gelb = Entwurf, unten „Senden“')),
+  // zwei Spalten, Zusammengehöriges untereinander (RR sys/dia, etCO₂/AF)
+  h('div', { class: 'rvCols' },
+    h('div', {}, h('section', { class: 'tile mini rhythmMini' }, runRhythm), runMini('hr', 'HF', hasRateNow), runMini('spo2', 'SpO₂', perfusedNow), runMini('temp1', 'Temp.')),
+    h('div', {}, runMini('sys', 'RR sys', perfusedNow), runMini('dia', 'RR dia', perfusedNow), runMini('etco2', 'etCO₂'), runMini('rr', 'AF')))));
+// Reiter „Szenarien“: läuft eines, Ablauf und Phasen – sonst die Liste
+// Reiter „Debriefing“: Gesprächsstruktur und Daten des laufenden/letzten Szenarios
+const debrief = initDebrief({ refreshers, tNow, data: () => scen.debriefData(), exportPdf: (notes) => exportProtocol(notes), finish: () => askFinish() });
+pages.debrief = debrief.page;
+main.insertBefore(pages.debrief, pages.ext);
+const runWrap = h('div', { class: 'runWrap' }, runBox, h('div', { class: 'runSide' }, phaseWrap, scen.checksPage));
+pages.scen.append(runWrap, scen.libPage);
 refreshers.push(() => {
   const on = scen.active();
   document.body.classList.toggle('running', on);
-  quickHead.hidden = quickBtns.hidden = on;
-  runBox.hidden = !on;
-  setText(navLbl.left, on ? 'Ablauf' : 'Zustände');
+  runWrap.hidden = !on;
+  scen.libPage.hidden = on;
+  const r = scen.run;
+  scenLive.classList.toggle('on', on && !r?.ended);
+  // Stand des Szenarios am Reiter: Phase oder beendet
+  setText(scenPhNo, r ? (r.ended ? '✓' : `${r.index + 1}/${r.sc.phases.length}`) : scen.stage() === 'prep' ? '◔' : '');
+  tabBtns.scen.title = r ? `${r.sc.name}: ${r.ended ? 'beendet' : `Phase ${r.index + 1} – ${r.phase.name}`}` : scen.stage() === 'prep' ? `${scen.prepared()?.name ?? ''}: vorbereitet` : 'Szenarien';
 });
 
 /** Liste mit stabilen Schlüsseln aktualisieren, ohne die Scrollposition zu verlieren */
@@ -849,7 +889,7 @@ refreshers.push(() => {
       h('i', {}, LEVEL_ICON[e.level] ?? '•'), h('span', {}, e.text));
   }, feedCache);
 });
-function exportProtocol() {
+function exportProtocol(notes?: { title: string; lines: string[] }[]) {
   const at = new Date();
   const lines = [
     `Szenariozeit: ${hms(clock.elapsed(tNow()))}${clock.running ? ' (läuft)' : ''} · Zustand zuletzt: ${active}`,
@@ -857,7 +897,7 @@ function exportProtocol() {
   ];
   const sum = scen.summary();
   if (sum) lines.unshift(`Szenario: ${sum.title} · erwartete Maßnahmen erledigt: ${sum.score[0]}/${sum.score[1]}`);
-  download(protocolPdf(protocolRows(store, clock), { title: 'Übungsprotokoll', at, lines, ...(sum ? { summary: sum.lines } : {}) }), `uebungsprotokoll-${stamp(at)}.pdf`);
+  download(protocolPdf(protocolRows(store, clock), { title: 'Übungsprotokoll', at, lines, ...(sum ? { summary: sum.lines } : {}), ...(notes?.length ? { notes } : {}) }), `uebungsprotokoll-${stamp(at)}.pdf`);
 }
 const stamp = (t: Date) => `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}-${t.toTimeString().slice(0, 8).replace(/:/g, '')}`;
 function download(blob: Blob, name: string) {
@@ -1039,11 +1079,36 @@ function newExercise() {
   clock.reset(); store.clear(tNow()); saveSession();
   refresh();
 }
-gEx.appendChild(btn('Neue Übung beginnen …', 'mbtn danger wide', () => confirmDo('Neue Übung', `Patient, Sensoren, Module, Funknetz und Schockreaktion in den Ausgangszustand setzen; Szenariouhr und Verlauf leeren${scen.running() ? '; das laufende Szenario wird beendet' : ''}. Das Gerät selbst (Ein/Aus, Einsätze) bleibt unverändert.`, 'Zurücksetzen', () => {
+gEx.appendChild(btn('Übung abschließen …', 'mbtn danger wide', () => askFinish()));
+/** Übung abschließen: Szenario, Debriefing und alles andere in den Ausgangszustand – wie beim ersten Start */
+function askFinish() {
+  confirmDo('Übung abschließen?', `Szenario${scen.stage() === 'run' ? ' (läuft noch)' : ''}, Debriefing mit Notizen, Patient, Sensoren, Module, Szenariouhr, Verlauf und Ausdrucke werden zurückgesetzt – wie beim ersten Start. Das Gerät selbst (Ein/Aus, Einsätze) bleibt. Eigene Szenarien und gespeicherte Zustände bleiben erhalten. Protokoll vorher sichern (Debriefing → Protokoll).`, 'Abschließen', () => setTimeout(finishAll, 0));
+}
+function finishAll() {
+  scen.reset();
+  debrief.reset();
   newExercise();
-  scen.close();
-  toast('Neue Übung: Ausgangszustand');
-})));
+  // Zeitstempel der Ausdrucke stammen vom Gerät (eigene Uhr): Grenze = neuester bekannter Ausdruck
+  docsSince = Math.max(docsSince, ...docs.map((d) => d.at));
+  docs = [];
+  docsSeenAt = 0;
+  setRTab('mon');
+  toast('Übung abgeschlossen · Ausgangszustand');
+  openStart();
+}
+/** Beginn jeder Übung: Szenariotraining oder frei steuern */
+function openStart() {
+  const choice = (title: string, sub: string, cls: string, fn: () => void) => {
+    const b = btn(h('span', {}, h('b', {}, title), h('small', {}, sub)), `mbtn startChoice ${cls}`, () => { closeModal(); fn(); });
+    return b;
+  };
+  openModal('Übung beginnen', [
+    h('div', { class: 'startChoices' },
+      choice('Szenariotraining', 'Vorbereitetes Szenario wählen → Briefing → Szenario → Debriefing', 'primary', () => { setTab('scen'); scen.openLibrary(); }),
+      choice('Frei steuern', 'Patient ohne Szenario selbst steuern → Debriefing', '', () => setTab('vital'))),
+    h('p', { class: 'hint' }, 'Am Ende: Debriefing → „Abschließen“ setzt alles zurück und führt hierher.'),
+  ], [], 'startBox');
+}
 rPages.dev = devp;
 
 // Ausdrucke: jeder abgerissene Ausdruck des Geräts als Dokument (ansehen, herunterladen)
@@ -1081,18 +1146,6 @@ clockBtn.addEventListener('pointerdown', () => {
 });
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) clockBtn.addEventListener(ev, () => clearTimeout(clockHold));
 clockBtn.addEventListener('click', () => { if (clockHeld) { clockHeld = false; return; } clock.toggle(tNow()); saveSession(); refresh(); });
-/** Szenariotraining: ohne laufendes Szenario Bibliothek, sonst aktuelle Phase (antippen: Ablauf) */
-const scenSmall = h('small');
-const scenIcon = h('i', {}, '▶');
-const scenName = h('span', { class: 'nm' });
-const scenNo = h('span', { class: 'no' });
-const scenBig = h('b', {}, scenIcon, scenName, scenNo);
-const scenBtn = h('button', { class: 'scenBtn btn', type: 'button', id: 'scenBtn' }, scenSmall, scenBig) as HTMLButtonElement;
-scenBtn.addEventListener('click', () => {
-  if (scen.active()) { quick.scrollTop = 0; if (document.body.dataset.layout === 'phone') showView('left'); }
-  else if (scen.stage() === 'prep') scen.openPrep();
-  else scen.openLibrary();
-});
 /** Gerät: Verbindung, Ein/Aus, Betriebsart und oberster Alarm */
 const devDot = h('i', { class: 'pwr' });
 const devLbl = h('span');
@@ -1136,21 +1189,13 @@ const sendBar = h('div', { class: 'bar' });
 const sendIcon = h('i', {}, '➤');
 const sendLbl = h('span', {}, 'Senden');
 sendBtn.append(sendIcon, sendLbl, sendBadge, sendBar);
-bottom.append(clockBtn, scenBtn, alarmBox, markerBtn, trans, discard, sendBtn);
+bottom.append(clockBtn, alarmBox, markerBtn, trans, discard, sendBtn);
 refreshers.push(() => {
   setText(clockB, hms(clock.elapsed(tNow())));
   setText(clockLbl, clock.running ? 'Szenariozeit ■' : 'Szenariozeit ▶');
   clockBtn.classList.toggle('running', clock.running);
   const d = snap?.display;
   const ok0 = online();
-  const sp = scen.pill();
-  const stg = scen.stage();
-  setText(scenSmall, stg === 'prep' ? 'Szenario · Briefing' : sp ? `Szenario · Phase ${scen.run ? `${scen.run.index + 1}/${scen.run.sc.phases.length}` : ''}` : 'Szenariotraining');
-  setText(scenIcon, stg === 'prep' ? '◔' : sp ? (scen.run?.ended ? '✓' : '●') : '▶');
-  setText(scenName, stg === 'prep' ? scen.prepared()?.name ?? '' : sp ? (scen.run?.ended ? 'beendet · Auswertung' : scen.run?.phase.name ?? sp) : 'Szenarien');
-  setText(scenNo, sp && scen.run && !scen.run.ended ? `${scen.run.index + 1}/${scen.run.sc.phases.length}` : '');
-  scenBtn.classList.toggle('run', !!sp);
-  scenBtn.title = sp ? `${sp} – Ablauf anzeigen` : 'Szenariotraining: Szenarien wählen, starten, bearbeiten';
   setCls(devDot, `pwr ${!d || !ok0 ? (linkUp ? 'none' : 'bad') : d.power}`);
   setText(devLbl, !ok0 ? (!linkUp ? 'kein Server' : deviceSeen ? 'Gerät nicht erreichbar' : 'warte auf Gerät …') : d!.power === 'off' ? 'Gerät aus' : d!.power === 'booting' ? 'Gerät startet …' : `Gerät · ${MODE_NAME[d!.mode] ?? d!.mode}`);
   setText(alarmB, ok0 && d?.alarm ? d.alarm : ok0 && d?.power === 'on' ? 'kein Alarm' : '–');
@@ -1208,11 +1253,11 @@ function openDoc(d: PrintDoc) {
 const nav = h('nav', { id: 'nav' });
 const navBtns: Record<string, HTMLButtonElement> = {};
 const navLbl: Record<string, HTMLElement> = {};
-function showView(v: 'left' | 'main' | 'right') {
+function showView(v: 'main' | 'right') {
   document.body.dataset.view = v;
   for (const [k, b] of Object.entries(navBtns)) b.classList.toggle('on', k === v);
 }
-for (const [id, label] of [['left', 'Zustände'], ['main', 'Patient'], ['right', 'Gerät']] as const) {
+for (const [id, label] of [['main', 'Patient'], ['right', 'Gerät']] as const) {
   navLbl[id] = h('span', {}, label);
   navBtns[id] = btn(navLbl[id], '', () => showView(id));
   nav.appendChild(navBtns[id]);
@@ -1225,25 +1270,20 @@ navBtns.right.prepend(navDot);
 refreshers.push(() => setCls(navDot, `pwr ${online() && snap ? snap.display.power : linkUp ? 'none' : 'bad'}`));
 refreshers.push(() => { const n = draft.count(); setText(navBadge, n ? String(n) : ''); navBadge.style.display = n ? '' : 'none'; });
 /**
- * Layout nach Fenstergröße: wide = 3 Spalten (iPad quer ab 1000 px), tall = iPad hoch (Vitalwerte oben, Gerät unten,
- * Zustände als Seitenleiste), phone = eine Ansicht zur Zeit. Erzwingen: ?layout=wide|tall|phone
+ * Layout nach Fenstergröße: wide = Patient links bis zum Rand, Gerät rechts (iPad quer ab 1000 px), tall = iPad hoch
+ * (Patient oben, Gerät unten), phone = eine Ansicht zur Zeit. Erzwingen: ?layout=wide|tall|phone
  */
 const layoutParam = new URLSearchParams(location.search).get('layout');
 function applyLayout() {
   const w = innerWidth, hh = innerHeight;
   const l = layoutParam === 'wide' || layoutParam === 'tall' || layoutParam === 'phone' ? layoutParam
     : w >= 1000 && hh >= 560 ? 'wide' : w >= 700 && hh >= 700 ? 'tall' : 'phone';
-  if (document.body.dataset.layout !== l) { document.body.dataset.layout = l; document.body.classList.remove('drawer'); }
+  if (document.body.dataset.layout !== l) document.body.dataset.layout = l;
 }
 addEventListener('resize', applyLayout);
 applyLayout();
-/** nach Auswahl eines Zustands: Seitenleiste schließen bzw. auf dem iPhone den Entwurf zeigen */
-function afterPick() {
-  document.body.classList.remove('drawer');
-  if (document.body.dataset.layout === 'phone') showView('main');
-}
-const scrim = h('div', { id: 'scrim' });
-scrim.addEventListener('click', () => document.body.classList.remove('drawer'));
+/** nach Auswahl eines Zustands: der Entwurf steht in der Fußleiste (Senden/Verwerfen); Reiter bleibt */
+function afterPick() { /* bewusst nichts: kein unerwarteter Ansichtswechsel */ }
 showView('main');
 
 /** Bildschirm während der Übung nicht abdunkeln (Screen Wake Lock, iOS ab 16.4) */
@@ -1263,15 +1303,17 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // iPadOS: Zoom-Gesten auf der Steueroberfläche unterbinden (Pinch verstellt sonst die Ansicht)
 for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 
-document.body.append(nav, quick, left, main, right, bottom, toastEl, modal, scrim);
+document.body.append(nav, main, right, bottom, toastEl, modal);
 setTab('vital');
 setRTab('mon');
 buildCards();
 refreshNow();
+// jeder Start: Szenariotraining oder frei steuern (?start=frei: direkt frei steuern)
+if (new URLSearchParams(location.search).get('start') !== 'frei') openStart();
 setInterval(refresh, 500);
 
 // für automatisierte Tests
 (window as unknown as { __instr: unknown }).__instr = {
   draft, store, clock, get snap() { return snap; }, get armed() { return armed; }, get active() { return active; }, get selected() { return selected; },
-  online, powered, commit, setDraft, loadPreset: (n: string) => loadPreset(preset(n)), setRTab, setTab, refreshNow, scen, tNow,
+  online, powered, commit, setDraft, loadPreset: (n: string) => loadPreset(preset(n)), setRTab, setTab, get tab() { return tab; }, debrief, refreshNow, scen, tNow,
 };

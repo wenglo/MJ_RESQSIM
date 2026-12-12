@@ -3,7 +3,7 @@ export default async ({ page, sleep }) => {
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
   const d1 = await page('/', { w: 900, h: 700 });
   await sleep(1500);
-  const ins = await page('/instructor.html', { w: 1180, h: 820, touch: true });
+  const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await sleep(1500);
   const d2 = await page('/', { w: 900, h: 700 });
   const on = (d) => d.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);

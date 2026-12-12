@@ -1,7 +1,7 @@
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
-  const ins = await page('/instructor.html', { w: 1180, h: 820 });
+  const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820 });
   await sleep(1500);
   const key = async (k, code = k) => { await ins.s('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, ...(k === 'Enter' ? { text: '\r' } : {}), windowsVirtualKeyCode: { ArrowUp: 38, ArrowDown: 40, PageUp: 33, End: 35, Escape: 27, Enter: 13, ' ': 32 }[k] ?? 0 }); await ins.s('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code }); await sleep(120); };
   // Regler: Wert und Tastatur
@@ -26,6 +26,7 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return document.querySelector('#modal').hidden`), 'Escape schließt');
   ok(await ins.eval(`return document.activeElement?.id`) === 'markerBtn', 'Fokus zurück auf Marker');
   // Karte per Tastatur
+  await ins.eval(`__instr.setTab('quick')`); await sleep(250);
   await ins.eval(`[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Hypoxie')).focus()`);
   await key('Enter'); await sleep(300);
   ok(await ins.eval(`return document.querySelector('.tile.sp .val').textContent`) === '82', 'Karte „Hypoxie“ per Enter geladen');

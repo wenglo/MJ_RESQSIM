@@ -1,0 +1,98 @@
+/**
+ * Debriefing: Daten aus einem Szenariodurchlauf (Phasen, Maßnahmen, Ereignisse, Vitalverlauf), Kennzahlen,
+ * Zeitachse, Notizen aus dem Speicher und Szenarienskript.
+ */
+import { describe, expect, it } from 'vitest';
+import type { FeedItem } from '../src/instructorModel';
+import {
+  debriefTargetMs, facts, fromExercise, fromRun, loadNotes, noFlowMs, openChecks, STEPS, timeBelow, timeline, type VitalSample,
+} from '../src/debriefModel';
+import { BUILTIN, importScenarios, exportScenarios, ScenarioRun, sanitizeScenario } from '../src/scenarioModel';
+
+const T0 = 1_000_000;
+const ev = (at: number, level: FeedItem['level'], text: string, type = 'x', k?: string): FeedItem => ({ key: `${at}${text}`, at: T0 + at, level, text, type, ...(k ? { k } : {}) } as FeedItem);
+const vs = (t: number, o: Partial<VitalSample> = {}): VitalSample => ({ t: T0 + t, hr: 120, sys: 130, dia: 80, spo2: 92, etco2: 35, rr: 20, pulse: true, cpr: false, rhythm: 'ST', ...o });
+
+describe('Debriefing-Daten aus einem Szenario', () => {
+  const sc = BUILTIN.find((s) => s.id === 'b-asthma')!;
+  it('Apfelbaum ist mitgeliefert, mit Skript und CRM-Lernzielen', () => {
+    expect(sc).toBeTruthy();
+    expect(sc.goalsCrm).toContain('Fixierungsfehler vermeiden');
+    expect(sc.script?.codeword).toMatch(/Biene/);
+    expect(sc.script?.saverLife).toBeTruthy();
+    expect(sc.phases[0].p).toMatchObject({ hr: 120, spo2: 90, rr: 29, co2Obstruction: true });
+  });
+  it('Phasen, Maßnahmen, Ereignisse und Kennzahlen', () => {
+    const run = new ScenarioRun(sc, T0);
+    run.toggle(0, T0 + 20_000);
+    run.goto('p3', T0 + 60_000, 'Verschlechterung');
+    run.goto('p2', T0 + 120_000, 'Therapie wirkt (mit Notarzt)');
+    run.goto('end', T0 + 180_000, 'Szenario beenden');
+    const events = [ev(-60_000, 'therapy', 'vor dem Szenario'), ev(30_000, 'therapy', 'NIBD-Messung', 'nibd.start'), ev(40_000, 'alarm', 'Alarm: SpO2 < 90 %'),
+      ev(50_000, 'marker', 'Marker 1'), ev(70_000, 'therapy', 'Ereignis: Salbutamol', 'device.event', 'Medikament'), ev(61_000, 'instr', 'Übergang gesendet')];
+    const vitals = [0, 30, 60, 90, 120, 150, 180].map((s) => vs(s * 1000, { spo2: s === 0 ? 90 : s < 120 ? 85 + (s === 90 ? 1 : 0) : 95 }));
+    const d = fromRun(run, events, vitals, T0 + 999_000);
+    expect(d.phases.map((p) => p.no)).toEqual([1, 3, 2]);
+    expect(d.endedAt).toBe(T0 + 180_000);
+    expect(d.events.some((e) => e.text === 'vor dem Szenario')).toBe(false);
+    expect(d.checks.filter((c) => c.at !== null)).toHaveLength(1);
+    expect(openChecks(d).length).toBe(d.checks.length - 1);
+    const f = Object.fromEntries(facts(d, T0 + 999_000).map((x) => [x.label, x]));
+    expect(f.Dauer.value).toBe('3:00');
+    expect(f.NIBD.value).toBe('1×');
+    expect(f['Ereignis-Taste'].hint).toBe('Medikament');
+    expect(f['SpO₂ min.'].value).toBe('85 %');
+    expect(f['SpO₂ min.'].hint).toBe('unter 90 %: 1:30');
+    expect(f.Marker.value).toBe('1');
+    const tl = timeline(d);
+    expect(tl[0]).toMatchObject({ kind: 'phase', rel: '0:00' });
+    expect(tl.find((m) => m.text.startsWith('Phase 3'))?.text).toBe('Phase 3: Verschlechterung (Erschöpfung)');
+    expect(tl.some((m) => m.kind === 'instr')).toBe(false);
+    expect(timeline(d, { instr: true }).some((m) => m.text === 'Übergang gesendet')).toBe(true);
+    // Richtwert mindestens 10 min, sonst doppelte Szenariodauer
+    expect(debriefTargetMs(d, 0)).toBe(10 * 60_000);
+  });
+  it('Zeit ohne Puls und No-Flow', () => {
+    const v = [vs(0, { pulse: false }), vs(10_000, { pulse: false, cpr: true }), vs(40_000, { pulse: false, cpr: true }), vs(70_000, { pulse: true }), vs(80_000)];
+    expect(timeBelow(v, (s) => !s.pulse)).toBe(70_000);
+    expect(noFlowMs(v)).toBe(10_000);
+    // große Lücken (Gerät getrennt) zählen höchstens 30 s
+    expect(timeBelow([vs(0, { pulse: false }), vs(600_000)], (s) => !s.pulse)).toBe(30_000);
+  });
+  it('freie Übung ohne Ereignisse liefert nichts', () => {
+    expect(fromExercise([], null, T0)).toBeNull();
+    expect(fromExercise([ev(5, 'therapy', 'Schock')], null, T0)?.title).toBe('Freie Übung');
+  });
+});
+
+describe('Debriefing-Notizen', () => {
+  it('nur zum passenden Durchlauf, geprüft und begrenzt', () => {
+    const raw = JSON.stringify({ key: 'a|1', ticks: { 'catch:thanks': true, bad: 'x' }, text: { home: 'x'.repeat(5000), n: 3 }, clockAt: 'x', clockAcc: -5 });
+    const n = loadNotes(raw, 'a|1');
+    expect(n.ticks).toEqual({ 'catch:thanks': true });
+    expect(n.text.home).toHaveLength(4000);
+    expect(n.text.n).toBeUndefined();
+    expect(n.clockAt).toBeNull();
+    expect(n.clockAcc).toBe(0);
+    expect(loadNotes(raw, 'b|2').ticks).toEqual({});
+    expect(loadNotes('{kaputt', 'a|1').key).toBe('a|1');
+  });
+  it('Gesprächsstruktur: fünf Schritte in fester Reihenfolge', () => {
+    expect(STEPS.map((s) => s.id)).toEqual(['catch', 'problem', 'analysis', 'open', 'home']);
+  });
+});
+
+describe('Szenarienskript', () => {
+  it('übersteht Export/Import, Fremdes wird verworfen', () => {
+    const sc = BUILTIN.find((s) => s.id === 'b-asthma')!;
+    const back = importScenarios(exportScenarios([sc]))[0];
+    expect(back.script).toEqual(sc.script);
+    expect(back.goalsCrm).toEqual(sc.goalsCrm);
+    const x = sanitizeScenario({ ...sc, goalsCrm: ['', 5], script: { codeword: 7, evil: 'x', plenum: '' } });
+    expect(x?.goalsCrm).toBeUndefined();
+    expect(x?.script).toBeUndefined();
+    const y = sanitizeScenario({ ...sc, script: { codeword: 'Biene', evil: 'x' } });
+    expect(y?.script?.codeword).toBe('Biene');
+    expect((y?.script as unknown as Record<string, unknown>).evil).toBeUndefined();
+  });
+});

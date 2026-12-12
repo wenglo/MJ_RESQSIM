@@ -44,7 +44,7 @@ export function protocolPages(rows: ProtocolRow[], meta: ProtocolMeta): PdfPage[
     y = yy + 3;
     if (table) { tableHead(); y = Math.max(TOP, y); }
   };
-  head(true, !meta.summary?.length);
+  head(true, !meta.summary?.length && !meta.notes?.length);
   if (meta.summary?.length) {
     y += 2;
     page!.texts.push({ x: 15, y, size: 11, s: meta.summaryTitle ?? 'Szenario-Auswertung', bold: true });
@@ -57,6 +57,27 @@ export function protocolPages(rows: ProtocolRow[], meta: ProtocolMeta): PdfPage[
       y += lines.length * LH + (item ? 0.4 : 1.6);
     }
     y += 6;
+  }
+  // Notizen aus dem Debriefing (Abschnitt je Schritt)
+  if (meta.notes?.length) {
+    if (y + 16 > BOTTOM) head(false, false);
+    page!.texts.push({ x: 15, y, size: 11, s: 'Debriefing', bold: true });
+    y += 6;
+    for (const n of meta.notes) {
+      if (y + 2 * LH > BOTTOM) head(false, false);
+      page!.texts.push({ x: 15, y, size: 9, s: n.title, bold: true });
+      y += LH + 0.4;
+      for (const l of n.lines) {
+        const lines = wrap(l, 100);
+        if (y + lines.length * LH > BOTTOM) head(false, false);
+        lines.forEach((w, i) => page!.texts.push({ x: 21, y: y + i * LH, size: 9, s: w }));
+        y += lines.length * LH + 0.4;
+      }
+      y += 1.6;
+    }
+    y += 4;
+  }
+  if (meta.summary?.length || meta.notes?.length) {
     if (y + 20 > BOTTOM) head(false, false);
     page!.texts.push({ x: 15, y, size: 11, s: 'Verlauf', bold: true });
     y += 7;
@@ -76,7 +97,7 @@ export function protocolPages(rows: ProtocolRow[], meta: ProtocolMeta): PdfPage[
   pages.forEach((p, i) => p.texts.push({ x: 195, y: 290, size: 8, s: `Seite ${i + 1}/${pages.length}`, align: 'right' }));
   return pages;
 }
-export interface ProtocolMeta { title: string; at: Date; lines?: string[]; summary?: string[]; summaryTitle?: string }
+export interface ProtocolMeta { title: string; at: Date; lines?: string[]; summary?: string[]; summaryTitle?: string; notes?: { title: string; lines: string[] }[] }
 
 export function protocolPdf(rows: ProtocolRow[], meta: ProtocolMeta): Blob {
   return new Blob([buildPdf([], protocolPages(rows, meta), { title: meta.title, at: meta.at })], { type: 'application/pdf' });

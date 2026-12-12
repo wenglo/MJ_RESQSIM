@@ -1,7 +1,7 @@
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
-  const ins = await page('/instructor.html', { w: 1180, h: 820, touch: true });
+  const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await sleep(1500);
   await ins.eval(`localStorage.clear()`);
   await ins.tap('#markerBtn'); await sleep(300);

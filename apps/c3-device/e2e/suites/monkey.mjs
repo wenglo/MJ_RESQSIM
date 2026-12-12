@@ -4,7 +4,7 @@ const SEED = Number(process.env.SEED || 7);
 const DUR = Number(process.env.DUR || 90) * 1000;
 export default async ({ page, sleep, errors }) => {
   const dev = await page('/', { w: 1180, h: 820 });
-  const ins = await page('/instructor.html', { w: 1180, h: 820, touch: true });
+  const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);
   await sleep(7500);
   // Gerät: Zufallseingaben im Seitenkontext (deterministischer Zufall)

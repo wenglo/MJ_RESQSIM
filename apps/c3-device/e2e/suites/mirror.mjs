@@ -3,7 +3,7 @@ export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
   const dev = await page('/', { w: 1180, h: 820 });
-  const ins = await page('/instructor.html', { w: 1180, h: 820, touch: true });
+  const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await ins.eval(`localStorage.clear(); location.reload()`); await sleep(1500);
   await dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);
   await sleep(8000);

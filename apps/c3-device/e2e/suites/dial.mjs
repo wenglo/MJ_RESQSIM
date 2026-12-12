@@ -3,7 +3,7 @@
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
-  const ins = await page('/instructor.html', { w: 1180, h: 820, touch: true });
+  const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await ins.eval(`localStorage.clear(); location.reload()`); await sleep(2000);
   const hr = () => ins.eval(`return Number(document.querySelector('.tile.hf .dial').getAttribute('aria-valuenow'))`);
   const drafts = () => ins.eval(`return __instr.draft.count()`);
@@ -22,6 +22,8 @@ export default async ({ page, sleep }) => {
   const rect = (sel) => ins.eval(`const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [b.left, b.top, b.width].map(Math.round)`);
   const r0 = await rect(D), rb0 = await rect('.tile.bp .dial');
   const v0 = await hr();
+  const imgs = () => ins.eval(`return [...document.querySelectorAll('.tile .dial image')].map(i => i.getAttribute('href')).join('|')`);
+  const img0 = await imgs();
   const [kx, ky] = await knobXY(D);
   const sw = await ins.eval(`return Number(document.querySelector('${D} .knob').getAttribute('stroke-width'))`);
   ok(sw >= 30, `Griff dick genug: ${sw} (200er-Raster)`);
@@ -38,6 +40,7 @@ export default async ({ page, sleep }) => {
   await touch(pts);
   const expect = v0 + (30 / 270) * (spec[1] - spec[0]);
   const v1 = await hr();
+  ok(await imgs() === img0, 'Kurvenbilder in den Reglern bleiben beim Verstellen gleich');
   ok(Math.abs(v1 - expect) <= 2, `Ziehen am Griff um 30°: HF ${v0} → ${v1} (erwartet ≈ ${Math.round(expect)}, ohne Sprung um die Greifposition)`);
   // Entwurf offen („Gerät: 72“ erscheint im Kopf): Regler darf dabei nicht verrutschen oder schrumpfen
   const r1 = await rect(D);

@@ -65,6 +65,9 @@ async function main() {
   });
   const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; pend.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
 
+  // Keine Dateien im Downloads-Ordner: Tests tippen auf „Protokoll (PDF)“, „Exportieren“ usw. – den Inhalt prüfen sie
+  // über den Blob, die Datei selbst verwirft der Browser
+  await send('Browser.setDownloadBehavior', { behavior: 'deny' });
   const errors = [];
   /** Neue Seite; url relativ zu BASE oder absolut (z. B. file://…). */
   async function page(url, { w = 1180, h = 820, touch = false, dpr = 1 } = {}) {

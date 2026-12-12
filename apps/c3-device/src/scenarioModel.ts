@@ -60,6 +60,29 @@ export interface Phase {
   checks: Check[];
   next: Trigger[];
 }
+/** Szenarienskript für das Instruktorenteam (in Anlehnung an gängige Vorlagen für Simulationsteamtrainings) */
+export interface Script {
+  /** Fallbriefing für das Plenum: worum es geht, Beobachtungsauftrag (kann mehr verraten als das Briefing der Hot-Seats) */
+  plenum: string;
+  /** Rollenspieler: Aufenthaltsort, Verhalten, Text */
+  roleplay: string;
+  /** Codewort, mit dem der Instruktor die Rolle steuert (z. B. Zusatzinformation freigeben) */
+  codeword: string;
+  /** Antworten des Patienten auf Nachfrage (Anamnese) */
+  patient: string;
+  /** Requisiten, Raum, Vorbereitung des Simulators */
+  props: string;
+  /** Szenario-Saver: Wendung, wenn das Szenario zu leicht läuft */
+  saverScenario: string;
+  /** Life-Saver: Hilfe zu einem positiven Abschluss, wenn das Szenario zu schwer ist */
+  saverLife: string;
+  /** Besetzung: aktive Teilnehmer, Rollenspieler, Instruktoren */
+  crew: string;
+}
+export const SCRIPT_FIELDS: [keyof Script, string, number][] = [
+  ['crew', 'Besetzung', 200], ['plenum', 'Fallbriefing für das Plenum', 4000], ['roleplay', 'Rollenspieler', 4000], ['codeword', 'Codewort', 200],
+  ['patient', 'Patient auf Nachfrage', 4000], ['props', 'Requisiten und Vorbereitung', 4000], ['saverScenario', 'Szenario-Saver (zu leicht)', 2000], ['saverLife', 'Life-Saver (zu schwer)', 2000],
+];
 /** Einsatzmeldung als Alarmkarte (Meldebild steht in `Scenario.briefing`) */
 export interface Dispatch {
   /** Einsatzstichwort, z. B. „Brustschmerz, kaltschweißig“ */
@@ -84,7 +107,12 @@ export interface Scenario {
   team?: string;
   /** Hintergrund für den Instruktor (Anamnese, Verlauf, Lösung) */
   info: string;
+  /** medizinische Lernziele */
   goals: string[];
+  /** Lernziele zu CRM und Human Factors */
+  goalsCrm?: string[];
+  /** Szenarienskript: Plenum, Rollenspiel, Patientenantworten, Requisiten, Rettungsanker, Besetzung */
+  script?: Script;
   /** Sensoren zu Beginn nicht angelegt (das Team legt sie an, der Instruktor schaltet sie zu) */
   sensorsOff: boolean;
   phases: Phase[];
@@ -368,9 +396,17 @@ export function sanitizeScenario(x: unknown): Scenario | null {
     ...(str(o.team) ? { team: str(o.team) } : {}),
     info: str(o.info),
     goals: (Array.isArray(o.goals) ? o.goals : []).map((g) => str(g, 200)).filter(Boolean).slice(0, 20),
+    ...(Array.isArray(o.goalsCrm) && o.goalsCrm.some((g) => str(g, 200)) ? { goalsCrm: o.goalsCrm.map((g) => str(g, 200)).filter(Boolean).slice(0, 20) } : {}),
+    ...sanitizeScript(o.script),
     sensorsOff: o.sensorsOff !== false,
     phases,
   };
+}
+function sanitizeScript(x: unknown): { script?: Script } {
+  const d = x as Partial<Script> | null;
+  if (!d || typeof d !== 'object') return {};
+  const out = Object.fromEntries(SCRIPT_FIELDS.map(([k, , max]) => [k, str(d[k], max)])) as unknown as Script;
+  return Object.values(out).some(Boolean) ? { script: out } : {};
 }
 function sanitizeDispatch(x: unknown): { dispatch?: Dispatch } {
   const d = x as Partial<Dispatch> | null;
@@ -633,6 +669,46 @@ export const BUILTIN: Scenario[] = [
         note: 'Etwas wacher, Puls kräftiger.',
         checks: [c('NIBD-Ziel sys 80–90 mmHg', 'nibd'), c('Übergabe: Schockraum angemeldet')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
+      },
+    ],
+  },
+  {
+    v: 1, id: 'b-asthma', builtin: true, category: 'Atmung & Kreislauf', sensorsOff: true,
+    name: 'Apfelbaum: Asthmaanfall im Garten',
+    dispatch: { keyword: 'B1 – allergische Reaktion', location: 'Einfamilienhaus, Garten – Obstgartenweg 7', patient: 'weiblich, 24 Jahre', units: 'RTW (1 NFS, 2 RS)' },
+    briefing: 'Sonntag, 14:54. Junge Frau sitzt im Garten unter einem Apfelbaum und ringt nach Luft. Um den Baum fliegen Bienen.',
+    team: 'Sie sind ein RTW-Team (1 Notfallsanitäter:in, 2 Rettungssanitäter:innen) mit corpuls3, Notfallrucksack mit Sauerstoff und Ampullarium. Warmer Sommertag. Legen Sie die Rollen vor dem Eintreffen fest.',
+    info: 'Akuter schwerer Asthmaanfall bei bekanntem Asthma bronchiale, ausgelöst durch Aufregung (Ende eines Buches). Keine Allergie, kein Stich: Die Bienen sind eine falsche Fährte (Fixierungsfehler auf Anaphylaxie). Leitbefunde: verlängertes Exspirium, exspiratorischer Stridor/Giemen, Tachypnoe, Tachykardie, SpO₂ 90 %, Kapnografie mit „Haifischflosse“. Keine Urtikaria, kein Angioödem, Kreislauf stabil. Therapie: Oberkörper hoch/Kutschersitz, beruhigen, O₂ nach Ziel-SpO₂ 93–95 %, inhalatives β₂-Sympathomimetikum (Salbutamol) nach Kompetenz/SOP, Notarzt nachfordern (schwerer Anfall); Kortikosteroid und ggf. Ipratropium oder Magnesium durch den Arzt. Steigendes etCO₂ bei Erschöpfung ist ein Alarmzeichen.',
+    goals: ['Inspiratorischen und exspiratorischen Stridor unterscheiden', 'Asthmaanfall erkennen – keine allergische Reaktion', 'Atemgeräusche wahrnehmen (Auskultation)'],
+    goalsCrm: ['Fixierungsfehler vermeiden', 'Merkhilfen nutzen (ABCDE, SAMPLER)', 'Teamarbeit'],
+    script: {
+      crew: '1 NFS, 2 RS (Hot-Seats), 1 Rollenspielerin; Instruktorenteam: 2',
+      plenum: 'Es geht um einen möglichen Fixierungsfehler auf eine allergische Reaktion. Exspiratorischer Stridor und das bekannte Asthma bronchiale sollen das Team zur richtigen Arbeitshypothese führen. Die Bienen sind nicht relevant – es gab keinen Stich; die Aufregung über das Buchende hat den Anfall ausgelöst.',
+      roleplay: 'Sitzt auf einer Decke unter dem Apfelbaum, Buch daneben. Ringt nach Luft, panisch, spricht nur in kurzen Satzteilen, verlängerte Ausatmung, exspiratorischer Stridor.',
+      codeword: '„Biene“: gibt zusätzlich eine bekannte Bienenallergie an (Szenario-Saver).',
+      patient: 'Durch Atemnot unterbrochen: hat gelesen, das Ende hat sie sehr aufgeregt. Auf Nachfrage: Asthma bronchiale bekannt, das Spray ist im Haus. Weiß nicht, ob eine Biene im Spiel war, hat keinen Stich bemerkt.',
+      props: 'Decke, Buch, Lautsprecher mit Bienengeräuschen. Notfallrucksack mit O₂, Ampullarium, Monitor. Simulator auf der Decke sitzend, Buch daneben.',
+      saverScenario: 'Codewort „Biene“: bekannte Bienenallergie – das Team muss Anaphylaxie und Asthma abwägen (kein Stich, keine Haut- und Kreislaufzeichen).',
+      saverLife: 'Der nachgeforderte Notarzt (oder eine Angehörige) weist auf das bekannte Asthma und das Spray im Haus hin.',
+    },
+    phases: [
+      {
+        id: 'p1', name: 'Asthmaanfall', durS: 0, reset: true, p: { rhythm: 'ST', hr: 120, sys: 132, dia: 89, spo2: 90, rr: 29, etco2: 33, co2Obstruction: true, temp1: 36.4 },
+        note: 'Sitzt auf der Decke, ringt nach Luft, panisch. Verlängerte Ausatmung, exspiratorischer Stridor; Auskultation: Giemen und Brummen beidseits. Haut: keine Quaddeln, keine Schwellung, keine Einstichstelle.',
+        checks: [c('ABCDE-Untersuchung'), c('Exspiratorischen Stridor/Giemen erkannt (Auskultation)'), c('SAMPLER: Asthma bekannt, Spray im Haus'), c('Arbeitshypothese Asthma – Anaphylaxie abgewogen'), c('SpO₂ gemessen', 'spo2'), c('Kapnografie angeschlossen – Obstruktion erkannt', 'co2'), c('Oberkörper hoch, beruhigen, O₂ (Ziel-SpO₂ 93–95 %)'), c('β₂-Sympathomimetikum inhalativ nach Kompetenz/SOP'), c('Notarzt nachgefordert (schwerer Anfall)')],
+        next: [{ kind: 'manual', to: 'p2', label: 'Therapie wirkt' }, { kind: 'manual', to: 'p3', label: 'Verschlechterung' }, { kind: 'time', s: 480, to: 'p3' }],
+      },
+      {
+        id: 'p2', name: 'Besserung', durS: 120, p: { rhythm: 'ST', hr: 106, sys: 126, dia: 82, spo2: 95, rr: 22, etco2: 37, co2Obstruction: true },
+        note: 'Atmet ruhiger, spricht ganze Sätze, Giemen leiser. Leichtes Zittern (Salbutamol).',
+        checks: [c('Re-Evaluation nach Therapie'), c('NIBD', 'nibd'), c('Strukturierte Übergabe (SBAR)'), c('Transport ins Krankenhaus')],
+        next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
+      },
+      {
+        id: 'p3', name: 'Verschlechterung (Erschöpfung)', durS: 120, p: { rhythm: 'ST', hr: 136, sys: 142, dia: 92, spo2: 85, rr: 24, etco2: 46, co2Obstruction: true },
+        note: 'Zunehmend erschöpft, kann kaum noch sprechen, Atemgeräusch leiser (drohende „stille Lunge“). Steigendes etCO₂ = Erschöpfung.',
+        checks: [c('Lebensbedrohlichen Anfall erkannt (steigendes etCO₂)'), c('Notarzt nachgefordert'), c('Bronchodilatator wiederholt'), c('Vorbereitung auf Atemwegssicherung')],
+        next: [{ kind: 'manual', to: 'p2', label: 'Therapie wirkt (mit Notarzt)' }],
       },
     ],
   },

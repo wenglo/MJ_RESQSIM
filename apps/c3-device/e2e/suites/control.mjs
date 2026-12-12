@@ -3,7 +3,7 @@ let fails = 0, passes = 0;
 const ok = (c, msg) => { if (c) passes++; else { fails++; console.log('  ✗', msg); } };
 export default async ({ page, sleep, errors }) => {
   const dev = await page('/', { w: 1180, h: 820 });
-  const ins = await page('/instructor.html', { w: 1180, h: 820, touch: true });
+  const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await ins.eval(`localStorage.clear(); location.reload()`); await sleep(1500);
   const D = (expr) => dev.eval(`const d = __sim.device; return ${expr};`);
   const I = (expr) => ins.eval(`const I = __instr; return ${expr};`);
@@ -26,6 +26,7 @@ export default async ({ page, sleep, errors }) => {
   ok(await I(`I.armed`) === true, 'vorgemerkt');
   ok((await sendLbl()).includes('Beim Einschalten ✓'), 'Anzeige vorgemerkt');
   // Schnellwahl bei ausgeschaltetem Gerät: nur Entwurf
+  await ins.eval(`__instr.setTab('quick')`); await sleep(250);
   await tapText('.round', 'VF');
   ok(await D(`d.physio.state.rhythm`) === 'SR', 'Schnellwahl sendet nicht an ausgeschaltetes Gerät');
   ok(await I(`I.draft.current().rhythm`) === 'VF', 'Schnellwahl → Entwurf VF');
@@ -56,6 +57,7 @@ export default async ({ page, sleep, errors }) => {
   ok(await I(`I.store.list('instr').some(e => e.text.startsWith('Instruktor: ROSC'))`), 'Eingriff im Verlauf');
   // Übergangszeit 10 s, SpO2 per Stepper
   await ins.eval(`const r = document.querySelector('.trans input'); r.value = '2'; r.dispatchEvent(new Event('input'));`);
+  await ins.eval(`__instr.setTab('vital')`); await sleep(250);
   for (let i = 0; i < 5; i++) await ins.tap(`$[...document.querySelectorAll('.tile.sp .steps button')][0]`);
   const sp = await I(`I.draft.val('spo2')`);
   ok(sp === 87, `SpO₂ − 5: ${sp}`);
@@ -68,6 +70,7 @@ export default async ({ page, sleep, errors }) => {
   ok(await D(`d.physio.state.spo2`) === 87, 'Übergang am Ziel');
   await ins.eval(`const r = document.querySelector('.trans input'); r.value = '0'; r.dispatchEvent(new Event('input'));`);
   // HLW sofort
+  await ins.eval(`__instr.setTab('quick')`); await sleep(250);
   await tapText('.round', 'HLW');
   await sleep(800);
   ok(await D(`d.physio.state.cpr`) === true, 'HLW sofort an');
@@ -78,6 +81,7 @@ export default async ({ page, sleep, errors }) => {
   await sleep(800);
   ok(await D(`d.physio.state.rhythm`) === 'ASY', 'Schnellwahl Asystolie sofort');
   // Rhythmus-Auswahl
+  await ins.eval(`__instr.setTab('vital')`); await sleep(250);
   await ins.tap('.tile.hf .rhythmBtn');
   ok(await ins.eval(`return !document.querySelector('#modal').hidden`), 'Rhythmus-Dialog offen');
   await ins.tap(`$[...document.querySelectorAll('.rcard')].find(c => c.querySelector('b').textContent.startsWith('AV-Block III'))`);
@@ -174,25 +178,25 @@ export default async ({ page, sleep, errors }) => {
   await tapText('.chip', 'Protokoll (PDF)'); await sleep(500);
   ok((await ins.eval(`return window.__dl`)).some((n) => /^uebungsprotokoll-\d{8}-\d{6}\.pdf$/.test(n)), 'PDF-Download');
 
-  console.log('6) Neuladen: Verlauf und Uhr bleiben');
+  console.log('6) Neustart des Instruktors: Ausgangszustand');
   const nEv = await I(`I.store.size`);
   await ins.eval(`location.reload()`); await sleep(2500);
-  ok(await I(`I.store.size`) >= nEv, `Verlauf erhalten (${nEv})`);
-  ok(await I(`I.clock.started`), 'Uhr erhalten');
+  ok(await I(`I.store.size`) < nEv, `Verlauf leer nach Neustart (${nEv} → ${await I('I.store.size')})`);
+  ok(!(await I(`I.clock.started`)), 'Uhr steht nach Neustart');
+  ok(await I(`I.tab`) === 'vital', 'Reiter Vitalparameter nach Neustart');
 
-  console.log('7) Neue Übung');
+  console.log('7) Übung abschließen (Gerät-Reiter)');
   await I(`I.setRTab('dev')`); await sleep(300);
-  await tapText('.mbtn', 'Neue Übung'); await sleep(200);
-  await tapText('#modal .mbtn', 'Zurücksetzen'); await sleep(1500);
+  await tapText('.mbtn', 'Übung abschließen'); await sleep(200);
+  await tapText('#modal .mbtn', 'Abschließen'); await sleep(1500);
   ok(await D(`d.physio.state.rhythm`) === 'SR' && await D(`d.monitor.sensors.ibp[0]`) === 'none', 'Gerät im Ausgangszustand');
   ok(await I(`I.store.size`) <= 3, 'Verlauf geleert');
+  ok(await ins.eval(`return !document.querySelector('#modal').hidden && !!document.querySelector('#modal .startChoices')`), 'danach: Start – Szenariotraining oder frei steuern');
+  await tapText('#modal .startChoice', 'Frei steuern'); await sleep(300);
+  ok(await ins.eval(`return document.querySelector('#modal').hidden`) && await I(`I.tab`) === 'vital', 'Frei steuern → Vitalparameter');
 
   console.log('8) Layout: nichts ragt aus dem Bildschirm, Ziele groß genug');
-  for (const [w, h, name] of [[1180, 820, 'iPad quer'], [1180, 740, 'iPad quer Safari'], [820, 1180, 'iPad hoch'], [820, 1100, 'iPad hoch Safari'], [390, 844, 'iPhone'], [1366, 900, 'Desktop']]) {
-    await ins.resize(w, h); await sleep(700);
-    for (const t of ['mon', 'ev', 'sen', 'dev', 'pr']) {
-      await I(`I.setRTab('${t}')`); await sleep(150);
-      const bad = await ins.eval(`
+  const CHK = `
         const out = [];
         if (document.documentElement.scrollWidth > innerWidth + 1) out.push('horizontal ' + document.documentElement.scrollWidth);
         if (document.documentElement.scrollHeight > innerHeight + 1) out.push('vertikal ' + document.documentElement.scrollHeight);
@@ -203,10 +207,20 @@ export default async ({ page, sleep, errors }) => {
           const small = el.closest('#modal') ? false : (r.height < 30 && el.type !== 'checkbox' && el.type !== 'range');
           if (small && r.width > 0) out.push('klein ' + Math.round(r.width) + 'x' + Math.round(r.height) + ': ' + (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30));
         }
-        return [...new Set(out)].slice(0, 8);`);
+        return [...new Set(out)].slice(0, 8);`;
+  for (const [w, h, name] of [[1180, 820, 'iPad quer'], [1180, 740, 'iPad quer Safari'], [820, 1180, 'iPad hoch'], [820, 1100, 'iPad hoch Safari'], [390, 844, 'iPhone'], [1366, 900, 'Desktop']]) {
+    await ins.resize(w, h); await sleep(700);
+    for (const t of ['mon', 'ev', 'sen', 'dev', 'pr']) {
+      await I(`I.setRTab('${t}')`); await sleep(150);
+      const bad = await ins.eval(CHK);
       ok(!bad.length, `${name} (${t}): ${bad.join(' | ')}`);
     }
     await I(`I.setRTab('mon')`); await sleep(300);
+    for (const t of ['quick', 'scen', 'debrief', 'ext', 'vital']) {
+      await I(`I.setTab('${t}')`); await sleep(200);
+      const bad = await ins.eval(CHK);
+      ok(!bad.length, `${name} (Reiter ${t}): ${bad.join(' | ')}`);
+    }
     await ins.shot(`e2e_${w}x${h}.png`);
   }
   console.log(`E2E: ${passes} ok, ${fails} fehlgeschlagen`);
