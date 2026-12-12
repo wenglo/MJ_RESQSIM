@@ -7,6 +7,7 @@ import { buildFront, frontGeometryMm, MM_PER_U, PRINTER, setLights, setWheelAngl
 import { PrinterView } from './printout';
 import { ScreenRenderer } from './render';
 import { startMirror } from './av/mirror';
+import { IdentifyMsg, showIdentify } from './av/identify';
 import { every } from './ticker';
 
 const sim = new Simulator();
@@ -291,7 +292,9 @@ const DEV_ID = (() => {
   } catch { return mk(); }
 })();
 const link = connect('device', (m) => {
-  const msg = m as { cmd?: Command; to?: string; peers?: number };
+  const msg = m as { cmd?: Command; to?: string; peers?: number; identify?: IdentifyMsg };
+  // „Identifizieren“ aus der Zentrale: kurz aufleuchten, damit man das iPad im Raum findet
+  if (msg.identify) showIdentify(msg.identify);
   // Befehle an ein anderes Gerät (mehrere Geräteseiten am selben Server) nicht ausführen
   if (msg.cmd && typeof msg.cmd === 'object' && (!msg.to || msg.to === DEV_ID)) {
     if (msg.cmd.t === 'mirror') mirrorUntil = now() + 5000;

@@ -1,4 +1,5 @@
 /** Verbindung zum Hub: Bühnenzustand, Kameras, Streamstatus, Tunnel (WebSocket /hub) + REST-Helfer. */
+import { showIdentify } from './identify';
 
 export interface CameraInfo {
   id: string; name: string; kind: 'onvif' | 'rtsp' | 'test' | 'mic'; ip: string; device?: string; channel?: '' | 'left' | 'right'; onvif_port: number; user: string;
@@ -47,7 +48,13 @@ export function connectHub(onState: (s: HubState) => void, onConn?: (ok: boolean
   const go = () => {
     const ws = new WebSocket(url);
     ws.onopen = () => { if (role) ws.send(JSON.stringify({ hello: role })); onConn?.(true); };
-    ws.onmessage = (e) => { try { onState(JSON.parse(String(e.data))); } catch { /* ignorieren */ } };
+    ws.onmessage = (e) => {
+      let m: unknown;
+      try { m = JSON.parse(String(e.data)); } catch { return; }
+      // „Identifizieren“ aus der Zentrale ist kein Zustand: hier anzeigen, nicht weiterreichen
+      if (m && typeof m === 'object' && 'identify' in m) { showIdentify((m as { identify: object }).identify); return; }
+      onState(m as HubState);
+    };
     ws.onclose = () => { onConn?.(false); setTimeout(go, 2000); };
     ws.onerror = () => ws.close();
     const ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 25000);
@@ -97,5 +104,14 @@ export interface SystemInfo {
   /** Spiegelungen über den Tunnel (WebSocket → ffmpeg), je Pfad */
   ingest?: Record<string, { since: number; bytes: number; mime: string }>;
   stage: StageState;
+  /** Ereignisprotokoll, neueste zuerst; level: ok | warn | bad | info */
+  events: HubEvent[];
+  /** zuletzt geladenes bzw. gespeichertes Aufbau-Profil */
+  profile: { id: string | null; name: string | null };
+  /** WLAN des Laptops (null: Kabel bzw. unbekannt) */
+  net?: { ssid: string | null };
 }
+export interface HubEvent { t: number; level: 'ok' | 'warn' | 'bad' | 'info'; text: string }
+export interface NetCheck { ssid: string | null; at: number; checks: { level: 'ok' | 'warn' | 'bad' | 'info'; title: string; text: string; fix: string }[] }
+export interface ProfileInfo { id: string; name: string; saved_ms: number; used_ms: number | null; items: { name: string; kind: CameraInfo['kind']; ip: string; model: string; channel: string }[] }
 export const getSystem = () => api<SystemInfo>('/api/system');

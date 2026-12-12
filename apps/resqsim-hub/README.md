@@ -42,7 +42,7 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 | Monitor | `http://<IP>:8000/` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) – im lokalen Netz per WebRTC, über die öffentliche Adresse per WebSocket (siehe unten) |
 | Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
 | Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
-| Zentrale | `/center.html` | Aufbau: Kameras/Mikrofone einrichten, Zugang, Systemstatus |
+| Zentrale | `/center.html` | Aufbau: Geräte verbinden, Kameras/Mikrofone einrichten, Systemstatus |
 
 > **Umbau:** Debriefer (`debrief.html`) und Review-Seite (`review.html`) sind entfernt. Aufnahme, Marker, Aufnahmeliste,
 > Wiederholung, Export, Bibliothek, Löschfrist und die Steuerung der Publikumsansicht wandern in die **Instruktor-Ansicht**.
@@ -50,21 +50,45 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 
 ### Zentrale (`center.html`)
 Zum **Aufbau und Einrichten** zu Beginn – öffnet sich beim Start automatisch. Danach läuft das Training über die Instruktor-Ansicht.
-Auf Laptop/Desktop (ab ca. 1100×640) passt alles auf einen Bildschirm, ohne die Seite zu scrollen; einzelne Bereiche scrollen bei Bedarf für sich.
-- **Statusleiste**: Monitor, Instruktor, Publikum, Kameras, Mikrofone, öffentlicher Zugang, Medienserver, Speicher – Ampelfarbe
-  und Zustand; Einzelheiten als Tooltip, ↗ öffnet die Ansicht.
-- **Bildquellen**: je Quelle Auflösung und Codec (Live-Bild und – während der Aufnahme – Aufnahme-Stream), Datenrate, fehlerhafte
-  Bilder, online seit, Zuschauer. **Empfang** = Antwortzeit der Kamera im Netz (alle 5 s gemessen) und Aussetzer der letzten
-  Minute: gut / mittel / schwach / keine Antwort. Kameras hinzufügen/sortieren/umbenennen/entfernen (max. 5):
-  - *IP-Kamera (ONVIF)*: IP, ONVIF-Port (oft 80, 8000 oder 8080), Benutzer, Passwort → „Verbinden & prüfen“ zeigt Modell und
-    Profile; der kleinste Stream wird für die Live-Kachel gewählt, der größte für die Aufnahme. „Speichern“.
+Jede Information genau einmal; jeder Bereich so groß wie sein Inhalt, mittig in einer Spalte von max. 1320 px (ab 1180 px Breite
+zweispaltig). Das Logo steht unten in der Mitte (bei kurzem Inhalt am unteren Bildschirmrand). Auf sehr breiten Bildschirmen
+zeigen die Ränder eine EKG-Linie, die hinter dem Inhalt durchläuft und rechts im Herz endet; der Lichtimpuls darauf wird grün, sobald der Startklar-Check vollständig ist.
+- **Startklar-Check** (Leiste oben): hakt Monitor verbunden, Bild vom Monitor, Instruktor verbunden, Kameras live, Mikrofone
+  und Speicher (reicht für ≥ 2 h Aufnahme) selbst ab und nennt den nächsten Schritt. Nicht eingerichtete Kameras/Mikrofone
+  zählen nicht. Sind alle Punkte erfüllt, wird „Instruktor-Ansicht öffnen“ zum Hauptknopf.
+- **Geräte verbinden**: Monitor, Instruktor, Publikum mit Live-Status (verbunden, auf welchem Gerät, Bild des Monitors live –
+  direkt im WLAN oder über Internet). Eine Ansicht antippen → großer QR-Code daneben; ⧉ kopiert den Link, ↗ öffnet ihn.
+  - **Am Beamer zeigen** (oder Klick auf den QR-Code): QR-Code bildschirmfüllend mit kurzer Anleitung und WLAN-Name –
+    damit alle im Raum gleichzeitig scannen können. Esc schließt.
+  - **Identifizieren** (Glühbirne, bei verbundenem Monitor/Publikum): das Gerät leuchtet 5 s mit gelbem Rahmen und Namen auf.
+  - Umschalter **WLAN ↔ Internet**: unter *Internet* wird der öffentliche Zugang (Tunnel) direkt dort gestartet und beendet.
+- **Kameras**: eine Kachel je Kamera mit **Standbild** (alle 5 s erneuert), Zustand, Auflösung · Datenrate und **Empfang**
+  (Antwortzeit im Netz und Aussetzer der letzten Minute). Sortieren ←→, umbenennen ✎, entfernen ✕. Antwortet eine IP-Kamera
+  nicht, bietet die Kachel **Neue Adresse suchen** an: der Hub sucht sie im Netz (gleiche Seriennummer) und übernimmt die neue
+  IP – sonst lässt sie sich von Hand eintragen. **＋ Kamera** öffnet einen Dialog (max. 5):
+  - *IP-Kamera (ONVIF)*: IP, ONVIF-Port (oft 80, 8000 oder 8080), Benutzer, Passwort → „Prüfen“ zeigt Modell und Profile;
+    der kleinste Stream wird für die Live-Kachel gewählt, der größte für die Aufnahme. „Speichern“.
   - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery und übernimmt IP/Port.
-  - *RTSP-Adresse*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
-- **Mikrofone** (siehe unten), **Zugang**: Links für alle Ansichten, QR-Code fürs Handy (▦ an einer Zeile), lokales Netz ↔ öffentlich,
-  Tunnel starten/stoppen.
-- **Verbundene Geräte**: welche Ansicht auf welchem Gerät (iPad, iPhone, Windows …), lokal oder über den Tunnel, seit wann.
-- **System**: Hub, Medienserver (↻ neu starten, nicht während einer Aufnahme), ffmpeg, Tunnel neu starten (neue Adresse),
-  Netzwerkadressen, Zugangsschlüssel.
+  - *RTSP*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
+- **Mikrofone** mit Live-Pegel (siehe unten).
+- **Profil** (Kopfzeile): den eingerichteten Aufbau (Kameras mit Zugangsdaten, Mikrofone) unter einem Namen speichern, z. B.
+  „Übungsraum A“, und später mit einem Klick wieder laden (ersetzt den aktuellen Aufbau; nicht während einer Aufnahme).
+  Gespeichert in `data/profiles/`.
+- **System & Diagnose** (Anzeige rechts oben: „System bereit“ oder das dringendste Problem; Klick öffnet):
+  - *Netzwerk-Check*: Laptop im Netz (WLAN-Name), Kameras erreichbar, Geräte erreichen den Laptop (mit Hinweis auf
+    Client-Isolation in Gäste-WLANs), Internet, öffentlicher Zugang möglich – jeweils mit konkretem Lösungsvorschlag.
+  - *Ereignisse*: was zuletzt passiert ist (Geräte verbunden/getrennt, Kamera antwortet nicht/wieder, Bild weg, Neustarts,
+    Tunnel) – auch „Nur Probleme“.
+  - *System*: Hub, Medienserver (neu starten, nicht während einer Aufnahme), ffmpeg, öffentlicher Zugang (neue Adresse),
+    Speicher-Prognose, Adressen und Zugangsschlüssel.
+  - **Diagnosepaket (ZIP)**: Systemzustand, Ereignisse, Kameras und Logs – Passwörter und Schlüssel entfernt – zum Weitergeben.
+  - **Zugangsschlüssel erneuern**: neuer Schlüssel für den öffentlichen Zugang; alte Links werden ungültig (nur am Laptop,
+    nicht wenn der Schlüssel per Umgebungsvariable gesetzt ist).
+
+Schnittstellen der Zentrale: `GET /api/system` (inkl. `events`, `profile`, `net`), `GET /api/system/netcheck`,
+`GET /api/system/diagnostics.zip`, `POST /api/system/access-key/renew`, `POST /api/identify` (`{role: monitor|audience}`),
+`GET /api/cameras/<id>/snapshot.jpg`, `POST /api/cameras/<id>/relocate`, `POST /api/cameras/<id>/address` (`{ip, port}`),
+`GET`/`POST /api/profiles`, `POST /api/profiles/<id>/load`, `DELETE /api/profiles/<id>`.
 
 ## Schnittstellen für Aufnahme und Publikum
 Die Bedienung kommt in die Instruktor-Ansicht; der Hub bietet dafür (Typen in `apps/c3-device/src/av/hub.ts`):
@@ -81,12 +105,12 @@ WebRTC-Medien laufen nicht über den Cloudflare-Tunnel (der überträgt nur HTTP
 Adresse geöffnet, nimmt er sein Display deshalb mit `MediaRecorder` auf (WebM in Chrome/Android, MP4 auf iPad/Safari) und schickt
 alle 250 ms ein Stück per WebSocket an `/media/ingest/monitor`. Der Hub wandelt es mit ffmpeg in H.264/Opus und stellt es unter
 demselben Pfad `monitor` bereit wie im lokalen Netz – Publikum und Aufnahme merken keinen Unterschied.
-Verzögerung ca. 1–3 s (lokal < 1 s); ffmpeg-Meldungen in `data/ingest.log`. Die Zentrale zeigt unter *Bildquellen*, welcher Weg
-gerade genutzt wird.
+Verzögerung ca. 1–3 s (lokal < 1 s); ffmpeg-Meldungen in `data/ingest.log`. Die Zentrale zeigt beim Monitor unter
+*Geräte verbinden*, welcher Weg gerade genutzt wird.
 
 ## Mikrofone / Funkempfänger
 Funkempfänger oder USB-Mikrofon am Laptop anstecken (Windows meldet es als Aufnahmegerät, z. B. „Mikrofon (USBAudio1.0)“),
-dann in der Zentrale **Mikrofone → ＋ Mikrofon hinzufügen** → Gerät wählen, Name, Kanal → Speichern. Bis zu 4 Mikrofone.
+dann in der Zentrale **Mikrofone → Mikrofon hinzufügen** → Gerät wählen, Name, Kanal → Speichern. Bis zu 4 Mikrofone.
 - **Kanal:** „Beide“ für ein Mikrofon. Gibt ein Empfänger zwei Sender als Stereo aus (links/rechts), das Gerät zweimal
   anlegen – einmal „Links“, einmal „Rechts“ → zwei getrennte Spuren.
 - **Bühne:** Mikrofone erscheinen als Chips mit Pegelanzeige unten rechts im Bild (kein leeres Kachelbild); Klick = Ton an/aus.
@@ -112,11 +136,11 @@ dann in der Zentrale **Mikrofone → ＋ Mikrofon hinzufügen** → Gerät wähl
   vorher über Aufnahme, Zweck und Löschfrist informieren.
 
 ## Öffentlicher Zugang (Tunnel)
-Auf Knopfdruck (Zentrale → *Zugang* → „▶ Tunnel starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
+Auf Knopfdruck (Zentrale → *Geräte verbinden* → *Internet* → „Öffentlichen Zugang starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
 öffnet der Hub einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
-`https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Zentrale unter *Zugang* (mit QR-Code)
+`https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Zentrale unter *Geräte verbinden → Internet* (mit QR-Code)
 und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, Teams/Power Automate, Slack).
-- Aufs Handy: in der Zentrale unter *Zugang* → *Öffentlich* → ▦ an der gewünschten Ansicht → QR-Code scannen.
+- Aufs Handy: in der Zentrale unter *Geräte verbinden* → *Internet* → Ansicht antippen → QR-Code scannen.
 - Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht in den geteilten Links als `?key=…`, danach Cookie für 30 Tage).
   Im lokalen Netz geht es ohne Schlüssel. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
 - Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).

@@ -6,6 +6,8 @@ import contextlib
 import shutil
 import html
 import json
+import os
+import secrets
 import time
 from http.cookies import SimpleCookie
 from typing import Any
@@ -28,6 +30,8 @@ from .exporter import Exporter
 from .ingest import WsIngest
 from .relay import HubChannel, SimRelay
 from .settings import DATA_DIR, WEB_DIR, Settings
+from .setup_tools import (EventLog, Profiles, Snapshots, client_events, diagnostics_zip, network_check, own_ip_ok,
+                          relocate, with_host, wlan_ssid)
 from .tunnel import Tunnel, post_webhook, share_links
 
 KEY_COOKIE = "resqsim_key"
@@ -40,9 +44,14 @@ class TunnelGuard:
     Das lokale Netz bleibt ohne Schlüssel erreichbar.
     """
 
-    def __init__(self, app: ASGIApp, key: str) -> None:
+    def __init__(self, app: ASGIApp, settings: Settings) -> None:
         self.app = app
-        self.key = key
+        self.settings = settings
+
+    @property
+    def key(self) -> str:
+        # live aus den Einstellungen: der Schlüssel kann in der Zentrale erneuert werden
+        return self.settings.access_key
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket"):
@@ -90,6 +99,19 @@ def create_app(settings: Settings) -> FastAPI:
     reach = camlib.Reachability()
     ingest = WsIngest(settings.ffmpeg, settings.rtsp_port, DATA_DIR / "ingest.log")
     started_at = time.time()
+    events = EventLog()
+    snaps = Snapshots(settings.ffmpeg, settings.rtsp_port)
+    profiles = Profiles(DATA_DIR / "profiles")
+    #: zuletzt geladenes Aufbau-Profil (Anzeige in der Zentrale)
+    active_profile: dict[str, Any] = {"id": None, "name": None}
+    #: WLAN-Name des Laptops (für den QR-Code am Beamer), jede Minute neu gelesen
+    net_info: dict[str, Any] = {"ssid": None}
+
+    async def ssid_loop() -> None:
+        while True:
+            with contextlib.suppress(Exception):
+                net_info["ssid"] = await asyncio.to_thread(wlan_ssid)
+            await asyncio.sleep(60)
 
     async def push_recording() -> None:
         st = recorder.status()
@@ -139,7 +161,11 @@ def create_app(settings: Settings) -> FastAPI:
             counts[role] = counts.get(role, 0) + 1
         return counts
 
+    seen_clients: dict[tuple, dict[str, Any]] = {}
+
     async def push_presence() -> None:
+        nonlocal seen_clients
+        seen_clients = client_events(events, seen_clients, [*relay.clients(), *hub.page_clients()])
         p = presence()
         if p != hub.status.get("presence"):
             await hub.set_status(presence=p)
@@ -152,6 +178,10 @@ def create_app(settings: Settings) -> FastAPI:
     async def on_tunnel_url(url: str | None, error: str | None) -> None:
         links = share_links(url, settings.access_key) if url else None
         await hub.set_status(tunnel={"url": url, "links": links, "enabled": tunnel.active, "error": error})
+        if url:
+            events.add("ok", "Öffentlicher Zugang läuft")
+        elif error:
+            events.add("bad", f"Öffentlicher Zugang gestört: {error}")
         if url:
             print(f"\n[tunnel] Öffentlich erreichbar: {url}")
             print(f"[tunnel] Publikum:   {links['audience']}")
@@ -171,19 +201,50 @@ def create_app(settings: Settings) -> FastAPI:
         media.write_config(store.cameras)
         await push_cameras()
 
+    def source_name(path: str) -> str | None:
+        if path == MONITOR_PATH:
+            return "Bild vom Monitor"
+        c = store.get(path)
+        return (f"Mikrofon „{c.name}“" if c.is_mic else f"Kamera „{c.name}“") if c else None
+
     async def reach_loop() -> None:
+        dead: set[str] = set()
         while True:
             with contextlib.suppress(Exception):
                 await reach.run_once(store.cameras)
+                summ = reach.summary()
+                for cid, r in summ.items():
+                    no = r["samples"] >= 2 and r["last_ms"] is None and r["avg_ms"] is None
+                    if no and cid not in dead and (c := store.get(cid)):
+                        events.add("bad", f"Kamera „{c.name}“ antwortet nicht")
+                    if not no and cid in dead and (c := store.get(cid)):
+                        events.add("ok", f"Kamera „{c.name}“ antwortet wieder")
+                    (dead.add if no else dead.discard)(cid)
             await asyncio.sleep(5)
 
     async def status_loop() -> None:
         last: Any = None
+        ready: dict[str, bool] = {}
+        restarts = 0
         while True:
             st = await media.paths_status()
             if st != last:
                 last = st
+                for path, v in st.items():
+                    name = source_name(path)
+                    if not name or ready.get(path) == v["ready"]:
+                        continue
+                    if v["ready"]:
+                        events.add("ok", f"{name} live")
+                    elif path in ready:
+                        events.add("bad", f"{name}: kein Signal")
+                    ready[path] = v["ready"]
+                for path in set(ready) - set(st):
+                    ready.pop(path, None)
                 await hub.set_status(streams=st)
+            if media.restarts != restarts:
+                restarts = media.restarts
+                events.add("warn", "Medienserver neu gestartet")
             await asyncio.sleep(2)
 
     @contextlib.asynccontextmanager
@@ -196,11 +257,13 @@ def create_app(settings: Settings) -> FastAPI:
         )
         hub.status["recording"] = {"active": False}
         hub.status["presence"] = {}
+        events.add("info", f"Hub gestartet · Port {settings.port}")
         tasks.append(asyncio.create_task(recorder.recover()))
         tasks.append(asyncio.create_task(cleanup_loop()))
         tasks.append(asyncio.create_task(media.supervise()))
         tasks.append(asyncio.create_task(status_loop()))
         tasks.append(asyncio.create_task(reach_loop()))
+        tasks.append(asyncio.create_task(ssid_loop()))
         if settings.tunnel:
             await tunnel.start()
         yield
@@ -263,7 +326,9 @@ def create_app(settings: Settings) -> FastAPI:
     # ───────── Zentrale: Gesamtstatus ─────────
     @app.get("/api/system")
     async def system(request: Request) -> dict[str, Any]:
-        remote = "cf-connecting-ip" in request.headers
+        return system_info("cf-connecting-ip" in request.headers)
+
+    def system_info(remote: bool) -> dict[str, Any]:
         clients = sorted([c for c in [*relay.clients(), *hub.page_clients()] if c["role"] != "viewer"],
                          key=lambda c: c["since"])
         return {
@@ -285,7 +350,56 @@ def create_app(settings: Settings) -> FastAPI:
             "reach": reach.summary(),
             "ingest": ingest.status(),
             "stage": hub.stage,
+            "events": events.list(),
+            "profile": active_profile,
+            "net": net_info,
         }
+
+    # ───────── Zentrale: Diagnose ─────────
+    @app.get("/api/system/netcheck")
+    async def netcheck() -> dict[str, Any]:
+        t = hub.status.get("tunnel") or {}
+        res = await network_check(camlib.local_ipv4(), store.cameras, reach.summary(),
+                                  [*relay.clients(), *hub.page_clients()], tunnel.active, t.get("url"))
+        net_info["ssid"] = res["ssid"]
+        return res
+
+    @app.get("/api/system/diagnostics.zip")
+    async def diagnostics() -> Response:
+        info = system_info(True)  # ohne Zugangsschlüssel
+        data = await run_in_threadpool(diagnostics_zip, DATA_DIR, info, events.list(200), [c.public() for c in store.cameras])
+        name = time.strftime("resqsim-diagnose-%Y%m%d-%H%M.zip")
+        return Response(data, media_type="application/zip", headers={"content-disposition": f'attachment; filename="{name}"'})
+
+    @app.post("/api/system/access-key/renew")
+    async def renew_key(request: Request) -> dict[str, Any]:
+        if "cf-connecting-ip" in request.headers:
+            raise HTTPException(403, "Nur am Laptop bzw. im lokalen Netz möglich.")
+        if os.environ.get("RESQSIM_ACCESS_KEY"):
+            raise HTTPException(409, "Der Schlüssel ist in der .env-Datei festgelegt (RESQSIM_ACCESS_KEY) – dort ändern.")
+        settings.access_key = secrets.token_urlsafe(9)
+        (DATA_DIR / "access_key.txt").write_text(settings.access_key, encoding="utf-8")
+        t = dict(hub.status.get("tunnel") or {})
+        if t.get("url"):
+            t["links"] = share_links(t["url"], settings.access_key)
+            await hub.set_status(tunnel=t)
+        events.add("warn", "Zugangsschlüssel erneuert – alte Links gelten nicht mehr")
+        return {"accessKey": settings.access_key}
+
+    @app.post("/api/identify")
+    async def identify(body: dict[str, Any] = Body(...)) -> dict[str, int]:
+        """Ein Gerät kurz aufleuchten lassen (Monitor oder Publikum), um es im Raum zu finden."""
+        role = str(body.get("role") or "")
+        msg = {"identify": {"role": role, "s": 5}}
+        if role == "monitor":
+            n = await relay.send_devices(msg)
+        elif role == "audience":
+            n = await hub.send_pages("audience", msg)
+        else:
+            raise HTTPException(400, "Nur Monitor oder Publikum.")
+        if not n:
+            raise HTTPException(409, "Kein Gerät verbunden.")
+        return {"sent": n}
 
     @app.post("/api/system/media/restart")
     async def media_restart() -> dict[str, bool]:
@@ -614,6 +728,7 @@ def create_app(settings: Settings) -> FastAPI:
         except Exception as e:
             raise HTTPException(502, f"Kamera nicht erreichbar: {e}") from e
         await apply_cameras()
+        events.add("info", f"{'Mikrofon' if cam.is_mic else 'Kamera'} „{cam.name}“ {'geändert' if old else 'hinzugefügt'}")
         return cam.public()
 
     @app.patch("/api/cameras/{cam_id}")
@@ -629,10 +744,88 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.delete("/api/cameras/{cam_id}")
     async def delete_camera(cam_id: str) -> dict[str, bool]:
+        if (c := store.get(cam_id)):
+            events.add("info", f"{'Mikrofon' if c.is_mic else 'Kamera'} „{c.name}“ entfernt")
         store.remove(cam_id)
         if hub.stage.get("focus") == cam_id:
             await hub.set_stage({"focus": None})
         await apply_cameras()
+        return {"ok": True}
+
+    @app.get("/api/cameras/{cam_id}/snapshot.jpg")
+    async def snapshot(cam_id: str) -> Response:
+        if not store.get(cam_id) or not ((hub.status.get("streams") or {}).get(cam_id) or {}).get("ready"):
+            raise HTTPException(404, "kein Bild")
+        jpg = await snaps.get(cam_id)
+        if not jpg:
+            raise HTTPException(503, "Standbild nicht verfügbar")
+        return Response(jpg, media_type="image/jpeg", headers={"cache-control": "no-store"})
+
+    @app.post("/api/cameras/{cam_id}/relocate")
+    async def relocate_camera(cam_id: str) -> dict[str, Any]:
+        """Kamera mit neuer IP-Adresse (DHCP) im Netz suchen – anhand der Seriennummer."""
+        cam = store.get(cam_id)
+        if not cam or cam.kind != "onvif":
+            raise HTTPException(400, "Nur für IP-Kameras (ONVIF).")
+        taken = {c.ip for c in store.cameras if c.id != cam_id}
+        found = await run_in_threadpool(relocate, cam, taken)
+        return {"found": found}
+
+    @app.post("/api/cameras/{cam_id}/address")
+    async def set_camera_address(cam_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        cam = store.get(cam_id)
+        ip = str(body.get("ip") or "").strip()
+        if not cam or cam.kind != "onvif":
+            raise HTTPException(400, "Nur für IP-Kameras (ONVIF).")
+        if not own_ip_ok(ip):
+            raise HTTPException(400, "Ungültige IP-Adresse")
+        old = cam.ip
+        cam.ip, cam.onvif_port = ip, int(body.get("port") or cam.onvif_port)
+        cam.rtsp_live, cam.rtsp_record = with_host(cam.rtsp_live, ip), with_host(cam.rtsp_record, ip)
+        store.save()
+        await apply_cameras()
+        events.add("ok", f"Kamera „{cam.name}“: neue Adresse {ip} (vorher {old})")
+        return cam.public()
+
+    @app.get("/api/profiles")
+    async def profiles_list() -> list[dict[str, Any]]:
+        return profiles.list()
+
+    @app.post("/api/profiles")
+    async def profiles_save(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        if not store.cameras:
+            raise HTTPException(400, "Noch nichts eingerichtet – erst Kameras oder Mikrofone hinzufügen.")
+        try:
+            p = profiles.save(str(body.get("name") or ""), store.cameras)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        active_profile.update(p)
+        events.add("info", f"Aufbau als Profil „{p['name']}“ gespeichert")
+        return p
+
+    @app.post("/api/profiles/{pid}/load")
+    async def profiles_load(pid: str) -> dict[str, Any]:
+        if recorder.active:
+            raise HTTPException(409, "Während einer Aufnahme nicht möglich – erst stoppen.")
+        try:
+            name, cams = profiles.load(pid)
+        except KeyError:
+            raise HTTPException(404, "Unbekanntes Profil") from None
+        store.cameras = cams
+        store.save()
+        await apply_cameras()
+        active_profile.update({"id": pid, "name": name})
+        events.add("info", f"Profil „{name}“ geladen")
+        return {"id": pid, "name": name}
+
+    @app.delete("/api/profiles/{pid}")
+    async def profiles_delete(pid: str) -> dict[str, bool]:
+        try:
+            profiles.delete(pid)
+        except KeyError:
+            raise HTTPException(404, "Unbekanntes Profil") from None
+        if active_profile.get("id") == pid:
+            active_profile.update({"id": None, "name": None})
         return {"ok": True}
 
     @app.post("/api/cameras/order")
@@ -675,4 +868,4 @@ def create_app(settings: Settings) -> FastAPI:
             return HTMLResponse(f"<h2>Weboberfläche fehlt</h2><p>Zuerst bauen: <code>npm run build:web</code> "
                                 f"(erwartet in {html.escape(str(WEB_DIR))})</p>", status_code=503)
 
-    return TunnelGuard(app, settings.access_key)  # type: ignore[return-value]
+    return TunnelGuard(app, settings)  # type: ignore[return-value]

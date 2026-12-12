@@ -1,10 +1,12 @@
 /**
- * Zentrale: Bildquellen (Monitor-Spiegel + Kameras) mit Live-Werten und Verwaltung.
- *  - Tabelle: Signal, Auflösung/Codec, Datenrate, Empfang (Antwortzeit/Aussetzer), online seit, Zuschauer, Bildfehler.
- *  - Kamera hinzufügen (ONVIF per IP, Suche im Netz, RTSP-Adresse, Testbild; max. 5), umbenennen, sortieren, entfernen.
+ * Zentrale · „Kameras“: eine Kachel je Kamera mit Standbild (alle 5 s), Name, Auflösung · Datenrate und Empfang.
+ * Messwerte (online seit, Zuschauer, Antwortzeit, Aussetzer, Aufnahme-Stream) stehen im Tooltip der Kachel.
+ * Antwortet eine IP-Kamera nicht, sucht „Neue Adresse suchen“ sie im Netz wieder (neue IP nach Router-Neustart).
+ * Hinzufügen im Dialog: ONVIF per IP (mit Suche im Netz), RTSP-Adresse oder Testbild; max. 5. Sortieren, umbenennen, entfernen.
  */
 import { btn, h } from '../av/dom';
 import { api, CameraInfo, ReachStats, StreamStats, SystemInfo } from '../av/hub';
+import { askText, confirmDo, modal, toast } from './ui';
 
 const MAX_CAMS = 5;
 
@@ -33,244 +35,273 @@ export function reachLevel(r: ReachStats | undefined): number | null {
 }
 const REACH_TEXT = ['keine Antwort', 'schwach', 'mittel', 'gut'];
 
-function bars(level: number | null) {
-  const el = h('span', { class: `bars l${level ?? 'x'}` }, h('i'), h('i'), h('i'));
-  return el;
-}
+const videoText = (s: StreamStats | undefined) => {
+  const v = s?.video;
+  return v ? (v.width ? `${v.width}×${v.height}` : v.codec) : '';
+};
 
-function videoText(s: StreamStats | undefined) {
-  if (!s?.ready) return '–';
-  const v = s.video;
-  const a = s.audio;
-  const parts = [];
-  if (v) parts.push(v.width ? `${v.width}×${v.height} · ${v.codec}` : v.codec);
-  if (a) parts.push(`${a.codec}${a.channels === 2 ? ' Stereo' : ''}`);
-  return parts.join(' + ') || '–';
-}
+const CAM_ICON = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+/** Standbild alle 5 s statt Live-Video: zeigt Ausschnitt und Schieflage, ohne den Laptop zu belasten */
+const SNAP_MS = 5000;
 
-export function buildSources() {
-  const count = h('span', { class: 'note' });
-  const tbody = h('tbody');
-  const table = h('table', { class: 'tbl' },
-    h('thead', {}, h('tr', {},
-      h('th', {}, ''), h('th', {}, 'Quelle'), h('th', {}, 'Bild / Ton'), h('th', {}, 'Datenrate'),
-      h('th', { title: 'Antwortzeit der Kamera im Netz und Aussetzer der letzten Minute' }, 'Empfang'),
-      h('th', {}, 'Online seit'), h('th', { title: 'Wie viele Ansichten das Bild gerade abrufen' }, 'Zuschauer'), h('th', {}, ''))),
-    tbody);
-  const camMsg = h('div');
-  const el = h('section', { id: 'quellen' },
-    h('h2', {}, 'Bildquellen', count, h('span', { class: 'sp' })),
-    h('div', { class: 'tbl-wrap' }, table), camMsg);
+export function buildSources(onProfiles?: () => void) {
+  const count = h('span', { class: 'count' });
+  const addBtn = btn('＋ Kamera', () => openForm(), 'btn small', 'Kamera hinzufügen');
+  const list = h('div', { class: 'cams' });
+  const el = h('section', { id: 'quellen' }, h('h2', {}, h('span', {}, 'Kameras'), count, h('span', { class: 'sp' }), addBtn), list);
 
   let sys: SystemInfo | null = null;
   // Die Werte kommen alle 2 s neu – nicht neu zeichnen, während ein Knopf gedrückt wird (Klick ginge verloren)
   let pressing = false;
-  table.addEventListener('pointerdown', () => { pressing = true; });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) table.addEventListener(ev, () => { pressing = false; });
+  list.addEventListener('pointerdown', () => { pressing = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) list.addEventListener(ev, () => { pressing = false; });
 
-  function msg(target: HTMLElement, text: string, kind: 'err' | 'ok' | 'note' = 'note') {
-    target.replaceChildren(text ? h('div', { class: kind }, text) : '');
+  // Standbilder: ein <img> je Kamera bleibt über alle Neuzeichnungen erhalten (kein Flackern)
+  const shots = new Map<string, { img: HTMLImageElement; box: HTMLElement; at: number; busy: boolean }>();
+  function shot(id: string) {
+    let s = shots.get(id);
+    if (!s) {
+      const img = h('img', { alt: '' }) as HTMLImageElement;
+      const box = h('div', { class: 'shot' }, img);
+      s = { img, box, at: 0, busy: false };
+      shots.set(id, s);
+    }
+    return s;
   }
+  function loadShot(id: string) {
+    const s = shot(id);
+    if (s.busy || Date.now() - s.at < SNAP_MS) return;
+    s.busy = true;
+    const next = new Image();
+    next.onload = () => { s.img.src = next.src; s.box.classList.add('has'); s.busy = false; s.at = Date.now(); };
+    next.onerror = () => { s.busy = false; s.at = Date.now(); };
+    next.src = `/api/cameras/${encodeURIComponent(id)}/snapshot.jpg?t=${Date.now()}`;
+  }
+  setInterval(() => {
+    if (document.hidden || !sys) return;
+    for (const c of sys.cameras) if (c.kind !== 'mic' && sys.streams[c.id]?.ready) loadShot(c.id);
+  }, 1000);
 
-  function row(id: string, name: string, detail: string, cam: CameraInfo | null, i = 0, all: CameraInfo[] = []) {
-    const s = sys!.streams[id];
-    const r = sys!.reach[id];
-    const hq = cam ? sys!.streams[`${id}_hq`] : undefined;
+  function card(cam: CameraInfo, i: number, all: CameraInfo[]) {
+    const s = sys!.streams[cam.id];
+    const r = sys!.reach[cam.id];
+    const hq = sys!.streams[`${cam.id}_hq`];
     const ok = !!s?.ready;
     const errs = s?.errors_recent ?? 0;
-    const lvl = cam && cam.kind !== 'test' ? reachLevel(r) : null;
+    const lvl = cam.kind === 'test' ? null : reachLevel(r);
+    const dead = lvl === 0;
+    const kind = cam.kind === 'test' ? 'Testbild' : cam.kind === 'rtsp' ? 'RTSP'
+      : [cam.info.manufacturer, cam.info.model].filter(Boolean).join(' ') || 'IP-Kamera';
+    const meta = ok
+      ? [videoText(s), fmtRate(s!.kbps), errs > 0 ? `⚠ ${errs} Bildfehler` : ''].filter(Boolean).join(' · ')
+      : dead ? 'antwortet nicht' : 'kein Signal';
 
-    const rate = h('td', { class: 'num' }, ok ? fmtRate(s!.kbps) : '–');
-    if (ok && errs > 0) rate.append(h('div', { class: 'warn' }, `⚠ ${errs} fehlerhafte Bilder`));
-    if (hq?.ready) rate.append(h('div', { class: 'note' }, `Aufnahme: ${fmtRate(hq.kbps)}`));
+    const reach = cam.kind === 'test' ? h('span', { class: 'reach' }, 'lokal')
+      : !r?.samples ? h('span', { class: 'reach' }, 'misst …')
+      : h('span', { class: `reach l${lvl}`, title: 'Empfang im Netz' }, h('span', { class: `bars l${lvl}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), REACH_TEXT[lvl ?? 0]);
 
-    const reach = h('td', {});
-    if (cam?.kind === 'test') reach.append(h('span', { class: 'note' }, 'lokal (Testbild)'));
-    else if (!cam) reach.append(h('span', { class: 'note' }, sys!.ingest?.[id]
-      ? `über den Tunnel (WebSocket, ${sys!.ingest[id].mime.split(';')[0].replace('video/', '').toUpperCase()})` : ok ? 'WebRTC (lokales Netz)' : '–'));
-    else if (!r?.samples) reach.append(h('span', { class: 'note' }, 'wird gemessen …'));
-    else {
-      reach.append(bars(lvl), ' ', h('span', { class: `reach l${lvl}` }, REACH_TEXT[lvl ?? 0]));
-      const parts = [
-        r.avg_ms != null ? `Ø ${Math.round(r.avg_ms)} ms · max ${Math.round(r.max_ms ?? 0)} ms` : '',
-        r.loss_pct ? `${r.loss_pct} % Aussetzer` : '',
-      ].filter(Boolean);
-      reach.append(h('div', { class: 'note', title: `gemessen an ${r.target} (letzte Minute)` }, parts.join(' · ')));
+    // Einzelheiten für Fachleute: im Tooltip statt in eigenen Spalten
+    const tip = [
+      `${kind}${cam.ip ? ` · ${cam.ip}` : ''}`,
+      ok ? `online seit ${fmtSince(s!.ready_since)} · ${s!.readers} Zuschauer` : 'kein Signal',
+      r?.avg_ms != null ? `Antwortzeit Ø ${Math.round(r.avg_ms)} ms, max ${Math.round(r.max_ms ?? 0)} ms${r.loss_pct ? ` · ${r.loss_pct} % Aussetzer` : ''}` : '',
+      hq?.ready ? `Aufnahme-Stream ${videoText(hq)} · ${fmtRate(hq.kbps)}` : '',
+    ].filter(Boolean).join('\n');
+
+    const move = (d: number) => {
+      const ids = sys!.cameras.map((x) => x.id);
+      const a = ids.indexOf(cam.id);
+      const b = ids.indexOf(all[i + d]?.id ?? '');
+      if (a < 0 || b < 0) return;
+      [ids[a], ids[b]] = [ids[b], ids[a]];
+      void api('/api/cameras/order', 'POST', ids).then(refresh);
+    };
+    const acts = h('div', { class: 'acts' });
+    if (all.length > 1) {
+      const up = btn('←', () => move(-1), 'icon', 'nach vorn');
+      const down = btn('→', () => move(1), 'icon', 'nach hinten');
+      up.disabled = i === 0;
+      down.disabled = i === all.length - 1;
+      acts.append(up, down);
     }
+    acts.append(
+      btn('✎', () => askText('Kamera umbenennen', 'Name', cam.name, (n) => api(`/api/cameras/${cam.id}`, 'PATCH', { name: n }).then(refresh)), 'icon', 'umbenennen'),
+      btn('✕', () => confirmDo('Kamera entfernen?', `„${cam.name}“ wird aus der Liste entfernt.`, 'Entfernen',
+        () => api(`/api/cameras/${cam.id}`, 'DELETE').then(refresh)), 'icon del', 'entfernen'));
 
-    const video = h('td', {}, videoText(s));
-    if (hq?.ready && hq.video?.width) video.append(h('div', { class: 'note' }, `Aufnahme: ${hq.video.width}×${hq.video.height}`));
-
-    const viewers = h('td', { class: 'num' }, ok ? String(s!.readers) : '–');
-    const types = Object.entries(s?.reader_types ?? {}).map(([k, n]) => `${k} ${n}`).join(', ');
-    if (ok && types) viewers.title = types;
-
-    const acts = h('td', { class: 'acts' });
-    if (cam) {
-      const move = (d: number) => {
-        const ids = sys!.cameras.map((x) => x.id);
-        const a = ids.indexOf(cam.id);
-        const b = ids.indexOf(all[i + d]?.id ?? '');
-        if (a < 0 || b < 0) return;
-        [ids[a], ids[b]] = [ids[b], ids[a]];
-        void api('/api/cameras/order', 'POST', ids).then(refresh);
-      };
-      acts.append(
-        btn('↑', () => move(-1), 'btn small', 'nach vorn'),
-        btn('↓', () => move(1), 'btn small', 'nach hinten'),
-        btn('✎', () => {
-          const n = prompt('Name der Kamera', cam.name);
-          if (n && n.trim()) void api(`/api/cameras/${cam.id}`, 'PATCH', { name: n.trim() }).then(refresh);
-        }, 'btn small', 'umbenennen'),
-        btn('✕', () => { if (confirm(`„${cam.name}“ entfernen?`)) void api(`/api/cameras/${cam.id}`, 'DELETE').then(refresh); }, 'btn small danger', 'entfernen'));
+    const sh = shot(cam.id);
+    sh.box.classList.toggle('off', !ok);
+    const pic = h('div', { class: 'pic' }, sh.box);
+    if (!sh.box.classList.contains('has')) {
+      const ph = h('span', { class: 'ph', 'aria-hidden': 'true' });
+      ph.innerHTML = CAM_ICON;
+      pic.append(ph);
     }
-
-    const state = ok ? 'live' : cam ? 'kein Signal' : 'keine Spiegelung';
-    return h('tr', { class: ok ? '' : 'off' },
-      h('td', {}, h('i', { class: `dot ${ok ? (errs > 0 || lvl === 1 ? 'wait' : 'ok') : 'bad'}`, title: state })),
-      h('td', {}, h('b', {}, name), h('div', { class: 'note' }, detail)),
-      video, rate, reach,
-      h('td', {}, ok ? fmtSince(s!.ready_since) : h('span', { class: 'note' }, state)),
-      viewers, acts);
+    pic.append(h('span', { class: `tag ${ok ? 'live' : 'off'}` }, ok ? 'LIVE' : 'AUS'));
+    if (!ok) {
+      const over = h('div', { class: 'over' }, h('span', {}, dead ? 'Antwortet nicht – Strom und Netzwerkkabel prüfen' : 'Kein Bild – einen Moment warten'));
+      if (dead && cam.kind === 'onvif') over.append(btn('Neue Adresse suchen', () => relocate(cam), 'btn small'));
+      pic.append(over);
+    }
+    return h('figure', { class: `cam-card${ok ? '' : ' off'}`, title: tip }, pic,
+      h('figcaption', {}, h('div', { class: 'meta' }, h('b', {}, cam.name), h('small', {}, meta)), reach, acts));
   }
 
+  /** Kamera mit neuer IP-Adresse (DHCP) im Netz suchen – anhand der Seriennummer – oder die Adresse eintragen */
+  function relocate(cam: CameraInfo) {
+    const msg = h('div', { class: 'msg' }, h('div', { class: 'note' }, 'Suche die Kamera im Netz (bis zu 30 s) …'));
+    const ip = h('input', { inputmode: 'decimal', placeholder: cam.ip, value: '' }) as HTMLInputElement;
+    const field = h('label', { class: 'field', hidden: true }, h('span', {}, 'Neue IP-Adresse'), ip);
+    const apply = async (addr: string, port?: number) => {
+      try {
+        await api(`/api/cameras/${cam.id}/address`, 'POST', { ip: addr, port });
+        toast(`„${cam.name}“: neue Adresse ${addr}`);
+        void refresh();
+        return true;
+      } catch (e) { msg.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); return false; }
+    };
+    let found: { ip: string; port: number } | null = null;
+    modal(`„${cam.name}“ wiederfinden`, [
+      h('p', {}, `Bisher unter ${cam.ip}. Router vergeben nach einem Neustart oft eine neue Adresse.`), msg, field,
+    ], [
+      { label: 'Abbrechen' },
+      { label: 'Übernehmen', kind: 'primary', run: () => found ? apply(found.ip, found.port) : ip.value.trim() ? apply(ip.value.trim()) : (ip.focus(), false) },
+    ]);
+    void api<{ found: { ip: string; port: number; model: string } | null }>(`/api/cameras/${cam.id}/relocate`, 'POST').then((r) => {
+      found = r.found;
+      if (found) msg.replaceChildren(h('div', { class: 'ok' }, `Gefunden unter ${found.ip} (gleiche Kamera) – übernehmen?`));
+      else {
+        msg.replaceChildren(h('div', { class: 'note' }, 'Nicht automatisch gefunden. Manche Kameras antworten nicht auf die Suche – die Adresse steht in der Kamera-App oder im Router.'));
+        field.hidden = false;
+        ip.focus();
+      }
+    }).catch((e) => { msg.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); field.hidden = false; });
+  }
+
+  let sig = '';
+  let profileCount = 0;
   function render() {
     if (!sys || pressing) return;
     const cams = sys.cameras.filter((c) => c.kind !== 'mic');
-    count.textContent = `${cams.length}/${MAX_CAMS} Kameras`;
+    const k = JSON.stringify([profileCount, cams, cams.map((c) => [sys!.streams[c.id], sys!.reach[c.id], sys!.streams[`${c.id}_hq`]?.ready])]);
+    if (k === sig) return;
+    sig = k;
+    const live = cams.filter((c) => sys!.streams[c.id]?.ready).length;
+    count.textContent = cams.length ? `${live}/${cams.length} live` : '';
+    addBtn.hidden = !cams.length;
     addBtn.disabled = cams.length >= MAX_CAMS;
-    const monitorPeers = sys.presence.monitor ?? 0;
-    const rows = [row('monitor', 'Monitor-Spiegel', monitorPeers ? `Monitor verbunden (${monitorPeers})` : 'Monitor nicht verbunden', null)];
-    cams.forEach((c, i) => {
-      const detail = c.kind === 'test' ? 'Testbild' : c.kind === 'rtsp' ? `RTSP · ${c.ip || new URL(c.rtsp_live.replace(/^rtsp/, 'http')).hostname}`
-        : `${[c.info.manufacturer, c.info.model].filter(Boolean).join(' ') || 'ONVIF'}${c.ip ? ` · ${c.ip}` : ''}`;
-      rows.push(row(c.id, c.name, detail, c, i, cams));
-    });
-    tbody.replaceChildren(...rows);
-    if (!cams.length) tbody.append(h('tr', {}, h('td', { colspan: '8', class: 'note' }, 'Noch keine Kamera. Unten hinzufügen.')));
+    addBtn.title = cams.length >= MAX_CAMS ? `höchstens ${MAX_CAMS} Kameras` : 'Kamera hinzufügen';
+    for (const id of [...shots.keys()]) if (!cams.some((c) => c.id === id)) shots.delete(id);
+    list.classList.toggle('none', !cams.length);
+    list.replaceChildren(...(cams.length ? cams.map((c, i) => card(c, i, cams)) : [h('div', { class: 'empty' },
+      h('b', {}, 'Noch keine Kamera'),
+      h('p', {}, profileCount ? 'Einen gespeicherten Aufbau laden – oder Kameras einzeln hinzufügen.' : 'IP-Kameras im selben Netz hinzufügen – oder zum Ausprobieren ein Testbild.'),
+      h('div', { class: 'row' },
+        ...(profileCount && onProfiles ? [btn('Aufbau-Profil laden', onProfiles, 'btn primary')] : []),
+        btn('Kamera hinzufügen', () => openForm(), profileCount ? 'btn' : 'btn primary'), btn('Im Netz suchen', () => openForm(true), 'btn')))]));
   }
 
-  // ───────── Kamera hinzufügen ─────────
-  const form = h('div', { class: 'form', hidden: true });
-  const addBtn = btn('＋ Kamera hinzufügen', () => { form.hidden = !form.hidden; }, 'btn');
-  const findBtn = btn('🔍 Im Netz suchen', () => void discover(), 'btn');
-  const found = h('div');
-  el.append(h('div', { class: 'row' }, addBtn, findBtn), found, form);
-
-  let kind: 'onvif' | 'rtsp' | 'test' = 'onvif';
-  const kindSeg = h('div', { class: 'seg' });
-  const fName = h('input', { placeholder: 'z. B. Totale, Kopfende' }) as HTMLInputElement;
-  const fIp = h('input', { placeholder: '192.168.0.139', inputmode: 'decimal' }) as HTMLInputElement;
-  const fPort = h('input', { placeholder: '80', inputmode: 'numeric', value: '80' }) as HTMLInputElement;
-  const fUser = h('input', { placeholder: 'admin', autocomplete: 'off' }) as HTMLInputElement;
-  const fPass = h('input', { type: 'password', autocomplete: 'new-password' }) as HTMLInputElement;
-  const fRtsp = h('input', { placeholder: 'rtsp://192.168.0.10:554/stream1' }) as HTMLInputElement;
-  const fLive = h('select');
-  const fRec = h('select');
-  const formMsg = h('div');
-  const rowIp = h('label', { class: 'f' }, h('span', {}, 'IP-Adresse'), fIp);
-  const rowPort = h('label', { class: 'f' }, h('span', {}, 'ONVIF-Port'), fPort);
-  const rowRtsp = h('label', { class: 'f' }, h('span', {}, 'RTSP-Adresse'), fRtsp);
-  const rowUser = h('label', { class: 'f' }, h('span', {}, 'Benutzer'), fUser);
-  const rowPass = h('label', { class: 'f' }, h('span', {}, 'Passwort'), fPass);
-  const rowProfiles = h('div', { hidden: true },
-    h('label', { class: 'f' }, h('span', {}, 'Live-Bild'), fLive),
-    h('label', { class: 'f' }, h('span', {}, 'Aufnahme'), fRec));
-  const probeBtn = btn('Verbinden & prüfen', () => void probe(), 'btn');
-  const saveBtn = btn('Speichern', () => void save(), 'btn primary');
-
-  function setKind(k: typeof kind) {
-    kind = k;
-    for (const b of Array.from(kindSeg.children)) b.classList.toggle('on', (b as HTMLElement).dataset.k === k);
-    rowIp.hidden = rowPort.hidden = probeBtn.hidden = k !== 'onvif';
-    rowProfiles.hidden = k !== 'onvif' || !fLive.options.length;
-    rowRtsp.hidden = k !== 'rtsp';
-    rowUser.hidden = rowPass.hidden = k === 'test';
-    msg(formMsg, k === 'onvif' ? 'IP und ONVIF-Port der Kamera (oft 80, 8000 oder 8080). Die Stream-Adressen werden automatisch ermittelt.'
-      : k === 'rtsp' ? 'Für Kameras ohne ONVIF: RTSP-Adresse aus dem Handbuch/der Kamera-App.' : 'Testbild mit Ton (ffmpeg) – zum Ausprobieren ohne Kamera.');
-  }
-  for (const [k, label] of [['onvif', 'IP-Kamera (ONVIF)'], ['rtsp', 'RTSP-Adresse'], ['test', 'Testbild']] as const) {
-    const b = btn(label, () => setKind(k));
-    b.dataset.k = k;
-    kindSeg.append(b);
-  }
-  form.append(
-    h('div', { class: 'row' }, kindSeg),
-    h('label', { class: 'f' }, h('span', {}, 'Name'), fName),
-    rowIp, rowPort, rowRtsp, rowUser, rowPass, rowProfiles, formMsg,
-    h('div', { class: 'row' }, probeBtn, saveBtn, btn('Abbrechen', () => { form.hidden = true; })),
-  );
-  setKind('onvif');
-
+  // ───────── Dialog „Kamera hinzufügen“ ─────────
   interface Profile { name: string; uri?: string; width?: number; height?: number; encoding?: string; audio?: boolean; error?: string }
-  async function probe() {
-    msg(formMsg, 'Frage Kamera ab …');
-    probeBtn.disabled = true;
-    try {
-      const r = await api<{ info: Record<string, string>; profiles: Profile[]; live: Profile; record: Profile }>('/api/cameras/probe', 'POST',
-        { ip: fIp.value.trim(), port: Number(fPort.value) || 80, user: fUser.value, password: fPass.value });
-      const opts = (sel: HTMLSelectElement, pick: Profile) => {
-        sel.replaceChildren(...r.profiles.filter((p) => p.uri).map((p) => {
+  function openForm(search = false) {
+    let kind: 'onvif' | 'rtsp' | 'test' = 'onvif';
+    const kindSeg = h('div', { class: 'seg' });
+    const fName = h('input', { placeholder: 'z. B. Totale, Kopfende' }) as HTMLInputElement;
+    const fIp = h('input', { placeholder: '192.168.0.139', inputmode: 'decimal' }) as HTMLInputElement;
+    const fPort = h('input', { placeholder: '80', inputmode: 'numeric', value: '80' }) as HTMLInputElement;
+    const fUser = h('input', { placeholder: 'admin', autocomplete: 'off' }) as HTMLInputElement;
+    const fPass = h('input', { type: 'password', autocomplete: 'new-password' }) as HTMLInputElement;
+    const fRtsp = h('input', { placeholder: 'rtsp://192.168.0.10:554/stream1' }) as HTMLInputElement;
+    const fLive = h('select') as HTMLSelectElement;
+    const fRec = h('select') as HTMLSelectElement;
+    const msg = h('div', { class: 'msg' });
+    const found = h('div', { class: 'found' });
+    const field = (label: string, inp: HTMLElement) => h('label', { class: 'field' }, h('span', {}, label), inp);
+    const rowIp = h('div', { class: 'pair' }, field('IP-Adresse', fIp), field('ONVIF-Port', fPort));
+    const rowRtsp = field('RTSP-Adresse', fRtsp);
+    const rowAuth = h('div', { class: 'pair' }, field('Benutzer', fUser), field('Passwort', fPass));
+    const rowProfiles = h('div', { class: 'pair', hidden: true }, field('Live-Bild', fLive), field('Aufnahme', fRec));
+    const findBtn = btn('Im Netz suchen', () => void discover(), 'btn small');
+    const say = (text: string, cls = 'note') => msg.replaceChildren(text ? h('div', { class: cls }, text) : '');
+
+    const setKind = (k: typeof kind) => {
+      kind = k;
+      for (const b of Array.from(kindSeg.children)) b.classList.toggle('on', (b as HTMLElement).dataset.k === k);
+      rowIp.hidden = findBtn.hidden = k !== 'onvif';
+      found.hidden = k !== 'onvif';
+      rowProfiles.hidden = k !== 'onvif' || !fLive.options.length;
+      rowRtsp.hidden = k !== 'rtsp';
+      rowAuth.hidden = k === 'test';
+      say(k === 'onvif' ? 'Port oft 80, 8000 oder 8080. Die Bildquellen werden automatisch ermittelt.'
+        : k === 'rtsp' ? 'Für Kameras ohne ONVIF – die Adresse steht im Handbuch oder in der Kamera-App.' : 'Farbbalken mit Ton, zum Ausprobieren ohne Kamera.');
+    };
+    for (const [k, label] of [['onvif', 'IP-Kamera'], ['rtsp', 'RTSP'], ['test', 'Testbild']] as const) {
+      const b = btn(label, () => setKind(k));
+      b.dataset.k = k;
+      kindSeg.append(b);
+    }
+
+    async function probe() {
+      say('Frage Kamera ab …');
+      try {
+        const r = await api<{ info: Record<string, string>; profiles: Profile[]; live: Profile; record: Profile }>('/api/cameras/probe', 'POST',
+          { ip: fIp.value.trim(), port: Number(fPort.value) || 80, user: fUser.value, password: fPass.value });
+        const opts = (s: HTMLSelectElement, pick: Profile) => s.replaceChildren(...r.profiles.filter((p) => p.uri).map((p) => {
           const o = h('option', { value: p.uri! }, `${p.name} · ${p.width}×${p.height} ${p.encoding ?? ''}${p.audio ? ' · Ton' : ''}`);
           if (p.uri === pick.uri) o.selected = true;
           return o;
         }));
-      };
-      opts(fLive, r.live);
-      opts(fRec, r.record);
-      rowProfiles.hidden = false;
-      if (!fName.value) fName.value = r.info.model || '';
-      msg(formMsg, `✓ ${r.info.manufacturer} ${r.info.model} (Firmware ${r.info.firmware}) – ${r.profiles.length} Profil(e). Speichern übernimmt die Kamera.`, 'ok');
-    } catch (e) {
-      msg(formMsg, (e as Error).message, 'err');
-    } finally {
-      probeBtn.disabled = false;
+        opts(fLive, r.live);
+        opts(fRec, r.record);
+        rowProfiles.hidden = false;
+        if (!fName.value) fName.value = r.info.model || '';
+        say(`✓ ${r.info.manufacturer} ${r.info.model} gefunden – ${r.profiles.length} Profil(e).`, 'ok');
+      } catch (e) { say((e as Error).message, 'err'); }
     }
-  }
 
-  async function save() {
-    saveBtn.disabled = true;
-    msg(formMsg, kind === 'onvif' ? 'Verbinde und speichere …' : 'Speichere …');
-    try {
-      const body: Record<string, unknown> = { kind, name: fName.value.trim() };
-      if (kind === 'onvif') Object.assign(body, { ip: fIp.value.trim(), port: Number(fPort.value) || 80, user: fUser.value, password: fPass.value, live: fLive.value || undefined, record: fRec.value || undefined });
-      if (kind === 'rtsp') Object.assign(body, { rtsp_live: fRtsp.value.trim(), user: fUser.value, password: fPass.value });
-      await api('/api/cameras', 'POST', body);
-      form.hidden = true;
-      for (const i of [fName, fIp, fPass, fRtsp]) i.value = '';
-      fLive.replaceChildren();
-      fRec.replaceChildren();
-      setKind(kind);
-      msg(camMsg, 'Kamera gespeichert – das Bild erscheint in wenigen Sekunden.', 'ok');
-      setTimeout(() => msg(camMsg, ''), 6000);
-      void refresh();
-    } catch (e) {
-      msg(formMsg, (e as Error).message, 'err');
-    } finally {
-      saveBtn.disabled = false;
+    async function save() {
+      say(kind === 'onvif' ? 'Verbinde und speichere …' : 'Speichere …');
+      try {
+        const body: Record<string, unknown> = { kind, name: fName.value.trim() };
+        if (kind === 'onvif') Object.assign(body, { ip: fIp.value.trim(), port: Number(fPort.value) || 80, user: fUser.value, password: fPass.value, live: fLive.value || undefined, record: fRec.value || undefined });
+        if (kind === 'rtsp') Object.assign(body, { rtsp_live: fRtsp.value.trim(), user: fUser.value, password: fPass.value });
+        await api('/api/cameras', 'POST', body);
+        toast('Kamera gespeichert – das Bild erscheint in wenigen Sekunden');
+        void refresh();
+        return true;
+      } catch (e) { say((e as Error).message, 'err'); return false; }
     }
-  }
 
-  async function discover() {
-    findBtn.disabled = true;
-    found.replaceChildren(h('div', { class: 'note' }, 'Suche ONVIF-Kameras im Netz (ca. 3–6 s) …'));
-    try {
-      const list = await api<{ host: string; port: number; name: string; hardware: string; known: boolean }[]>('/api/cameras/discover');
-      found.replaceChildren(...(list.length ? list.map((d) => h('div', { class: 'found' },
-        h('span', {}, `${d.host}:${d.port} ${[d.name, d.hardware].filter(Boolean).join(' ')}${d.known ? ' (schon eingerichtet)' : ''}`),
-        btn('übernehmen', () => {
-          setKind('onvif');
+    async function discover() {
+      findBtn.disabled = true;
+      found.replaceChildren(h('div', { class: 'note' }, 'Suche Kameras im Netz (3–6 s) …'));
+      try {
+        const res = await api<{ host: string; port: number; name: string; hardware: string; known: boolean }[]>('/api/cameras/discover');
+        found.replaceChildren(...(res.length ? res.map((d) => btn(`${d.host}:${d.port}  ${[d.name, d.hardware].filter(Boolean).join(' ')}${d.known ? ' · schon eingerichtet' : ''}`, () => {
           fIp.value = d.host; fPort.value = String(d.port || 80);
           if (!fName.value) fName.value = d.name || d.hardware || '';
-          form.hidden = false;
+          found.replaceChildren();
           fUser.focus();
-        }, 'btn small'),
-      )) : [h('div', { class: 'note' }, 'Keine Kamera gefunden. Manche Kameras antworten nicht auf die Suche – dann IP von Hand eintragen.')]));
-    } catch (e) {
-      msg(found, (e as Error).message, 'err');
-    } finally {
-      findBtn.disabled = false;
+        }, 'hit')) : [h('div', { class: 'note' }, 'Keine Kamera gefunden. Manche antworten nicht auf die Suche – dann die IP eintragen.')]));
+      } catch (e) { found.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
+      finally { findBtn.disabled = false; }
     }
+
+    modal('Kamera hinzufügen', [
+      h('div', { class: 'row' }, kindSeg, h('span', { class: 'sp' }), findBtn), found,
+      field('Name', fName), rowIp, rowRtsp, rowAuth, rowProfiles, msg,
+    ], [
+      { label: 'Abbrechen' },
+      { label: 'Prüfen', run: probe, keepOpen: true },
+      { label: 'Speichern', kind: 'primary', run: save },
+    ]);
+    setKind('onvif');
+    // „Prüfen“ gibt es nur für IP-Kameras
+    const probeBtn = Array.from(document.querySelectorAll('.modal .actions .btn')).find((b) => b.textContent === 'Prüfen') as HTMLElement | undefined;
+    const sync = () => { if (probeBtn) probeBtn.hidden = kind !== 'onvif'; };
+    kindSeg.addEventListener('click', sync);
+    sync();
+    if (search) void discover(); else fName.focus();
   }
 
   let refresh: () => Promise<void> = async () => {};
@@ -279,5 +310,7 @@ export function buildSources() {
     /** refresh: neuen Gesamtstatus holen (nach Änderungen sofort statt erst beim nächsten Abfragen) */
     setRefresh(fn: () => Promise<void>) { refresh = fn; },
     update(s: SystemInfo) { sys = s; render(); },
+    /** Anzahl gespeicherter Aufbau-Profile (leerer Zustand bietet dann „Profil laden“ an) */
+    setProfileCount(n: number) { profileCount = n; render(); },
   };
 }

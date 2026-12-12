@@ -1,0 +1,238 @@
+/**
+ * Zentrale · „Geräte verbinden“: die drei Ansichten des Trainings (Monitor, Instruktor, Publikum) mit Live-Status,
+ * großem QR-Code für das gewählte Gerät (Klick: bildschirmfüllend für den Beamer), Link kopieren/öffnen,
+ * „Identifizieren“ lässt Monitor bzw. Publikum kurz aufleuchten. Umschalter WLAN ↔ Internet; der öffentliche Zugang
+ * (Cloudflare-Tunnel) wird genau dort gestartet, wo man ihn braucht.
+ */
+import { btn, h } from '../av/dom';
+import { api, HubInfo, HubState, SystemInfo } from '../av/hub';
+import { confirmDo, toast } from './ui';
+
+export type Role = 'monitor' | 'instructor' | 'audience';
+const ROLES: { key: Role; name: string; hint: string; path: string; icon: string }[] = [
+  { key: 'monitor', name: 'Monitor', hint: 'iPad am Übungsplatz', path: '/',
+    icon: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M6 11h3l1.5-3 3 6 1.5-3H18"/><path d="M9 21h6M12 17v4"/>' },
+  { key: 'instructor', name: 'Instruktor', hint: 'Handy oder Tablet', path: '/instructor.html',
+    icon: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>' },
+  { key: 'audience', name: 'Publikum', hint: 'Beamer oder TV', path: '/audience.html',
+    icon: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .3 5.5 2.6 5.5 5.8"/>' },
+];
+
+const icon = (svg: string) => {
+  const s = h('span', { class: 'ico', 'aria-hidden': 'true' });
+  s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>`;
+  return s;
+};
+
+export function buildConnect() {
+  let state: HubState | null = null;
+  let info: HubInfo | null = null;
+  let sys: SystemInfo | null = null;
+  let scope: 'lan' | 'public' = 'lan';
+  let lanBase = '';
+  let sel: Role = (localStorage.getItem('resqsim.qr') as Role | null) ?? 'monitor';
+  if (!ROLES.some((r) => r.key === sel)) sel = 'monitor';
+
+  // ── Kopf: Umschalter WLAN / Internet ──
+  const segLan = btn('WLAN', () => { scope = 'lan'; render(); });
+  const pubDot = h('i', { class: 'dot' });
+  const segPub = btn('', () => { scope = 'public'; render(); });
+  segPub.append(pubDot, ' Internet');
+  segLan.title = 'Geräte im selben WLAN wie dieser Laptop';
+  segPub.title = 'Von überall über eine öffentliche Adresse (Cloudflare-Tunnel)';
+  const seg = h('div', { class: 'seg' }, segLan, segPub);
+  const el = h('section', { id: 'verbinden' }, h('h2', {}, h('span', {}, 'Geräte verbinden'), h('span', { class: 'sp' }), seg));
+
+  // ── Ansichten ──
+  const rows = new Map<Role, { row: HTMLElement; dot: HTMLElement; status: HTMLElement; copy: HTMLButtonElement; open: HTMLAnchorElement; ident: HTMLButtonElement | null }>();
+  const list = h('div', { class: 'roles', role: 'radiogroup', 'aria-label': 'Gerät für den QR-Code' });
+  for (const r of ROLES) {
+    const dot = h('i', { class: 'dot' });
+    const status = h('small', {}, r.hint);
+    const copy = btn('⧉', () => void copyLink(r.key), 'icon', 'Link kopieren');
+    const open = h('a', { class: 'icon', target: '_blank', rel: 'noopener', title: `${r.name} in neuem Tab öffnen` }, '↗') as HTMLAnchorElement;
+    // Monitor und Publikum lassen sich aus der Ferne kurz aufleuchten (welches iPad / welcher Bildschirm ist es?)
+    const ident = r.key === 'instructor' ? null : btn('', () => void identify(r.key), 'icon ident', `Identifizieren: ${r.name} kurz aufleuchten lassen`);
+    if (ident) {
+      ident.setAttribute('aria-label', `${r.name} identifizieren`);
+      ident.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg>';
+    }
+    const row = h('div', { class: 'role', role: 'radio', tabindex: '0', 'data-role': r.key },
+      icon(r.icon), h('div', { class: 'meta' }, h('b', {}, r.name), h('span', { class: 'st' }, dot, status)),
+      h('div', { class: 'acts' }, ...(ident ? [ident] : []), copy, open));
+    const pick = () => { sel = r.key; localStorage.setItem('resqsim.qr', sel); render(); };
+    row.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.acts')) pick(); });
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    rows.set(r.key, { row, dot, status, copy, open, ident });
+    list.append(row);
+  }
+
+  // ── QR-Code bzw. Zustand des öffentlichen Zugangs ──
+  const stage = h('div', { class: 'qrStage' });
+  const foot = h('div', { class: 'foot' });
+  el.append(h('div', { class: 'cbody' }, list, stage, foot));
+
+  const pub = () => !!(state?.tunnel.url && state.tunnel.links);
+  const url = (k: Role) => {
+    const r = ROLES.find((x) => x.key === k)!;
+    if (scope === 'public') return state?.tunnel.links?.[k] ?? (state?.tunnel.url ? `${state.tunnel.url}${r.path}` : '');
+    return lanBase ? `${lanBase}${r.path}` : r.path;
+  };
+
+  async function copyLink(k: Role) {
+    const u = url(k);
+    if (!u) return;
+    try { await navigator.clipboard.writeText(u); toast('Link kopiert'); } catch { toast(u); }
+  }
+
+  async function identify(k: Role) {
+    try {
+      await api('/api/identify', 'POST', { role: k });
+      toast(`${ROLES.find((x) => x.key === k)!.name} leuchtet 5 Sekunden auf`);
+    } catch (e) { toast((e as Error).message); }
+  }
+
+  // ── QR-Code bildschirmfüllend (Beamer): alle im Raum scannen gleichzeitig ──
+  const BEAMER: Record<Role, [string, string]> = {
+    audience: ['Mitschauen am eigenen Handy', 'QR-Code mit der Kamera scannen – das Live-Bild der Übung öffnet sich im Browser. Keine App nötig.'],
+    instructor: ['Instruktor-Ansicht öffnen', 'QR-Code mit Handy oder Tablet scannen – die Steuerung öffnet sich im Browser.'],
+    monitor: ['Monitor verbinden', 'QR-Code mit dem iPad am Übungsplatz scannen.'],
+  };
+  function beamer() {
+    const r = ROLES.find((x) => x.key === sel)!;
+    const svg = stage.querySelector('.qr')?.innerHTML ?? '';
+    if (!svg) return;
+    const ssid = sys?.net?.ssid;
+    const [title, text] = BEAMER[sel];
+    const qr = h('div', { class: 'bqr', role: 'img', 'aria-label': `QR-Code für ${r.name}` });
+    qr.innerHTML = svg;
+    const close = () => { el2.remove(); document.removeEventListener('keydown', onKey); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    const closeBtn = btn('✕', close, 'icon bclose', 'Schließen (Esc)');
+    const el2 = h('div', { class: 'beamer', role: 'dialog', 'aria-label': title },
+      h('div', { class: 'btxt' },
+        h('div', { class: 'brand' }, `MJ_RESQSIM · ${r.name}`), h('h1', {}, title), h('p', {}, text),
+        h('div', { class: 'bchips' },
+          ...(scope === 'lan' ? [h('span', {}, ssid ? `WLAN: ${ssid}` : 'im selben WLAN wie der Laptop')] : [h('span', {}, 'über Internet – kein WLAN nötig')]),
+          h('span', { class: 'mono' }, url(sel).replace(/^https?:\/\//, '').replace(/\?key=.*/, '')))),
+      qr, closeBtn);
+    el2.addEventListener('click', (e) => { if (e.target === el2) close(); });
+    document.addEventListener('keydown', onKey);
+    document.body.append(el2);
+    void el2.requestFullscreen?.().catch(() => {});
+    closeBtn.focus();
+  }
+
+  async function tunnel(action: 'start' | 'stop' | 'restart') {
+    try { await api(`/api/system/tunnel/${action}`, 'POST'); } catch (e) { toast((e as Error).message); }
+  }
+
+  let stageKey = '';
+  function renderStage() {
+    if (!state) return;
+    const t = state.tunnel;
+    const k = JSON.stringify([scope, sel, lanBase, t.url, t.enabled, t.error, state.tools.cloudflared]);
+    if (k === stageKey) return;
+    stageKey = k;
+    const r = ROLES.find((x) => x.key === sel)!;
+    if (scope === 'public' && !pub()) {
+      // Öffentlicher Zugang (noch) nicht da: erklären und an Ort und Stelle starten
+      const on = t.enabled !== false;
+      stage.replaceChildren(h('div', { class: 'empty' }, ...(
+        !state.tools.cloudflared ? [h('b', {}, 'Kein Zugang von außen möglich'), h('p', {}, 'cloudflared ist auf diesem Laptop nicht installiert.')]
+          : !on ? [h('b', {}, 'Von überall erreichbar machen'),
+            h('p', {}, 'Startet eine öffentliche Adresse. Geräte brauchen dann kein gemeinsames WLAN – das Bild kommt mit ca. 1–3 s Verzögerung.'),
+            btn('Öffentlichen Zugang starten', () => void tunnel('start'), 'btn primary')]
+          : t.error ? [h('b', {}, 'Zugang gestört'), h('p', { class: 'err' }, t.error), btn('Erneut versuchen', () => void tunnel('restart'), 'btn primary')]
+          : [h('div', { class: 'spinner', 'aria-hidden': 'true' }), h('b', {}, 'Öffentliche Adresse wird eingerichtet …'), h('p', {}, 'meist 10–40 Sekunden')])));
+      return;
+    }
+    const qr = h('div', { class: 'qr', role: 'img', 'aria-label': `QR-Code für ${r.name}` });
+    const q = scope === 'public' ? `/api/qr/${sel}.svg` : `/api/qr/${sel}.svg?base=${encodeURIComponent(lanBase)}`;
+    fetch(q).then((x) => x.text()).then((svg) => { if (svg.startsWith('<svg')) qr.innerHTML = svg; }).catch(() => {});
+    const big = btn('⤢ Am Beamer zeigen', beamer, 'btn small', 'QR-Code bildschirmfüllend – zum Scannen für alle im Raum');
+    qr.tabIndex = 0;
+    qr.title = 'Klicken: bildschirmfüllend zeigen';
+    qr.addEventListener('click', beamer);
+    qr.addEventListener('keydown', (e) => { if (e.key === 'Enter') beamer(); });
+    stage.replaceChildren(qr,
+      h('b', { class: 'cap' }, `${r.name} · mit der Kamera des Geräts scannen`),
+      h('span', { class: 'url' }, url(sel)), big);
+  }
+
+  let footKey = '';
+  function renderFoot() {
+    if (!state || !info) return;
+    const lan = info.lan;
+    const k = JSON.stringify([scope, lan, lanBase, pub(), info.accessKey]);
+    if (k === footKey) return;
+    footKey = k;
+    const parts: (Node | string)[] = [];
+    if (scope === 'lan') {
+      if (lan.length > 1) {
+        const s = h('select', { 'aria-label': 'Netzwerkadresse dieses Laptops' }, ...lan.map((u) => h('option', { value: u }, u.replace('http://', '')))) as HTMLSelectElement;
+        s.value = lanBase;
+        s.addEventListener('change', () => { lanBase = s.value; render(); });
+        parts.push(h('span', {}, 'Adresse'), s);
+      } else parts.push(h('span', {}, 'Geräte müssen im selben WLAN sein wie dieser Laptop.'));
+    } else if (pub()) {
+      parts.push(h('span', {}, `Schlüssel ${info.accessKey ?? '–'} · neue Adresse bei jedem Start`), h('span', { class: 'sp' }),
+        btn('Zugang beenden', () => confirmDo('Öffentlichen Zugang beenden?', 'Alle, die über die öffentliche Adresse verbunden sind, verlieren die Verbindung.',
+          'Beenden', () => tunnel('stop')), 'btn small'));
+    }
+    foot.replaceChildren(...parts);
+    foot.hidden = !parts.length;
+  }
+
+  /** Live-Status je Ansicht aus Anmeldungen am Hub und – beim Monitor – der Bildspiegelung */
+  function renderRows() {
+    for (const r of ROLES) {
+      const x = rows.get(r.key)!;
+      const clients = sys?.clients.filter((c) => c.role === r.key) ?? [];
+      const n = sys?.presence[r.key] ?? clients.length;
+      const devices = [...new Set(clients.map((c) => c.device))].join(', ');
+      const remote = clients.filter((c) => c.remote).length;
+      let level = n ? 'ok' : '';
+      let text = r.hint;
+      if (r.key === 'monitor') {
+        const live = !!sys?.streams.monitor?.ready;
+        level = n && live ? 'ok' : n || live ? 'wait' : '';
+        // Weg des Bildes: direkt im WLAN (WebRTC) oder über den öffentlichen Zugang (WebSocket → ffmpeg im Hub)
+        const pic = live ? (sys?.ingest?.monitor ? 'Bild live über Internet' : 'Bild live') : 'noch kein Bild';
+        text = n ? `verbunden${devices ? ` · ${devices}` : ''} · ${pic}` : live ? pic : 'nicht verbunden';
+      } else if (n) {
+        text = `${n === 1 ? 'verbunden' : `${n} verbunden`}${devices ? ` · ${devices}` : ''}${remote ? ` · ${remote} über Internet` : ''}`;
+      } else text = 'nicht verbunden';
+      x.row.title = r.hint;
+      x.dot.className = `dot ${level}`;
+      if (x.status.textContent !== text) { x.status.textContent = text; x.status.title = text; }
+      x.row.classList.toggle('sel', sel === r.key);
+      x.row.setAttribute('aria-checked', String(sel === r.key));
+      const u = url(r.key);
+      x.open.href = u || '#';
+      x.open.toggleAttribute('aria-disabled', !u);
+      x.copy.disabled = !u;
+      if (x.ident) x.ident.hidden = !(sys?.presence[r.key] ?? 0);
+    }
+  }
+
+  function render() {
+    if (!state || !info) return;
+    const lan = info.lan;
+    if (!lan.includes(lanBase)) lanBase = lan.find((u) => !u.includes('//192.168.56.')) ?? lan[0] ?? '';
+    segLan.classList.toggle('on', scope === 'lan');
+    segPub.classList.toggle('on', scope === 'public');
+    const t = state.tunnel;
+    pubDot.className = `dot ${pub() ? 'ok' : t.enabled === false ? '' : t.error ? 'bad' : 'wait'}`;
+    renderRows();
+    renderStage();
+    renderFoot();
+  }
+
+  return {
+    el,
+    setInfo(i: HubInfo | null) { info = i; render(); },
+    update(s: HubState) { state = s; render(); },
+    setSystem(s: SystemInfo) { sys = s; render(); },
+  };
+}

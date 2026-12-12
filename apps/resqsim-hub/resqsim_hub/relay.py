@@ -67,6 +67,12 @@ class SimRelay:
                 except Exception:
                     self.roles.pop(ws, None)
 
+    async def send_devices(self, msg: Any) -> int:
+        """Nachricht an alle Monitor-Seiten (z. B. „identify“); Rückgabe: an wie viele."""
+        n = sum(1 for r in self.roles.values() if r == "device")
+        await self._send("device", msg)
+        return n
+
     async def _peers(self) -> None:
         n = sum(1 for r in self.roles.values() if r == "instructor")
         await self._send("device", {"peers": n})
@@ -169,6 +175,19 @@ class HubChannel:
 
     def page_clients(self) -> list[dict[str, Any]]:
         return list(self.meta.values())
+
+    async def send_pages(self, role: str, msg: Any) -> int:
+        """Nachricht nur an angemeldete Seiten einer Rolle (z. B. Publikum); Rückgabe: an wie viele."""
+        data = json.dumps(msg)
+        n = 0
+        for ws, m in list(self.meta.items()):
+            if m.get("role") == role:
+                try:
+                    await ws.send_text(data)
+                    n += 1
+                except Exception:
+                    pass
+        return n
 
     async def set_status(self, **kw: Any) -> None:
         self.status.update(kw)
