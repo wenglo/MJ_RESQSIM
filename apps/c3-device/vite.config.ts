@@ -18,8 +18,6 @@ const PAGES = {
   index: resolve(__dirname, 'index.html'),
   instructor: resolve(__dirname, 'instructor.html'),
   audience: resolve(__dirname, 'audience.html'),
-  debrief: resolve(__dirname, 'debrief.html'),
-  review: resolve(__dirname, 'review.html'),
   center: resolve(__dirname, 'center.html'),
 };
 /** Im Dev-Modus Medien/API/Bühne an einen laufenden Hub weiterreichen (python -m resqsim_hub) */

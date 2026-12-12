@@ -1,6 +1,6 @@
 /**
  * Bühne: Monitor-Spiegel + bis zu 5 Kameras als Raster oder mit einem großen Fokusbild.
- * Publikum und Debriefer zeigen dieselbe Bühne; der Debriefer steuert sie (Fokus, Layout, Ton, Einblendung).
+ * Bühne der Publikumsansicht; gesteuert über den Hub (Fokus, Layout, Ton, Einblendung) – künftig aus dem Instruktor.
  */
 import type { Snapshot } from '../control';
 import type { HubState, StageState } from './hub';
@@ -16,7 +16,7 @@ interface Mic { id: string; el: HTMLElement; video: HTMLVideoElement; label: HTM
 export interface StageOptions {
   /** über den Tunnel: gleich HLS statt WebRTC */
   remote: boolean;
-  /** Klick auf eine Kachel (Debriefer: Fokus setzen; Publikum: nichts) */
+  /** Klick auf eine Kachel (z. B. Fokus setzen in einer steuernden Ansicht; Publikum: nichts) */
   onTileClick?: (id: string) => void;
   /** Ton-Symbol je Kachel anklickbar */
   onAudioClick?: (id: string) => void;
@@ -32,7 +32,7 @@ export class Stage {
   private stage: StageState = { layout: 'grid', focus: null, banner: '', audio: MONITOR };
   /** Ton ist erst nach einer Benutzergeste erlaubt (Autoplay-Regeln der Browser) */
   soundEnabled = false;
-  /** Eigene Hörauswahl dieses Geräts (Debriefer), unabhängig vom Publikum; undefined = wie das Publikum */
+  /** Eigene Hörauswahl dieses Geräts (steuernde Ansicht), unabhängig vom Publikum; undefined = wie das Publikum */
   private localAudio: string | null | undefined = undefined;
 
   constructor(parent: HTMLElement, private opts: StageOptions) {

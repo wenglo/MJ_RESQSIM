@@ -133,7 +133,7 @@ def create_app(settings: Settings) -> FastAPI:
     def presence() -> dict[str, int]:
         counts: dict[str, int] = {}
         for c in [*relay.clients(), *hub.page_clients()]:
-            if c["role"] == "viewer":  # Publikum/Debriefer lesen zusätzlich den Monitor-Zustand mit – nicht doppelt zählen
+            if c["role"] == "viewer":  # das Publikum liest zusätzlich den Monitor-Zustand mit – nicht doppelt zählen
                 continue
             role = "monitor" if c["role"] == "device" else c["role"]
             counts[role] = counts.get(role, 0) + 1
@@ -154,11 +154,11 @@ def create_app(settings: Settings) -> FastAPI:
         await hub.set_status(tunnel={"url": url, "links": links, "enabled": tunnel.active, "error": error})
         if url:
             print(f"\n[tunnel] Öffentlich erreichbar: {url}")
-            print(f"[tunnel] Publikum:  {links['audience']}")
-            print(f"[tunnel] Debriefer: {links['debrief']}\n")
+            print(f"[tunnel] Publikum:   {links['audience']}")
+            print(f"[tunnel] Instruktor: {links['instructor']}\n")
             if settings.url_webhook:
                 await post_webhook(settings.url_webhook,
-                                   f"MJ_RESQSIM ist online.\nPublikum: {links['audience']}\nDebriefer: {links['debrief']}\n"
+                                   f"MJ_RESQSIM ist online.\nPublikum: {links['audience']}\n"
                                    f"Instruktor: {links['instructor']}")
 
     # Tunnel nur auf Wunsch: per Knopf in der Zentrale oder gleich beim Start (--tunnel / RESQSIM_TUNNEL=1)

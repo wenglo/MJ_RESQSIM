@@ -1,4 +1,4 @@
-# resqsim-hub – ein Server für alles (Monitor, Instruktor, Publikum, Debriefing, Kameras)
+# resqsim-hub – ein Server für alles (Monitor, Instruktor, Publikum, Zentrale, Kameras)
 
 Läuft auf dem Sim-Laptop im lokalen Netz. Er liefert alle Seiten aus, stellt den Relay `/sim` bereit
 (ersetzt den Vite-Relay), holt die IP-Kameras ab, empfängt die Monitor-Spiegelung und öffnet auf Wunsch
@@ -42,63 +42,47 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 | Monitor | `http://<IP>:8000/` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) – im lokalen Netz per WebRTC, über die öffentliche Adresse per WebSocket (siehe unten) |
 | Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
 | Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
-| Zentrale | `/center.html` | Gesamtstatus, Kameras/Mikrofone einrichten, Zugang, System |
-| Debriefer | `/debrief.html` | gleiche Bühne + Steuerung, Aufnahme |
-| Aufnahme ansehen, Szenen | `/review.html?id=…` | aus der Aufnahmeliste im Debriefer; steuert die Wiederholung beim Publikum |
+| Zentrale | `/center.html` | Aufbau: Kameras/Mikrofone einrichten, Zugang, Systemstatus |
+
+> **Umbau:** Debriefer (`debrief.html`) und Review-Seite (`review.html`) sind entfernt. Aufnahme, Marker, Aufnahmeliste,
+> Wiederholung, Export, Bibliothek, Löschfrist und die Steuerung der Publikumsansicht wandern in die **Instruktor-Ansicht**.
+> Die Hub-Schnittstellen dafür bestehen weiter (siehe *Schnittstellen für Aufnahme und Publikum*).
 
 ### Zentrale (`center.html`)
-Alles einrichten und auf einen Blick sehen – öffnet sich beim Start automatisch.
-- **Übersicht**: Monitor (verbunden? Spiegelung live?), Instruktor, Debriefer, Publikum (wie viele offen, davon über den Tunnel;
-  Live/Wiederholung), Aufnahme, Kameras, Mikrofone, öffentlicher Zugang, Medienserver, Speicher. Ampelfarben; Klick springt zum
-  Abschnitt, ↗ öffnet die Ansicht.
+Zum **Aufbau und Einrichten** zu Beginn – öffnet sich beim Start automatisch. Danach läuft das Training über die Instruktor-Ansicht.
+Auf Laptop/Desktop (ab ca. 1100×640) passt alles auf einen Bildschirm, ohne die Seite zu scrollen; einzelne Bereiche scrollen bei Bedarf für sich.
+- **Statusleiste**: Monitor, Instruktor, Publikum, Kameras, Mikrofone, öffentlicher Zugang, Medienserver, Speicher – Ampelfarbe
+  und Zustand; Einzelheiten als Tooltip, ↗ öffnet die Ansicht.
 - **Bildquellen**: je Quelle Auflösung und Codec (Live-Bild und – während der Aufnahme – Aufnahme-Stream), Datenrate, fehlerhafte
   Bilder, online seit, Zuschauer. **Empfang** = Antwortzeit der Kamera im Netz (alle 5 s gemessen) und Aussetzer der letzten
-  Minute: gut / mittel / schwach / keine Antwort. Die WLAN-Signalstärke selbst melden Kameras nicht einheitlich – schwankende
-  Antwortzeiten und Aussetzer zeigen ein schwaches WLAN aber zuverlässig.
-- Kameras hinzufügen/sortieren/umbenennen/entfernen, **Mikrofone**, **Zugang** (Links + QR-Codes: ▦ an einer Kachel).
-- **Verbundene Geräte**: welche Ansicht auf welchem Gerät (iPad, iPhone, Windows …), lokal oder über den Tunnel, seit wann.
-- **System & Einstellungen**: Hub, Medienserver (↻ neu starten, nicht während einer Aufnahme), ffmpeg, Tunnel (▶ starten / ■ stoppen, ↻ neu starten –
-  ergibt eine neue Adresse), Netzwerkadressen, Zugangsschlüssel, automatisches Löschen von Aufnahmen.
-
-### Debriefer-Ansicht
-- **Aufnahme**: Titel eingeben → „● Aufnahme starten“. Aufgenommen wird alles, was gerade Bild hat (Monitor-Spiegel und
-  Kameras; bei Kameras der Hauptstream in voller Qualität). Das Publikum sieht „● Aufnahme läuft“.
-  - **Live-Marker**: Knöpfe *Marker / Gut / Verbessern / Frage* oder Tasten **M / G / V / F**, dazu freier Text (Enter).
-  - **Geräte-Ereignisse** (Schock, Analyse, Alarm, Moduswechsel …) kommen automatisch als Marker dazu.
-  - „■ Stoppen“ → die Aufnahme wird fertiggestellt (wenige Sekunden) und erscheint unter **Aufnahmen** → „Ansehen“.
-- **Kachel anklicken** = Großbild für alle (nochmal klicken = zurück zum Raster). Gelber Rahmen = Großbild.
-- **Ton**: welche Quelle das Publikum hört (Monitor-Töne oder eine Kamera); 🔈 auf der Kachel schaltet direkt um.
-  „hier mithören“ spielt den Ton auch beim Debriefer.
-- **Einblendung**: Text unten im Bild, z. B. „Szene 1 – Übergabe“.
-- **Quellen**: Status von Monitor-Spiegel, Kameras und Mikrofonen; „⚙ Einrichten“ öffnet die Zentrale.
-- **Kameras** (max. 5, in der Zentrale unter *Bildquellen*):
+  Minute: gut / mittel / schwach / keine Antwort. Kameras hinzufügen/sortieren/umbenennen/entfernen (max. 5):
   - *IP-Kamera (ONVIF)*: IP, ONVIF-Port (oft 80, 8000 oder 8080), Benutzer, Passwort → „Verbinden & prüfen“ zeigt Modell und
     Profile; der kleinste Stream wird für die Live-Kachel gewählt, der größte für die Aufnahme. „Speichern“.
   - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery und übernimmt IP/Port.
-  - *RTSP-Adresse*: für Kameras ohne ONVIF.
-  - *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
-- **Zugang** (Zentrale): öffentliche Adresse mit QR-Code (Publikum) und Links für alle Ansichten; die Adressen im lokalen Netz.
-- **Ereignisse vom Monitor**: Schocks, Analysen, Alarme … (Grundlage für die Szenen-Marker im nächsten Schritt).
+  - *RTSP-Adresse*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
+- **Mikrofone** (siehe unten), **Zugang**: Links für alle Ansichten, QR-Code fürs Handy (▦ an einer Zeile), lokales Netz ↔ öffentlich,
+  Tunnel starten/stoppen.
+- **Verbundene Geräte**: welche Ansicht auf welchem Gerät (iPad, iPhone, Windows …), lokal oder über den Tunnel, seit wann.
+- **System**: Hub, Medienserver (↻ neu starten, nicht während einer Aufnahme), ffmpeg, Tunnel neu starten (neue Adresse),
+  Netzwerkadressen, Zugangsschlüssel.
+
+## Schnittstellen für Aufnahme und Publikum
+Die Bedienung kommt in die Instruktor-Ansicht; der Hub bietet dafür (Typen in `apps/c3-device/src/av/hub.ts`):
+- Aufnahme: `POST /api/recording/start` (`{title}`), `POST /api/recording/stop`, `GET /api/recording` (laufende Aufnahme + Marker),
+  `POST /api/recording/marker` (`{level, label}`); Status live über den WebSocket `/hub` (`recording`).
+  Geräte-Ereignisse (Schock, Analyse, Alarm, Moduswechsel …) kommen automatisch als Marker dazu.
+- Aufnahmen: `GET /api/recordings` (Liste, freier Speicher, Löschfrist), `PATCH`/`DELETE /api/recordings/<id>`, Szenen, Export
+  (`POST /api/recordings/<id>/export`, Fortschritt über `/hub` → `exports`).
+- Löschfrist: `GET`/`PATCH /api/settings` (`{retention_days}`).
+- Publikum: `POST /api/stage` (`layout` grid/focus, `focus`, `audio` – mehrere Quellen mit Komma, `banner`, `mode` live/replay mit `replay`).
 
 ## Monitor-Spiegelung über die öffentliche Adresse
 WebRTC-Medien laufen nicht über den Cloudflare-Tunnel (der überträgt nur HTTP/WebSocket). Ist der Monitor über die öffentliche
 Adresse geöffnet, nimmt er sein Display deshalb mit `MediaRecorder` auf (WebM in Chrome/Android, MP4 auf iPad/Safari) und schickt
 alle 250 ms ein Stück per WebSocket an `/media/ingest/monitor`. Der Hub wandelt es mit ffmpeg in H.264/Opus und stellt es unter
-demselben Pfad `monitor` bereit wie im lokalen Netz – Publikum, Debriefer und Aufnahme merken keinen Unterschied.
+demselben Pfad `monitor` bereit wie im lokalen Netz – Publikum und Aufnahme merken keinen Unterschied.
 Verzögerung ca. 1–3 s (lokal < 1 s); ffmpeg-Meldungen in `data/ingest.log`. Die Zentrale zeigt unter *Bildquellen*, welcher Weg
 gerade genutzt wird.
-
-## Szenen schneiden und dem Publikum zeigen (`review.html`)
-- **Szene anlegen**: an die Stelle spulen → **I** (Start) → weiter → **O** (Ende) → Titel → „Szene speichern“.
-  Schneller: an einem Marker „＋ Szene“ (10 s davor bis 20 s danach). Geschnitten wird nichts – eine Szene ist nur Start, Ende
-  und Titel, daher sofort fertig und jederzeit änderbar.
-- **Szenen bearbeiten**: ▶ abspielen (stoppt am Ende), ✎ umbenennen, ⟦ / ⟧ Start/Ende auf die aktuelle Position, ↑ Reihenfolge,
-  ✕ löschen. „▶ Alle“ spielt alle Szenen nacheinander.
-- **Dem Publikum zeigen**: oben „○ Dem Publikum zeigen“ → „● Publikum folgt“. Ab dann läuft auf der Publikumsansicht
-  (Beamer, auch über den Tunnel) genau das mit, was hier passiert: Szene, Position, Abspielen/Pause, Geschwindigkeit,
-  Großbild (Klick auf ein Video) und Tonquelle; oben rechts steht „↺ Wiederholung · <Szenentitel>“, unten ein Fortschrittsbalken.
-  Die Live-Bilder sind währenddessen pausiert. **„Zurück zu Live“** (hier oder in der Debriefer-Ansicht) schaltet zurück.
-- So können Publikum und Simulanten die Szenen direkt nach dem Szenario gemeinsam ansehen.
 
 ## Mikrofone / Funkempfänger
 Funkempfänger oder USB-Mikrofon am Laptop anstecken (Windows meldet es als Aufnahmegerät, z. B. „Mikrofon (USBAudio1.0)“),
@@ -106,41 +90,29 @@ dann in der Zentrale **Mikrofone → ＋ Mikrofon hinzufügen** → Gerät wähl
 - **Kanal:** „Beide“ für ein Mikrofon. Gibt ein Empfänger zwei Sender als Stereo aus (links/rechts), das Gerät zweimal
   anlegen – einmal „Links“, einmal „Rechts“ → zwei getrennte Spuren.
 - **Bühne:** Mikrofone erscheinen als Chips mit Pegelanzeige unten rechts im Bild (kein leeres Kachelbild); Klick = Ton an/aus.
-- **Ton fürs Publikum:** mehrere Quellen gleichzeitig möglich (z. B. Monitor-Alarme + Funk-Mikro) – Umschalter im Debriefer
-  unter „Publikum“ bzw. auf der Review-Seite.
-- **🎧 Ich höre hier:** eigene Hörauswahl des Debriefers, unabhängig vom Publikum (z. B. selbst nur das Funk-Mikro, Publikum hört
-  die Monitor-Alarme). Gilt nur für dieses Gerät und bleibt nach dem Neuladen erhalten (Ton startet nach dem ersten Klick).
+- **Ton fürs Publikum:** mehrere Quellen gleichzeitig möglich (z. B. Monitor-Alarme + Funk-Mikro) – über `/api/stage` (`audio`).
 - **Aufnahme:** jedes Mikrofon ist eine eigene Tonspur (AAC 128 kbit/s), synchron zu den Bildern.
 - **Export:** „Ton“ mischt beliebig viele Quellen (Standard: Monitor + alle Mikrofone).
 - Technik: ffmpeg nimmt das Gerät per DirectShow auf → Opus 48 kHz mono → MediaMTX (Pfad `mic1` …), dann wie eine Kamera.
   Die Pegelanzeige funktioniert im lokalen Netz (WebRTC).
 
-## Export, Bibliothek, automatisches Löschen
-- **Export als MP4** (Review-Seite → *Export*, oder ⤓ an einer Szene): Szene oder gesamte Aufnahme; mehrere Spuren ergeben ein
-  **Kachelbild** (1920×1080, oben Titel · Szene · Datum, Spurnamen in den Kacheln), eine Spur ein Einzelbild; Ton aus einer Spur.
-  Läuft im Hintergrund (Fortschritt, abbrechbar), danach „⤓ Datei“ zum Herunterladen. Neu kodiert (H.264/AAC) → läuft auf
-  jedem Gerät. Ablage: `data/recordings/<id>/exports/`.
-- **Bibliothek** (Vorzeige-Szenarien): in der Review-Seite „☆ Zur Bibliothek“ + Beschreibung, oder ☆ in der Aufnahmeliste.
-  Filter „★ Bibliothek“ in der Debriefer-Ansicht. Bibliotheks-Aufnahmen werden nie automatisch gelöscht.
-- **Automatisch löschen** nach X Tagen (Zentrale → System & Einstellungen, Standard 30, 0 = nie; gespeichert in `data/settings.json`).
-  Geprüft beim Start und stündlich; Aufnahmen, die in ≤ 7 Tagen fällig sind, sind in der Liste gelb markiert.
+## Aufnahme, Export, Bibliothek, automatisches Löschen (Hub)
+- **Aufnahme**: alles, was gerade Bild hat (Monitor-Spiegel und Kameras; bei Kameras der Hauptstream in voller Qualität), dazu
+  jedes Mikrofon als eigene Tonspur. Je Quelle ein ffmpeg, Video nur kopiert (keine Qualitätsverluste, kaum CPU), Ton nach AAC.
+  Während der Aufnahme fragmentiertes MP4 (bleibt bei Absturz lesbar), danach normales MP4. Bricht ein Stream ab, läuft die Spur
+  in einem neuen Teil weiter (Lücke sichtbar). Nach einem Absturz wird die Aufnahme beim nächsten Start automatisch fertiggestellt.
+  Ablage: `data/recordings/<id>/` (`session.json` + MP4 je Spur). Spuren liegen auf etwa ±0,5 s genau übereinander.
+  Kameras mit H.265 (HEVC) im Hauptstream spielen nicht in jedem Browser – dann in der Kamera H.264 einstellen.
+- **Export als MP4**: Szene oder gesamte Aufnahme; mehrere Spuren ergeben ein **Kachelbild** (1920×1080, oben Titel · Szene · Datum,
+  Spurnamen in den Kacheln), eine Spur ein Einzelbild; Ton gemischt aus beliebig vielen Quellen. Läuft im Hintergrund, neu kodiert
+  (H.264/AAC). Ablage: `data/recordings/<id>/exports/`.
+- **Bibliothek** (Vorzeige-Szenarien): Bibliotheks-Aufnahmen werden nie automatisch gelöscht.
+- **Automatisch löschen** nach X Tagen (Standard 30, 0 = nie; gespeichert in `data/settings.json`). Geprüft beim Start und stündlich.
   Gelöscht wird alles der Aufnahme (Spuren, Marker, Szenen, Exporte). Aus Datenschutzgründen empfohlen – Simulanten
   vorher über Aufnahme, Zweck und Löschfrist informieren.
 
-## Aufnahmen ansehen (`review.html`)
-Alle Spuren laufen synchron auf einer Zeitleiste. Raute = eigener Marker, Strich = Geräte-Ereignis, graue Balken = wann welche
-Spur Bild hat. Klick auf die Zeitleiste springt; Klick auf einen Marker spielt ab 5 s davor. Marker lassen sich nachträglich
-setzen (gleiche Tasten) und löschen; Geräte-Ereignisse ein-/ausblenden. Leertaste ▶/❚❚, ←/→ 5 s, Geschwindigkeit 0,5–2×,
-Tonquelle wählbar, Klick auf ein Video = groß, Titel oben änderbar.
-
-Technik: je Quelle ein ffmpeg, Video nur kopiert (keine Qualitätsverluste, kaum CPU), Ton nach AAC. Während der Aufnahme
-fragmentiertes MP4 (bleibt bei Absturz lesbar), danach normales MP4. Bricht ein Stream ab, läuft die Spur in einem neuen Teil
-weiter (Lücke sichtbar). Nach einem Absturz wird die Aufnahme beim nächsten Start automatisch fertiggestellt.
-Ablage: `data/recordings/<id>/` (`session.json` + MP4 je Spur). Spuren liegen auf etwa ±0,5 s genau übereinander.
-Kameras mit H.265 (HEVC) im Hauptstream spielen nicht in jedem Browser – dann in der Kamera H.264 einstellen.
-
 ## Öffentlicher Zugang (Tunnel)
-Auf Knopfdruck (Zentrale → *Zugang* oder *System* → „▶ Tunnel starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
+Auf Knopfdruck (Zentrale → *Zugang* → „▶ Tunnel starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
 öffnet der Hub einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
 `https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Zentrale unter *Zugang* (mit QR-Code)
 und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, Teams/Power Automate, Slack).
@@ -168,13 +140,13 @@ Hub (FastAPI, Port 8000): Seiten · /sim Relay · /hub Bühne · /api Kameras ·
 cloudflared ──► öffentlicher Zugang zum Hub
 ```
 - `resqsim_hub/app.py` – Routen, Medien-Proxy, Zugangsschutz für den Tunnel
-- `resqsim_hub/relay.py` – `/sim` (wie bisher, + Rolle `viewer`) und `/hub` (Bühnenzustand, Kamera-/Stream-/Tunnelstatus)
+- `resqsim_hub/relay.py` – `/sim` (wie `apps/c3-device/relay.ts`, + Rolle `viewer`) und `/hub` (Bühnenzustand, Kamera-/Stream-/Tunnelstatus)
 - `resqsim_hub/cameras.py` – Kameraliste `data/cameras.json`, ONVIF-Abfrage, Suche
 - `resqsim_hub/media.py` – MediaMTX-Konfiguration (`data/mediamtx.json`, wird bei Änderungen automatisch neu geladen) und Prozess
 - `resqsim_hub/tunnel.py` – cloudflared, Adresse auslesen und weitergeben
 - `resqsim_hub/recorder.py` – Aufnahme (ffmpeg je Spur), Marker, Fertigstellen/Wiederherstellen
 - `resqsim_hub/exporter.py` – MP4-Export (Kachelbild/Einzelspur) im Hintergrund
-- Web: `apps/c3-device/audience.html`, `debrief.html`, `center.html`, `src/av/*`, `src/center/*`
+- Web: `apps/c3-device/audience.html`, `center.html`, `src/av/*`, `src/center/*`
 
 `data/` (Kameras inkl. Passwörter, Schlüssel, Logs) ist lokal und nicht im Repo.
 
@@ -185,5 +157,6 @@ Hub starten (Tunnel ist standardmäßig aus), dann `npm run dev` (Vite, Port 517
 
 ## Mögliche nächste Schritte
 - Fester Name für den öffentlichen Zugang (benannter Cloudflare-Tunnel mit eigener Domain)
-- Debriefer-PIN im lokalen Netz; Rollen (nur Zuschauen / Debriefer)
+- Aufnahme, Marker, Wiederholung und Publikumssteuerung in der Instruktor-Ansicht (in Arbeit)
+- PIN im lokalen Netz; Rollen (nur Zuschauen / Instruktor)
 - Sprechernotizen je Szene, Export als „Debriefing-Paket“ (Szenen + Marker als PDF)

@@ -1,5 +1,5 @@
 ﻿# MJ_RESQSIM starten: prüft/installiert alles Nötige, baut die Weboberfläche und startet den Hub
-# (Monitor, Instruktor, Publikum, Debriefing, Kameras; öffentlicher Tunnel bei Bedarf in der Zentrale).
+# (Monitor, Instruktor, Publikum, Zentrale, Kameras; öffentlicher Tunnel bei Bedarf in der Zentrale).
 # Aufruf: Doppelklick auf "RESQSIM_starten.cmd" oder "npm start". Optionen: -Tunnel (gleich öffentlich) -NoBrowser -Port 8000
 param([switch]$Tunnel, [switch]$NoTunnel, [switch]$NoBrowser, [int]$Port = 0)
 $ErrorActionPreference = 'Stop'

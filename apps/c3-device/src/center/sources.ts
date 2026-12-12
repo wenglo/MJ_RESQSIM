@@ -2,7 +2,6 @@
  * Zentrale: Bildquellen (Monitor-Spiegel + Kameras) mit Live-Werten und Verwaltung.
  *  - Tabelle: Signal, Auflösung/Codec, Datenrate, Empfang (Antwortzeit/Aussetzer), online seit, Zuschauer, Bildfehler.
  *  - Kamera hinzufügen (ONVIF per IP, Suche im Netz, RTSP-Adresse, Testbild; max. 5), umbenennen, sortieren, entfernen.
- * Formular und Liste waren vorher in der Debriefer-Ansicht.
  */
 import { btn, h } from '../av/dom';
 import { api, CameraInfo, ReachStats, StreamStats, SystemInfo } from '../av/hub';

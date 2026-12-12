@@ -7,7 +7,7 @@
 - Bricht ein Stream ab, startet die Spur neu in einer weiteren Datei („Teil“); jeder Teil kennt seine Startzeit.
 - Zeitbasis: Unix-Zeit in ms. Startzeit eines Teils = Zeitpunkt, an dem ffmpeg die ersten Daten geschrieben hat,
   minus bereits geschriebene Dauer (aus -progress) → Spuren liegen auf ±0,2 s übereinander.
-- Marker: „device“ (Ereignisse vom Monitor, automatisch) und „manual“ (Debriefer).
+- Marker: „device“ (Ereignisse vom Monitor, automatisch) und „manual“ (Instruktor).
 - Ablage: data/recordings/<id>/session.json + <spur>-<n>.mp4
 """
 from __future__ import annotations

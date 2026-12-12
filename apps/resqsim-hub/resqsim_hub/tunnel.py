@@ -1,7 +1,7 @@
 """Öffentlicher Zugang über einen Cloudflare Quick Tunnel – startet automatisch mit dem Hub.
 
 Die zufällige Adresse (https://….trycloudflare.com) wird ausgelesen und weitergegeben:
-Konsole, data/public-url.txt, Debriefer-Seite (mit QR-Code) und optional ein Webhook (RESQSIM_URL_WEBHOOK).
+Konsole, data/public-url.txt, Zentrale (mit QR-Code) und optional ein Webhook (RESQSIM_URL_WEBHOOK).
 Zugriffe über den Tunnel brauchen den Zugangsschlüssel (?key=…), das lokale Netz nicht.
 """
 from __future__ import annotations
@@ -21,7 +21,6 @@ URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 def share_links(base: str, key: str) -> dict[str, str]:
     return {
         "audience": f"{base}/audience.html?key={key}",
-        "debrief": f"{base}/debrief.html?key={key}",
         "center": f"{base}/center.html?key={key}",
         "instructor": f"{base}/instructor.html?key={key}",
         "monitor": f"{base}/?key={key}",

@@ -1,12 +1,12 @@
 /**
  * Wiedergabe einer Aufnahme: alle Spuren synchron zu einer Position g (Sekunden ab Aufnahmebeginn).
- * Wird von der Review-Seite (eigene Uhr) und der Publikumsansicht (Uhr vom Debriefer über den Hub) verwendet.
+ * Wird von der Publikumsansicht verwendet (Uhr über den Hub abgeglichen; gestartet über /api/stage, künftig aus dem Instruktor).
  * Jede Spur besteht aus Teilen mit eigener Startzeit; Lücken werden angezeigt.
  * Videos, die mehr als 0,35 s von g abweichen, werden nachgezogen.
  */
 import { h } from './dom';
 import { audioIds } from './sound';
-import type { MarkerInfo } from './recording-ui';
+import type { MarkerInfo } from './hub';
 
 export interface Part { file: string; start_ms: number | null; duration_s: number | null }
 export interface Track { id: string; name: string; parts: Part[]; audio_only?: boolean }

@@ -1,27 +1,25 @@
 /**
  * Zentrale: Zugang zu allen Ansichten – Links als Kacheln (Öffnen / Kopieren) und daneben immer ein QR-Code
  * fürs Handy (▦ an einer Kachel wählt, welche Ansicht; die Wahl bleibt gespeichert),
- * Umschalter Lokales Netz ↔ Öffentlich (Cloudflare-Tunnel). Vorher in der Debriefer-Ansicht.
+ * Umschalter Lokales Netz ↔ Öffentlich (Cloudflare-Tunnel).
  */
 import { btn, h } from '../av/dom';
 import { api, HubInfo, HubState } from '../av/hub';
 
-export type LinkKey = 'center' | 'monitor' | 'instructor' | 'audience' | 'debrief';
+export type LinkKey = 'center' | 'monitor' | 'instructor' | 'audience';
 export const LINK_ICON: Record<LinkKey, string> = {
   center: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   monitor: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M6 11h3l1.5-3 3 6 1.5-3H18"/><path d="M9 21h6M12 17v4"/>',
   instructor: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   audience: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .3 5.5 2.6 5.5 5.8"/>',
-  debrief: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M3 8l2-4h14l2 4M8 4l2 4M14 4l2 4M10 12.5v4l3.5-2z"/>',
 };
 export const PAGE_PATH: Record<LinkKey, string> = {
-  center: '/center.html', monitor: '/', instructor: '/instructor.html', audience: '/audience.html', debrief: '/debrief.html',
+  center: '/center.html', monitor: '/', instructor: '/instructor.html', audience: '/audience.html',
 };
 const LINKS: [LinkKey, string, string][] = [
   ['monitor', 'Monitor', 'iPad am Übungsplatz'],
   ['instructor', 'Instruktor', 'Steuerung am Handy'],
   ['audience', 'Publikum', 'Zuschauen'],
-  ['debrief', 'Debriefer', 'Bühne & Aufnahme'],
   ['center', 'Zentrale', 'diese Ansicht'],
 ];
 
@@ -73,8 +71,9 @@ export function buildAccess() {
       : !state.tools.cloudflared ? h('span', { class: 'note' }, '○ cloudflared nicht installiert – nur lokales Netz.')
       : !on ? h('span', { class: 'note' }, 'Öffentlicher Zugang ist aus – nur lokales Netz.')
       : t.error ? h('span', { class: 'err' }, `○ ${t.error}`)
-      : h('span', { class: 'note' }, '○ Tunnel startet … (die Adresse erscheint, sobald sie im Internet auffindbar ist, meist 10–40 s)');
-    const status = h('div', { class: 'row tunnel-row' }, text, h('span', { class: 'sp' }), toggle);
+      : h('span', { class: 'note' }, '○ Tunnel startet … (meist 10–40 s)');
+    // eine Zeile: Umschalter Lokal/Öffentlich und Tunnel-Knopf; darunter der Zustand
+    const status = h('div', { class: 'row tunnel-row' }, h('div', { class: 'seg scope' }, segLan, segPub), h('span', { class: 'sp' }), toggle);
 
     const tiles = h('div', { class: 'links-grid' }, ...LINKS.map(([k, label, sub]) => {
       const u = url(k);
@@ -98,7 +97,7 @@ export function buildAccess() {
       h('b', {}, LINKS.find((x) => x[0] === k)![1]),
       h('div', { class: 'note' }, `mit der Handykamera scannen${scope === 'public' ? ' (öffentlich, mit Schlüssel)' : ' (gleiches WLAN)'}`),
       h('div', { class: 'note url' }, url(k)));
-    const parts: (Node | string)[] = [status, h('div', { class: 'seg scope' }, segLan, segPub), h('div', { class: 'access-row' }, tiles, qrBox)];
+    const parts: (Node | string)[] = [status, h('div', { class: 'tunnel-state' }, text), h('div', { class: 'access-row' }, tiles, qrBox)];
     if (scope === 'lan') {
       if (lanList.length > 1) {
         const sel = h('select', { class: 'lan-sel', title: 'Netzwerkadresse dieses Laptops' }, ...lanList.map((u) => h('option', { value: u }, u.replace('http://', '')))) as HTMLSelectElement;
@@ -106,9 +105,8 @@ export function buildAccess() {
         sel.addEventListener('change', () => { lanBase = sel.value; render(); });
         parts.push(h('div', { class: 'note' }, 'Adresse: ', sel));
       }
-      parts.push(h('div', { class: 'note' }, 'Geräte müssen im selben WLAN sein. Über die öffentliche Adresse geht alles auch von außen (Monitor-Spiegelung dann mit ca. 1–3 s Verzögerung).'));
     } else {
-      parts.push(h('div', { class: 'note' }, `Die Adresse ändert sich bei jedem Start. Zugangsschlüssel: ${info.accessKey ?? '–'}`));
+      parts.push(h('div', { class: 'note' }, `Die Adresse ändert sich bei jedem Tunnelstart. Zugangsschlüssel: ${info.accessKey ?? '–'}`));
     }
     body.replaceChildren(...parts);
   }

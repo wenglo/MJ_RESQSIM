@@ -4,7 +4,7 @@ Von außen (Cloudflare-Tunnel) erreicht WebRTC den Laptop nicht – die Medien l
 Der Monitor nimmt sein Display deshalb mit MediaRecorder auf (WebM oder MP4, alle 250 ms ein Stück) und schickt die
 Stücke über einen WebSocket (der geht durch den Tunnel). ffmpeg liest sie fortlaufend, kodiert WebRTC-tauglich
 (H.264 ohne B-Frames + Opus) und veröffentlicht auf denselben Pfad wie die WHIP-Spiegelung im lokalen Netz.
-Danach ist alles gleich: Publikum, Debriefer, Aufnahme.
+Danach ist alles gleich: Publikum, Instruktor, Aufnahme.
 """
 from __future__ import annotations
 

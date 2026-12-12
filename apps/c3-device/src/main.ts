@@ -381,5 +381,5 @@ loadFonts().finally(() => {
   layout();
   started = true;
   requestAnimationFrame(frame);
-  void startMirror(screen, audio); // Display fürs Debriefing an den Hub senden
+  void startMirror(screen, audio); // Display für Publikum und Aufnahme an den Hub senden
 });

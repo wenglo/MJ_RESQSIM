@@ -33,7 +33,6 @@ def main() -> None:
         print(f"  Monitor     {base}/")
         print(f"  Instruktor  {base}/instructor.html")
         print(f"  Publikum    {base}/audience.html")
-        print(f"  Debriefer   {base}/debrief.html")
         print(f"  Zentrale    {base}/center.html\n")
     missing = [n for n, p in (("ffmpeg", s.ffmpeg), ("mediamtx", s.mediamtx)) if not p]
     if missing:

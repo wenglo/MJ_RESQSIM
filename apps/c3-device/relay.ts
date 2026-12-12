@@ -3,7 +3,7 @@ import type { IncomingMessage, Server } from 'node:http';
 
 /** Größte Nachricht: Ausdrucke (lange Streifen als JPEG) bis einige MB; Standard von ws wären 100 MiB */
 export const MAX_PAYLOAD = 16 * 1024 * 1024;
-/** viewer: Publikum/Debriefing lesen den Gerätezustand mit, dürfen aber nichts senden (wie im Hub, relay.py) */
+/** viewer: das Publikum liest den Gerätezustand mit, dürfen aber nichts senden (wie im Hub, relay.py) */
 const ROLES = new Set(['device', 'instructor', 'viewer']);
 
 /**

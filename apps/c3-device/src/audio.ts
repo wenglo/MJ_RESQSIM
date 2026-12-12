@@ -88,7 +88,7 @@ export class AudioEngine {
     ctx.addEventListener('statechange', check);
   }
 
-  /** Gerätetöne zusätzlich als MediaStream (Monitor-Spiegelung fürs Debriefing). Klingt erst nach unlock(). */
+  /** Gerätetöne zusätzlich als MediaStream (Monitor-Spiegelung für Publikum und Aufnahme). Klingt erst nach unlock(). */
   tap(): MediaStream | null {
     if (!this.ensure()) return null;
     const dest = this.ctx!.createMediaStreamDestination();

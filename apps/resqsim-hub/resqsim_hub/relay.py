@@ -2,7 +2,7 @@
 
 /sim  – gleiche Logik wie apps/c3-device/relay.ts: Befehle Instruktor → Gerät, Zustand, Spiegelbild und Ausdrucke
         Gerät → Instruktoren, Lebenszeichen alle 4 s.
-        Neu: Rolle 'viewer' (Publikum/Debriefing) bekommt den Zustand, darf aber keine Befehle senden.
+        Neu: Rolle 'viewer' (Publikum) bekommt den Zustand, darf aber keine Befehle senden.
 /hub  – Bühnenzustand der Publikumsansicht (Layout, Fokus, Einblendung), Kamera- und Tunnelstatus.
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ def client_meta(ws: WebSocket, role: str) -> dict[str, Any]:
 OnChange = Callable[[], Awaitable[None]] | None
 
 
-#: Rollen am /sim-Relay; 'viewer' (Publikum/Debriefing) liest nur mit
+#: Rollen am /sim-Relay; 'viewer' (Publikum) liest nur mit
 SIM_ROLES = {"device", "instructor", "viewer"}
 #: Lebenszeichen-Takt (s) wie relay.ts (HEARTBEAT_MS): die Seiten trennen nach 12 s ohne Nachricht (LINK_TIMEOUT_MS)
 HEARTBEAT_S = 4.0
@@ -141,11 +141,11 @@ class SimRelay:
 
 
 class HubChannel:
-    """Status für Publikum und Debriefer. Der Bühnenzustand wird nur vom Debriefer gesetzt."""
+    """Status für Publikum und Zentrale. Der Bühnenzustand wird über die REST-API gesetzt (künftig aus dem Instruktor)."""
 
     def __init__(self) -> None:
         self.clients: set[WebSocket] = set()
-        #: angemeldete Seiten (debrief, audience, review, center) – Hallo-Nachricht nach dem Verbinden
+        #: angemeldete Seiten (audience, center) – Hallo-Nachricht nach dem Verbinden
         self.meta: dict[WebSocket, dict[str, Any]] = {}
         self.on_change: OnChange = None
         # mode: live | replay. replay: {rec, scene, title, g0, wall, playing, rate, start, end, focus, audio}

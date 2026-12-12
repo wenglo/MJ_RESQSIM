@@ -1,7 +1,7 @@
 /**
- * Publikumsansicht (Beamer/TV, auch über den Tunnel): zeigt die Bühne so, wie der Debriefer sie einstellt.
+ * Publikumsansicht (Beamer/TV, auch über den Tunnel): zeigt die Bühne so, wie sie über den Hub eingestellt ist (/api/stage).
  *  - Live: Monitor-Spiegel + Kameras.
- *  - Wiederholung: Aufnahme bzw. Szene, gesteuert von der Review-Seite des Debriefers (Uhr über den Hub abgeglichen).
+ *  - Wiederholung: Aufnahme bzw. Szene (Uhr über den Hub abgeglichen).
  * Keine Bedienelemente; ein Klick gibt den Ton frei, Doppelklick schaltet Vollbild.
  */
 import './av.css';

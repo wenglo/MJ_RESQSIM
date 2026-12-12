@@ -21,17 +21,26 @@ export interface HubState {
   tunnel: { url: string | null; links: Record<string, string> | null; enabled?: boolean; error?: string | null };
   tools: { ffmpeg: boolean; mediamtx: boolean; cloudflared: boolean };
   recording?: RecordingState;
-  exports?: import('./export-ui').ExportJob[];
-  /** Wer gerade verbunden ist: monitor, instructor, debrief, audience, review, center → Anzahl */
+  exports?: ExportJob[];
+  /** Wer gerade verbunden ist: monitor, instructor, audience, center → Anzahl */
   presence?: Record<string, number>;
 }
+/** Marker einer Aufnahme: „device“ automatisch vom Monitor, „manual“ von Hand gesetzt (POST /api/recording/marker) */
+export interface MarkerInfo { id: string; t: number; label: string; kind: 'manual' | 'device'; level: string }
+/** Eintrag der Aufnahmeliste (GET /api/recordings) */
+export interface RecSummary {
+  id: string; title: string; started_ms: number; stopped_ms: number | null; state: string; duration_s: number; tracks: string[];
+  markers: number; scenes: number; library: boolean; description: string; expires_ms: number | null; size_mb?: number;
+}
+/** Export einer Aufnahme als MP4 (läuft im Hub im Hintergrund) */
+export interface ExportJob { id: string; rec: string; title: string; file: string; state: 'running' | 'done' | 'error'; progress: number; error: string }
 export interface RecordingState {
   active: boolean; id?: string; title?: string; state?: 'recording' | 'finalizing' | 'ready'; started_ms?: number;
   tracks?: { id: string; name: string; ok: boolean; parts: number }[];
 }
 
 /** Rolle der Seite – die Zentrale zeigt, welche Ansichten offen sind */
-export type PageRole = 'debrief' | 'audience' | 'review' | 'center';
+export type PageRole = 'audience' | 'center';
 
 export function connectHub(onState: (s: HubState) => void, onConn?: (ok: boolean) => void, role?: PageRole) {
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/hub`;

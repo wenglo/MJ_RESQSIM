@@ -1,4 +1,4 @@
-/** Kleine DOM-Helfer für die Debriefer-Ansicht */
+/** Kleine DOM-Helfer für Publikum und Zentrale */
 export type Attrs = Record<string, string | boolean | undefined>;
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);

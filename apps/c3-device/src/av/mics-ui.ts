@@ -1,5 +1,5 @@
 /**
- * Debriefer: Mikrofone / Funkempfänger am Laptop (Windows-Aufnahmegeräte).
+ * Zentrale: Mikrofone / Funkempfänger am Laptop (Windows-Aufnahmegeräte).
  * Jedes Mikrofon wird eine eigene Tonquelle: live hörbar, eigene Spur in der Aufnahme, im Export mischbar.
  * Zwei Sender an einem Stereo-Empfänger: zweimal anlegen, einmal „links“, einmal „rechts“.
  */

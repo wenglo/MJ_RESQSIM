@@ -4,7 +4,7 @@
  *  - Lokales Netz: WHIP/WebRTC (< 1 s Verzögerung).
  *  - Über den Tunnel (öffentliche Adresse): WebRTC kommt von außen nicht zum Laptop durch. Stattdessen nimmt
  *    MediaRecorder das Bild auf und schickt alle 250 ms ein Stück per WebSocket; der Hub wandelt es mit ffmpeg um
- *    (ca. 1–3 s Verzögerung). Für Publikum, Debriefer und Aufnahme ist es derselbe Stream „monitor“.
+ *    (ca. 1–3 s Verzögerung). Für Publikum und Aufnahme ist es derselbe Stream „monitor“.
  */
 import type { AudioEngine } from '../audio';
 import { publish } from './stream';
