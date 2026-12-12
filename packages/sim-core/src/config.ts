@@ -3,11 +3,12 @@
  * Struktur: Dialog → Reiter (Softkey) → Gruppen (Kästen) → Felder.
  * `locked` = Schloss-Symbol: nur Anwender BETREIBER darf ändern.
  */
+import { ETHNIES } from './comms';
 
 export type FieldKind =
   | { k: 'check' }
   | { k: 'enum'; options: string[] }
-  | { k: 'num'; min: number; max: number; step: number; unit?: string; decimals?: number; allowOff?: boolean }
+  | { k: 'num'; min: number; max: number; step: number; unit?: string; decimals?: number; allowOff?: boolean; coarse?: [number, number] }
   | { k: 'action' };
 
 export interface FieldDef { id: string; label: string; kind: FieldKind; def: string | number | boolean | null }
@@ -41,6 +42,10 @@ const REKG_PRINT: GroupDef[] = [
 ];
 const TONES = ['Ton 1', 'Ton 2', 'Ton 3', 'Ton 4'];
 
+/** NIBD-Messintervall bei automatischer Messung (GAN Anhang): 1, 2, 3, 5, 10, 15, 30, 60 min */
+export const NIBD_INTERVALS = ['1 min', '2 min', '3 min', '5 min', '10 min', '15 min', '30 min', '60 min'];
+/** Skalierung der IBD-Kurven (GAN Tab. 7-10) */
+export const IBP_SCALES = ['Auto', '0 - 30', '0 - 60', '0 - 120', '0 - 180', '0 - 300', '-10 - 10', '-20 - 20', '-30 - 30', '-40 - 40', '-50 - 50'];
 export const DIALOGS: DialogDef[] = [
   {
     id: 'Alarme.Grenzen', title: 'Alarme - Grenzen', layout: 'limits', source: 'GAN Bild 7-17 (S. 174), Tab. 7-13',
@@ -132,7 +137,7 @@ export const DIALOGS: DialogDef[] = [
       label: 'Einst.', groups: [
         { title: 'Kurve', col: 0, fields: [en('speed', 'Geschw.', SPEED_ECG, '25 mm/s'), chk('autoCurve', 'Auto Kurve', true)] },
         { title: 'QRS-/Pulston', col: 0, fields: [chk('toneOn', 'Aktiv', true), chk('dynamic', 'Dynamisch', false), num('volume', 'Lautstärke', 0, 10, 1, 4), en('tone', 'Pulston', TONES, 'Ton 4')] },
-        { title: 'Atemfrequenz', col: 1, fields: [en('prio', 'Priorität', ['CO2', 'Pleth'], 'CO2'), en('avg', 'Mittelung', ['Schnell', 'Langs.'], 'Langs.')] },
+        { title: 'Atemfrequenz', col: 1, fields: [en('prio', 'Priorität', ['CO2', 'Pleth'], 'CO2'), en('rrAvg', 'Mittelung', ['Schnell', 'Langs.'], 'Langs.')] },
         { title: 'Modus', col: 1, fields: [chk('fastsat', 'FastSat', false), en('avg', 'Mittelung', ['2-4s', '4-6s', '8s', '10s', '12s', '14s', '16s'], '8s'), en('sens', 'Sensitivität', ['Normal', 'Max', 'APOD'], 'Normal')] },
         { title: 'SpHb', col: 2, fields: [en('unit', 'Einheit', ['g/dl', 'mmol/l'], 'g/dl')] },
       ],
@@ -152,7 +157,7 @@ export const DIALOGS: DialogDef[] = [
     id: 'NIBD.Einstellungen', title: 'NIBD - Einstellungen', source: 'GAN Bild 7-31 (S. 195)',
     tabs: [{
       label: 'Einst.', groups: [
-        { title: 'Automatisch', locked: true, col: 0, fields: [num('interval', 'Intervall', 1, 60, 1, 5, 'min'), chk('active', 'Aktiv', false)] },
+        { title: 'Automatisch', locked: true, col: 0, fields: [en('interval', 'Intervall', NIBD_INTERVALS, '5 min'), chk('active', 'Aktiv', false)] },
         { title: 'Anfangsmodus', col: 0, fields: [en('patient', 'Patient', ['Erw.', 'Kind', 'Neonat'], 'Erw.')] },
         { title: 'Initialdruck', locked: true, col: 1, fields: [num('erw', 'Erw.', 120, 280, 10, 160, 'mmHg'), num('kind', 'Kind', 80, 170, 10, 120, 'mmHg'), num('neo', 'Neonat', 60, 140, 10, 90, 'mmHg')] },
         { title: 'RMT', col: 1, fields: [chk('rmt', 'Aktiv', true)] },
@@ -164,7 +169,7 @@ export const DIALOGS: DialogDef[] = [
     tabs: [{
       label: 'Einst.', groups: [
         { title: 'Allgemein', col: 0, fields: [en('speed', 'Geschw.', SPEED_ECG, '12,5 mm/s')] },
-        ...[1, 2, 3, 4].map((i) => ({ title: `P${i}-Kurve`, col: i <= 2 ? 1 : 2, fields: [en(`scale${i}`, 'Skala', ['Auto', '0 - 50', '0 - 100', '0 - 200', '0 - 300'], 'Auto'), chk(`auto${i}`, 'Auto Kurve', true)] })),
+        ...[1, 2, 3, 4].map((i) => ({ title: `P${i}-Kurve`, col: i <= 2 ? 1 : 2, fields: [en(`scale${i}`, 'Skala', IBP_SCALES, 'Auto'), chk(`auto${i}`, 'Auto Kurve', true)] })),
       ],
     }],
   },
@@ -220,7 +225,15 @@ export const DIALOGS: DialogDef[] = [
         { title: 'GPRS', locked: true, col: 0, fields: [en('apn', 'APN', ['--'], '--'), en('user', 'Anwender', ['--'], '--'), en('pw', 'Passwort', ['--'], '--')] },
         { title: '(W)LAN', locked: true, col: 1, fields: [chk('wlan', 'Aktiv', true), en('region', 'Region', ['DE', 'AT'], 'DE'), chk('g24', '2.4 GHz', true), chk('g5', '5 GHz', true)] },
       ],
-    }, { label: 'Dienste', groups: [] }],
+    }, {
+      // Telemetriedienste (GAN 9.2, Schulung SW 3.1 „Telemetrie ► Dienste“)
+      label: 'Dienste', groups: [
+        { title: 'corpuls.web', locked: true, col: 0, fields: [chk('webOn', 'Aktiv', true), en('webIf', 'Schnittstelle', ['Schnell', 'GSM', 'WLAN', 'LAN'], 'Schnell'), num('webTcp', 'St. TCP-Port', 0, 65535, 1, 0), num('webUdp', 'St. UDP-Port', 0, 65535, 1, 0), en('webConn', 'Verbindung', ['Manuell', 'Auto'], 'Manuell'), en('webRetry', 'Erneut verb.', ['Aus', '1', '2', '3', '5', '10'], 'Aus')] },
+        { title: 'R-EKG', locked: true, col: 0, fields: [chk('rekgAuto', 'Autom. Upload', false)] },
+        { title: 'Fax', locked: true, col: 1, fields: [chk('faxOn', 'Aktiv', true), en('faxIf', 'Schnittstelle', ['Schnell', 'GSM', 'WLAN', 'LAN'], 'Schnell'), en('faxSpeed', 'Geschw.', ['25 mm/s', '50 mm/s'], '50 mm/s'), en('faxSrv', 'Serveradresse', ['gateway.corpulsmission.com'], 'gateway.corpulsmission.com'), num('faxTcp', 'TCP-Port', 0, 65535, 1, 0)] },
+        { title: 'Einsatz-Upload', locked: true, col: 2, fields: [chk('upOn', 'Aktiv', true), en('upIf', 'Schnittstelle', ['Schnell', 'GSM', 'WLAN', 'LAN'], 'Schnell'), en('upSrv', 'Serveradresse', ['--', 'ftp.rettungsdienst.de'], 'ftp.rettungsdienst.de'), en('upPath', 'Zielpfad', ['--', '/einsaetze'], '/einsaetze'), num('upTcp', 'TCP-Port', 0, 65535, 1, 21), num('upRetry', 'Erneut verb.', 0, 10, 1, 3), en('upUser', 'Benutzer', ['--', 'rtw'], 'rtw'), en('upPw', 'Passwort', ['--', '****'], '****'), chk('upPrint', 'Ausdruck', true)] },
+      ],
+    }],
   },
   {
     id: 'Bluetooth.Einstellungen', title: 'Bluetooth - Einstellungen', source: 'GAN Bild 9-x (S. 221)',
@@ -233,11 +246,25 @@ export const DIALOGS: DialogDef[] = [
     }, { label: 'Verb.', groups: [] }],
   },
   {
+    // Aufzeichnung Realtime-Data-Tracks auf der CF-Karte (GAN 8.6.1, Schulung SW 3.1 „Signale ► Aufzeichnung“);
+    // grau = immer aufgezeichnet. Empfehlung: höchstens 8 Tracks gleichzeitig (GAN S. 204)
+    id: 'Signale.Aufzeichnung', title: 'Signale - Aufzeichnung', source: 'GAN 8.6.1 (S. 204), Schulung SW 3.1 Folie 100',
+    tabs: [{
+      label: 'Aufzeichnung', groups: [
+        { title: 'EKG', locked: true, col: 0, fields: [chk('DE', 'DE', false), chk('III', 'III', false)] },
+        { title: 'EKG erweitert', locked: true, col: 0, fields: ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].map((l) => chk(l, l, false)) },
+        { title: 'Oximetrie', locked: true, col: 1, fields: [chk('PI', 'PI', false), chk('SpCO', 'SpCO', false), chk('SpHb', 'SpHb', false), chk('SpMet', 'SpMet', false)] },
+        { title: 'Temp', locked: true, col: 2, fields: [chk('T1', 'T1', false), chk('T2', 'T2', false)] },
+        { title: 'IBD', locked: true, col: 2, fields: ['P1', 'P2', 'P3', 'P4'].map((l) => chk(l, l, false)) },
+      ],
+    }],
+  },
+  {
     id: 'Patient.Einstellungen', title: 'Patient - Einstellungen', source: 'GAN S. 192, Anhang D (Layout geschätzt)',
     tabs: [{
       label: 'Einst.', groups: [
         { title: 'Bildschirm/Ausdruck/Telemetrie', locked: true, col: 0, fields: ['Name, Nachname', 'Adresse', 'Geburtsdatum', 'Status', 'Versicherten-Nr.', 'KK/Kostenträger'].map((l) => chk(l, l, true)) },
-        { title: 'Ethnie', locked: true, col: 1, fields: [chk('eth', 'Aktiv', false)] },
+        { title: 'Ethnie', locked: true, col: 1, fields: [chk('eth', 'Aktiv', false), en('ethDef', 'Standard', ETHNIES, '--')] },
         { title: 'Datenverwaltung', locked: true, col: 1, fields: [chk('anon', 'Anonymisieren', true)] },
       ],
     }],
@@ -247,7 +274,8 @@ export const DIALOGS: DialogDef[] = [
 export const dialogById = (id: string) => DIALOGS.find((d) => d.id === id);
 
 /** Erlaubte Bereiche für Alarmgrenzen (GAN Tab. 7-13) */
-export const LIMIT_RANGES: Record<string, { low: [number, number]; high: [number, number]; step: number; label: string; unit: string }> = {
+/** Wertebereiche der Alarmgrenzen (GAN Tab. 7-13). coarse = [ab Wert, Schrittweite] */
+export const LIMIT_RANGES: Record<string, { low: [number, number]; high: [number, number]; step: number; label: string; unit: string; coarse?: [number, number] }> = {
   HF: { low: [25, 150], high: [70, 250], step: 5, label: 'HF', unit: '1/min' },
   SpO2: { low: [65, 98], high: [90, 99], step: 1, label: 'SpO2', unit: '%' },
   PP: { low: [25, 100], high: [70, 235], step: 5, label: 'PP', unit: '1/min' },
@@ -257,6 +285,11 @@ export const LIMIT_RANGES: Record<string, { low: [number, number]; high: [number
   AF: { low: [5, 40], high: [15, 80], step: 1, label: 'AF', unit: '1/min' },
   T1: { low: [30, 40], high: [35, 42], step: 0.1, label: 'T1', unit: '°C' },
   T2: { low: [30, 40], high: [35, 42], step: 0.1, label: 'T2', unit: '°C' },
+  // P1–P4: Schrittweite 1 von −50 bis 30, 5 von 30 bis 300 mmHg
+  ...Object.fromEntries([1, 2, 3, 4].flatMap((n) => [
+    [`P${n}sys`, { low: [-50, 200] as [number, number], high: [0, 300] as [number, number], step: 1, coarse: [30, 5] as [number, number], label: `P${n} sys`, unit: 'mmHg' }],
+    [`P${n}dia`, { low: [-50, 200] as [number, number], high: [0, 300] as [number, number], step: 1, coarse: [30, 5] as [number, number], label: `P${n} dia`, unit: 'mmHg' }],
+  ])),
 };
 
 /**

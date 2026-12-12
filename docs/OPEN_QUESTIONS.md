@@ -48,7 +48,7 @@ Stand: 2026-12-10. **Blocker** = blockiert die Festlegung des Referenzgeräts bz
 | Q-010 | Kurzanleitung vs. GAN: Langdruck „Einsatz“ / „Drucken“ – Layout der KA prüfen | Markus/Jakob am Gerät |
 | Q-012 | Darstellung „exakt mm“ vs. „ganzzahliges Pixelraster“ – was ist wichtiger? | Auftraggeber |
 | Q-013 | ~~Rastenzahl des Original-Drehrads~~ geklärt: 16 Rasten pro Umdrehung (2026-12-09) | erledigt |
-| Q-020 | Telemetrie, webMessage, Bluetooth-Geräte, KVK, ECGmax außerhalb des Referenzumfangs? (Menüs sichtbar, Funktion „nicht verbunden“) | Auftraggeber |
+| Q-020 | ~~Telemetrie, webMessage, Bluetooth-Geräte, KVK, ECGmax außerhalb des Referenzumfangs?~~ **Entschieden 2026-12-10:** jeder Menüpunkt bekommt die Funktion laut GAN (umgesetzt, siehe DEVICE_REFERENCE). KVK/ECGmax ohne Lizenz. | Auftraggeber |
 | Q-021 | Sind Ruhe-EKG-Interpretation (Glasgow / corpuls ACS) und deren Texte im Umfang? Die Interpretation ist Herstellersoftware → nur szenariogesteuerte, vorab definierte Befundtexte | Auftraggeber |
 | Q-030 | Freigabe der Architektur (TypeScript-Monorepo, Canvas 640 × 480, Node-Server) | Markus & Jakob |
 | Q-031 | ~~Herstellerfreigabe für Logo und Schrift~~ geklärt (2026-12-10): Freigabe des Herstellers, die Schrift 1:1 nachzubauen bzw. eine sehr ähnliche zu verwenden; corpuls-Logo und Wortmarke „corpuls³“ liegen deshalb im Repo (`apps/c3-device/src/assets/`). Noch offen: schriftliche Ablage der Freigabe, Umfang für Audio/Sprachansagen und GAN-Inhalte, öffentliches Repo (Q-032) | teilweise erledigt |

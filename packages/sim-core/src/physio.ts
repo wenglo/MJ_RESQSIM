@@ -11,6 +11,8 @@
  * (VALIDATION_MATRIX PHY-001…004). Für das Training werden die Rhythmen von RS/NFS/Arzt freigegeben.
  */
 
+import { leadArtifact, cprCompression, vnoise, type ArtifactInput } from './artifacts';
+
 export type RhythmId =
   | 'SR' | 'SB' | 'ST' | 'AF' | 'AFL' | 'SVT' | 'AVB1' | 'AVB2W' | 'AVB2M' | 'AVB3'
   | 'IVR' | 'VT' | 'VF' | 'ASY';
@@ -67,9 +69,17 @@ export interface PatientState {
   /** Artefakte 0..1 */
   muscleArtifact: number;
   motionArtifact: number;
+  /** zentraler Venendruck (ZVD) im Mittel, mmHg */
+  cvp: number;
+  /** intrakranieller Druck (ICP) im Mittel, mmHg */
+  icp: number;
+  /** Atemwegsobstruktion (Bronchospasmus, Asthma, COPD): Kapnogramm ohne Plateau („Haifischflosse“) */
+  co2Obstruction: boolean;
   /** laufende Thoraxkompressionen (CPR-Artefakt) */
   cpr: boolean;
   cprRate: number;
+  /** mittlere Kompressionstiefe der Thoraxkompressionen in cm (Ziel 5–6 cm, ERC 2021); bestimmt den erzeugten Druck */
+  cprDepthCm: number;
   /** Schwellwert für elektrische Capture bei transkutaner Stimulation (mA) */
   pacingThresholdMa: number;
   /** Folgt der elektrischen Capture eine mechanische (tastbarer Puls)? */
@@ -81,7 +91,7 @@ export interface PatientState {
 export const DEFAULT_PATIENT: PatientState = {
   rhythm: 'SR', hr: 72, pulse: true, vfAmplitudeMv: 0.5, pvcPerMin: 0, stElevationMv: 0,
   spo2: 97, perfusionIndex: 3.5, etco2: 38, rr: 14, sys: 128, dia: 82, temp1: 36.8, temp2: 36.6,
-  muscleArtifact: 0, motionArtifact: 0, cpr: false, cprRate: 110,
+  cvp: 6, icp: 10, muscleArtifact: 0, motionArtifact: 0, co2Obstruction: false, cpr: false, cprRate: 110, cprDepthCm: 5.5,
   pacingThresholdMa: 60, pacingMechanicalCapture: true, implantedPacer: false,
 };
 
@@ -96,11 +106,42 @@ export const RHYTHM_HR: Partial<Record<RhythmId, [number, number]>> = {
   SVT: [100, 280], VT: [100, 280],
 };
 
+/** Erzeugter Kompressionsdruck relativ zur leitliniengerechten Tiefe (5,5 cm): flachere Kompressionen erzeugen
+ *  annähernd proportional weniger Druck (Babbs, Resuscitation 2006; ANNAHME: linear, max. 120 %) */
+export function cprDepthGain(s: Pick<PatientState, 'cprDepthCm'>): number {
+  return Math.min(1.2, Math.max(0.15, s.cprDepthCm / 5.5));
+}
+
+/** Physikalisch mögliche Grenzen je Zahlenwert. Weiter gefasst als die Instruktor-Regler: sie schützen die
+ *  Simulation vor fremden Daten (Netzwerkbefehle, Szenario-Dateien), nicht vor klinisch Ungewöhnlichem. */
+export const PATIENT_LIMITS: { [K in keyof PatientState]?: [number, number] } = {
+  hr: [0, 300], vfAmplitudeMv: [0, 3], pvcPerMin: [0, 60], stElevationMv: [-1, 1], spo2: [0, 100], perfusionIndex: [0, 20],
+  etco2: [0, 150], rr: [0, 80], sys: [0, 300], dia: [0, 250], temp1: [-10, 60], temp2: [-10, 60], muscleArtifact: [0, 1],
+  motionArtifact: [0, 1], cvp: [-5, 40], icp: [0, 80], cprRate: [0, 200], cprDepthCm: [1, 8], pacingThresholdMa: [0, 200],
+};
+
+/** Nur bekannte Schlüssel mit dem richtigen Typ und endlichen Zahlen – alles andere verwerfen */
+export function validPatientPartial(x: unknown): Partial<PatientState> {
+  const out: Record<string, unknown> = {};
+  if (!x || typeof x !== 'object') return out;
+  for (const [k, v] of Object.entries(x)) {
+    if (!(k in DEFAULT_PATIENT)) continue;
+    const d = (DEFAULT_PATIENT as unknown as Record<string, unknown>)[k];
+    if (typeof v !== typeof d || (typeof v === 'number' && !Number.isFinite(v))) continue;
+    if (k === 'rhythm' && !RHYTHMS.some((r) => r.id === v)) continue;
+    out[k] = v;
+  }
+  return out as Partial<PatientState>;
+}
+
 /** Medizinisch widerspruchsfreier Zustand: Sinusrhythmus-Bezeichnung folgt der Frequenz (< 60 Brady-, > 100
  *  Tachykardie), Frequenz im Definitionsbereich des Rhythmus, Blutdruckamplitude ≥ 10 mmHg, Werte im
  *  physikalisch möglichen Bereich. */
 export function normalizePatient(p: PatientState): PatientState {
   const s = { ...p };
+  for (const [k, [lo, hi]] of Object.entries(PATIENT_LIMITS) as [keyof PatientState, [number, number]][]) {
+    (s as Record<string, unknown>)[k] = Math.min(hi, Math.max(lo, s[k] as number));
+  }
   if (s.rhythm === 'SR' || s.rhythm === 'SB' || s.rhythm === 'ST') s.rhythm = s.hr < 60 ? 'SB' : s.hr > 100 ? 'ST' : 'SR';
   const r = RHYTHM_HR[s.rhythm];
   if (r) s.hr = Math.min(r[1], Math.max(r[0], s.hr));
@@ -108,6 +149,9 @@ export function normalizePatient(p: PatientState): PatientState {
   s.etco2 = Math.max(0, s.etco2);
   s.rr = Math.max(0, s.rr);
   s.dia = Math.max(10, Math.min(s.dia, s.sys - 10));
+  s.cvp = Math.min(40, Math.max(-5, s.cvp));
+  s.icp = Math.min(80, Math.max(0, s.icp));
+  s.cprDepthCm = Math.min(8, Math.max(1, s.cprDepthCm));
   s.sys = Math.max(s.sys, s.dia + 10);
   return s;
 }
@@ -182,6 +226,8 @@ export function rng(seed: number) {
 const gauss = (x: number, mu: number, sd: number) => Math.exp(-((x - mu) ** 2) / (2 * sd * sd));
 /** Vorhofflattern: Flatterwellen 300/min (Periode 0,2 s), QRS 0,26 s nach der Flatterwelle */
 const FLUTTER_S = 0.2, FLUTTER_AV = 0.26;
+/** Mittlerer Füllungsdruck im Kreislaufstillstand in mmHg (Repessé et al., Chest 2015: 12,8 ± 5,6 mmHg) */
+const FILLING_MMHG = 13;
 /** PQ-Zeiten im 4:3-Wenckebach-Zyklus (Zuwachs nimmt ab: +90 ms, +50 ms) */
 const WENCKEBACH_PR = [0.18, 0.27, 0.32];
 /** QT-Zeit (s) in Abhängigkeit vom RR-Abstand nach Framingham (Sagie 1992): QT = QTc − 0,154 · (1 − RR), QTc 0,41 s */
@@ -190,7 +236,16 @@ export const qtForRr = (rr: number) => Math.min(0.52, Math.max(0.26, 0.41 - 0.15
  *  Schwellenverfahren der Vermessung misst etwa 15–20 ms mehr → 170–190 ms, Norm 120–200 ms) */
 export const prForHr = (hr: number) => Math.min(0.17, Math.max(0.12, 0.155 - 0.0006 * (hr - 75)));
 
+/** erster Index mit key(arr[i]) >= x (arr nach key aufsteigend sortiert) */
+function lowerBound<T>(arr: T[], x: number, key: (v: T) => number): number {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (key(arr[m]) < x) lo = m + 1; else hi = m; }
+  return lo;
+}
+
 export class Physiology {
+  /** aufbewahrte Schlag-/Impulshistorie in s (Langzeit-EKG eines Einsatzes) – ANNAHME: 4 h */
+  static readonly HISTORY_S = 4 * 3600;
   state: PatientState = { ...DEFAULT_PATIENT };
   private beats: Beat[] = [];
   private spikes: number[] = [];
@@ -206,23 +261,85 @@ export class Physiology {
   private pacing: { active: boolean; rate: number; ma: number; demand: boolean } = { active: false, rate: 70, ma: 0, demand: true };
   private nextPace = 0;
 
+  /** Patientenzustände ab Zeitpunkt t (aufsteigend); vor dem ersten Eintrag gilt der erste */
+  private timeline: { t: number; state: PatientState }[] = [];
+  /** Zustand zum Zeitpunkt t (Langzeit-EKG, Ausdrucke vergangener Abschnitte) */
+  stateAt(t: number): PatientState {
+    const tl = this.timeline;
+    if (!tl.length || t >= tl[tl.length - 1].t) return this.state;
+    const i = lowerBound(tl, t, (x) => x.t);
+    // i = erster Eintrag mit Beginn >= t; gültig ist der davor (oder bei exakt t dieser)
+    if (i < tl.length && tl[i].t === t) return tl[i].state;
+    return tl[Math.max(0, i - 1)].state;
+  }
+
   set(partial: Partial<PatientState>, t: number) {
-    // unbekannte Rhythmus-ID (z. B. aus Szenario oder Instruktor-Befehl) ignorieren: sonst bricht die Simulation dauerhaft ab
-    if (partial.rhythm !== undefined && !RHYTHMS.some((r) => r.id === partial.rhythm)) {
-      const { rhythm: _ignored, ...rest } = partial;
-      partial = rest;
-    }
+    // Werte von außen (Instruktor-Befehl, Szenario-Datei): unbekannte Schlüssel, falsche Typen, NaN und unbekannte
+    // Rhythmus-IDs verwerfen – sonst bricht die Simulation dauerhaft ab (NaN breitet sich in alle Kurven aus)
+    partial = validPatientPartial(partial);
     const before = this.state.rhythm;
+    const prev = this.state;
+    if (!this.timeline.length) this.timeline.push({ t: -Infinity, state: this.state });
     this.state = { ...this.state, ...partial };
     if (partial.rhythm && partial.rhythm !== before && partial.hr === undefined) this.state.hr = rhythmDef(this.state.rhythm).defaultHr;
     this.state = normalizePatient(this.state);
+    // Zeitverlauf für das Langzeit-EKG: vergangene Abschnitte zeigen den damaligen Rhythmus, nicht den aktuellen
+    while (this.timeline.length && this.timeline[this.timeline.length - 1].t >= t) this.timeline.pop();
+    this.timeline.push({ t, state: this.state });
+    const cutT = t - Physiology.HISTORY_S;
+    if (this.timeline.length > 1 && this.timeline[1].t < cutT) this.timeline = this.timeline.slice(Math.max(0, lowerBound(this.timeline, cutT, (x) => x.t) - 1));
     const rhythmChanged = this.state.rhythm !== before;
-    // zukünftige Schläge verwerfen, damit Änderungen sofort greifen
-    this.beats = this.beats.filter((b) => b.t <= t);
-    this.generatedUntil = Math.max(t, this.beats.length ? this.beats[this.beats.length - 1].t : t);
-    // Vorhoftakt neu ansetzen: vorausberechnete Vorhoferregungen wurden eben mit verworfen
+    // Werte ohne Einfluss auf die Schlagfolge (Blutdruck, SpO₂, etCO₂, Temperatur …): Schläge unverändert lassen
+    const st = this.state;
+    const beatsChange = rhythmChanged || st.hr !== prev.hr || st.pvcPerMin !== prev.pvcPerMin || st.pulse !== prev.pulse
+      || st.pacingThresholdMa !== prev.pacingThresholdMa || st.pacingMechanicalCapture !== prev.pacingMechanicalCapture;
+    if (!beatsChange) return;
+    // Rhythmuswechsel: zukünftige Schläge verwerfen, neuer Rhythmus ab jetzt. Gleicher Rhythmus (Frequenz, Puls …):
+    // der unmittelbar nächste Schlag bleibt, die Änderung gilt ab dem folgenden – sonst schöbe jede Änderung (ein
+    // Übergang setzt 4×/s) den nächsten Schlag immer wieder um ein ganzes RR-Intervall hinaus: kein Schlag, Nulllinie.
+    // SR/SB/ST sind derselbe Sinusrhythmus, nur nach der Frequenz benannt: Umbenennen bei 60 bzw. 100/min ist
+    // kein Rhythmuswechsel (sonst fiele beim Übergang über 100/min ein Schlag aus)
+    const SINUS = ['SR', 'SB', 'ST'];
+    const sameRhythm = !rhythmChanged || (SINUS.includes(before) && SINUS.includes(st.rhythm));
+    let keep = t;
+    let kept: Beat | undefined;
+    if (sameRhythm) {
+      // nächster Kammerschlag (bei langsamen Rhythmen bis 6 s entfernt: HF ≥ 10/min)
+      kept = this.beats.find((b) => b.t > t && b.kind !== 'Pblocked');
+      if (kept && kept.t - t <= 7) keep = kept.t; else kept = undefined;
+    }
+    const droppedBeats = this.beats.filter((b) => b.t > keep);
+    this.beats = this.beats.filter((b) => b.t <= keep);
+    // vorausgeplante Schrittmacherspikes mit verwerfen (sonst stünden Spikes ohne Antwort da – sähe aus wie ein
+    // Capture-Verlust); der Stimulationstakt läuft mit dem ersten verworfenen Spike unverändert weiter
+    const dropped = this.spikes.filter((x) => x > keep);
+    if (dropped.length) { this.nextPace = dropped[0]; this.spikes = this.spikes.filter((x) => x <= keep); }
+    // Pulsverlust ohne Rhythmuswechsel (PEA): auch der verbliebene Schlag wirft nicht mehr aus
+    if (!st.pulse) for (const b of this.beats) if (b.t > t) b.perfusing = false;
+    this.generatedUntil = Math.max(keep, this.beats.length ? this.beats[this.beats.length - 1].t : keep);
+    // Vorhoftakt: beim Rhythmuswechsel neu ansetzen. Gleicher Rhythmus: Vorhof läuft im Takt weiter – sonst stünde
+    // bei AV-Block II° nach jeder Änderung eine P-Welle direkt hinter dem behaltenen Schlag (falsche Kammerfrequenz,
+    // keine blockierten P-Wellen)
     this.nextP = null;
-    if (rhythmChanged) this.wenck = 0;
+    if (!sameRhythm || !kept) { this.wenck = 0; return; }
+    const hr = Math.max(10, st.hr);
+    if (st.rhythm === 'AVB2W' && kept.pr !== null) {
+      // Wenckebach: Zähler = übergeleitete Schläge seit der letzten blockierten P-Welle
+      let n = 0;
+      for (let i = this.beats.length - 1; i >= 0 && this.beats[i].kind !== 'Pblocked'; i--) if (this.beats[i].kind === 'N') n++;
+      this.wenck = Math.min(3, n);
+      this.nextP = kept.t - kept.pr + (60 / hr) * 0.75;
+    } else if (st.rhythm === 'AVB2M' && kept.pr !== null) {
+      // 2:1: blockierte P-Welle der Gruppe des behaltenen Schlags bleibt, nächste Gruppe im neuen Takt
+      const pT = kept.t - kept.pr;
+      const pp = 60 / hr / 2;
+      this.push({ t: pT + pp, kind: 'Pblocked', pr: null, perfusing: false });
+      this.nextP = pT + 2 * pp;
+    } else if (st.rhythm === 'AVB3') {
+      // dissoziierte Vorhoftätigkeit läuft unverändert weiter
+      const p = droppedBeats.find((b) => b.kind === 'Pblocked');
+      if (p) this.nextP = p.t;
+    }
   }
 
   setPacing(p: { active: boolean; rate: number; ma: number; demand: boolean }, t: number) {
@@ -233,6 +350,11 @@ export class Physiology {
     this.spikes = this.spikes.filter((s) => s <= t);
     this.generatedUntil = Math.max(t, this.beats.length ? this.beats[this.beats.length - 1].t : t);
     this.nextP = null;
+  }
+
+  /** Stimuliert der externe Schrittmacher (eingeschaltet, Intensität > 0, nicht pausiert)? */
+  pacingActive() {
+    return this.pacing.active && this.pacing.ma > 0;
   }
 
   /** Elektrische Capture laut Zustand (kein Signal-Analyseverfahren, sondern Szenario-Parameter). */
@@ -246,10 +368,11 @@ export class Physiology {
     const until = t + horizon;
     let guard = 0;
     while (this.generatedUntil < until && guard++ < 500) this.generateNext();
-    // alte Schläge verwerfen (Speicher)
-    const cut = t - 12;
-    if (this.beats.length > 64 && this.beats[0].t < cut) this.beats = this.beats.filter((b) => b.t >= cut);
-    if (this.spikes.length > 64) this.spikes = this.spikes.filter((s) => s >= cut);
+    // Langzeit-EKG: Schläge des ganzen Einsatzes bleiben abrufbar (GAN 6.6) – ältere als HISTORY_S verwerfen.
+    // Früher nur 12 s: im LZ-EKG war alles Ältere eine Nulllinie.
+    const cut = t - Physiology.HISTORY_S;
+    if (this.beats.length > 64 && this.beats[0].t < cut) this.beats = this.beats.slice(lowerBound(this.beats, cut, (b) => b.t));
+    if (this.spikes.length > 64 && this.spikes[0] < cut) this.spikes = this.spikes.slice(lowerBound(this.spikes, cut, (x) => x));
   }
 
   private push(b: Beat) {
@@ -278,6 +401,13 @@ export class Physiology {
         this.spikes.push(t);
         this.nextPace = t + interval;
         if (this.capture()) {
+          if (s.rhythm === 'AVB3') {
+            // totaler AV-Block: der Sinusknoten schlägt unabhängig weiter – P-Wellen dissoziiert zwischen den
+            // stimulierten Komplexen (wie ohne Stimulation, 80/min)
+            const pInt = 0.75;
+            if (this.nextP === null || this.nextP < prev - pInt) this.nextP = prev + 0.2;
+            while (this.nextP < t + 0.04) { this.push({ t: this.nextP, kind: 'Pblocked', pr: null, perfusing: false }); this.nextP += pInt; }
+          }
           this.push({ t: t + 0.04, kind: 'Paced', pr: null, perfusing: s.pacingMechanicalCapture, spike: true });
         } else {
           // keine Capture: Spike ohne Antwort, Eigenrhythmus läuft weiter
@@ -373,17 +503,36 @@ export class Physiology {
     }
   }
 
+  /** Schläge in [a, b) – Liste ist nach Zeit sortiert, binäre Suche (lange Historie fürs LZ-EKG) */
   beatsBetween(a: number, b: number): Beat[] {
-    return this.beats.filter((x) => x.t >= a && x.t < b);
+    return this.beats.slice(lowerBound(this.beats, a, (x) => x.t), lowerBound(this.beats, b, (x) => x.t));
   }
   spikesBetween(a: number, b: number): number[] {
-    return this.spikes.filter((x) => x >= a && x < b);
+    return this.spikes.slice(lowerBound(this.spikes, a, (x) => x), lowerBound(this.spikes, b, (x) => x));
   }
 
   // ───────────── Signale ─────────────
-  /** EKG in mV für eine Ableitung zur Zeit t (s). Ohne Filter-/Elektrodenlogik (macht monitor.ts). */
-  ecg(lead: Lead, t: number): number {
-    const s = this.state;
+  /** EKG in mV für eine Ableitung zur Zeit t (s). Mit `art` inkl. Störsignalen (Muskelzittern, Bewegung, CPR,
+   *  Elektrodenkontakt; Modell siehe artifacts.ts) – die Geräteseite (Filter, Elektroden) liefert monitor.ts. */
+  ecg(lead: Lead, t: number, art?: ArtifactInput): number {
+    let v: number;
+    // Extremitätenableitungen wie im echten EKG-Gerät aus I und II berechnet: Einthoven (III = II − I) und Goldberger
+    // (aVR + aVL + aVF = 0) gelten damit exakt, auch für Flimmer-/Flatterwellen
+    if (lead === 'III' || lead === 'aVR' || lead === 'aVL' || lead === 'aVF' || lead === '-aVR') {
+      const I = this.ecgCore('I', t), II = this.ecgCore('II', t);
+      v = lead === 'III' ? II - I : lead === 'aVR' ? -(I + II) / 2 : lead === '-aVR' ? (I + II) / 2 : lead === 'aVL' ? I - II / 2 : II - I / 2;
+    } else v = this.ecgCore(lead, t);
+    for (const sp of this.spikesBetween(t - 0.05, t + 0.05)) {
+      // Schrittmacherspike (Gerätemarkierung): in DE nicht darstellbar (GAN S. 85)
+      if (lead !== 'DE' && Math.abs(t - sp) < 0.004) v += 1.6;
+    }
+    if (art) v += leadArtifact(lead, t, art);
+    return v;
+  }
+
+  /** Herzsignal einer Ableitung (I, II, V1–V6, DE) ohne Störungen */
+  private ecgCore(lead: Lead, t: number): number {
+    const s = this.stateAt(t);
     const def = rhythmDef(s.rhythm);
     let v = 0;
     if (s.rhythm === 'VF') {
@@ -391,7 +540,8 @@ export class Physiology {
       const gain = lead === 'DE' || lead === 'II' ? 1 : lead.startsWith('V') ? 0.8 : 0.7;
       v += gain * a * (0.6 * Math.sin(2 * Math.PI * 4.8 * t + Math.sin(t * 0.7) * 2) + 0.35 * Math.sin(2 * Math.PI * 6.3 * t + 1.3) + 0.25 * Math.sin(2 * Math.PI * 3.1 * t + Math.sin(t * 1.3))) * (0.75 + 0.25 * Math.sin(t * 0.9));
     } else if (s.rhythm === 'AF') {
-      v += 0.05 * (Math.sin(2 * Math.PI * 6.1 * t) + 0.6 * Math.sin(2 * Math.PI * 7.7 * t + 1)) * (lead === 'V1' ? 1.5 : 1);
+      // Flimmerwellen am deutlichsten in V1 und den inferioren Ableitungen, kaum in I
+      v += 0.05 * (Math.sin(2 * Math.PI * 6.1 * t) + 0.6 * Math.sin(2 * Math.PI * 7.7 * t + 1)) * (lead === 'V1' ? 1.5 : lead === 'I' ? 0.4 : 1);
     } else if (s.rhythm === 'AFL') {
       // Sägezahn-Flatterwellen 300/min, negativ in II/III/aVF
       const ph = (t / FLUTTER_S) % 1;
@@ -401,18 +551,12 @@ export class Physiology {
     }
     const near = this.beatsBetween(t - 1.2, t + 0.6);
     for (const b of near) v += this.beatShape(b, lead, t - b.t, def);
-    for (const sp of this.spikesBetween(t - 0.05, t + 0.05)) {
-      // Schrittmacherspike: in DE nicht darstellbar (GAN S. 85)
-      if (lead !== 'DE' && Math.abs(t - sp) < 0.004) v += 1.6;
-    }
-    if (s.cpr) v += 1.2 * Math.sin(2 * Math.PI * (s.cprRate / 60) * t) * (lead === 'DE' ? 1 : 0.6);
-    if (s.muscleArtifact > 0) v += s.muscleArtifact * 0.12 * (Math.sin(t * 331) * Math.sin(t * 97.3) + Math.sin(t * 211.7) * 0.6);
-    if (s.motionArtifact > 0) v += s.motionArtifact * 0.6 * Math.sin(t * 1.7) * Math.sin(t * 0.43);
     return v;
   }
 
   private beatShape(b: Beat, lead: Lead, x: number, def: RhythmDef): number {
-    const s = this.state;
+    void def;
+    const s = this.stateAt(b.t);
     const axisN = 60;
     if (b.kind === 'Pblocked') {
       return projection(lead, axisN, false, 0).p * gauss(x, 0, 0.022);
@@ -423,6 +567,11 @@ export class Physiology {
       // Ausflusstrakt); rechtsventrikuläre Stimulation (Pads): LSB-Bild mit überdrehter Linksachse (−60°)
       const pr = projection(lead, b.kind === 'Paced' ? -60 : 90, true, 0);
       const fast = s.rhythm === 'VT' ? 0.75 : 1;
+      if (b.kind === 'Paced') {
+        // transkutan stimulierter Komplex: sehr breit (≈ 180–200 ms) und hoch, große diskordante T-Welle –
+        // daran erkennt man die elektrische Capture
+        return pr.qrs * 1.7 * gauss(x, 0.01, 0.042) + pr.s * 0.9 * gauss(x, 0.08, 0.04) + pr.t * 1.4 * gauss(x, 0.32, 0.08);
+      }
       return (
         pr.qrs * 1.2 * gauss(x, 0, 0.035 * fast) +
         pr.s * 0.8 * gauss(x, 0.06 * fast, 0.035 * fast) +
@@ -459,17 +608,67 @@ export class Physiology {
       const fall = x < 0.13 ? 1 : Math.exp(-(x - 0.13) / 0.42) + 0.06 * gauss(x, 0.38, 0.05);
       v += x < 0 ? 0 : rise * fall;
     }
-    if (s.cpr) v += 0.5 * (0.5 + 0.5 * Math.sin(2 * Math.PI * (s.cprRate / 60) * t));
-    if (s.motionArtifact > 0) v += s.motionArtifact * 0.5 * Math.sin(t * 2.3);
+    // Thoraxkompressionen erzeugen pulsatile Volumenschwankungen im Finger (Kompressionsfrequenz)
+    if (s.cpr) v += 0.5 * cprDepthGain(s) * cprCompression(t, s.cprRate);
+    // Fingerbewegung: unregelmäßige, große Schwankungen der Lichtabsorption (venöses Blut, Sensorverschiebung)
+    if (s.motionArtifact > 0) v += s.motionArtifact * (0.55 * vnoise(t, 1.4, 301) + 0.3 * vnoise(t, 4.5, 302));
     return v;
   }
 
-  /** Arterieller Druck (IBD) in mmHg */
+  /** Arterielle Pulsform 0..1 je Herzschlag (zentral-arteriell, Pulslaufzeit ≈ 100 ms): steiler Anstieg, Inzisur
+   *  (Aortenklappenschluss am Ende der Systole), diastolischer Abfall genau bis 0 beim nächsten Schlag – so sind
+   *  Maximum = systolischer und Minimum = diastolischer Druck. */
+  private arterialPulse(t: number): number {
+    const bs = this.beatsBetween(t - 3, t - 0.1).filter((b) => b.perfusing);
+    const b = bs[bs.length - 1];
+    if (!b) return 0;
+    const x = t - b.t - 0.1;
+    const rr = Math.min(2.5, Math.max(0.3, 60 / Math.max(this.state.hr, 25)));
+    const up = 0.09, sysEnd = Math.min(0.33, 0.12 + 0.2 * rr), tau = 0.45 * rr;
+    if (x < up) return 0.5 - 0.5 * Math.cos((x / up) * Math.PI);
+    const dec = (y: number) => (Math.exp(-y / tau) - Math.exp(-(rr - up) / tau)) / (1 - Math.exp(-(rr - up) / tau));
+    // systolischer Abfall bis zur Inzisur, danach dikrote Welle und diastolischer Abfall
+    const notch = 0.06 * gauss(x, sysEnd, 0.012), dicrotic = 0.05 * gauss(x, sysEnd + 0.05, 0.03);
+    return Math.max(0, dec(x - up) * (x < sysEnd ? 1 : 0.92 + 0.08 * Math.exp(-(x - sysEnd) / 0.05)) - notch + dicrotic);
+  }
+
+  /** Arterieller Druck (IBD) in mmHg. Ohne Kreislauf gleichen sich die Drücke auf den mittleren Füllungsdruck
+   *  (≈ 13 mmHg, Repessé et al., Chest 2015) an; Thoraxkompressionen erzeugen Druckspitzen ≈ 60–80 mmHg bei
+   *  diastolisch ≈ 15–20 mmHg (AHA 2013 Consensus „CPR Quality“). */
   art(t: number): number {
     const s = this.state;
-    const pulse = this.pleth(t);
-    if (!s.pulse && !s.cpr) return 0;
-    return s.dia + (s.sys - s.dia) * Math.min(1.1, pulse);
+    if (this.circulation()) return s.dia + (s.sys - s.dia) * this.arterialPulse(t);
+    return FILLING_MMHG + (s.cpr ? 65 * cprDepthGain(s) * cprCompression(t, s.cprRate) : 0);
+  }
+
+  /** Zentraler Venendruck in mmHg: a-Welle (Vorhofkontraktion; fehlt bei Vorhofflimmern, „Kanonen-a-Welle“ bei
+   *  Vorhofkontraktion gegen die geschlossene Trikuspidalklappe, z. B. AV-Block III°), c-Welle, x-Senke, v-Welle,
+   *  y-Senke; Abfall bei Spontaninspiration. */
+  cvp(t: number): number {
+    const s = this.state;
+    if (!this.circulation()) return Math.max(s.cvp, FILLING_MMHG) + (s.cpr ? 45 * cprDepthGain(s) * cprCompression(t, s.cprRate) : 0);
+    let v = s.cvp;
+    for (const b of this.beatsBetween(t - 1.2, t + 0.3)) {
+      const pT = b.kind === 'Pblocked' ? b.t : b.pr ? b.t - b.pr : null;
+      if (pT !== null && !['AF', 'AFL'].includes(s.rhythm)) {
+        // Vorhof kontrahiert in die Kammersystole hinein (nach einem QRS): Kanonenwelle
+        const q = this.beatsBetween(pT - 0.4, pT - 0.02).some((x) => x.kind !== 'Pblocked');
+        v += (q ? 8 : 2.5) * gauss(t - pT, 0.09, 0.035);
+      }
+      if (b.kind === 'Pblocked') continue;
+      v += 1.2 * gauss(t - b.t, 0.07, 0.02) - 2 * gauss(t - b.t, 0.2, 0.06) + 2.2 * gauss(t - b.t, 0.4, 0.06) - 1.6 * gauss(t - b.t, 0.55, 0.07);
+    }
+    if (s.rr > 0) v -= 1.5 * Math.max(0, Math.sin((2 * Math.PI * s.rr * t) / 60));
+    return v;
+  }
+
+  /** Intrakranieller Druck in mmHg: vom arteriellen Puls übertragene Pulsation (≈ 3 mmHg, bei erhöhtem ICP größer)
+   *  und Atemschwankung */
+  icp(t: number): number {
+    const s = this.state;
+    const amp = 2 + Math.max(0, s.icp - 15) * 0.15;
+    const resp = s.rr > 0 ? 0.8 * Math.sin((2 * Math.PI * s.rr * t) / 60) : 0;
+    return s.icp + amp * (this.arterialPulse(t) - 0.35) + resp;
   }
 
   /** Kreislauf vorhanden: eigener Auswurf oder Schrittmacher mit mechanischer Capture */
@@ -483,7 +682,8 @@ export class Physiology {
     const s = this.state;
     if (s.rr <= 0) return 0;
     if (this.circulation()) return s.etco2;
-    if (s.cpr) return Math.min(s.etco2, 20);
+    // flache Kompressionen: weniger Auswurf, weniger CO₂ zur Lunge (wie Druck- und Plethkurve)
+    if (s.cpr) return Math.max(3, Math.min(s.etco2, 20) * Math.min(1, cprDepthGain(s)));
     return Math.min(s.etco2, 3);
   }
   /** etCO2 folgt dem Kreislauf verzögert: Abfall über ≈ 20 s (Auswaschen), Anstieg bei ROSC rasch (≈ 5 s) */
@@ -508,6 +708,11 @@ export class Physiology {
     const x = (t % period) / period;
     const e = this.etco2();
     if (x < 0.42) return 0;
+    if (s.co2Obstruction && x < 0.86) {
+      // verzögerte, ungleichmäßige Entleerung: abgerundeter Anstieg, Phase III steigt bis zum Ende der Exspiration
+      const k = 0.14;
+      return (e * (1 - Math.exp(-(x - 0.42) / k))) / (1 - Math.exp(-0.44 / k));
+    }
     if (x < 0.48) return e * 0.85 * ((x - 0.42) / 0.06);
     if (x < 0.86) return e * (0.85 + 0.15 * ((x - 0.48) / 0.38));
     if (x < 0.9) return e * (1 - (x - 0.86) / 0.04);
@@ -524,10 +729,17 @@ export class Physiology {
     const s = this.state;
     if (perfusingOnly && !this.circulation()) return 0;
     if (s.rhythm === 'VF') return Math.round(4.8 * 60 * 0.85); // Flimmerwellen-Zählung
-    const bs = this.beatsBetween(t - windowS, t).filter((b) => b.kind !== 'Pblocked' && (!perfusingOnly || b.perfusing));
-    if (bs.length < 2) return bs.length === 0 ? 0 : null;
-    const span = bs[bs.length - 1].t - bs[0].t;
-    return span > 0 ? Math.round(((bs.length - 1) / span) * 60) : null;
+    // GAN Anhang (Tab. A-19): arithmetisches Mittel von 6 ausgewählten R-R-Intervallen aus den letzten 9 Schlägen –
+    // ANNAHME „ausgewählt“: längstes und kürzestes der 8 Intervalle werden verworfen
+    const bs = this.beatsBetween(t - Math.max(windowS, 30), t).filter((b) => b.kind !== 'Pblocked' && (!perfusingOnly || b.perfusing)).slice(-9);
+    if (bs.length === 0) return 0;
+    const rr = bs.slice(1).map((b, i) => b.t - bs[i].t).filter((x) => x > 0);
+    if (rr.length === 0) return t - bs[0].t > windowS ? 0 : null;
+    const sel = rr.length >= 8 ? [...rr].sort((a, b) => a - b).slice(1, -1) : rr;
+    const mean = sel.reduce((a, b) => a + b, 0) / sel.length;
+    // kein Schlag mehr seit deutlich mehr als einem Intervall: Asystolie bzw. Pause → 0
+    if (t - bs[bs.length - 1].t > Math.max(4, 1.6 * mean)) return 0;
+    return Math.round(60 / mean);
   }
 
   /** Letzte R-Zacke im Zeitfenster (für QRS-Ton/Herzsymbol/QRS-Marke). */

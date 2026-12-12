@@ -242,7 +242,7 @@ QRS-/Pulston (Ton1–4, dynamisch), Tastentöne, Hochladeton (ansteigend, konfig
 
 Echtzeitdruck, Protokoll (Taste Einsatz), Schockprotokoll, R-EKG-Ausdruck, Trendseite, CPR summary, Screenshot (Ausdruck + CF-Karte), Ereignisse (manuell und vorkonfiguriert), Einsatz-Übersicht, Stammdaten, Patientendaten (anonymisierbar). Quellen: GAN Kap. 7.1.3, 8 (S. 161–166, 197–205).
 
-**Bewusst außerhalb des Referenzumfangs (Vorschlag, Entscheidung durch Auftraggeber):** Telemetrie (GSM/GPRS/corpuls.mission LIVE, Fax, FTP-Upload), webMessage, Bluetooth zu Drittgeräten, KVK-Leser, ECGmax/CEB. Begründung: kein Ausbildungsnutzen in der Simulation, extern abhängig. **Ihre Menüeinträge bleiben sichtbar** (Originaltreue). Beim Aufruf zeigen sie das originalgetreue Verhalten „nicht verbunden/nicht konfiguriert“ statt einer Attrappe. → Q-020.
+**Datenmanagement und Kommunikation (Entscheidung Auftraggeber 2026-12-10, Q-020): jeder Menüpunkt hat die Funktion laut GAN.** Telemetrie (Verbinden/Trennen mit Statussymbol, Dienste, Netzwerke, Telefonbuch, R-EKG-Versand, Einsatz-Upload mit Protokoll und Abschaltung, Offline-Modus), Bluetooth (Ziel wählen/Scan, Verbindungen, Erkennung mit PIN, Trennen, [Verbinden] im Defi-Modus), webMessage (Eingang als Alarm niedriger Priorität, Öffnen/Blättern/Drucken), Patientendaten, Ansichtsnamen, RTD-Aufzeichnung, NIBD-Test, CPR-Test, CPR summary – `packages/sim-core/src/comms.ts`, Tests `datamgmt.test.ts`. Gegenstellen gibt es nicht: Verbindungen gelingen nach fester Aufbauzeit (ANNAHME). Ohne Beleg im GAN und daher ANNAHME: Ablauf NIBD-Test, Inhalt Bluetooth-Seite und CPR summary. KVK-Leser und ECGmax/CEB bleiben ohne Lizenz (ausgegraut).
 
 ---
 

@@ -24,6 +24,12 @@ describe('PDF der Ausdrucke (Instruktor-Download)', () => {
     entries.forEach((l, i) => expect(s.slice(Number(l.slice(0, 10)), Number(l.slice(0, 10)) + 10)).toMatch(new RegExp(`^${i + 1} 0 obj`)));
     expect(entries.length).toBe(5 + 2 + 2 * 2);
   });
+  it('medizinische Zeichen ohne WinAnsi-Platz werden lesbar ersetzt (kein „?“): SpO₂, etCO₂, Pfeile, ≥/≤', () => {
+    const pdf = buildPdf([], [{ images: [], texts: [{ x: 10, y: 13, size: 10, s: 'SpO₂ 94–98 % · etCO₂ ≥ 35 → Phase 2 ≤ 3 min ✓ −5 ≈ 1' }] }], { title: 'Übungsprotokoll · SpO₂', at: new Date(2026, 11, 11) });
+    const s = text(pdf);
+    expect(s).toContain('(SpO2 94\x9698 % \xb7 etCO2 >= 35 -> Phase 2 <= 3 min x -5 ~ 1)'.replace(/\\x([0-9a-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+    expect(s).not.toMatch(/SpO\?|etCO\?/);
+  });
   it('Streifen wird bevorzugt an Lücken ohne Druckbild geteilt, höchstens 190 mm je Abschnitt', () => {
     const pxPerMm = 6, len = 500 * pxPerMm;
     // überall Druck außer einer Lücke bei 170 mm
@@ -33,5 +39,8 @@ describe('PDF der Ausdrucke (Instruktor-Download)', () => {
     expect(cuts[1]).toBe(170 * pxPerMm + 2);
     expect(cuts[cuts.length - 1]).toBe(len);
     for (let i = 1; i < cuts.length; i++) expect(cuts[i] - cuts[i - 1]).toBeLessThanOrEqual(190 * pxPerMm);
+  });
+  it('ungültiger Maßstab: ein Abschnitt statt Endlosschleife', () => {
+    for (const pxPerMm of [-1, 0, NaN, -Infinity]) expect(cutPoints(() => 1, 3000, pxPerMm)).toEqual([0, 3000]);
   });
 });

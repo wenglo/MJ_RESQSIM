@@ -113,7 +113,7 @@ describe('Ein/Aus (GAN S. 47–49)', () => {
     d.alarms.suppressedUntil = Infinity;
     d.views[0] = { ...d.views[0], name: 'Geändert' };
     d.monitor.nibd.auto = true;
-    d.monitor.trend.push({ t: 1, hf: 80, spo2: 97, pp: 80, etco2: 38, af: 12, sys: 120, dia: 80, map: 93 });
+    d.monitor.trend.push({ t: 1, hf: 80, spo2: 97, pp: 80, etco2: 38, af: 12, sys: 120, dia: 80, map: 93, t1: null, t2: null });
     d.physio.set({ rhythm: 'VF' }, 6.5);
     d.monitor.setSensors({ pads: 'corpatch', padsContact: true, temp1: true }, 6.5);
     d.shockOutcome = { rhythm: 'SR', pulse: true };
@@ -212,10 +212,10 @@ describe('Menüs (GAN S. 50–53)', () => {
     rot(sim, 1, 7200);
     expect(d.s.overlay).toMatchObject({ idx: 0 });
     press(sim, 'SK7', 7300); d.s.overlay = null;
-    rot(sim, 1, 7400); press(sim, 'ENC', 7500); // Kontextmenü HF (3 Zeilen)
+    rot(sim, 1, 7400); press(sim, 'ENC', 7500); // Kontextmenü HF (4 Zeilen: HF, Alarm AUS, VT/VF-Alarm AUS, Auto. Grenzen)
     expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 0 });
     rot(sim, -1, 7600);
-    expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 2 });
+    expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 3 });
     rot(sim, 1, 7700);
     expect(d.s.overlay).toMatchObject({ k: 'ctx', idx: 0 });
   });
@@ -231,8 +231,8 @@ describe('Menüs (GAN S. 50–53)', () => {
     expect(d.views[0].params).toEqual(['MAD', 'SpO2', 'PP', 'NIBD']);
     rot(sim, -1, 7400); // zurück: über NIBD, PP, SpO2 hinweg zu HF
     expect(d.views[0].params).toEqual(['HF', 'SpO2', 'PP', 'NIBD']);
-    rot(sim, -1, 7500); // rückwärts vor HF: letzter der Liste (CPR)
-    expect(d.views[0].params).toEqual(['CPR', 'SpO2', 'PP', 'NIBD']);
+    rot(sim, -1, 7500); // rückwärts vor HF: letzter der Liste (P4)
+    expect(d.views[0].params).toEqual(['P4', 'SpO2', 'PP', 'NIBD']);
     expect(new Set(d.views[0].params).size).toBe(4);
   });
   it('Konfigurationsdialog: Grenzwert ändern, [Abbr.] verwirft, [OK] übernimmt', () => {
@@ -345,6 +345,84 @@ describe('Physiologie', () => {
     expect(p.detectedRate(8, 6, true)).toBe(0);
     let max = 0; for (let t = 4; t < 8; t += 0.01) max = Math.max(max, p.pleth(t));
     expect(max).toBe(0);
+  });
+  it('Wertänderung bei gleichem Rhythmus: Herz schlägt weiter (kein Aussetzer, auch bei Änderungen 4×/s)', () => {
+    const p = new Physiology();
+    p.set({ rhythm: 'SR', hr: 70 }, 0);
+    for (let t = 0; t < 30; t += 0.05) {
+      p.advance(t, 3);
+      // Übergang: HF 70 → 130 in 20 s, 4 Werte pro Sekunde (wie der Instruktor-Übergang)
+      if (Math.round(t * 100) % 25 === 0 && t <= 20) p.set({ hr: Math.round(70 + 3 * t) }, t);
+    }
+    const qrs = p.beatsBetween(0.5, 29).map((b) => b.t);
+    const rr = qrs.slice(1).map((x, i) => x - qrs[i]);
+    expect(Math.max(...rr)).toBeLessThan((60 / 70) * 1.1);
+    for (let i = 1; i < rr.length; i++) expect(rr[i]).toBeLessThan(rr[i - 1] * 1.25);
+    expect(p.detectedRate(29, 6)).toBeGreaterThan(120);
+  });
+  it('Rhythmuswechsel (z. B. Kammerflimmern) wirkt sofort, Pulsverlust ab dem nächsten Schlag', () => {
+    const p = new Physiology();
+    p.set({ rhythm: 'SR', hr: 70 }, 0);
+    p.advance(0, 10);
+    p.set({ rhythm: 'VF', pulse: false }, 5);
+    expect(p.beatsBetween(5.0001, 10).filter((b) => b.kind !== 'Pblocked').length).toBe(0);
+    const q = new Physiology();
+    q.set({ rhythm: 'SR', hr: 70 }, 0);
+    q.advance(0, 10);
+    q.set({ pulse: false }, 5); // PEA: Rhythmus bleibt
+    q.advance(5, 5);
+    expect(q.beatsBetween(5.0001, 10).every((b) => !b.perfusing)).toBe(true);
+  });
+  // Übergang wie beim Instruktor: 4× pro Sekunde set(); liefert QRS-Zeiten und blockierte P-Wellen
+  const ramp = (rhythm: 'AVB2W' | 'AVB2M' | 'AVB3' | 'SB' | 'IVR', hr: number, change: (t: number) => Partial<import('../src').PatientState>, until = 30) => {
+    const p = new Physiology();
+    p.set({ rhythm, hr }, 0);
+    for (let t = 0; t < until; t += 0.05) {
+      p.advance(t, 3);
+      if (Math.round(t * 100) % 25 === 0 && t > 1 && t < until - 4) p.set(change(t), t);
+    }
+    const all = p.beatsBetween(2, until - 1);
+    return { qrs: all.filter((b) => b.kind !== 'Pblocked').map((b) => b.t), blocked: all.filter((b) => b.kind === 'Pblocked').length, p };
+  };
+  const meanRate = (q: number[]) => (60 * (q.length - 1)) / (q[q.length - 1] - q[0]);
+  it('AV-Block II° während eines Übergangs: Kammerfrequenz und blockierte P-Wellen bleiben (Blutdruck- und HF-Rampe)', () => {
+    for (const rhythm of ['AVB2W', 'AVB2M'] as const) {
+      const bp = ramp(rhythm, 50, (t) => ({ sys: Math.round(120 - t) }));
+      expect(meanRate(bp.qrs), `${rhythm} Blutdruck-Rampe`).toBeGreaterThan(42);
+      expect(meanRate(bp.qrs), `${rhythm} Blutdruck-Rampe`).toBeLessThan(58);
+      expect(bp.blocked, `${rhythm} blockierte P`).toBeGreaterThan(rhythm === 'AVB2M' ? 15 : 4);
+      const hr = ramp(rhythm, 40, (t) => ({ hr: Math.min(60, Math.round(40 + t)) }));
+      expect(meanRate(hr.qrs), `${rhythm} HF-Rampe`).toBeGreaterThan(38);
+      expect(meanRate(hr.qrs), `${rhythm} HF-Rampe`).toBeLessThan(62);
+      expect(hr.blocked, `${rhythm} blockierte P (HF-Rampe)`).toBeGreaterThan(rhythm === 'AVB2M' ? 15 : 4);
+    }
+  });
+  it('sehr langsamer Ersatzrhythmus (20/min) während eines Übergangs: keine Nulllinie', () => {
+    for (const rhythm of ['AVB3', 'IVR'] as const) {
+      // ungünstigster Fall: Frequenz ändert sich bei jedem Schritt (20 ↔ 21/min)
+      const r = ramp(rhythm, 20, (t) => ({ hr: 20 + (Math.round(t * 4) % 2) }), 40);
+      const rr = r.qrs.slice(1).map((x, i) => x - r.qrs[i]);
+      expect(Math.max(...rr), rhythm).toBeLessThan(3.3);
+      expect(r.qrs.length, rhythm).toBeGreaterThan(10);
+    }
+    // AV-Block III°: Vorhof läuft dissoziiert weiter (P-Wellen ≈ 80/min)
+    const a = ramp('AVB3', 30, (t) => ({ hr: Math.round(30 + t / 2) }));
+    expect(a.blocked / 27).toBeGreaterThan(1.1);
+  });
+  it('Schrittmacher: Wertänderungen während der Stimulation lassen keine Spikes ohne Antwort zurück', () => {
+    const p = new Physiology();
+    p.set({ rhythm: 'AVB3', hr: 30, pacingThresholdMa: 60, pacingMechanicalCapture: true }, 0);
+    p.setPacing({ active: true, rate: 70, ma: 80, demand: false }, 0);
+    for (let t = 0; t < 20; t += 0.05) {
+      p.advance(t, 3);
+      if (Math.round(t * 100) % 25 === 0) p.set({ spo2: 90 + (Math.round(t * 4) % 5) }, t);
+    }
+    const spikes = p.spikesBetween(1, 19);
+    const paced = p.beatsBetween(1, 19.1).filter((b) => b.kind === 'Paced').map((b) => b.t);
+    // jeder Spike mit Capture-Antwort, Spikes im Stimulationsintervall 60/70 s
+    for (const s of spikes) expect(paced.some((b) => b > s && b - s < 0.06)).toBe(true);
+    const iv = spikes.slice(1).map((x, i) => x - spikes[i]);
+    for (const x of iv) expect(x).toBeCloseTo(60 / 70, 1);
   });
   it('schockbar nach Anhang H: VF > 0,14 mV, VT > 180/min', () => {
     const p = new Physiology();
@@ -562,6 +640,49 @@ describe('Schrittmacher (GAN S. 85–92)', () => {
     const paced = sim.device.physio.beatsBetween(9, 15).filter((b) => b.kind === 'Paced');
     expect(paced.length).toBeGreaterThan(4);
   });
+  it('AV-Block III° mit Capture: Vorhöfe schlagen dissoziiert weiter (P-Wellen zwischen den stimulierten Komplexen)', () => {
+    const p = new Physiology();
+    p.set({ rhythm: 'AVB3', hr: 35, pacingThresholdMa: 50 }, 0);
+    p.setPacing({ active: true, rate: 70, ma: 80, demand: false }, 0.5);
+    for (let t = 0.5; t < 20; t += 0.25) p.advance(t);
+    const b = p.beatsBetween(5, 17);
+    expect(b.filter((x) => x.kind === 'Paced').length).toBeGreaterThan(12);
+    const pw = b.filter((x) => x.kind === 'Pblocked').map((x) => x.t);
+    // Sinusknoten unverändert ≈ 80/min
+    expect(pw.length).toBeGreaterThanOrEqual(14);
+    for (let i = 1; i < pw.length; i++) expect(pw[i] - pw[i - 1]).toBeCloseTo(0.75, 2);
+    // ohne AV-Block (Sinusbradykardie) keine zusätzlichen P-Wellen
+    const q = new Physiology();
+    q.set({ rhythm: 'SB', hr: 40, pacingThresholdMa: 50 }, 0);
+    q.setPacing({ active: true, rate: 70, ma: 80, demand: false }, 0.5);
+    for (let t = 0.5; t < 10; t += 0.25) q.advance(t);
+    expect(q.beatsBetween(3, 10).some((x) => x.kind === 'Pblocked')).toBe(false);
+  });
+  it('während der Stimulation zeigt „II/DE auto“ das EKG über das Kabel: Spikes und breite stimulierte Komplexe', () => {
+    const sim = on();
+    const d = sim.device;
+    d.monitor.setSensors({ pads: 'corpatch', padsContact: true, ecg4: true, electrodesOff: [] }, 7);
+    d.physio.set({ rhythm: 'AVB3', hr: 35, pacingThresholdMa: 50 }, 7);
+    expect(d.monitor.autoLead()).toBe('DE'); // ohne Stimulation: Therapieelektroden bevorzugt (GAN S. 71)
+    press(sim, 'PACER', 7000);
+    press(sim, 'SK4', 7100);
+    press(sim, 'SK3', 7160);
+    rot(sim, 18, 7200);
+    run(sim, 7300, 15000);
+    expect(d.monitor.autoLead()).toBe('II');
+    const b = d.physio.beatsBetween(11, 15).find((x) => x.kind === 'Paced')!;
+    // Spike in II sichtbar, breiter Komplex (|QRS| ≥ 0,7 mV, > 60 ms über 0,3 mV) und diskordante T-Welle
+    const sp = d.physio.spikesBetween(b.t - 0.06, b.t)[0];
+    expect(d.physio.ecg('II', sp)).toBeGreaterThan(1);
+    const xs = Array.from({ length: 400 }, (_, i) => b.t - 0.1 + i * 0.001).filter((x) => Math.abs(x - sp) > 0.006);
+    const v = xs.map((x) => d.physio.ecg('II', x));
+    expect(Math.min(...v)).toBeLessThan(-0.7);
+    expect(v.filter((y) => y < -0.3).length).toBeGreaterThan(60);
+    expect(Math.max(...v.slice(300))).toBeGreaterThan(0.2);
+    // Pause: wieder DE
+    d.physio.setPacing({ active: false, rate: 70, ma: 0, demand: true }, 15);
+    expect(d.monitor.autoLead()).toBe('DE');
+  });
 });
 
 describe('Metronom (GAN S. 93)', () => {
@@ -695,7 +816,10 @@ describe('CO2-Apnoe', () => {
     run(sim, 7000, 15000, 100);
     expect(sim.device.alarms.list().some((a) => a.key === 'APNOE')).toBe(false);
     sim.device.physio.set({ cpr: false }, 15);
-    run(sim, 15000, 20000, 100);
+    // erst nach 20 s ohne Atemzug (ANNAHME, übliche Kapnometer)
+    run(sim, 15000, 33000, 100);
+    expect(sim.device.alarms.list().some((a) => a.key === 'APNOE')).toBe(false);
+    run(sim, 33000, 37000, 100);
     expect(sim.device.alarms.list().some((a) => a.key === 'APNOE')).toBe(true);
   });
 });
@@ -765,7 +889,7 @@ describe('R-EKG (GAN 6.4.3)', () => {
     press(sim, 'SK6', 17300); // Start: EKG angehalten und gespeichert, Dialog Geschlecht/Alter
     expect(d.s.rekg.state).toBe('patient');
     expect(d.einsatzInfo(0)?.rekgs.length).toBe(1);
-    press(sim, 'SK7', 17600); // OK
+    press(sim, 'SK4', 17600); // OK am mittleren Softkey
     expect(d.s.rekg.state).toBe('measuring');
     run(sim, 17700, 20500, 100);
     expect(d.s.rekg.state).toBe('done');

@@ -1,0 +1,77 @@
+// Browser-Systemtests ausführen: startet einen eigenen Vite-Dev-Server (mit Relay) auf einem freien Port
+// und lässt die Suites nacheinander in Headless-Chrome laufen. Nacheinander, weil alle Seiten am selben
+// Relay hängen und sich sonst gegenseitig steuern würden.
+//
+//   npm run e2e                 alle Suites
+//   npm run e2e -- keys rekg    nur diese
+//   BASE=http://localhost:5199 npm run e2e -- layout   gegen einen laufenden Server (dort keine weiteren Seiten offen!)
+//
+// Umgebung: CHROME (Pfad zum Browser), SEED/DUR (monkey), PERF_MIN_FPS (perf), E2E_OUT (Bildschirmfotos).
+import { execFileSync, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:net';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const APP = join(HERE, '..');
+const VITE = join(dirname(createRequire(join(APP, 'package.json')).resolve('vite/package.json')), 'bin/vite.js');
+
+/** Reihenfolge: schnelle Einzelprüfungen zuerst, lange Läufe am Ende. */
+const ALL = ['dial', 'mirror', 'keys', 'rekg', 'pacer', 'a11y', 'markers', 'jump', 'restart', 'two-devices', 'printouts', 'retarget', 'transitions',
+  'control', 'scenario', 'layout', 'perf', 'monkey', 'built'];
+const TIMEOUT_MS = 10 * 60_000;
+
+const sel = process.argv.slice(2);
+const unknown = sel.filter((s) => !ALL.includes(s) && !s.startsWith('_')); // _name: lokale Hilfsskripte
+if (unknown.length) { console.error(`Unbekannte Suite: ${unknown.join(', ')}\nVorhanden: ${ALL.join(', ')}`); process.exit(2); }
+const suites = sel.length ? [...ALL.filter((s) => sel.includes(s)), ...sel.filter((s) => s.startsWith('_'))] : ALL;
+
+const freePort = () => new Promise((res, rej) => { const s = createServer(); s.unref(); s.on('error', rej); s.listen(0, () => { const { port } = s.address(); s.close(() => res(port)); }); });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let vite = null;
+let base = process.env.BASE;
+if (!base) {
+  const port = await freePort();
+  base = `http://localhost:${port}`;
+  // --bypass-lock: Vite 8 erlaubt sonst keinen zweiten Dev-Server neben einem laufenden (z. B. Port 5199)
+  vite = spawn(process.execPath, [VITE, '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: APP, stdio: ['ignore', 'pipe', 'pipe'] });
+  let log = '';
+  vite.stdout.on('data', (d) => { log += d; });
+  vite.stderr.on('data', (d) => { log += d; });
+  let up = false;
+  for (let i = 0; i < 150 && !up; i++) { try { up = (await fetch(base + '/')).ok; } catch { await sleep(200); } }
+  if (!up) { console.error('Vite-Server startet nicht:\n' + log); vite.kill(); process.exit(1); }
+}
+const stop = () => { if (vite && vite.exitCode === null) vite.kill(); };
+process.on('exit', stop);
+process.on('SIGINT', () => { stop(); process.exit(130); });
+
+const env = { ...process.env, BASE: base };
+if (suites.includes('built')) {
+  console.log('Build für Suite „built“ …');
+  execFileSync(process.execPath, [VITE, 'build', '--logLevel', 'warn'], { cwd: APP, stdio: 'inherit' });
+  env.BUILT_URL = pathToFileURL(join(APP, 'dist/index.html')).href;
+}
+
+console.log(`Server ${base} · ${suites.length} Suites\n`);
+const results = [];
+for (const name of suites) {
+  const t0 = Date.now();
+  console.log(`── ${name}`);
+  const code = await new Promise((res) => {
+    const p = spawn(process.execPath, [join(HERE, 'harness.mjs'), join(HERE, 'suites', `${name}.mjs`)], { env, stdio: 'inherit' });
+    const to = setTimeout(() => { console.log(`FAIL Zeitüberschreitung nach ${TIMEOUT_MS / 60_000} min`); p.kill(); }, TIMEOUT_MS);
+    p.on('exit', (c) => { clearTimeout(to); res(c ?? 1); });
+  });
+  results.push([name, code, Math.round((Date.now() - t0) / 1000)]);
+  console.log(`   ${code === 0 ? 'bestanden' : 'FEHLGESCHLAGEN'} (${results.at(-1)[2]} s)\n`);
+}
+stop();
+
+const failed = results.filter((r) => r[1] !== 0);
+console.log('Ergebnis:');
+for (const [n, c, s] of results) console.log(`  ${c === 0 ? '✓' : '✗'} ${n.padEnd(12)} ${String(s).padStart(4)} s`);
+console.log(failed.length ? `\n${failed.length} von ${results.length} Suites fehlgeschlagen` : `\nAlle ${results.length} Suites bestanden`);
+process.exit(failed.length ? 1 : 0);

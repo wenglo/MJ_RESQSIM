@@ -46,8 +46,17 @@ async function loadFonts() {
 }
 
 // ───────── Front und Displayposition ─────────
+/** Front neu aufbauen (Start, Darstellungsoptionen). Gehaltene Tasten vorher loslassen: ihre Elemente verschwinden,
+ *  das pointerup käme nie an und die Taste bliebe im Simulator gedrückt (z. B. SCHOCK). */
 function layout() {
+  releaseAll();
   buildFront(svg, { displayOnly, face, labels });
+  bindFront();
+  place();
+}
+/** Display, Drucker und Referenzbild an die Front anlegen; bei Größenänderung nur das, ohne Neuaufbau
+ *  (iPad: Drehen, Safari-Leiste – eine gerade gehaltene Taste bleibt gültig) */
+function place() {
   if (ppi) {
     // 1 mm in CSS-Pixeln = ppi / 25,4 / devicePixelRatio
     const pxPerMm = ppi / 25.4 / (window.devicePixelRatio || 1);
@@ -67,12 +76,24 @@ function layout() {
     const ov = document.getElementById('refOverlay');
     if (ov) Object.assign(ov.style, st);
   });
-  bindFront();
 }
-window.addEventListener('resize', layout);
+window.addEventListener('resize', place);
 
-const down = (control: ControlId, source: InputSource) => { audio.unlock(); sim.feed({ kind: 'down', control, t: now(), source }); };
-const up = (control: ControlId, source: InputSource) => sim.feed({ kind: 'up', control, t: now(), source });
+/** gedrückte Tasten mit Quelle – zum Loslassen, wenn das Loslassen selbst nicht mehr ankommt */
+const held = new Map<ControlId, InputSource>();
+function releaseAll() { for (const [c, src] of [...held]) up(c, src); }
+// Fensterwechsel (App-Wechsel, Alt+Tab) während eine Taste gehalten wird: keyup/pointerup kommen nie an
+window.addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+// iPadOS/Safari: ohne das bricht das System einen langen Fingerdruck (Lupe, Textauswahl, Kontextmenü) nach ca. 0,5 s
+// mit pointercancel ab – die Taste galt dann als losgelassen, ein Langdruck (Einsatz, Ereignis, Alarm, Drucken …) war unmöglich.
+// Einmal am (bleibenden) SVG registrieren, nicht bei jedem Neuaufbau der Front.
+svg.addEventListener('touchstart', (e) => { if ((e.target as Element).closest('.key')) e.preventDefault(); }, { passive: false });
+svg.style.touchAction = 'none';
+svg.style.setProperty('-webkit-touch-callout', 'none');
+
+const down = (control: ControlId, source: InputSource) => { audio.unlock(); held.set(control, source); sim.feed({ kind: 'down', control, t: now(), source }); };
+const up = (control: ControlId, source: InputSource) => { held.delete(control); sim.feed({ kind: 'up', control, t: now(), source }); };
 /** Drehrad: 16 Rasten pro Umdrehung (am Originalgerät gezählt) */
 const DETENTS = 16;
 const DETENT_RAD = (2 * Math.PI) / DETENTS;
@@ -87,11 +108,6 @@ function rotate(delta: number, source: InputSource) {
 }
 
 function bindFront() {
-  // iPadOS/Safari: ohne das bricht das System einen langen Fingerdruck (Lupe, Textauswahl, Kontextmenü) nach ca. 0,5 s
-  // mit pointercancel ab – die Taste galt dann als losgelassen, ein Langdruck (Einsatz, Ereignis, Alarm, Drucken …) war unmöglich
-  svg.addEventListener('touchstart', (e) => { if ((e.target as Element).closest('.key')) e.preventDefault(); }, { passive: false });
-  svg.style.touchAction = 'none';
-  svg.style.setProperty('-webkit-touch-callout', 'none');
   svg.querySelectorAll<SVGGElement>('.key').forEach((g) => {
     const c = g.dataset.control as ControlId;
     if (c === 'ENC') return;
@@ -259,20 +275,51 @@ dev.log.onEvent((e) => {
 });
 
 // Netzwerk: Befehle vom Instruktor annehmen, Zustand regelmäßig melden
+/** Bildschirmspiegel für die Instruktor-Ansicht „Monitor“: nur solange angefordert (spart Bandbreite) */
+let mirrorUntil = 0;
+const MIRROR_MS = 250;
+const mirrorCanvas = document.createElement('canvas');
+mirrorCanvas.width = 480;
+mirrorCanvas.height = 360;
+/** Kennung dieser Geräteseite: je Tab, übersteht Neuladen (der Instruktor bleibt beim selben Gerät) */
+const DEV_ID = (() => {
+  const mk = () => Math.random().toString(36).slice(2, 8);
+  try {
+    let id = sessionStorage.getItem('resqsim.devId');
+    if (!id) { id = mk(); sessionStorage.setItem('resqsim.devId', id); }
+    return id;
+  } catch { return mk(); }
+})();
 const link = connect('device', (m) => {
-  const msg = m as { cmd?: Command; peers?: number };
-  if (msg.cmd) { applyCommand(dev, msg.cmd, now()); refreshPanel(); }
+  const msg = m as { cmd?: Command; to?: string; peers?: number };
+  // Befehle an ein anderes Gerät (mehrere Geräteseiten am selben Server) nicht ausführen
+  if (msg.cmd && typeof msg.cmd === 'object' && (!msg.to || msg.to === DEV_ID)) {
+    if (msg.cmd.t === 'mirror') mirrorUntil = now() + 5000;
+    else { try { applyCommand(dev, msg.cmd, now()); } catch (err) { console.warn('Instruktor-Befehl verworfen', msg.cmd, err); } }
+    refreshPanel();
+  }
   if (typeof msg.peers === 'number') netStatus(`Verbunden · ${msg.peers} Instruktor-Gerät(e)`);
 }, (ok) => netStatus(ok ? 'Verbunden · warte auf Instruktor' : 'Kein Relay erreichbar (npm run dev?)'));
 // every statt setInterval: läuft auch im Hintergrund-Tab im vollen Takt weiter (Instruktor, Publikum)
-every(500, () => { link.send({ snapshot: snapshot(dev) }); refreshPanel(); });
+every(500, () => { link.send({ snapshot: { ...snapshot(dev), dev: DEV_ID } }); refreshPanel(); });
+/** Spiegelbild für die Monitoransicht des Instruktors: 4 Bilder/s, solange angefordert (Takt über `tick`) */
+let lastMirror = 0;
+function mirrorTick() {
+  const t = now();
+  if (t > mirrorUntil || t - lastMirror < MIRROR_MS || dev.s.power === 'off' || !screen.width) return;
+  lastMirror = t;
+  const x = mirrorCanvas.getContext('2d')!;
+  x.drawImage(screen, 0, 0, mirrorCanvas.width, mirrorCanvas.height);
+  link.send({ screen: mirrorCanvas.toDataURL('image/jpeg', 0.7), dev: DEV_ID });
+}
 // Ausdrucke als Dokumente an die Instruktor-Geräte
-printer.onDocument = (doc) => { link.send({ printout: doc }); };
+printer.onDocument = (doc) => { link.send({ printout: doc, dev: DEV_ID }); };
 
 // ───────── Hauptschleife ─────────
 /** Hauptschleife: ein Fehler in einem einzelnen Frame darf die Simulation nicht dauerhaft anhalten */
 let frameErrors = 0;
-function safeFrame() {
+let lastFrame = 0;
+function step() {
   try {
     frameBody();
   } catch (err) {
@@ -280,17 +327,24 @@ function safeFrame() {
   }
 }
 function frame() {
-  safeFrame();
+  lastFrame = now();
+  step();
+  mirrorTick();
   requestAnimationFrame(frame);
 }
-// Verdeckter Tab (z. B. Monitor beim Testen im Hintergrund): requestAnimationFrame ruht dort ganz –
-// dann taktet ein Worker mit 30 Bildern/s weiter, damit Simulation, Töne und Spiegelung nicht stehen bleiben.
-let stopBackground: (() => void) | null = null;
-function onVisibility() {
-  if (document.hidden && !stopBackground) stopBackground = every(1000 / 30, safeFrame);
-  else if (!document.hidden && stopBackground) { stopBackground(); stopBackground = null; }
+/**
+ * Hintergrund-Tab / verdecktes Fenster: requestAnimationFrame ruht, die Simulation (Alarme, Töne, Spiegelbild für
+ * Instruktor und Hub) muss aber weiterlaufen. Der Worker-Takt (every) wird – anders als Timer der Seite – nicht
+ * gedrosselt; mit 30 Bildern/s bleibt auch die Monitor-Spiegelung zum Hub flüssig. Solange requestAnimationFrame
+ * läuft, rechnet tick nicht mit.
+ */
+let started = false;
+function tick() {
+  if (!started) return;
+  if (now() - lastFrame > 250) step();
+  mirrorTick();
 }
-document.addEventListener('visibilitychange', onVisibility);
+every(1000 / 30, tick);
 
 function frameBody() {
   const t = now();
@@ -325,7 +379,7 @@ function frameBody() {
 (window as unknown as { __printer: PrinterView }).__printer = printer; // für automatisierte Tests (Ausdrucke)
 loadFonts().finally(() => {
   layout();
+  started = true;
   requestAnimationFrame(frame);
-  onVisibility(); // schon verdeckt geöffnet (Tab im Hintergrund) → gleich mit dem Worker-Takt beginnen
   void startMirror(screen, audio); // Display fürs Debriefing an den Hub senden
 });

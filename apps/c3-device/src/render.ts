@@ -3,7 +3,7 @@
  * GAN V4.3 (z. B. S. 42, 51–53, 86–100, 108, 145). Geometrie/Farben siehe LAYOUT.
  * Der Renderer liest nur Zustand, er enthält keine Gerätelogik.
  */
-import { AlarmRecord, Device, dialogById, EVENTS_PRESET, LIMIT_RANGES, LimitKey, Lead, Link, paramLimitKey, MAIN_MENU } from '@resqsim/sim-core';
+import { AlarmRecord, Device, dialogById, EVENTS_PRESET, LIMIT_RANGES, LimitKey, Lead, Link, paramLimitKey, MAIN_MENU, ibpChannel, LIST_TITLES, TEXT_CHARS } from '@resqsim/sim-core';
 import { KEYS, SCREEN } from './front';
 
 export const W = 640;
@@ -26,16 +26,16 @@ export const LAYOUT = {
  *  der jeweiligen Taste (die Tasten sind weiter verteilt als 640/7 – mit gleichen Spalten lagen die äußeren daneben) */
 const SOFT_CX = KEYS.filter((k) => /^SK\d$/.test(k.id)).map((k) => ((k.x + k.w / 2 - SCREEN.x) * 640) / SCREEN.w);
 
-type Pal = Record<'cpr' | 'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' | 'hf' | 'spo2' | 'nibd' | 'co2' | 'ecg' | 'pleth' | 'bar' | 'barText' | 'focus' | 'menuBg' | 'menuLine' | 'menuSel' | 'dlgBg' | 'temp', string>;
+type Pal = Record<'cpr' | 'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' | 'hf' | 'spo2' | 'nibd' | 'co2' | 'ecg' | 'pleth' | 'bar' | 'barText' | 'focus' | 'menuBg' | 'menuLine' | 'menuSel' | 'dlgBg' | 'temp' | 'ibp' | 'icp', string>;
 /**
  * Farben nach den Fotos des Geräts Mattsee (2026-12): hell = „Standard“, dunkel = „Invertiert“
  * (Umschalten: Monitor-Taste lang). Linien hellblau, Softkey-Leiste dunkelblau bzw. cyan.
  */
 const PAL: Record<'Standard' | 'Invertiert' | 'Nacht', Pal> = {
-  Standard: { cpr: '#2f7fa8', bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#061e74', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#061e74', bar: '#061e74', barText: '#ffffff', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#000000' },
-  Invertiert: { cpr: '#7fd0f0', bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#0b3c9e', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#ffffff' },
+  Standard: { cpr: '#2f7fa8', bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#061e74', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#061e74', bar: '#061e74', barText: '#ffffff', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#000000', ibp: '#c00000', icp: '#7a5c00' },
+  Invertiert: { cpr: '#7fd0f0', bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#0b3c9e', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#ffffff', ibp: '#ff5050', icp: '#e0c040' },
   // Nacht (NVG) – nicht abgebildet, gedimmt abgeleitet (ANNAHME)
-  Nacht: { cpr: '#5a8aa0', bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#804000', dlgBg: '#303030', temp: '#a0a0a0' },
+  Nacht: { cpr: '#5a8aa0', bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#804000', dlgBg: '#303030', temp: '#a0a0a0', ibp: '#a04040', icp: '#8a7a40' },
 };
 const PAL_DEFI: Pal = { ...PAL.Standard, spo2: '#2459c4', pleth: '#2459c4', co2: '#5a5f66' };
 const RED = '#c50000';
@@ -77,7 +77,6 @@ export class ScreenRenderer {
   private wctx: CanvasRenderingContext2D;
   private strips = new Map<string, Strip>();
   private layoutKey = '';
-  private bigCache = new Map<string, HTMLCanvasElement>();
 
   private scale = 1;
   constructor(private canvas: HTMLCanvasElement, private dev: () => Device) {
@@ -207,6 +206,14 @@ export class ScreenRenderer {
    * Große Ziffern: DejaVu Sans Condensed Bold, schmal und hoch (gemessen S. 52: „60“ = 33 × 28 px).
    * digitH = Ziffernhöhe in px, xScale = horizontale Stauchung.
    */
+  /** große Ziffern rechtsbündig in [xLeft, xRight]; zu breite Werte (z. B. „199/105“) werden schmaler gezeichnet,
+   *  damit sie Beschriftung und Einheit nicht überdecken */
+  private bigFit(s: string, xLeft: number, xRight: number, yMid: number, color: string, digitH = 28, xScale = 0.82) {
+    const c = this.ctx;
+    c.font = `bold ${Math.round(digitH / 0.729)}px DVC`;
+    const w = c.measureText(s).width;
+    this.big(s, xRight, yMid, color, digitH, Math.min(xScale, (xRight - xLeft) / Math.max(1, w)));
+  }
   private big(s: string, xRight: number, yMid: number, color: string, digitH = 28, xScale = 0.82) {
     const c = this.ctx;
     c.save();
@@ -232,6 +239,9 @@ export class ScreenRenderer {
     const c = this.ctx;
     c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     c.imageSmoothingEnabled = false;
+    // Linienverbindung je Frame fest: mit „miter“ (Standard) ragen spitze Kurvenzacken (R-Zacke als Min/Max je
+    // Bildpunkt) bis zu 5 px über den Messwert hinaus – die Amplitude wäre falsch dargestellt
+    c.lineJoin = 'round';
     if (s.power === 'off') {
       this.layoutKey = '';
       if (tMs < s.shutdownUntil) return this.drawShutdown();
@@ -378,11 +388,56 @@ export class ScreenRenderer {
       this.t(showClock ? nowHms() : runTxt, 249, 13, fg, F.status);
     }
     if (d.alarms.suppressed(tMs / 1000)) this.bellCrossed(ALARM_W + 14, 13, fg);
+    this.commsIcons(d, fg, tMs);
     // Stromversorgung: Netzstecker bzw. Akku mit Restlaufzeit
     if (s.modules.mains) this.plug(452, 13, fg); else this.battery(448, 6, fg, s.modules.batt.mon);
     const mins = Math.round((Math.min(s.modules.batt.mon, s.modules.batt.defi) / 100) * 520);
     this.t(s.modules.mains ? `${s.modules.batt.mon} %` : `${mins} min`, 463, 13, fg, F.status);
     this.moduleIcon(d, 548, 12.5, fg, tMs);
+  }
+  /** Symbole der Datenschnittstellen (GAN Anhang A): Offline-Modus (Flugzeug), Funknetz, Bluetooth, R-EKG-Übertragung.
+   *  Blinkend = Verbindung wird aufgebaut; Kreuz = nicht möglich; Strich = vom Anwender getrennt */
+  private commsIcons(d: Device, fg: string, tMs: number) {
+    const c = d.comms;
+    const blinkOn = Math.floor(tMs / 500) % 2 === 0;
+    const g = this.ctx;
+    // Plätze links und rechts der SIM-Marke (384–414), vor dem Akku (448)
+    const slots = [351, 368, 424, 440];
+    let si = 0;
+    const next = () => slots[Math.min(si++, slots.length - 1)];
+    let x = next();
+    const mark = (st: string, cx: number) => {
+      g.strokeStyle = fg; g.lineWidth = 1.6;
+      if (st === 'failed') { g.beginPath(); g.moveTo(cx - 5, 6); g.lineTo(cx + 5, 20); g.moveTo(cx + 5, 6); g.lineTo(cx - 5, 20); g.stroke(); }
+      if (st === 'disconnected') { g.beginPath(); g.moveTo(cx - 6, 20); g.lineTo(cx + 6, 6); g.stroke(); }
+    };
+    if (c.offline) {
+      // Flugzeug
+      g.fillStyle = fg;
+      g.beginPath();
+      g.moveTo(x - 7, 13); g.lineTo(x + 7, 13); g.lineTo(x + 8, 11.5); g.lineTo(x + 2, 11.5); g.lineTo(x - 2, 5); g.lineTo(x - 4, 5); g.lineTo(x - 1, 11.5);
+      g.lineTo(x - 5, 11.5); g.lineTo(x - 7, 9); g.lineTo(x - 8, 9); g.lineTo(x - 7, 13);
+      g.lineTo(x - 8, 17); g.lineTo(x - 7, 17); g.lineTo(x - 5, 14.5); g.lineTo(x - 1, 14.5); g.lineTo(x - 4, 21); g.lineTo(x - 2, 21); g.lineTo(x + 2, 14.5); g.lineTo(x + 8, 14.5); g.closePath(); g.fill();
+      x = next();
+    }
+    if (c.tm !== 'none' && (c.tm !== 'connecting' || blinkOn)) { this.antenna(x, 13, fg); mark(c.tm, x); x = next(); }
+    else if (c.tm === 'connecting') x = next();
+    const bt = c.btPending ? 'connecting' : c.bt;
+    if (bt !== 'none' && (bt !== 'connecting' || blinkOn)) {
+      // Bluetooth-Rune
+      g.strokeStyle = fg; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(x - 4, 8.5); g.lineTo(x + 4, 16.5); g.lineTo(x, 20.5); g.lineTo(x, 5.5); g.lineTo(x + 4, 9.5); g.lineTo(x - 4, 17.5); g.stroke();
+      mark(bt, x); x = next();
+    } else if (bt === 'connecting') x = next();
+    if (c.rekgTx) {
+      // R-EKG-Übertragung: Blatt mit Zacke; Haken = erfolgreich, Kreuz = fehlgeschlagen
+      g.strokeStyle = fg; g.lineWidth = 1.2;
+      g.strokeRect(x - 6, 6, 12, 14);
+      g.beginPath(); g.moveTo(x - 5, 14); g.lineTo(x - 2, 14); g.lineTo(x - 1, 9); g.lineTo(x + 1, 18); g.lineTo(x + 2, 14); g.lineTo(x + 5, 14); g.stroke();
+      if (c.rekgTx.state === 'ok') { g.lineWidth = 2; g.beginPath(); g.moveTo(x + 3, 19); g.lineTo(x + 6, 22); g.lineTo(x + 11, 15); g.stroke(); }
+      if (c.rekgTx.state === 'fail') mark('failed', x);
+      if (c.rekgTx.state === 'running' && !blinkOn) this.rect(x - 7, 5, 14, 16, PAL[d.s.colors].statusBg);
+    }
   }
   private plug(x: number, y: number, c: string) {
     const g = this.ctx;
@@ -431,11 +486,7 @@ export class ScreenRenderer {
     g.beginPath(); g.moveTo(x, y - 2); g.lineTo(x, y + 8); g.stroke();
     g.beginPath(); g.arc(x, y - 3, 4, Math.PI * 0.8, Math.PI * 2.2); g.stroke();
   }
-  private wifi(x: number, y: number, c: string) {
-    const g = this.ctx;
-    g.strokeStyle = c; g.lineWidth = 2;
-    for (const r of [3, 7, 11]) { g.beginPath(); g.arc(x, y + 4, r, Math.PI * 1.25, Math.PI * 1.75); g.stroke(); }
-  }
+
   private battery(x: number, y: number, c: string, pct: number) {
     this.frame(x, y + 1, 8, 13, c);
     this.rect(x + 2, y - 1, 4, 2, c);
@@ -503,7 +554,10 @@ export class ScreenRenderer {
   }
 
   // ─────────── Parameterfelder (S. 51, Bild 6-34) ───────────
-  private paramColor(id: string, pal: Pal) {
+  private paramColor(id: string, pal: Pal, d?: Device) {
+    // IBD-Kanäle rot, Hirndruck braun (GAN Bild 6-37; Farbzuordnung nach Messort ANNAHME)
+    const ch = ibpChannel(id);
+    if (ch) return d?.ibpLabels[ch - 1] === 'ICP' ? pal.icp : pal.ibp;
     if (id === 'HF') return pal.hf;
     if (id === 'SpO2' || id === 'PP' || id === 'Pi') return pal.spo2;
     if (id.startsWith('NIBD')) return pal.nibd;
@@ -543,10 +597,18 @@ export class ScreenRenderer {
   /** Feldfarbe/-hintergrund inkl. Alarmumkehr (GAN S. 29) */
   private fieldColors(d: Device, pal: Pal, id: string, focused: boolean) {
     const lk = paramLimitKey(id);
-    let col = this.paramColor(id, pal);
+    let col = this.paramColor(id, pal, d);
     let bg = focused ? pal.focus : pal.bg;
-    if (lk && d.alarms.violated(lk) && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(lk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
+    const vk = this.violatedKey(d, lk);
+    if (vk && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(vk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
     return { col, bg, lim: lk ? d.alarms.limits[lk] : null };
+  }
+  /** verletzte Grenze des Feldes; bei NIBD/IBD systolisch oder diastolisch */
+  private violatedKey(d: Device, lk: LimitKey | null): LimitKey | null {
+    if (!lk) return null;
+    if (d.alarms.violated(lk)) return lk;
+    const dia = lk.endsWith('sys') ? (lk.replace('sys', 'dia') as LimitKey) : null;
+    return dia && d.alarms.violated(dia) ? dia : null;
   }
   private alarmGlyph(d: Device, id: string, x: number, y: number, col: string, size: number) {
     const lk = paramLimitKey(id === 'MAD' ? 'NIBD' : id);
@@ -560,7 +622,7 @@ export class ScreenRenderer {
     g.beginPath(); g.arc(x, y + r * 0.15, r * 0.32, Math.PI, 0); g.lineTo(x + r * 0.32, y + r * 0.5); g.lineTo(x - r * 0.32, y + r * 0.5); g.closePath(); g.stroke();
   }
   private limits(id: string, lim: { high: number | null; low: number | null } | null, xr: number, y1: number, y2: number, col: string) {
-    if (!lim || id.startsWith('NIBD')) return;
+    if (!lim || id.startsWith('NIBD') || ibpChannel(id)) return;
     const fmt = (v: number | null) => (v === null ? '--' : id.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v));
     this.t(fmt(lim.high), xr, y1, col, F.limit, 'right');
     this.t(fmt(lim.low), xr, y2, col, F.limit, 'right');
@@ -581,6 +643,7 @@ export class ScreenRenderer {
     return '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n);
   }
   private unitOf(id: string) {
+    if (ibpChannel(id)) return 'mmHg';
     return ({ HF: '1/min', SpO2: '%', PP: '1/min', NIBD: 'mmHg', MAD: 'mmHg', CO2: 'mmHg', AF: '1/min', T1: '°C', T2: '°C', Pi: '' } as Record<string, string>)[id] ?? '';
   }
 
@@ -588,11 +651,20 @@ export class ScreenRenderer {
     const { col, bg, lim } = this.fieldColors(d, pal, id, focused);
     this.rect(x, y, w, h, bg);
     this.t(id, x + 6, y + 19, col, 'bold 19px DV');
-    this.t(this.unitOf(id), x + 6, y + 43, col, '9px DV');
+    // IBD: Messort zwischen Kanal und Einheit (GAN Bild 6-37)
+    this.t(this.unitOf(id), x + 6, ibpChannel(id) ? y + 58 : y + 43, col, '9px DV');
     this.alarmGlyph(d, id, x + w - 11, y + 10, col, 13);
     this.limits(id, lim, x + w - 6, y + 29, y + 42, col);
     const cx = x + w / 2, cy = y + 109;
     const v = this.paramValue(d, id);
+    const ibpCh = ibpChannel(id);
+    if (ibpCh) {
+      this.t(`(${d.ibpLabels[ibpCh - 1]})`, x + 6, y + 41, col, 'bold 13px DV');
+      if (v.text === 'NON CAL') { this.t('NON CAL', cx, cy - 10, col, 'bold 22px DV', 'center'); return; }
+      this.bigC(v.text, cx - 2, y + 87, col, 28, 0.9);
+      if (v.sub) this.t(v.sub, cx, y + 117, col, '19px DV', 'center');
+      return;
+    }
     if (id === 'NIBD') {
       const n = d.monitor.nibd;
       this.bigC(v.text, cx - 2, y + 87, col, 28, 0.9);
@@ -647,6 +719,16 @@ export class ScreenRenderer {
     }
     this.alarmGlyph(d, id, x + w - 10, y + 9, col, 12);
     const v = this.paramValue(d, id);
+    const ibpCh = ibpChannel(id);
+    if (ibpCh) {
+      this.t(id, x + 5, y + 10, col, lbl);
+      this.t(`(${d.ibpLabels[ibpCh - 1]})`, x + 5, y + 24, col, 'bold 11px DV');
+      this.t('mmHg', x + 5, yb, col, '9px DV');
+      if (v.text === 'NON CAL') { this.t('NON CAL', x + 84, y + h / 2 + 1, col, 'bold 12px DV', 'center'); return; }
+      this.t(v.text, x + 84, y + 12, col, v.text === '--/--' ? 'bold 13px DV' : 'bold 16px DVC', 'center');
+      if (v.sub) this.t(v.sub, x + 84, y + 32, col, '14px DV', 'center');
+      return;
+    }
     if (id === 'NIBD') {
       const n = d.monitor.nibd;
       this.t('NIBD', x + 5, y + 10, col, lbl);
@@ -683,6 +765,14 @@ export class ScreenRenderer {
   private paramValue(d: Device, id: string): { text: string; sub?: string; stars?: number } {
     const m = d.monitor.measured;
     const dash = '--';
+    const ch = ibpChannel(id);
+    if (ch) {
+      const st = d.monitor.ibpStatus(ch);
+      // nicht kalibriert (auch während der 5-s-Kalibrierung): „NON CAL“ (GAN S. 151)
+      if (st === 'noncal' || st === 'cal') return { text: 'NON CAL' };
+      const v = m.ibp[ch - 1];
+      return v ? { text: `${v.sys}/${v.dia}`, sub: `(${v.mean})` } : { text: '--/--', sub: '(--)' };
+    }
     const num = (v: number | null) => (v === null ? dash : String(v));
     switch (id) {
       case 'HF': return { text: m.hf === null ? dash : m.hf === 0 && d.physio.state.rhythm === 'ASY' ? '0' : String(m.hf) };
@@ -707,32 +797,46 @@ export class ScreenRenderer {
     const lk = paramLimitKey(id);
     const lim = lk ? d.alarms.limits[lk] : null;
     const violated = lk ? d.alarms.violated(lk) : false;
-    let col = this.paramColor(id, pal);
+    let col = this.paramColor(id, pal, d);
     let bg = focused ? pal.focus : pal.bg;
-    if (violated && lk && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(lk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
+    const vk = violated ? lk : this.violatedKey(d, lk);
+    if (vk && !d.defibMode()) { bg = PRIO_BG[d.alarms.priorityOf(vk)]; col = '#fff'; } // Feld in Alarmfarbe, weiße Schrift
     this.rect(x, y, w, h, bg);
     // zweizeilige Beschriftung: „AF / CO2“ (AF aus der Kapnografie), „CPR / Freq.“ (Foto Mattsee)
     const label = id === 'CPR' ? 'CPR' : id;
     this.t(label, x + 3, y + 9, col, F.paramLabel);
     if (id === 'AF') this.t('CO2', x + 3, y + 23, col, F.paramLabel);
     if (id === 'CPR') this.t('Freq.', x + 3, y + 23, col, F.paramLabel);
-    const unit = { HF: '1/min', SpO2: '%', PP: '1/min', NIBD: 'mmHg', CO2: 'mmHg', AF: '1/min', T1: '°C', T2: '°C', Pi: '', CPR: '1/min' }[id] ?? '';
+    const ibpCh = ibpChannel(id);
+    // IBD: Kanal, darunter Messort in Klammern, dann mmHg (GAN Bild 6-37)
+    if (ibpCh) this.t(`(${d.ibpLabels[ibpCh - 1]})`, x + 3, y + 23, col, F.paramLabel);
+    const unit = ibpCh ? 'mmHg' : { HF: '1/min', SpO2: '%', PP: '1/min', NIBD: 'mmHg', CO2: 'mmHg', AF: '1/min', T1: '°C', T2: '°C', Pi: '', CPR: '1/min' }[id] ?? '';
     this.t(unit, x + 3, y + 40, col, F.paramUnit);
     // Alarmsymbol: Glocke / durchgestrichen im Defi-Modus oder bei Alarm AUS
     const off = d.defibMode() || (lim ? !lim.on : false);
     if (id === 'CPR') this.t('100', x + w - 4, y + 39, col, F.limit, 'right'); // Zielfrequenz (Foto Mattsee), kein Alarm
     else if (off) this.glyphBell(x + w - 12, y + 9, 11, col, true);
     else this.t('△', x + w - 12, y + 9, col, 'bold 14px DV', 'center');
-    if (lim && !id.startsWith('NIBD')) {
+    // NIBD und IBD: nur das Alarmsymbol, keine Grenzwerte im Feld (GAN Bild 6-37)
+    if (lim && !id.startsWith('NIBD') && !ibpChannel(id)) {
       const fmt = (v: number | null) => (v === null ? '--' : id.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v));
       this.t(fmt(lim.high), x + w - 4, y + 24, col, F.limit, 'right');
       this.t(fmt(lim.low), x + w - 4, y + 39, col, F.limit, 'right');
     }
     const v = this.paramValue(d, id);
+    if (ibpCh) {
+      if (v.text === 'NON CAL') this.t('NON CAL', x + w / 2 + 10, y + 26, col, 'bold 13px DV', 'center');
+      else {
+        this.bigFit(v.text, x + 44, x + w - 20, y + 14, col, 15, 0.8);
+        if (v.sub) this.bigFit(v.sub, x + 36, x + w - 38, y + 33, col, 15, 0.8);
+      }
+      return;
+    }
     if (id === 'NIBD') {
       const n = d.monitor.nibd;
-      this.big(v.text, x + 99, y + 14, col, 15, 0.8);
-      if (v.sub) this.big(v.sub, x + 76, y + 33, col, 15, 0.8);
+      // Wert rechts neben „NIBD“ (bis vor das Alarmsymbol), MAD rechts neben „mmHg“ und links der Sterne
+      this.bigFit(v.text, x + 40, x + w - 19, y + 14, col, 15, 0.8);
+      if (v.sub) this.bigFit(v.sub, x + 36, x + 78, y + 33, col, 15, 0.8);
       if (v.stars !== undefined && n.phase === 'idle') this.t('★★★'.slice(0, v.stars) + '☆☆☆'.slice(0, 3 - v.stars), x + 81, y + 34, col, '12px DV');
       if (n.auto && n.nextAt !== null) {
         const rem = Math.max(0, Math.round(n.nextAt - tMs / 1000));
@@ -750,7 +854,7 @@ export class ScreenRenderer {
   }
 
   // ─────────── Kurven ───────────
-  private curveDef(d: Device, id: string): { label: string; f: (ts: number) => number | null; min: number; max: number; mmPerS: number; color: keyof Pal; ecg: boolean; fill?: boolean; scale?: [number, number]; depth?: number[] } {
+  private curveDef(d: Device, id: string): { label: string; f: (ts: number) => number | null; min: number; max: number; mmPerS: number; color: keyof Pal; ecg: boolean; fill?: boolean; scale?: [number, number]; depth?: number[]; noncal?: boolean } {
     const mon = d.monitor;
     const speed = (k: string) => parseFloat(String(d.cfg.get(k)).replace(',', '.')) || 25;
     const ampTxt = String(d.cfg.get('EKG.Einstellungen.amp')).replace('x', '').replace(',', '.');
@@ -758,6 +862,19 @@ export class ScreenRenderer {
     const mvSpan = 94 / (10 * PX_PER_MM * amp); // Zeilenhöhe in mV
     // CPR-Kurve: Kompressionstiefe nach unten, Zielbereich 5,0–6,0 cm gestrichelt (Foto Mattsee)
     if (id === 'CPR') return { label: 'CPR', f: (t) => { const v = mon.cprDepth(t); return v === null ? null : -v; }, min: -6.75, max: 0, mmPerS: speed('EKG.Einstellungen.speed'), color: 'cpr', ecg: false, depth: [5, 6] };
+    const ibpCh = ibpChannel(id);
+    if (ibpCh) {
+      // Skala aus den IBD-Einstellungen (GAN Tab. 7-10). „Auto“ wählt den kleinsten positiven Bereich mit ≥ 30 %
+      // Reserve über dem systolischen Wert (ANNAHME; passt zu GAN Bild 6-37: 118/79 → 0–180, Marke 90)
+      const sc = String(d.cfg.get(`IBD.Einstellungen.scale${ibpCh}`));
+      const v = mon.measured.ibp[ibpCh - 1];
+      const [lo, hi] = sc === 'Auto'
+        ? [0, [30, 60, 120, 180, 300].find((x) => x >= (v?.sys ?? 120) * 1.3) ?? 300]
+        : sc.split(' - ').map(Number);
+      const top = hi || 180;
+      const label = `${id} (${d.ibpLabels[ibpCh - 1]})`;
+      return { label, f: (t) => mon.ibp(ibpCh, t), min: (lo || 0) * 1.05, max: top * 1.05, mmPerS: speed('IBD.Einstellungen.speed'), color: d.ibpLabels[ibpCh - 1] === 'ICP' ? 'icp' : 'ibp', ecg: false, scale: [0, top / 2], noncal: mon.ibpStatus(ibpCh) === 'noncal' || mon.ibpStatus(ibpCh) === 'cal' };
+    }
     if (id === 'Pleth') {
       // Talpunkte der Pulskurve auf die strichlierte Grundlinie legen: tiefster Wert der letzten 1,5 s abziehen
       let floor: number | null = null;
@@ -828,11 +945,13 @@ export class ScreenRenderer {
       }
       if (def.scale) {
         const yOf = (val: number) => top + h - 4 - ((val - def.min) / (def.max - def.min)) * (h - 8);
-        this.t('mmHg', 3, top + 21, pal.co2, '8px DV');
-        this.rect(13, top + 26, 1, h - 30, pal.co2);
-        this.t(String(def.scale[1]), 16, yOf(def.scale[1]), pal.co2, '8px DV');
-        this.t('0', 16, yOf(0), pal.co2, '8px DV');
+        const sc = pal[def.color];
+        this.t('mmHg', 3, top + 21, sc, '8px DV');
+        this.rect(13, top + 26, 1, h - 30, sc);
+        this.t(String(def.scale[1]), 16, yOf(def.scale[1]), sc, '8px DV');
+        this.t('0', 16, yOf(0), sc, '8px DV');
       }
+      if (def.noncal) this.t('NON CAL', x1 / 2, top + h / 2, pal[def.color], 'bold 16px DV', 'center');
     });
   }
 
@@ -1077,7 +1196,7 @@ export class ScreenRenderer {
 
   // ─────────── Trend (S. 108) ───────────
   private drawTrend(d: Device, pal: Pal) {
-    const tr = d.monitor.trend;
+    const tr = d.trendData();
     const y0 = 73;
     const rows: [string, (x: (typeof tr)[0]) => number | null, number, number, string][] = [
       ['HF', (x) => x.hf, 0, 200, pal.hf], ['SpO2', (x) => x.spo2, 50, 100, pal.spo2], ['PP', (x) => x.pp, 0, 200, pal.spo2], ['NIBD', (x) => x.sys, 0, 250, pal.nibd],
@@ -1150,13 +1269,28 @@ export class ScreenRenderer {
         g.beginPath(); g.moveTo(x0, base); g.lineTo(x0 + span, base); g.stroke(); g.restore();
         return;
       }
-      g.strokeStyle = pal.ecg; g.lineWidth = 1; g.beginPath();
+      g.strokeStyle = pal.ecg; g.lineWidth = 1; g.lineJoin = 'round'; g.beginPath();
       const n = Math.floor(shown * pxPerS);
+      const yOf = (v: number) => Math.max(top + 2, Math.min(top + rowH - 2, base - v * gain));
+      // Ein Bildpunkt umfasst ≈ 10 Abtastwerte (250 Hz bei 26 px/s): Minimum und Maximum je Bildpunkt zeichnen, an einem
+      // festen Zeitraster ausgerichtet. Früher ein Wert je Bildpunkt an gleitender Position – schmale R-Zacken wurden
+      // je nach Frame getroffen oder verfehlt, die Ableitungen flackerten.
+      const endBin = Math.floor(end * pxPerS + 1e-6);
+      const dt = 1 / Device.REKG_RATE;
+      let started = false;
       for (let x = 0; x <= n; x++) {
-        const v = recorded(end - shown + x / pxPerS);
-        if (v === null) continue;
-        const y = Math.max(top + 2, Math.min(top + rowH - 2, base - v * gain));
-        if (x === 0) g.moveTo(x0 + x, y); else g.lineTo(x0 + x, y);
+        const a = (endBin - n + x) / pxPerS, b = a + 1 / pxPerS;
+        let lo = Infinity, hi = -Infinity, tLo = 0, tHi = 0;
+        for (let tt = Math.ceil(a / dt - 1e-6) * dt; tt < b - 1e-9; tt += dt) {
+          const v = recorded(tt);
+          if (v === null) continue;
+          if (v < lo) { lo = v; tLo = tt; }
+          if (v > hi) { hi = v; tHi = tt; }
+        }
+        if (lo === Infinity) continue;
+        const [first, second] = tLo <= tHi ? [lo, hi] : [hi, lo];
+        if (!started) { g.moveTo(x0 + x, yOf(first)); started = true; } else g.lineTo(x0 + x, yOf(first));
+        if (second !== first) g.lineTo(x0 + x, yOf(second));
       }
       g.stroke();
     });
@@ -1202,7 +1336,7 @@ export class ScreenRenderer {
     if (lz.active) { g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.arc(626, hy + 8, 5, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(626, hy + 8, 2, 0, Math.PI * 2); g.fill(); }
     this.rect(0, vy, W, 18, '#fff');
     this.rect(78, vy, 1, 18, '#000'); this.rect(156, vy, 1, 18, '#000');
-    const { from, latest } = d.lzRange(tMs);
+    const { from, latest, to } = d.lzRange(tMs);
     const t0 = lz.t0 ?? latest;
     const c = d.clockDate(t0);
     const hms = `${String(c.getHours()).padStart(2, '0')}:${String(c.getMinutes()).padStart(2, '0')}:${String(c.getSeconds()).padStart(2, '0')}`;
@@ -1219,7 +1353,7 @@ export class ScreenRenderer {
     const pxPerS = 586 / rowS; // Kurvenfelder schließen lückenlos aneinander an
     const lead = d.monitor.autoLead();
     const gain = 10 * PX_PER_MM * 0.5; // 0,5 cm/mV
-    const ecgFrom = from / 1000, nowS = tMs / 1000;
+    const ecgFrom = from / 1000, nowS = Math.min(tMs, to) / 1000;
     for (let r = 0; r < 4; r++) {
       const top = y0 + r * rowH, base = top + rowH * 0.62;
       const rs = t0 / 1000 + r * rowS;
@@ -1335,6 +1469,7 @@ export class ScreenRenderer {
       case 'eventList': return this.drawEventList(o.idx, !!d.lastManualEvent());
       case 'einsatz': return this.drawEinsatz(d, o.idx);
       case 'rekgList': return this.drawRekgList(d, o.e, o.idx);
+      case 'list': return this.drawList(d, tMs);
     }
   }
 
@@ -1497,6 +1632,8 @@ export class ScreenRenderer {
     const keys = Object.keys(LIMIT_RANGES);
     const pos: Record<string, [number, number]> = {
       HF: [0, 0], SpO2: [0, 1], PP: [0, 2], NIBDsys: [1, 0], NIBDdia: [1, 0.5], CO2: [1, 1.5], AF: [1, 2.5], T1: [1, 3.5], T2: [1, 4.5],
+      // dritte Spalte P1–P4 je sys/dia (GAN Bild 7-17)
+      ...Object.fromEntries([0, 1, 2, 3].flatMap((i) => [[`P${i + 1}sys`, [2, i * 1.5]], [`P${i + 1}dia`, [2, i * 1.5 + 0.5]]])),
     };
     let i = 0;
     for (const k of keys) {
@@ -1504,17 +1641,21 @@ export class ScreenRenderer {
       const x = D.x + 7 + col * 150, y = D.y + 31 + row * 50;
       const r = LIMIT_RANGES[k];
       const lim = d.alarms.limits[k as LimitKey];
-      if (k !== 'NIBDdia') {
+      // NIBD und P1–P4: Kasten mit zwei Zeilen sys/dia
+      const pair = k.startsWith('NIBD') || /^P\d/.test(k);
+      const isDia = pair && k.endsWith('dia');
+      if (!isDia) {
         this.rect(x, y, 142, 20, '#000');
-        this.t(k.startsWith('NIBD') ? 'NIBD mmHg' : `${r.label} ${r.unit}`, x + 3, y + 10, '#fff', F.dlgHead);
-        this.rect(x, y + 20, 142, k === 'NIBDsys' ? 44 : 22, '#fff');
+        this.t(pair ? `${k.replace(/sys$/, '')} mmHg` : `${r.label} ${r.unit}`, x + 3, y + 10, '#fff', F.dlgHead);
+        this.rect(x, y + 20, 142, pair ? 44 : 22, '#fff');
       }
-      const yy = k === 'NIBDsys' ? y + 31 : k === 'NIBDdia' ? y + 9 : y + 31;
-      if (k.startsWith('NIBD')) this.t(k === 'NIBDsys' ? 'sys' : 'dia', x + 14, yy, '#000', F.dlg);
+      // dia-Zeile 22 px unter sys (Kasten 44 px hoch; dia-Feld liegt eine halbe Zeile = 25 px tiefer)
+      const yy = isDia ? y + 28 : y + 31;
+      if (pair) this.t(isDia ? 'dia' : 'sys', x + 14, yy, '#000', F.dlg);
       (['low', 'high'] as const).forEach((side, j) => {
-        const bx = x + (k.startsWith('NIBD') ? 40 : 2) + j * (k.startsWith('NIBD') ? 50 : 70);
+        const bx = x + (pair ? 40 : 2) + j * (pair ? 50 : 70);
         const isSel = sel === i;
-        if (isSel) this.rect(bx, yy - 9, k.startsWith('NIBD') ? 48 : 68, 19, editing ? '#ffdb3a' : '#ff8000');
+        if (isSel) this.rect(bx, yy - 9, pair ? 48 : 68, 19, editing ? '#ffdb3a' : '#ff8000');
         const v = lim[side];
         const fmt = v === null ? '--' : k.startsWith('T') ? v.toFixed(1).replace('.', ',') : String(v);
         this.glyphArrow(bx + 7, yy, side === 'high', '#000');
@@ -1522,7 +1663,7 @@ export class ScreenRenderer {
         i++;
       });
     }
-    this.t('[SIM] SpCO/SpHb/SpMet, P1–P4: Option nicht nachgebildet', D.x + 310, D.y + 320, '#666', '9px DV', 'center');
+    this.t('[SIM] SpCO/SpHb/SpMet: Option nicht nachgebildet', D.x + 310, D.y + 320, '#666', '9px DV', 'center');
   }
 
   private drawViews(d: Device, sel: number) {
@@ -1542,23 +1683,123 @@ export class ScreenRenderer {
     });
   }
 
+  /** Alarmhistorie: klappt aus der Status-/Alarmzeile oben links auf (aktiver Bereich 1 unter der Taste Alarm,
+   *  GAN Bild 4-5), Zeilen wie Bild 3-16 – Prioritätskästchen, Meldung, Uhrzeit des Auftretens (S. 38); die letzten
+   *  8 Alarme sichtbar (S. 29), Höhe nach Anzahl, Auswahl orange */
   private drawAlarmHistory(d: Device, pal: Pal, tMs: number) {
-    const D = LAYOUT.dialog;
     const list = d.alarms.list();
     void pal; void tMs;
-    this.dialogFrame('Alarmhistorie');
-    if (!list.length) { this.t('Keine Alarme', D.x + D.w / 2, D.y + 60, '#000', F.dlg, 'center'); return; }
+    const x = 0, y = LAYOUT.status.h, w = ALARM_W, rh = 24;
+    const rows = Math.max(1, Math.min(8, list.length));
+    const h = rows * rh + 4;
+    this.rect(x, y, w, h, '#dedbde');
+    this.frame(x, y, w, h, '#8c8a8c');
+    if (!list.length) { this.t('Keine Alarme', x + 8, y + 2 + rh / 2, '#000', F.dlg); return; }
     const sel = (d.s.overlay as { idx?: number } | null)?.idx ?? 0;
     const first = Math.max(0, Math.min(sel - 7, list.length - 8)); // Auswahl bleibt sichtbar
     list.slice(first, first + 8).forEach((a, j) => {
       const i = first + j;
-      const y = D.y + 28 + j * 24;
-      this.rect(D.x + 6, y, D.w - 12, 22, i === sel ? '#ff8000' : '#dedbde');
-      this.prioBox(D.x + 8, y + 1, a.priority);
-      this.t(a.text, D.x + 42, y + 11, a.sticky ? '#c50000' : a.active ? '#000' : '#666', 'bold 14px DV');
+      const ry = y + 2 + j * rh;
+      this.rect(x + 2, ry, w - 4, rh - 2, i === sel ? '#ff8000' : '#dedbde');
+      if (j) this.rect(x + 2, ry - 1, w - 4, 1, '#fff');
+      this.prioBox(x + 3, ry + 1, a.priority);
       const dt = new Date(Date.now() - (performance.now() / 1000 - a.since) * 1000);
-      this.t(`${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}:${String(dt.getSeconds()).padStart(2, '0')}`, D.x + D.w - 10, y + 11, '#000', F.dlg, 'right');
+      const time = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}:${String(dt.getSeconds()).padStart(2, '0')}`;
+      this.t(time, x + w - 6, ry + 11, '#000', F.dlg, 'right');
+      this.ctx.font = F.dlg;
+      const tw = this.ctx.measureText(time).width;
+      this.clipText(a.text, x + 36, ry + 11, a.sticky ? '#c50000' : a.active ? '#000' : '#666', 'bold 14px DV', w - 36 - tw - 14);
     });
+  }
+
+  /** Listenfenster (Schulung SW 3.1: Ziel wählen, Verbindungen, Netzwerke, Ansichten bearbeiten, Daten bearbeiten) */
+  private drawList(d: Device, tMs: number) {
+    const o = d.s.overlay as Extract<NonNullable<Device['s']['overlay']>, { k: 'list' }>;
+    const D = LAYOUT.dialog;
+    this.dialogFrame(LIST_TITLES[o.id]);
+    const rows = d.listRows(o);
+    const x = D.x + 6, w = D.w - 12, top = D.y + D.title + 6;
+    const editH = o.edit ? 40 : 0;
+    const bottom = D.y + D.h - 6 - editH;
+    this.rect(x, top, w, bottom - top, '#fff');
+    this.frame(x, top, w, bottom - top, '#8c8a8c');
+    const F15 = '14px DV';
+    if (o.id === 'webMsg') {
+      // eine Nachricht je Seite, Blättern mit [◄]/[►] (GAN Bild 9-12)
+      const m = d.comms.webMessages[o.idx];
+      if (!m) return;
+      this.rect(x, top, w, 20, '#000');
+      this.t(`webMessage Nr. ${m.nr}  (${o.idx + 1}/${d.comms.webMessages.length})`, x + 4, top + 10, '#fff', F.dlgHead);
+      this.t(rows[o.idx]?.right ?? '', x + w - 4, top + 10, '#fff', F.dlgHead, 'right');
+      const g = this.ctx;
+      g.font = F15;
+      const words = m.text.split(/\s+/);
+      let line = '', yy = top + 34;
+      for (const wd of words) {
+        const next = line ? `${line} ${wd}` : wd;
+        if (g.measureText(next).width > w - 12 && line) { this.t(line, x + 6, yy, '#000', F15); line = wd; yy += 19; }
+        else line = next;
+      }
+      if (line) this.t(line, x + 6, yy, '#000', F15);
+      return;
+    }
+    // Kopfzeile mit Schloss bei Listen, die nur der BETREIBER ändert
+    const head: Partial<Record<string, [string, string]>> = { tmBook: ['Name / Ziel', 'Typ'], tmTarget: ['Name / Ziel', 'Typ'], btTarget: ['Name/Ziel', 'Typ/PIN'], btConns: ['Name/Ziel', 'Typ/PIN'], btDisconnect: ['Name/Ziel', 'Typ/PIN'], tmNetworks: ['Prio  Name/Typ', 'Modus'] };
+    let y = top;
+    const h = head[o.id];
+    if (h) {
+      this.t(h[0], x + 4, y + 9, '#000', '11px DV');
+      this.t(h[1], x + w - 16, y + 9, '#000', '11px DV', 'right');
+      this.glyphLock(x + w - 8, y + 9, '#000');
+      this.rect(x, y + 17, w, 1, '#8c8a8c');
+      y += 18;
+    }
+    const two = rows.some((r) => r.sub !== undefined);
+    const rh = two ? 32 : 21;
+    const fit = Math.max(1, Math.floor((bottom - y) / rh));
+    const first = Math.max(0, Math.min(o.idx - fit + 1, rows.length - fit));
+    const valX = x + (o.id === 'patient' ? 150 : 150);
+    rows.slice(first, first + fit).forEach((r, j) => {
+      const i = first + j;
+      const yy = y + j * rh;
+      const sel = i === o.idx;
+      if (r.disabled) this.rect(x + 1, yy, w - 2, rh, '#e6e3e6');
+      if (sel) this.rect(x + 1, yy, w - 2, rh, '#ff8000');
+      const col = r.disabled && !sel ? '#a5a3a5' : '#000';
+      const editHere = sel && o.edit;
+      const cursor = Math.floor(tMs / 400) % 2 === 0 ? '_' : ' ';
+      const ly = two ? yy + 9 : yy + rh / 2;
+      if (editHere && r.value === undefined) this.t(`${o.edit!.value}${cursor}`, x + 4, ly, col, 'bold 14px DV');
+      else this.t(r.label, x + 4, ly, col, F15);
+      if (r.value !== undefined) {
+        const v = editHere ? `${o.edit!.value}${cursor}` : r.value;
+        if (sel && o.editing) { this.rect(valX - 3, yy + 2, 160, rh - 4, '#fff'); this.frame(valX - 3, yy + 2, 160, rh - 4, '#000'); }
+        this.t(v, valX, ly, col, editHere || (sel && o.editing) ? 'bold 14px DV' : F15);
+      }
+      if (r.right) this.t(r.right, x + w - 6, ly, col, '12px DV', 'right');
+      if (r.sub !== undefined) this.t(r.sub, x + 18, yy + 24, col, '12px DV');
+      if (r.subRight) this.t(r.subRight, x + w - 6, yy + 24, col, '12px DV', 'right');
+    });
+    if (o.edit) {
+      // Zeichenleiste: Drehen wählt, Drücken übernimmt; Strich vor dem gewählten Zeichen (Schulung SW 3.1)
+      const ey = D.y + D.h - editH;
+      this.rect(D.x, ey, D.w, editH, BLUE);
+      const N = Math.min(36, TEXT_CHARS.length);
+      const cw = (D.w - 16) / N;
+      const k0 = Math.max(0, Math.min(TEXT_CHARS.length - N, o.edit.ci - N + 6));
+      for (let k = k0; k < k0 + N; k++) {
+        const ch = o.edit.caps ? TEXT_CHARS[k].toUpperCase() : TEXT_CHARS[k];
+        const cx = D.x + 8 + (k - k0) * cw + cw / 2;
+        if (k === o.edit.ci) { this.rect(cx - cw / 2 - 1, ey + 8, cw + 2, editH - 16, '#fff'); this.t(ch, cx, ey + editH / 2, BLUE, 'bold 14px DV', 'center'); }
+        else this.t(ch, cx, ey + editH / 2, '#fff', 'bold 13px DV', 'center');
+      }
+    }
+    if (o.confirm) {
+      const bw = 240, bh = 60, bx = D.x + (D.w - bw) / 2, by = D.y + (D.h - bh) / 2;
+      this.rect(bx, by, bw, bh, '#dedbde');
+      this.frame(bx, by, bw, bh, '#000', 2);
+      this.t(o.confirm === 'delete' ? 'Eintrag löschen?' : 'Eintrag kopieren?', bx + bw / 2, by + bh / 2, '#000', 'bold 15px DV', 'center');
+    }
   }
 
   private drawInfo(title: string, lines: [string, string][]) {

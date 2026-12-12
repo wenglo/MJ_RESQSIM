@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "build:web": "vite build --mode web",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "node e2e/run.mjs"
   },
   "dependencies": {
     "@resqsim/sim-core": "0.1.0",

@@ -356,16 +356,20 @@ export class AudioEngine {
     this.voiceQueue.push(text);
     if (!this.voiceBusy) void this.nextVoice();
   }
+  /** zählt stopVoice() mit: eine Ansage, deren Aufnahme noch lud, als gestoppt wurde, wird verworfen */
+  private voiceGen = 0;
   private async nextVoice() {
     const text = this.voiceQueue.shift();
     if (text === undefined) { this.voiceBusy = false; return; }
     this.voiceBusy = true;
+    const gen = this.voiceGen;
     const file = AudioEngine.VOICE_FILES[text];
     const buf = file && this.ctx && this.master ? await this.loadVoice(file) : null;
+    if (gen !== this.voiceGen) return; // während des Ladens ausgeschaltet/gestoppt: nicht mehr ansagen
     if (!buf || !this.ctx || !this.master) {
-      this.say(text);
-      this.voiceBusy = false;
-      return void this.nextVoice();
+      // Systemstimme: erst nach dem Ende der Ansage weiter, sonst bricht die nächste sie ab
+      this.say(text, () => { if (gen === this.voiceGen) void this.nextVoice(); });
+      return;
     }
     const src = this.ctx.createBufferSource();
     const g = this.ctx.createGain(); g.gain.value = 1.0;
@@ -376,6 +380,7 @@ export class AudioEngine {
     src.start();
   }
   private stopVoice() {
+    this.voiceGen++;
     this.voiceQueue = [];
     const src = this.voiceSrc; this.voiceSrc = null;
     if (src) { src.onended = null; try { src.stop(); } catch { /* schon beendet */ } }
@@ -396,14 +401,20 @@ export class AudioEngine {
     if (male[0]) return { voice: male[0], male: true };
     return { voice: de.find((v) => !AudioEngine.FEMALE_DE.test(v.name)) ?? de[0] ?? null, male: false };
   }
-  private say(text: string) {
-    if (!('speechSynthesis' in window)) return;
+  /** done: nach dem Ende der Ansage (auch bei Fehler; Sicherheitszeit, falls der Browser kein Ende meldet) */
+  private say(text: string, done: () => void) {
+    if (!('speechSynthesis' in window)) return done();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'de-DE';
     u.rate = 1.0;
     const { voice, male } = this.pickVoice();
     if (voice) u.voice = voice;
     u.pitch = male ? 0.9 : 0.5; // keine männliche Stimme installiert: vorhandene Stimme deutlich tiefer
+    let fired = false;
+    const fin = () => { if (!fired) { fired = true; done(); } };
+    u.onend = fin;
+    u.onerror = fin;
+    setTimeout(fin, 2000 + text.length * 120);
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
   }

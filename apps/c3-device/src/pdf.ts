@@ -24,10 +24,17 @@ export interface PdfMeta {
 // ───────── PDF-Grundgerüst ─────────
 
 /** Text nach WinAnsiEncoding (Windows-1252); Zeichen außerhalb werden durch „?“ ersetzt */
+/** Zeichen ohne Platz in Windows-1252 (Standardschriften der PDF): lesbarer Ersatz statt „?“ – medizinische Texte
+ *  enthalten SpO₂, etCO₂, Pfeile und Vergleichszeichen */
+const SUBST: Record<string, string> = {
+  '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9',
+  '→': '->', '←': '<-', '↔': '<->', '↑': '^', '↓': 'v', '⇒': '=>', '≥': '>=', '≤': '<=', '≠': '!=', '≈': '~', '−': '-',
+  '✓': 'x', '✔': 'x', '✗': '-', '✕': 'x', '○': 'o', '●': '*', '⚑': '', '▶': '>', '■': '#', '☰': '', '↺': '', 'Δ': 'D', '\u00a0': ' ',
+};
 function winAnsi(s: string): number[] {
   const extra: Record<string, number> = { '€': 0x80, '‚': 0x82, '„': 0x84, '…': 0x85, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97 };
   const out: number[] = [];
-  for (const ch of s) {
+  for (const ch of [...s].map((c) => SUBST[c] ?? c).join('')) {
     const c = ch.codePointAt(0)!;
     out.push(extra[ch] ?? ((c >= 0x20 && c < 0x7f) || (c >= 0xa0 && c <= 0xff) ? c : 0x3f));
   }
@@ -125,6 +132,8 @@ export function buildPdf(images: PdfImage[], pages: PdfPage[], info: { title: st
  *  in den letzten 45 mm (dunkle Pixel = Druck, das rote Raster zählt nicht) */
 export function cutPoints(ink: (xPx: number) => number, lengthPx: number, pxPerMm: number): number[] {
   const seg = Math.floor(SEG_MM * pxPerMm), look = Math.floor(45 * pxPerMm);
+  // ungültiger Maßstab (0, negativ, NaN): ein Abschnitt statt Endlosschleife
+  if (!(seg > 0) || !Number.isFinite(seg)) return [0, lengthPx];
   const cuts = [0];
   let at = 0;
   while (lengthPx - at > seg) {

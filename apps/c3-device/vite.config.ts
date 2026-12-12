@@ -1,53 +1,15 @@
 import { defineConfig, Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { WebSocketServer, WebSocket } from 'ws';
 import type { Server } from 'node:http';
 import { resolve } from 'node:path';
+import { attachRelay } from './relay.ts';
 
-/**
- * Lokaler Relay für die Instruktorensteuerung (Masterprompt §8/§22):
- * Gerät und Instruktor-Geräte verbinden sich per WebSocket auf /sim desselben Servers.
- * Befehle gehen Instruktor → Gerät, Zustandsmeldungen Gerät → Instruktoren. Keine Cloud.
- */
+/** Relay für die Instruktorensteuerung (relay.ts) im Entwicklungs- und Vorschauserver */
 function simRelay(): Plugin {
-  const attach = (server: Server | null) => {
-    if (!server) return;
-    const wss = new WebSocketServer({ noServer: true });
-    const roles = new Map<WebSocket, string>();
-    /** Ausdrucke der Sitzung (Dokumente für den Instruktor), auch für später verbundene Instruktor-Geräte */
-    let printouts: unknown[] = [];
-    const send = (role: string, msg: unknown) => {
-      const data = JSON.stringify(msg);
-      for (const [ws, r] of roles) if (r === role && ws.readyState === WebSocket.OPEN) ws.send(data);
-    };
-    const peers = () => send('device', { peers: [...roles.values()].filter((r) => r === 'instructor').length });
-    server.on('upgrade', (req, socket, head) => {
-      if (req.url !== '/sim') return; // HMR-WebSocket von Vite nicht anfassen
-      wss.handleUpgrade(req, socket, head, (ws) => {
-        ws.on('message', (raw) => {
-          let m: { hello?: string; cmd?: unknown; snapshot?: unknown; printout?: unknown };
-          try { m = JSON.parse(String(raw)); } catch { return; }
-          if (m.hello) {
-            roles.set(ws, m.hello);
-            peers();
-            if (m.hello === 'instructor' && printouts.length) ws.send(JSON.stringify({ printouts }));
-            return;
-          }
-          if (m.cmd && roles.get(ws) === 'instructor') send('device', { cmd: m.cmd });
-          if (m.snapshot && roles.get(ws) === 'device') send('instructor', { snapshot: m.snapshot });
-          if (m.printout && roles.get(ws) === 'device') {
-            printouts = [m.printout, ...printouts].slice(0, 30);
-            send('instructor', { printout: m.printout });
-          }
-        });
-        ws.on('close', () => { roles.delete(ws); peers(); });
-      });
-    });
-  };
   return {
     name: 'sim-relay',
-    configureServer: (s) => attach(s.httpServer as Server | null),
-    configurePreviewServer: (s) => attach(s.httpServer as Server | null),
+    configureServer: (s) => attachRelay(s.httpServer as Server | null),
+    configurePreviewServer: (s) => attachRelay(s.httpServer as Server | null),
   };
 }
 
@@ -66,9 +28,13 @@ const hubProxy = { '/media': HUB, '/api': HUB, '/hub': { target: HUB.replace(/^h
 
 // Build: Geräteseite als Einzeldatei (läuft offline, auch per Doppelklick); instructor.html braucht den Server.
 // build:web (--mode web): alle Seiten nach dist-web – die liefert der Hub aus.
+// Bisheriges Ziel aus Vite 5 beibehalten, damit die Offline-Datei auch auf älteren iPads (Safari 14) läuft
+const TARGET = ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'];
 export default defineConfig(({ command, mode }) => ({
   plugins: command === 'build' ? (mode === 'web' ? [] : [viteSingleFile()]) : [simRelay()],
-  build: mode === 'web' ? { outDir: 'dist-web', emptyOutDir: true, chunkSizeWarningLimit: 700, rollupOptions: { input: PAGES } } : {},
+  build: mode === 'web'
+    ? { target: TARGET, outDir: 'dist-web', emptyOutDir: true, chunkSizeWarningLimit: 700, rollupOptions: { input: PAGES } }
+    : { target: TARGET },
   // allowedHosts: Zugriff über einen Tunnel (z. B. Cloudflare Quick Tunnel) für Tests außerhalb des WLANs
   server: { host: true, port: 5173, allowedHosts: ['.trycloudflare.com'], proxy: hubProxy },
   preview: { host: true, port: 4173, allowedHosts: ['.trycloudflare.com'] },

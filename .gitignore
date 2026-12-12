@@ -41,3 +41,5 @@ apps/c3-device/dist-web/
 main.ipynb
 # Rohaufnahmen des Geräts (Quelle für public/voice): nicht committen
 /audio/
+# Bildschirmfotos der Browsertests
+apps/c3-device/e2e/out/

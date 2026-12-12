@@ -102,9 +102,9 @@ export function buildPanel(root: HTMLElement, api: PanelApi, opts: { compact?: b
   slider(pat, 'AF 1/min', 0, 40, 1, (s) => s.patient.rr, (v) => ({ t: 'patient', p: { rr: v } }));
   slider(pat, 'RR sys', 40, 260, 1, (s) => s.patient.sys, (v) => ({ t: 'patient', p: { sys: v } }));
   slider(pat, 'RR dia', 20, 150, 1, (s) => s.patient.dia, (v) => ({ t: 'patient', p: { dia: v } }));
-  slider(pat, 'Temp °C', 30, 42, 0.1, (s) => s.patient.temp1, (v) => ({ t: 'patient', p: { temp1: v, temp2: Math.round((v - 0.2) * 10) / 10 } }));
-  slider(pat, 'Muskelartefakt', 0, 1, 0.1, (s) => s.patient.muscleArtifact, (v) => ({ t: 'patient', p: { muscleArtifact: v } }));
-  slider(pat, 'Bewegungsartefakt', 0, 1, 0.1, (s) => s.patient.motionArtifact, (v) => ({ t: 'patient', p: { motionArtifact: v } }));
+  slider(pat, 'Temp °C', 20, 42, 0.1, (s) => s.patient.temp1, (v) => ({ t: 'patient', p: { temp1: v, temp2: Math.round((v - 0.2) * 10) / 10 } }));
+  slider(pat, 'Muskelzittern', 0, 1, 0.1, (s) => s.patient.muscleArtifact, (v) => ({ t: 'patient', p: { muscleArtifact: v } }));
+  slider(pat, 'Bewegung/Transport', 0, 1, 0.1, (s) => s.patient.motionArtifact, (v) => ({ t: 'patient', p: { motionArtifact: v } }));
   check(pat, 'Thoraxkompressionen (CPR)', (s) => s.patient.cpr, (v) => ({ t: 'patient', p: { cpr: v } }));
   slider(pat, 'Pacing-Schwelle mA', 10, 150, 5, (s) => s.patient.pacingThresholdMa, (v) => ({ t: 'patient', p: { pacingThresholdMa: v } }));
   check(pat, 'Mechanische Capture', (s) => s.patient.pacingMechanicalCapture, (v) => ({ t: 'patient', p: { pacingMechanicalCapture: v } }));
@@ -114,14 +114,18 @@ export function buildPanel(root: HTMLElement, api: PanelApi, opts: { compact?: b
   // ─── Sensoren ───
   const sen = section('Sensoren / Kabel', !opts.compact);
   check(sen, 'EKG 4-polig', (s) => s.sensors.ecg4, (v) => ({ t: 'sensors', p: { ecg4: v } }));
-  check(sen, 'Elektrode RA lose', (s) => s.sensors.electrodesOff.includes('RA'), (v) => ({ t: 'sensors', p: { electrodesOff: v ? ['RA'] : [] } }));
+  check(sen, 'Elektrode R lose', (s) => s.sensors.electrodesOff.includes('R'), (v) => ({ t: 'sensors', p: { electrodesOff: v ? ['R'] : [] } }));
+  check(sen, 'IBD P1 arteriell', (s) => s.sensors.ibp[0] === 'art', (v) => ({ t: 'sensors', p: { ibp: [v ? 'art' : 'none', 'none', 'none', 'none'] } }));
+  check(sen, 'Elektrode F schlechter Kontakt', (s) => s.sensors.electrodesPoor.includes('F'), (v) => ({ t: 'sensors', p: { electrodesPoor: v ? ['F'] : [] } }));
+  check(sen, 'SpO2 Umgebungslicht', (s) => s.sensors.spo2Light, (v) => ({ t: 'sensors', p: { spo2Light: v } }));
   check(sen, 'EKG 6-polig (V1–V6)', (s) => s.sensors.ecg6, (v) => ({ t: 'sensors', p: { ecg6: v } }));
   select(sen, 'Therapieelektroden', [['none', 'keine'], ['corpatch', 'corPatch'], ['paddles', 'Schockpaddles']], (s) => s.sensors.pads, (v) => ({ t: 'sensors', p: { pads: v as 'none' } }));
   check(sen, 'Pads angelegt', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }));
   check(sen, 'SpO2-Sensor', (s) => s.sensors.spo2, (v) => ({ t: 'sensors', p: { spo2: v } }));
   check(sen, 'CO2-Sensor', (s) => s.sensors.co2, (v) => ({ t: 'sensors', p: { co2: v } }));
   check(sen, 'NIBD-Manschette angelegt', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }));
-  check(sen, 'Temperatur T1/T2', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v, temp2: v } }));
+  check(sen, 'Temperatur T1', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v } }));
+  check(sen, 'Temperatur T2', (s) => s.sensors.temp2, (v) => ({ t: 'sensors', p: { temp2: v } }));
   check(sen, 'CPR-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }));
 
   // ─── Module ───

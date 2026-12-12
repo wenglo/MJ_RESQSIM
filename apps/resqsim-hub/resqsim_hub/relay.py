@@ -1,6 +1,7 @@
 """WebSocket-Relays.
 
-/sim  – gleiche Logik wie bisher in vite.config.ts: Befehle Instruktor → Gerät, Zustand Gerät → Instruktoren.
+/sim  – gleiche Logik wie apps/c3-device/relay.ts: Befehle Instruktor → Gerät, Zustand, Spiegelbild und Ausdrucke
+        Gerät → Instruktoren, Lebenszeichen alle 4 s.
         Neu: Rolle 'viewer' (Publikum/Debriefing) bekommt den Zustand, darf aber keine Befehle senden.
 /hub  – Bühnenzustand der Publikumsansicht (Layout, Fokus, Einblendung), Kamera- und Tunnelstatus.
 """
@@ -28,12 +29,24 @@ def client_meta(ws: WebSocket, role: str) -> dict[str, Any]:
 OnChange = Callable[[], Awaitable[None]] | None
 
 
+#: Rollen am /sim-Relay; 'viewer' (Publikum/Debriefing) liest nur mit
+SIM_ROLES = {"device", "instructor", "viewer"}
+#: Lebenszeichen-Takt (s) wie relay.ts (HEARTBEAT_MS): die Seiten trennen nach 12 s ohne Nachricht (LINK_TIMEOUT_MS)
+HEARTBEAT_S = 4.0
+#: so viele Ausdrucke der Sitzung bekommen später verbundene Instruktor-Geräte nachgeliefert
+MAX_PRINTOUTS = 30
+
+
 class SimRelay:
-    def __init__(self, on_snapshot: Callable[[Any], None] | None = None) -> None:
+    """Gleiche Logik wie apps/c3-device/relay.ts (Vite-Dev-Server), dazu die Rolle 'viewer' und die Anmeldeliste."""
+
+    def __init__(self, on_snapshot: Callable[[Any], None] | None = None, heartbeat_s: float = HEARTBEAT_S) -> None:
         self.roles: dict[WebSocket, str] = {}
         self.meta: dict[WebSocket, dict[str, Any]] = {}
         self.last_snapshot: Any = None
+        self.printouts: list[Any] = []
         self.on_snapshot = on_snapshot
+        self.heartbeat_s = heartbeat_s
         #: wird aufgerufen, wenn sich jemand an- oder abmeldet (Zentrale)
         self.on_change: OnChange = None
 
@@ -58,8 +71,19 @@ class SimRelay:
         n = sum(1 for r in self.roles.values() if r == "instructor")
         await self._send("device", {"peers": n})
 
+    async def _heartbeat(self, ws: WebSocket) -> None:
+        """Lebenszeichen { hb }: die Seite erkennt daran eine halboffene Verbindung und verbindet neu (control.ts)."""
+        data = json.dumps({"hb": 1})
+        while True:
+            await asyncio.sleep(self.heartbeat_s)
+            try:
+                await ws.send_text(data)
+            except Exception:
+                return
+
     async def handle(self, ws: WebSocket) -> None:
         await ws.accept()
+        beat = asyncio.create_task(self._heartbeat(ws))
         try:
             while True:
                 raw = await ws.receive_text()
@@ -69,25 +93,46 @@ class SimRelay:
                     continue
                 if not isinstance(m, dict):
                     continue
-                if m.get("hello"):
-                    self.roles[ws] = str(m["hello"])
-                    self.meta[ws] = client_meta(ws, self.roles[ws])
+                if "hello" in m:
+                    # Rolle einmal je Verbindung: ein Instruktor kann sich nicht nachträglich als Gerät ausgeben
+                    hello = m["hello"]
+                    if not isinstance(hello, str) or hello not in SIM_ROLES or ws in self.roles:
+                        continue
+                    self.roles[ws] = hello
+                    self.meta[ws] = client_meta(ws, hello)
                     await self._peers()
                     await self._changed()
-                    if self.roles[ws] == "viewer" and self.last_snapshot is not None:
+                    if hello == "instructor" and self.printouts:
+                        await ws.send_text(json.dumps({"printouts": self.printouts}))
+                    # letzter Gerätezustand sofort, nicht erst mit der nächsten Meldung
+                    if hello in ("instructor", "viewer") and self.last_snapshot is not None:
                         await ws.send_text(json.dumps({"snapshot": self.last_snapshot}))
                     continue
                 role = self.roles.get(ws)
+                # to: Zielgerät (mehrere Geräteseiten offen) – jedes Gerät nimmt nur eigene Befehle an
                 if m.get("cmd") is not None and role == "instructor":
-                    await self._send("device", {"cmd": m["cmd"]})
-                if m.get("snapshot") is not None and role == "device":
+                    to = {"to": m["to"]} if isinstance(m.get("to"), str) else {}
+                    await self._send("device", {"cmd": m["cmd"], **to})
+                if role != "device":
+                    continue
+                dev = {"dev": m["dev"]} if isinstance(m.get("dev"), str) else {}
+                if m.get("snapshot") is not None:
                     self.last_snapshot = m["snapshot"]
                     if self.on_snapshot and isinstance(m["snapshot"], dict):
                         self.on_snapshot(m["snapshot"])
                     await self._send(("instructor", "viewer"), {"snapshot": m["snapshot"]})
+                # Spiegelbild des Monitors für die Monitoransicht des Instruktors (nur auf Anforderung)
+                if isinstance(m.get("screen"), str):
+                    await self._send("instructor", {"screen": m["screen"], **dev})
+                if m.get("printout") is not None:
+                    self.printouts = [m["printout"], *self.printouts][:MAX_PRINTOUTS]
+                    await self._send("instructor", {"printout": m["printout"], **dev})
         except WebSocketDisconnect:
             pass
         finally:
+            beat.cancel()
+            if self.roles.get(ws) == "device":
+                self.last_snapshot = None
             self.roles.pop(ws, None)
             had = self.meta.pop(ws, None)
             await self._peers()
