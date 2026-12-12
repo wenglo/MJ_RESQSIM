@@ -1,7 +1,7 @@
 /**
  * Zentrale · „Geräte verbinden“: die drei Ansichten des Trainings (Monitor, Instruktor, Publikum) mit Live-Status,
  * großem QR-Code für das gewählte Gerät (Klick: bildschirmfüllend für den Beamer), Link kopieren/öffnen,
- * „Identifizieren“ lässt Monitor bzw. Publikum kurz aufleuchten. Umschalter WLAN ↔ Internet; der öffentliche Zugang
+ * „Identifizieren“ lässt Monitor bzw. Publikum kurz aufleuchten. Umschalter Lokal ↔ Öffentlich; der öffentliche Zugang
  * (Cloudflare-Tunnel) wird genau dort gestartet, wo man ihn braucht.
  */
 import { btn, h } from '../av/dom';
@@ -33,13 +33,13 @@ export function buildConnect() {
   let sel: Role = (localStorage.getItem('resqsim.qr') as Role | null) ?? 'monitor';
   if (!ROLES.some((r) => r.key === sel)) sel = 'monitor';
 
-  // ── Kopf: Umschalter WLAN / Internet ──
-  const segLan = btn('WLAN', () => { scope = 'lan'; render(); });
+  // ── Kopf: Umschalter Lokal (Adresse im Netz des Laptops) / Öffentlich (Link über den Tunnel) ──
+  const segLan = btn('Lokal', () => { scope = 'lan'; render(); });
   const pubDot = h('i', { class: 'dot' });
   const segPub = btn('', () => { scope = 'public'; render(); });
-  segPub.append(pubDot, ' Internet');
-  segLan.title = 'Geräte im selben WLAN wie dieser Laptop';
-  segPub.title = 'Von überall über eine öffentliche Adresse (Cloudflare-Tunnel)';
+  segPub.append(pubDot, ' Öffentlich');
+  segLan.title = 'Lokal: für Geräte im selben Netz wie dieser Laptop (WLAN oder Kabel)';
+  segPub.title = 'Öffentlich: Link, der von überall funktioniert, z. B. über Mobilfunk (Cloudflare-Tunnel)';
   const seg = h('div', { class: 'seg' }, segLan, segPub);
   const el = h('section', { id: 'verbinden' }, h('h2', {}, h('span', {}, 'Geräte verbinden'), h('span', { class: 'sp' }), seg));
 
@@ -113,7 +113,7 @@ export function buildConnect() {
       h('div', { class: 'btxt' },
         h('div', { class: 'brand' }, `MJ_RESQSIM · ${r.name}`), h('h1', {}, title), h('p', {}, text),
         h('div', { class: 'bchips' },
-          ...(scope === 'lan' ? [h('span', {}, ssid ? `WLAN: ${ssid}` : 'im selben WLAN wie der Laptop')] : [h('span', {}, 'über Internet – kein WLAN nötig')]),
+          ...(scope === 'lan' ? [h('span', {}, ssid ? `WLAN: ${ssid}` : 'im selben WLAN wie der Laptop')] : [h('span', {}, 'öffentlicher Link – kein gemeinsames WLAN nötig')]),
           h('span', { class: 'mono' }, url(sel).replace(/^https?:\/\//, '').replace(/\?key=.*/, '')))),
       qr, closeBtn);
     el2.addEventListener('click', (e) => { if (e.target === el2) close(); });
@@ -174,7 +174,7 @@ export function buildConnect() {
         s.value = lanBase;
         s.addEventListener('change', () => { lanBase = s.value; render(); });
         parts.push(h('span', {}, 'Adresse'), s);
-      } else parts.push(h('span', {}, 'Geräte müssen im selben WLAN sein wie dieser Laptop.'));
+      } else parts.push(h('span', {}, 'Geräte müssen im selben Netz sein wie dieser Laptop.'));
     } else if (pub()) {
       parts.push(h('span', {}, `Schlüssel ${info.accessKey ?? '–'} · neue Adresse bei jedem Start`), h('span', { class: 'sp' }),
         btn('Zugang beenden', () => confirmDo('Öffentlichen Zugang beenden?', 'Alle, die über die öffentliche Adresse verbunden sind, verlieren die Verbindung.',
@@ -198,10 +198,10 @@ export function buildConnect() {
         const live = !!sys?.streams.monitor?.ready;
         level = n && live ? 'ok' : n || live ? 'wait' : '';
         // Weg des Bildes: direkt im WLAN (WebRTC) oder über den öffentlichen Zugang (WebSocket → ffmpeg im Hub)
-        const pic = live ? (sys?.ingest?.monitor ? 'Bild live über Internet' : 'Bild live') : 'noch kein Bild';
+        const pic = live ? (sys?.ingest?.monitor ? 'Bild live über öffentlichen Link' : 'Bild live') : 'noch kein Bild';
         text = n ? `verbunden${devices ? ` · ${devices}` : ''} · ${pic}` : live ? pic : 'nicht verbunden';
       } else if (n) {
-        text = `${n === 1 ? 'verbunden' : `${n} verbunden`}${devices ? ` · ${devices}` : ''}${remote ? ` · ${remote} über Internet` : ''}`;
+        text = `${n === 1 ? 'verbunden' : `${n} verbunden`}${devices ? ` · ${devices}` : ''}${remote ? ` · ${remote} öffentlich` : ''}`;
       } else text = 'nicht verbunden';
       x.row.title = r.hint;
       x.dot.className = `dot ${level}`;

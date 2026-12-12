@@ -53,15 +53,18 @@ Zum **Aufbau und Einrichten** zu Beginn – öffnet sich beim Start automatisch.
 Jede Information genau einmal; jeder Bereich so groß wie sein Inhalt, mittig in einer Spalte von max. 1320 px (ab 1180 px Breite
 zweispaltig). Das Logo steht unten in der Mitte (bei kurzem Inhalt am unteren Bildschirmrand). Auf sehr breiten Bildschirmen
 zeigen die Ränder eine EKG-Linie, die hinter dem Inhalt durchläuft und rechts im Herz endet; der Lichtimpuls darauf wird grün, sobald der Startklar-Check vollständig ist.
-- **Startklar-Check** (Leiste oben): hakt Monitor verbunden, Bild vom Monitor, Instruktor verbunden, Kameras live, Mikrofone
-  und Speicher (reicht für ≥ 2 h Aufnahme) selbst ab und nennt den nächsten Schritt. Nicht eingerichtete Kameras/Mikrofone
-  zählen nicht. Sind alle Punkte erfüllt, wird „Instruktor-Ansicht öffnen“ zum Hauptknopf.
+- **Startklar-Check** (Leiste oben): hakt Monitor verbunden, Bild vom Monitor, Instruktor verbunden, Kameras live und
+  Mikrofone live selbst ab und nennt den nächsten Schritt. Nicht eingerichtete Kameras/Mikrofone zählen nicht.
+  Ist alles erfüllt, wird „Instruktor-Ansicht öffnen“ zum Hauptknopf und die Leiste zeigt statt der Punkte **Kacheln mit dem
+  Zustand jeder Komponente** (Monitor, Instruktor, Publikum, Kameras, Mikrofone, öffentlicher Zugang) – bis zum Neuladen.
+  Fällt danach etwas aus, wird die Kachel rot und die Überschrift nennt das Problem mit Lösung.
 - **Geräte verbinden**: Monitor, Instruktor, Publikum mit Live-Status (verbunden, auf welchem Gerät, Bild des Monitors live –
-  direkt im WLAN oder über Internet). Eine Ansicht antippen → großer QR-Code daneben; ⧉ kopiert den Link, ↗ öffnet ihn.
+  lokal oder über den öffentlichen Link). Eine Ansicht antippen → großer QR-Code daneben; ⧉ kopiert den Link, ↗ öffnet ihn.
   - **Am Beamer zeigen** (oder Klick auf den QR-Code): QR-Code bildschirmfüllend mit kurzer Anleitung und WLAN-Name –
     damit alle im Raum gleichzeitig scannen können. Esc schließt.
   - **Identifizieren** (Glühbirne, bei verbundenem Monitor/Publikum): das Gerät leuchtet 5 s mit gelbem Rahmen und Namen auf.
-  - Umschalter **WLAN ↔ Internet**: unter *Internet* wird der öffentliche Zugang (Tunnel) direkt dort gestartet und beendet.
+  - Umschalter **Lokal ↔ Öffentlich**: *Lokal* sind Links für Geräte im selben Netz wie der Laptop (WLAN oder Kabel),
+    *Öffentlich* Links, die von überall funktionieren (z. B. Mobilfunk); dort wird der öffentliche Zugang (Tunnel) direkt dort gestartet und beendet.
 - **Kameras**: eine Kachel je Kamera mit **Standbild** (alle 5 s erneuert), Zustand, Auflösung · Datenrate und **Empfang**
   (Antwortzeit im Netz und Aussetzer der letzten Minute). Sortieren ←→, umbenennen ✎, entfernen ✕. Antwortet eine IP-Kamera
   nicht, bietet die Kachel **Neue Adresse suchen** an: der Hub sucht sie im Netz (gleiche Seriennummer) und übernimmt die neue
@@ -136,11 +139,11 @@ dann in der Zentrale **Mikrofone → Mikrofon hinzufügen** → Gerät wählen, 
   vorher über Aufnahme, Zweck und Löschfrist informieren.
 
 ## Öffentlicher Zugang (Tunnel)
-Auf Knopfdruck (Zentrale → *Geräte verbinden* → *Internet* → „Öffentlichen Zugang starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
+Auf Knopfdruck (Zentrale → *Geräte verbinden* → *Öffentlich* → „Öffentlichen Zugang starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
 öffnet der Hub einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
 `https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Zentrale unter *Geräte verbinden → Internet* (mit QR-Code)
 und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, Teams/Power Automate, Slack).
-- Aufs Handy: in der Zentrale unter *Geräte verbinden* → *Internet* → Ansicht antippen → QR-Code scannen.
+- Aufs Handy: in der Zentrale unter *Geräte verbinden* → *Öffentlich* → Ansicht antippen → QR-Code scannen.
 - Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht in den geteilten Links als `?key=…`, danach Cookie für 30 Tage).
   Im lokalen Netz geht es ohne Schlüssel. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
 - Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).

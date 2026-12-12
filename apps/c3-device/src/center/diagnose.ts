@@ -93,7 +93,7 @@ export function openDiagnose(getSys: () => SystemInfo | null, hubUp: () => boole
   const tools = h('div', { class: 'tools' },
     h('a', { class: 'btn', href: '/api/system/diagnostics.zip', download: '' }, 'Diagnosepaket herunterladen (ZIP)'),
     btn('Zugangsschlüssel erneuern …', () => confirmDo('Zugangsschlüssel erneuern?',
-      'Alle geteilten Links und Geräte, die über Internet verbunden sind, brauchen danach den neuen Schlüssel. Im WLAN ändert sich nichts.',
+      'Alle geteilten Links und Geräte, die öffentlich verbunden sind, brauchen danach den neuen Schlüssel. Lokal ändert sich nichts.',
       'Erneuern', async () => {
         try { await api('/api/system/access-key/renew', 'POST'); toast('Neuer Zugangsschlüssel aktiv'); } catch (e) { toast((e as Error).message); }
       }), 'btn'),

@@ -1,8 +1,9 @@
 /**
- * Zentrale · Startklar-Check: eine Leiste über allem, die sich selbst abhakt –
- * Monitor verbunden, Bild vom Monitor, Instruktor verbunden, Kameras und Mikrofone live, Speicher reicht.
- * Steht etwas aus, nennt sie genau einen nächsten Schritt; ist alles da, führt sie zur Instruktor-Ansicht.
- * Kameras und Mikrofone sind freiwillig: ohne eingerichtete Geräte zählen sie nicht mit.
+ * Zentrale · Startklar-Leiste über allem, in zwei Phasen:
+ *  - Einrichten: Punkte haken sich selbst ab (Monitor verbunden, Bild vom Monitor, Instruktor verbunden, Kameras und
+ *    Mikrofone live) und es steht genau ein nächster Schritt da. Kameras und Mikrofone zählen nur, wenn eingerichtet.
+ *  - Betrieb: ist einmal alles bereit, zeigt die Leiste statt der Punkte Kacheln mit dem Zustand jeder Komponente –
+ *    auch wenn später etwas ausfällt (die Kachel wird dann rot und die Überschrift nennt das Problem).
  */
 import { h } from '../av/dom';
 import { SystemInfo } from '../av/hub';
@@ -56,13 +57,49 @@ function checks(s: SystemInfo): Check[] {
     level: !mics.length ? 'skip' : micsOff.length ? 'todo' : 'ok',
     next: micsOff.length ? `Mikrofon „${micsOff[0].name}“ ohne Signal – Empfänger angesteckt?` : '' });
 
-  const hrs = recordHours(s);
-  out.push({ key: 'disk', label: hrs == null ? 'Speicher' : `Speicher für ca. ${fmtHours(hrs)}`, level: hrs == null || hrs >= 2 ? 'ok' : 'todo',
-    next: `Wenig Speicher: reicht nur für ca. ${fmtHours(hrs ?? 0)} Aufnahme – alte Aufnahmen in der Instruktor-Ansicht löschen.` });
+  return out;
+}
+
+// ───────── Betrieb: Kacheln je Komponente ─────────
+type TLevel = 'ok' | 'warn' | 'bad' | 'off';
+interface Tile { title: string; level: TLevel; value: string; hint: string; problem?: string }
+
+function tiles(s: SystemInfo): Tile[] {
+  const n = (k: string) => s.presence[k] ?? 0;
+  const dev = (role: string) => s.clients.filter((c) => c.role === role).map((c) => c.device).join(', ');
+  const mon = s.streams.monitor;
+  const cams = s.cameras.filter((c) => c.kind !== 'mic');
+  const camsLive = cams.filter((c) => s.streams[c.id]?.ready);
+  const lost = cams.filter((c) => c.kind !== 'test' && reachLevel(s.reach[c.id]) === 0);
+  const weak = cams.filter((c) => c.kind !== 'test' && reachLevel(s.reach[c.id]) === 1);
+  const mics = s.cameras.filter((c) => c.kind === 'mic');
+  const micsLive = mics.filter((c) => s.streams[c.id]?.ready);
+  const t = s.tunnel;
+  const out: Tile[] = [];
+  out.push(n('monitor')
+    ? { title: 'Monitor', level: mon?.ready ? 'ok' : 'warn', value: mon?.ready ? 'Bild live' : 'kein Bild', hint: dev('monitor'),
+      problem: mon?.ready ? undefined : 'Der Monitor sendet kein Bild – am iPad die Seite neu laden.' }
+    : { title: 'Monitor', level: 'bad', value: 'getrennt', hint: 'QR-Code „Monitor“ erneut scannen', problem: 'Der Monitor ist getrennt – QR-Code „Monitor“ mit dem iPad scannen.' });
+  out.push(n('instructor')
+    ? { title: 'Instruktor', level: 'ok', value: 'verbunden', hint: dev('instructor') }
+    : { title: 'Instruktor', level: 'bad', value: 'getrennt', hint: 'QR-Code „Instruktor“ erneut scannen', problem: 'Der Instruktor ist getrennt – QR-Code „Instruktor“ scannen.' });
+  out.push({ title: 'Publikum', level: n('audience') ? 'ok' : 'off', value: n('audience') ? `${n('audience')} ${n('audience') === 1 ? 'Gerät' : 'Geräte'}` : 'niemand',
+    hint: n('audience') ? dev('audience') : 'zum Mitschauen QR-Code „Publikum“ zeigen' });
+  if (cams.length) out.push({ title: 'Kameras', value: `${camsLive.length}/${cams.length} live`,
+    level: lost.length || camsLive.length < cams.length ? 'bad' : weak.length ? 'warn' : 'ok',
+    hint: lost.length ? `keine Antwort: ${lost.map((c) => c.name).join(', ')}` : weak.length ? `schwacher Empfang: ${weak.map((c) => c.name).join(', ')}` : 'Empfang gut',
+    problem: lost.length ? `Kamera „${lost[0].name}“ antwortet nicht – Strom und Kabel prüfen oder „Neue Adresse suchen“.`
+      : camsLive.length < cams.length ? `Kamera „${cams.find((c) => !s.streams[c.id]?.ready)!.name}“ liefert kein Bild.` : undefined });
+  if (mics.length) out.push({ title: 'Mikrofone', value: `${micsLive.length}/${mics.length} aktiv`, level: micsLive.length < mics.length ? 'bad' : 'ok',
+    hint: mics.map((m) => m.name).join(', '),
+    problem: micsLive.length < mics.length ? `Mikrofon „${mics.find((c) => !s.streams[c.id]?.ready)!.name}“ ohne Signal – Empfänger angesteckt?` : undefined });
+  out.push({ title: 'Öffentlicher Zugang', level: t.url ? 'ok' : t.error && t.enabled !== false ? 'bad' : 'off',
+    value: t.url ? 'online' : t.enabled === false || !t.error ? 'aus' : 'gestört', hint: t.url ? t.url.replace('https://', '') : t.error ?? 'nur nötig für Geräte außerhalb des Netzes' });
   return out;
 }
 
 const ICON = { ok: 'M5 12l5 5L20 7', todo: 'M12 7v6M12 17h.01', skip: 'M6 12h12' };
+const BIG = (d: string) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const svg = (d: string) => {
   const s = h('span', { class: 'ic', 'aria-hidden': 'true' });
   s.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
@@ -74,30 +111,47 @@ export function buildReady() {
   const title = h('b');
   const sub = h('span');
   const chips = h('ul', { class: 'chips', 'aria-label': 'Prüfpunkte' });
+  const stiles = h('ul', { class: 'stiles', 'aria-label': 'Zustand der Komponenten', hidden: '' });
   const go = h('a', { class: 'btn go', href: '/instructor.html', target: '_blank', rel: 'noopener' }, 'Instruktor-Ansicht öffnen');
   const el = h('section', { id: 'startklar', 'aria-live': 'polite' },
-    h('div', { class: 'head' }, ring, h('div', { class: 'txt' }, title, sub)), chips, go);
+    h('div', { class: 'head' }, ring, h('div', { class: 'txt' }, title, sub)), chips, stiles, go);
 
   let sig = '';
+  let running = false; // einmal startklar → Betrieb (bis zum Neuladen)
   return {
     el,
     update(s: SystemInfo, hubUp: boolean) {
       const list = checks(s);
-      const k = JSON.stringify([hubUp, list]);
-      if (k === sig) return;
-      sig = k;
       const counted = list.filter((c) => c.level !== 'skip');
       const done = counted.filter((c) => c.level === 'ok').length;
       const open = counted.length - done;
-      const ready = hubUp && open === 0;
-      el.className = ready ? 'ready' : 'open';
+      if (hubUp && open === 0) running = true;
+      const tl = running ? tiles(s) : [];
+      const k = JSON.stringify([hubUp, running, list, tl]);
+      if (k === sig) return;
+      sig = k;
+      chips.hidden = running;
+      stiles.hidden = !running;
+      go.classList.toggle('primary', running);
+      if (running) {
+        const probs = tl.filter((t) => t.problem);
+        const ok = hubUp && !probs.length;
+        el.className = ok ? 'run ready' : 'run warn';
+        ring.innerHTML = BIG(ok ? ICON.ok : ICON.todo);
+        title.textContent = !hubUp ? 'Keine Verbindung zum Hub' : ok ? 'Bereit für das Training'
+          : probs.length === 1 ? 'Achtung: 1 Problem' : `Achtung: ${probs.length} Probleme`;
+        sub.textContent = !hubUp ? 'Läuft das Programm auf dem Laptop noch?'
+          : ok ? 'Alles verbunden. Das Training läuft über die Instruktor-Ansicht.' : probs[0].problem!;
+        stiles.replaceChildren(...tl.map((t) => h('li', { class: `st lv-${t.level}`, title: t.hint || undefined },
+          h('span', { class: 'tt' }, h('i', { class: 'dot' }), t.title), h('b', {}, t.value))));
+        return;
+      }
+      el.className = 'open';
       ring.textContent = `${done}/${counted.length}`;
-      title.textContent = !hubUp ? 'Keine Verbindung zum Hub' : ready ? 'Bereit für das Training' : open === 1 ? 'Noch 1 Punkt offen' : `Noch ${open} Punkte offen`;
+      title.textContent = !hubUp ? 'Keine Verbindung zum Hub' : open === 1 ? 'Noch 1 Punkt offen' : `Noch ${open} Punkte offen`;
       sub.textContent = !hubUp ? 'Läuft das Programm auf dem Laptop noch?'
-        : ready ? 'Alles verbunden. Ab jetzt läuft das Training über die Instruktor-Ansicht.'
-          : `Nächster Schritt: ${counted.find((c) => c.level === 'todo')!.next}`;
+        : `Nächster Schritt: ${counted.find((c) => c.level === 'todo')!.next}`;
       chips.replaceChildren(...list.map((c) => h('li', { class: c.level }, svg(ICON[c.level]), c.label)));
-      go.classList.toggle('primary', ready);
     },
   };
 }

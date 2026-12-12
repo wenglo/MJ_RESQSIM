@@ -218,6 +218,21 @@ main#main > #startklar.ready { background: #e4f4e9; }
 #startklar .chips li.todo { background: #fbe3e5; color: #a3121f; }
 #startklar .chips li.skip { background: rgba(0,0,0,.06); color: var(--muted); font-weight: 500; }
 #startklar .chips .ic { display: inline-flex; }
+#startklar .chips[hidden], #startklar .stiles[hidden] { display: none; }
+/* Betrieb: Kacheln je Komponente */
+main#main > #startklar.warn { background: #fdecd0; }
+#startklar.warn .ring { background: #c25e00; }
+#startklar .stiles { grid-area: chips; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+#startklar .st { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px 10px; border-radius: 8px; background: #fff; border-left: 4px solid #a9aeb4; min-width: 0; }
+#startklar .st .tt { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#startklar .st .dot { width: 8px; height: 8px; background: #a9aeb4; }
+#startklar .st b { font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#startklar .st.lv-ok { border-left-color: var(--green); } #startklar .st.lv-ok .dot { background: var(--green); }
+#startklar .st.lv-warn { border-left-color: #e0a000; } #startklar .st.lv-warn .dot { background: #e0a000; }
+#startklar .st.lv-bad { border-left-color: var(--red); background: #fdf0f1; } #startklar .st.lv-bad .dot { background: var(--red); } #startklar .st.lv-bad b { color: #a3121f; }
+#startklar .st.lv-off b { color: var(--muted); font-weight: 600; }
+@media (max-width: 600px) { #startklar .stiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #startklar .go { text-decoration: none; display: inline-flex; align-items: center; background: rgba(0,0,0,.08); color: var(--ink); }
 #startklar .go.primary { background: var(--red); color: #fff; }
 
