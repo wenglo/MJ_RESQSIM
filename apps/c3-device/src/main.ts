@@ -275,6 +275,7 @@ dev.log.onEvent((e) => {
 // Netzwerk: Befehle vom Instruktor annehmen, Zustand regelmäßig melden
 /** Bildschirmspiegel für die Instruktor-Ansicht „Monitor“: nur solange angefordert (spart Bandbreite) */
 let mirrorUntil = 0;
+const MIRROR_MS = 250;
 const mirrorCanvas = document.createElement('canvas');
 mirrorCanvas.width = 480;
 mirrorCanvas.height = 360;
@@ -298,25 +299,51 @@ const link = connect('device', (m) => {
   if (typeof msg.peers === 'number') netStatus(`Verbunden · ${msg.peers} Instruktor-Gerät(e)`);
 }, (ok) => netStatus(ok ? 'Verbunden · warte auf Instruktor' : 'Kein Relay erreichbar (npm run dev?)'));
 setInterval(() => { link.send({ snapshot: { ...snapshot(dev), dev: DEV_ID } }); refreshPanel(); }, 500);
-setInterval(() => {
-  if (now() > mirrorUntil || dev.s.power === 'off' || !screen.width) return;
+/** Spiegelbild für die Monitoransicht des Instruktors: 4 Bilder/s, solange angefordert (Takt über `tick`) */
+let lastMirror = 0;
+function mirrorTick() {
+  const t = now();
+  if (t > mirrorUntil || t - lastMirror < MIRROR_MS || dev.s.power === 'off' || !screen.width) return;
+  lastMirror = t;
   const x = mirrorCanvas.getContext('2d')!;
   x.drawImage(screen, 0, 0, mirrorCanvas.width, mirrorCanvas.height);
   link.send({ screen: mirrorCanvas.toDataURL('image/jpeg', 0.7), dev: DEV_ID });
-}, 500);
+}
 // Ausdrucke als Dokumente an die Instruktor-Geräte
 printer.onDocument = (doc) => { link.send({ printout: doc, dev: DEV_ID }); };
 
 // ───────── Hauptschleife ─────────
 /** Hauptschleife: ein Fehler in einem einzelnen Frame darf die Simulation nicht dauerhaft anhalten */
 let frameErrors = 0;
-function frame() {
+let lastFrame = 0;
+function step() {
   try {
     frameBody();
   } catch (err) {
     if (frameErrors++ < 5) console.error('Frame-Fehler', err);
   }
+}
+function frame() {
+  lastFrame = now();
+  step();
+  mirrorTick();
   requestAnimationFrame(frame);
+}
+/**
+ * Hintergrund-Tab / verdecktes Fenster: requestAnimationFrame ruht, die Simulation (Alarme, Töne, Spiegelbild für den
+ * Instruktor) muss aber weiterlaufen. Ein Worker-Takt wird – anders als Timer der Seite – nicht auf 1/s gedrosselt.
+ */
+let started = false;
+function tick() {
+  if (!started) return;
+  if (now() - lastFrame > 250) step();
+  mirrorTick();
+}
+try {
+  const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 100)'], { type: 'text/javascript' })));
+  w.onmessage = tick;
+} catch {
+  setInterval(tick, 100);
 }
 
 function frameBody() {
@@ -352,5 +379,6 @@ function frameBody() {
 (window as unknown as { __printer: PrinterView }).__printer = printer; // für automatisierte Tests (Ausdrucke)
 loadFonts().finally(() => {
   layout();
+  started = true;
   requestAnimationFrame(frame);
 });

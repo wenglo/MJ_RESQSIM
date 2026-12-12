@@ -36,7 +36,8 @@ Ton: Browser geben Audio erst nach dem ersten Tastendruck am Gerät frei (Einsch
 - **Mitte – Vitalparameter:** Kacheln mit Drehregler (am Ring ziehen; Blutdruck mit zwei Griffen – dunkel = diastolisch, rot = systolisch, der Finger greift den näheren) und −/+ (gedrückt halten = schnell). Rhythmus über ♥/⇄, Puls tastbar/PEA per Chip. 👁 = Sensor angelegt (wirkt sofort). „Erweitert“: VES, ST-Hebung, Artefakte, Pacing-Schwelle, Reaktion auf Schock.
 - Geänderte Werte sind **gelb** markiert („aktuell …“ zeigt den Gerätewert). **Senden** übernimmt den Entwurf mit der eingestellten **Übergangszeit** (Sofort … 2 min, Werte laufen linear); **Verwerfen** verwirft ihn.
 - **Rechts:** Ereignisse vom Gerät (Schocks, Analysen, Alarme, Moduswechsel, Marker), Sensoren/Kabel, Gerät/Module. **Reanimation** (HLW, VF, pVT, Asystolie, PEA, ROSC) wirkt sofort.
-- **Unten:** Szenariozeit (antippen = Start/Stopp), Alarm am Gerät, Marker.
+- **Unten:** Szenariozeit (antippen = Start/Stopp), Szenariotraining, Alarm am Gerät, Marker.
+- **Szenariotraining:** Szenario auswählen → großes Fenster mit ① Briefing für die Teilnehmer (Rolle, Spielregeln, Team, Rahmen) und ② Einsatzmeldung als Alarmkarte, beides auch im Vollbild zum Zeigen; erst „Szenario starten“ verändert das Gerät. Während des Szenarios steht links statt der Schnellwahl der ③ Ablauf (aktuelle Phase, nächster Schritt, erwartete Maßnahmen, HLW-Taste), darunter die Phasen statt der Zustandsvorlagen (antippen = springen). Am Ende ④ Auswertung und Protokoll (PDF).
 
 ## Bildschirm (Konfiguration Mattsee)
 - **Ansichten** (Softkey „Ansichten“): „Standard“ (DEauto + Pleth, vier große Felder HF/SpO2/PP/NIBD unten) und „Intensiv“ (DEauto, III, Pleth, CO2; Spalte rechts mit HF, SpO2, PP, CO2, AF, NIBD, MAD, Uhrzeit, Stoppuhr). Start in „Standard“.
@@ -56,8 +57,39 @@ Layout des Ausdrucks (Kopfzeile, Raster, Anordnung) ist ANNAHME – am Original-
 ## Offline-Einzeldatei
 ```
 npm run build      # → apps/c3-device/dist/index.html (Monitor mit lokalem Testpanel, ohne Handy-Steuerung)
-npm test           # Unit-Tests sim-core
+npm test           # Unit-Tests sim-core und c3-device
 ```
+
+## Browser-Systemtests
+Gerät und Instruktor laufen in Headless-Chrome (iPad-Größe, Touch) und werden über das DevTools-Protokoll bedient.
+Der Runner startet dafür einen eigenen Dev-Server mit Relay auf einem freien Port; ein laufender Server (z. B. 5199) stört nicht.
+```
+npm run e2e                  # alle Suites (≈ 10 min), Bildschirmfotos in apps/c3-device/e2e/out/
+npm run e2e -- dial keys     # nur einzelne Suites
+```
+Voraussetzung: Chrome, Chromium oder Edge (sonst Pfad in `CHROME` angeben). Eine Suite schlägt fehl, wenn sie wirft,
+eine Zeile „FAIL“/„✗“ ausgibt oder in einer Seite ein JS-Fehler auftritt.
+
+| Suite | prüft |
+|---|---|
+| dial | Drehregler: Griff anfassen springt nicht, Ziehen relativ, Tippen auf den Ring springt |
+| mirror | Monitoransicht im Instruktor live (≈ 4 Bilder/s), auch wenn die Geräteseite im Hintergrund liegt |
+| keys | keine hängenden Tasten bei Größenänderung/Fensterwechsel |
+| rekg | R-EKG: gleiche Komplexe gleich hoch (Streuung ≤ 2 px) |
+| pacer | Demand-Pacing mit Capture bei AV-Block III |
+| a11y | Tastaturbedienung der Regler, Dialog-Fokus, Reiter |
+| markers | Marker-Vorschläge, eigener Text, nur Zeitmarke |
+| jump | gesendete Werte springen nicht zurück |
+| restart | Szenario-Phase nach Neuladen des Geräts wiederhergestellt |
+| two-devices | zwei Geräteseiten: Instruktor bleibt beim ersten, Wechsel bei Ausfall |
+| printouts | Ausdrucke erscheinen beim Instruktor |
+| retarget, transitions | Übergänge: neues Ziel während des Übergangs, mehrere Übergänge, EKG ohne Lücke |
+| control | Instruktor steuert Gerät (aus/an, Entwürfe, Schnellwahl, Layout aller Größen) |
+| scenario | Szenariotraining: Bibliothek, Briefing, Einsatzmeldung, Ablauf mit Phasen links, Auswertung, Editor |
+| layout | Oberfläche in allen Größen (iPad quer/hoch, Desktop, Handy) |
+| perf | Bildrate bei VF + HLW + Artefakten + Echtzeitdruck (`PERF_MIN_FPS`, Standard 30) |
+| monkey | Zufallsbedienung von Gerät und Instruktor (`SEED`, `DUR` in s) |
+| built | Offline-Einzeldatei aus `dist` startet und zeichnet |
 
 ## Tastatur am Monitor
 O Ein/Aus · A/N AED/Analyse · U/L/S Manuell/Laden/Schock (halten) · M/P Monitor/Pacer · X/V Alarm/Ereignis · E/D Einsatz/Drucken · ←/→ Drehrad · Enter Drehrad drücken · Backspace/H Zurück/Home · 1–7 Softkeys

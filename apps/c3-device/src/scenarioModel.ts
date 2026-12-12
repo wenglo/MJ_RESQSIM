@@ -60,13 +60,28 @@ export interface Phase {
   checks: Check[];
   next: Trigger[];
 }
+/** Einsatzmeldung als Alarmkarte (Meldebild steht in `Scenario.briefing`) */
+export interface Dispatch {
+  /** Einsatzstichwort, z. B. „Brustschmerz, kaltschweißig“ */
+  keyword: string;
+  /** Einsatzort (fiktiv), z. B. „Wohnung, Erdgeschoss – Lindenweg 4“ */
+  location: string;
+  /** Patient laut Meldung, z. B. „männlich, 58 Jahre“ */
+  patient: string;
+  /** alarmierte Kräfte, z. B. „RTW, NEF“ */
+  units: string;
+}
 export interface Scenario {
   v: 1;
   id: string;
   name: string;
   category: string;
-  /** Einsatzmeldung/Lage, den Teilnehmern vorzulesen */
+  /** Meldebild der Einsatzmeldung, den Teilnehmern vorzulesen */
   briefing: string;
+  /** Alarmkarte: Stichwort, Ort, Patient, Kräfte (fehlt bei älteren eigenen Szenarien) */
+  dispatch?: Dispatch;
+  /** Teilnehmer-Briefing für dieses Szenario: Rolle, Team, Ausrüstung, Besonderheiten (leer = Standardtext) */
+  team?: string;
   /** Hintergrund für den Instruktor (Anamnese, Verlauf, Lösung) */
   info: string;
   goals: string[];
@@ -349,11 +364,19 @@ export function sanitizeScenario(x: unknown): Scenario | null {
     name: str(o.name, 80) || 'Ohne Namen',
     category: str(o.category, 40) || 'Eigene Szenarien',
     briefing: str(o.briefing),
+    ...sanitizeDispatch(o.dispatch),
+    ...(str(o.team) ? { team: str(o.team) } : {}),
     info: str(o.info),
     goals: (Array.isArray(o.goals) ? o.goals : []).map((g) => str(g, 200)).filter(Boolean).slice(0, 20),
     sensorsOff: o.sensorsOff !== false,
     phases,
   };
+}
+function sanitizeDispatch(x: unknown): { dispatch?: Dispatch } {
+  const d = x as Partial<Dispatch> | null;
+  if (!d || typeof d !== 'object') return {};
+  const out: Dispatch = { keyword: str(d.keyword, 120), location: str(d.location, 160), patient: str(d.patient, 120), units: str(d.units, 120) };
+  return Object.values(out).some(Boolean) ? { dispatch: out } : {};
 }
 export function loadScenarios(raw: string | null): Scenario[] {
   try {
@@ -380,6 +403,29 @@ export function copyScenario(sc: Scenario, name = `${sc.name} (Kopie)`): Scenari
   return c;
 }
 export const EVENT_KINDS = EVENTS_PRESET;
+
+// ───────── Briefing für Teilnehmer ─────────
+/** Rolle und Ausrüstung, wenn das Szenario nichts Eigenes festlegt */
+export const DEFAULT_TEAM = 'Sie sind ein RTW-Team mit corpuls3, Notfallrucksack, Sauerstoff, Absaugung und Beatmungsbeutel. Legen Sie die Rollen vor dem Eintreffen beim Patienten fest.';
+/** Spielregeln der Simulation – für alle Szenarien gleich, vor Beginn mit den Teilnehmern besprechen */
+export const BRIEFING_RULES: { title: string; items: string[] }[] = [
+  { title: 'So läuft die Simulation', items: [
+    'Der Monitor verhält sich wie ein echter corpuls3: Kabel, Elektroden, Pads und Sensoren legen Sie an und bedienen Sie wie im Einsatz.',
+    'Was der Monitor nicht zeigt – Hautbild, Atmung, Auskultation, Pupillen, Schmerzen –, fragen Sie beim Instruktor nach. Er antwortet für Patient und Umgebung.',
+    'Maßnahmen ohne Gerät (Zugang, Medikamente, Atemweg, Lagerung) sagen Sie laut an und führen sie so weit wie möglich am Phantom durch.',
+    'Medikamente und wichtige Maßnahmen dokumentieren Sie mit der Ereignis-Taste am Gerät.',
+    'Defibrillation und Schrittmacher werden nur simuliert, es fließt kein Strom. Die Sicherheitsregeln („Weg vom Patienten“) gelten trotzdem.',
+  ] },
+  { title: 'Im Team', items: [
+    'Rollen festlegen: Teamleitung, Atemweg, Kreislauf und Defibrillator, Dokumentation.',
+    'Anweisungen klar adressieren und bestätigen (Closed Loop), regelmäßig Zwischenbilanz ziehen.',
+    'Hilfe und Material fordern Sie wie im echten Einsatz nach – sagen Sie es dem Instruktor.',
+  ] },
+  { title: 'Rahmen', items: [
+    'Fehler sind erlaubt und gehören zum Lernen. Was hier passiert, bleibt im Raum.',
+    'Der Instruktor kann das Szenario anhalten oder beenden. Danach folgt eine gemeinsame Nachbesprechung.',
+  ] },
+];
 export const emptyPhase = (n: number): Phase => ({ id: newId('p'), name: `Phase ${n}`, p: {}, durS: 0, note: '', checks: [], next: [] });
 export const emptyScenario = (): Scenario => ({ v: 1, id: newId(), name: '', category: 'Eigene Szenarien', briefing: '', info: '', goals: [], sensorsOff: true, phases: [emptyPhase(1)] });
 
@@ -390,7 +436,8 @@ const ROSC: Partial<P> = { rhythm: 'ST', hr: 108, pulse: true, sys: 96, dia: 58,
 const c = (text: string, auto?: Auto, ev?: string): Check => ({ text, ...(auto ? { auto } : {}), ...(ev ? { ev } : {}) });
 export const BUILTIN: Scenario[] = [
   {
-    v: 1, id: 'b-vf', builtin: true, category: 'Reanimation', sensorsOff: true,
+    v: 1, id: 'b-vf', builtin: true,
+    dispatch: { keyword: 'Brustschmerz, kaltschweißig', location: 'Wohnung, Erdgeschoss – Lindenweg 4', patient: 'männlich, 58 Jahre', units: 'RTW, NEF' }, category: 'Reanimation', sensorsOff: true,
     name: 'Kammerflimmern nach Brustschmerz (ALS)',
     briefing: 'Notruf: Mann, 58 Jahre, seit 30 Minuten Druck auf der Brust, kaltschweißig. Er sitzt im Wohnzimmer, die Ehefrau öffnet.',
     info: 'Inferiorer STEMI, im Verlauf beobachteter Kollaps mit Kammerflimmern. Nach dem 3. Schock Adrenalin 1 mg und Amiodaron 300 mg (ERC 2021). ROSC nach dem 4. Schock; danach Post-ROSC-Versorgung und Transport zur PCI.',
@@ -436,7 +483,8 @@ export const BUILTIN: Scenario[] = [
     ],
   },
   {
-    v: 1, id: 'b-asy', builtin: true, category: 'Reanimation', sensorsOff: true,
+    v: 1, id: 'b-asy', builtin: true,
+    dispatch: { keyword: 'Bewusstlose Person, Telefonreanimation läuft', location: 'Wohnung, 1. Stock – Kirchgasse 9', patient: 'weiblich, 71 Jahre', units: 'RTW, NEF, First Responder' }, category: 'Reanimation', sensorsOff: true,
     name: 'Asystolie und PEA bei Hypoxie',
     briefing: 'Notruf: Frau, 71 Jahre, beim Essen plötzlich nicht mehr ansprechbar. Angehörige beginnen auf Anleitung mit der Herzdruckmassage.',
     info: 'Bolusgeschehen mit hypoxischem Kreislaufstillstand. Nicht schockbar: Adrenalin so früh wie möglich, dann alle 3–5 min. Nach Atemwegssicherung (Intubation) Übergang in PEA, dann ROSC.',
@@ -463,7 +511,8 @@ export const BUILTIN: Scenario[] = [
     ],
   },
   {
-    v: 1, id: 'b-avb3', builtin: true, category: 'Rhythmusstörungen', sensorsOff: true,
+    v: 1, id: 'b-avb3', builtin: true,
+    dispatch: { keyword: 'Synkope', location: 'Parkanlage am Seeufer, Parkbank beim Spielplatz', patient: 'männlich, 78 Jahre', units: 'RTW' }, category: 'Rhythmusstörungen', sensorsOff: true,
     name: 'Bradykardie: AV-Block III° mit Schrittmacher',
     briefing: 'Notruf: Mann, 78 Jahre, beim Spaziergang zweimal kurz bewusstlos geworden. Jetzt sitzt er auf einer Parkbank, ist blass und schwindelig.',
     info: 'Kompletter AV-Block mit Ersatzrhythmus 32/min und Schockzeichen (ERC 2021: lebensbedrohliche Zeichen). Atropin 500 µg ohne Wirkung → transkutane Stimulation mit Analgosedierung. Schwelle 70 mA.',
@@ -491,7 +540,8 @@ export const BUILTIN: Scenario[] = [
     ],
   },
   {
-    v: 1, id: 'b-vt', builtin: true, category: 'Rhythmusstörungen', sensorsOff: true,
+    v: 1, id: 'b-vt', builtin: true,
+    dispatch: { keyword: 'Herzrasen, Brustschmerz, Atemnot', location: 'Wohnung, 3. Stock mit Lift – Bahnhofstraße 21', patient: 'weiblich, 64 Jahre', units: 'RTW, NEF' }, category: 'Rhythmusstörungen', sensorsOff: true,
     name: 'Instabile Tachykardie: VT mit Puls',
     briefing: 'Notruf: Frau, 64 Jahre, Herzrasen seit einer Stunde, jetzt Brustschmerz und Atemnot.',
     info: 'Monomorphe VT 180/min mit Schockzeichen (RR 84/50) → synchronisierte Kardioversion unter Analgosedierung (ERC 2021: bis zu 3 Versuche). Ein unsynchronisierter Schock löst Kammerflimmern aus.',
@@ -519,7 +569,8 @@ export const BUILTIN: Scenario[] = [
     ],
   },
   {
-    v: 1, id: 'b-opioid', builtin: true, category: 'Atmung & Kreislauf', sensorsOff: true,
+    v: 1, id: 'b-opioid', builtin: true,
+    dispatch: { keyword: 'Bewusstlose Person', location: 'Wohnung, 2. Stock – Am Mühlbach 7', patient: 'männlich, etwa 30 Jahre', units: 'RTW, NEF' }, category: 'Atmung & Kreislauf', sensorsOff: true,
     name: 'Opioid-Intoxikation mit Hypoventilation',
     briefing: 'Notruf: Mann, etwa 30 Jahre, in einer Wohnung bewusstlos aufgefunden. Ein Freund hat ihn gefunden.',
     info: 'Heroin-Intoxikation: Miosis, Bradypnoe 6/min, Hypoxie, Hyperkapnie (etCO₂ 62 mmHg). Ohne Beatmung Verschlechterung bis zum hypoxischen Kreislaufstillstand. Beatmung und Naloxon (titriert) führen zur Erholung.',
@@ -558,7 +609,8 @@ export const BUILTIN: Scenario[] = [
     ],
   },
   {
-    v: 1, id: 'b-hypo', builtin: true, category: 'Atmung & Kreislauf', sensorsOff: true,
+    v: 1, id: 'b-hypo', builtin: true,
+    dispatch: { keyword: 'Sturz aus Höhe (3 m)', location: 'Einfamilienhaus, Garten – Feldweg 2', patient: 'männlich, 45 Jahre', units: 'RTW, NEF' }, category: 'Atmung & Kreislauf', sensorsOff: true,
     name: 'Hämorrhagischer Schock nach Sturz',
     briefing: 'Notruf: Mann, 45 Jahre, von der Leiter gestürzt (3 m), Schmerzen im Becken und Oberschenkel.',
     info: 'Beckenfraktur mit Blutung. Anfangs kompensiert (Tachykardie, kleine Amplitude), ohne Maßnahmen Dekompensation. Beckenschlinge, Volumen/permissive Hypotonie (sys 80–90 mmHg), Wärmeerhalt.',

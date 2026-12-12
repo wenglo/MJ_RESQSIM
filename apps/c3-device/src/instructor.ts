@@ -268,7 +268,12 @@ const round = (label: string, sub: string, on: () => void, hot?: () => boolean, 
 };
 round('HLW', 'Kompression', () => now(cprToggle(powered() ? draft.base : current())), () => !!snap?.patient.cpr && online(), 'Thoraxkompressionen beginnen/beenden');
 for (const q of QUICK) round(q.label, q.sub, () => now({}, q.preset), () => active === q.preset && !selected);
-quick.append(h('div', { class: 'colHead' }, h('span', {}, 'Schnellwahl'), h('small', {}, 'wirkt sofort')), quickBtns);
+const quickHead = h('div', { class: 'colHead' }, h('span', {}, 'Schnellwahl'), h('small', {}, 'wirkt sofort'));
+// Läuft ein Szenario, steht hier sein Ablauf statt der Schnellwahl – HLW bleibt als eigene Taste erreichbar
+const runHlw = btn(h('span', {}, h('b', {}, 'HLW'), h('small', {}, 'Kompression ein/aus')), 'runHlw', () => now(cprToggle(powered() ? draft.base : current())), 'Thoraxkompressionen beginnen/beenden');
+refreshers.push(() => runHlw.classList.toggle('hot', !!snap?.patient.cpr && online()));
+const runBox = h('div', { class: 'runBox' }, runHlw);
+quick.append(quickHead, quickBtns, runBox);
 
 // ───────────────────────── Szenario-Zustände ─────────────────────────
 const left = h('aside', { id: 'left' });
@@ -285,7 +290,15 @@ const addBtn = btn('＋ Aktuellen Zustand speichern', 'addCard', () => {
     toast(`„${name}“ gespeichert`);
   });
 });
-left.append(h('div', { class: 'colHead' }, h('span', {}, 'Zustände'), editBtn), cardsEl, addBtn);
+// Läuft ein Szenario, stehen hier seine Phasen statt der Vorlagen (umschaltbar)
+let presetsInRun = false;
+const toPhases = btn('Phasen', 'textBtn', () => { presetsInRun = false; refresh(); }, 'Phasen des laufenden Szenarios zeigen');
+const presetHead = h('div', { class: 'colHead' }, h('span', {}, 'Zustände'), toPhases, editBtn);
+const phaseCards = h('div', { class: 'cards phaseCards' });
+const phaseWrap = h('div', { class: 'phaseWrap' },
+  h('div', { class: 'colHead' }, h('span', {}, 'Phasen'), btn('Vorlagen', 'textBtn', () => { presetsInRun = true; refresh(); }, 'Zustandsvorlagen zeigen')),
+  phaseCards);
+left.append(phaseWrap, presetHead, cardsEl, addBtn);
 
 function vitRow(st: P) {
   const pulse = perfused(st);
@@ -327,6 +340,41 @@ function buildCards() {
 refreshers.push(() => {
   for (const c of cardEls) { c.el.classList.toggle('active', c.name === active); c.el.classList.toggle('sel', c.name === selected); }
 });
+let phaseKey = '';
+const phaseEls: { id: string; el: HTMLElement; small: HTMLElement }[] = [];
+refreshers.push(() => {
+  const ph = scen.phases();
+  const inRun = ph.length > 0;
+  const showPh = inRun && !presetsInRun;
+  phaseWrap.hidden = !showPh;
+  presetHead.hidden = cardsEl.hidden = addBtn.hidden = showPh;
+  toPhases.hidden = !inRun;
+  if (!inRun) presetsInRun = false;
+  const key = ph.map((p) => p.id).join('|') + (scen.run?.sc.id ?? '');
+  if (key !== phaseKey) {
+    phaseKey = key;
+    phaseCards.innerHTML = '';
+    phaseEls.length = 0;
+    for (const p of ph) {
+      const small = h('small');
+      const el = h('div', { class: 'card phase', role: 'button', tabindex: '0', title: 'Antippen: zu dieser Phase springen', 'aria-label': `Phase ${p.no}: ${p.name}` },
+        h('h3', {}, h('span', {}, `${p.no} · ${p.name}`), small),
+        h('img', { src: waveImage('ecg', p.st, 240, 34), alt: '' }),
+        vitRow(p.st));
+      el.addEventListener('click', () => scen.jumpTo(p.id));
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scen.jumpTo(p.id); } });
+      phaseEls.push({ id: p.id, el, small });
+      phaseCards.appendChild(el);
+    }
+  }
+  for (const p of ph) {
+    const e = phaseEls.find((x) => x.id === p.id);
+    if (!e) continue;
+    e.el.classList.toggle('active', p.cur);
+    e.el.classList.toggle('seen', p.seen && !p.cur);
+    setText(e.small, p.cur ? 'läuft' : p.seen ? '✓' : '');
+  }
+});
 
 // ───────────────────────── Mitte: Vitalparameter ─────────────────────────
 const main = h('main', { id: 'main' });
@@ -353,70 +401,42 @@ const resetBtn = btn(h('span', {}, '↺', h('span', { class: 'long' }, ' Ausgang
 tabBar.append(h('div', { class: 'spacer' }), resetBtn);
 main.appendChild(tabBar);
 
-/** Symbole in der Reglermitte (24er-Raster, Strichzeichnung): Herz mit EKG-Zacke, Manometer, Tropfen mit O₂, Lunge */
-type DialIcon = 'heart' | 'gauge' | 'drop' | 'lungs';
-const DIAL_ICON: Record<DialIcon, { color: string; paths: string[]; text?: string }> = {
-  heart: { color: '#1d9a4f', paths: [
-    'M19.5 13.6c1.6-1.6 2.5-3.2 2.5-5.1A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 1.9.9 3.5 2.5 5.1L12 21z',
-    'M3.5 11.5h4.6l1.4-2.6 2.2 5.4 2.1-7.3 1.7 4.5h5',
-  ] },
-  gauge: { color: '#d6283a', paths: [
-    'M4.2 18.5a9 9 0 1 1 15.6 0',
-    'M12 13.5 16 8.6',
-    'M12 5.2v1.6 M6.1 7.7l1.1 1.1 M17.9 7.7l-1.1 1.1 M3.6 13h1.6 M18.8 13h1.6',
-  ] },
-  drop: { color: '#c28a00', paths: ['M12 21.5a6.8 6.8 0 0 0 6.8-6.8c0-2-1-3.8-2.9-5.4S12.5 5.4 12 2.6c-.5 2.8-1.9 5.1-3.9 6.7S5.2 12.7 5.2 14.7A6.8 6.8 0 0 0 12 21.5z'], text: 'O₂' },
-  lungs: { color: '#3d6fb4', paths: [
-    'M12 3v8.5 M12 11.5 9.8 13.4 M12 11.5l2.2 1.9',
-    'M8.6 7.6C6 6.8 3.6 9.6 3.1 13.6c-.4 3.4-.2 5.9 1.8 6.3 2.5.5 4.4-.4 4.9-2.6.5-2.1.3-6.1-1.2-9.7z',
-    'M15.4 7.6c2.6-.8 5 2 5.5 6 .4 3.4.2 5.9-1.8 6.3-2.5.5-4.4-.4-4.9-2.6-.5-2.1-.3-6.1 1.2-9.7z',
-  ] },
-};
-function dialIcon(kind: DialIcon): SVGElement {
-  const ic = DIAL_ICON[kind];
-  const g = svgEl('g', { class: `dialIcon ${kind}`, fill: 'none', stroke: ic.color, 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-  const inner = svgEl('g', { transform: 'translate(59.2 58.5) scale(3.4)' });
-  for (const d of ic.paths) inner.appendChild(svgEl('path', { d }));
-  if (ic.text) {
-    const t = svgEl('text', { x: 12, y: 16.6, 'text-anchor': 'middle', fill: ic.color, stroke: 'none', 'font-size': 6, 'font-weight': 700, 'font-family': 'system-ui, sans-serif' });
-    t.textContent = ic.text;
-    inner.appendChild(t);
-  }
-  // eigene Gruppe für die Animation: eine CSS-Transformation würde sonst das transform-Attribut ersetzen
-  const anim = svgEl('g', { class: 'anim' });
-  anim.appendChild(inner);
-  g.appendChild(anim);
-  return g;
-}
+/** halbe Breite des Reglergriffs und Fangbereich in Grad (Griff plus Toleranz für den Finger) */
+const THUMB_DEG = 10, GRAB_DEG = 18;
 
 /**
- * Drehregler (270°) mit Symbol in der Mitte. Mit `lo` zwei Griffe auf einer Skala (Blutdruck: dia … sys); der
+ * Drehregler (270°) mit der Kurve des Parameters in der Mitte (wie am Monitor). Mit `lo` zwei Griffe auf einer Skala (Blutdruck: dia … sys); der
  * Finger greift den näheren Griff. `range` = zulässiger Bereich (z. B. Frequenz des Rhythmus), außerhalb heller.
  */
-function dial(k: NumKey, icon: DialIcon, enabled: () => boolean = () => true, lo?: NumKey, range?: () => [number, number] | null) {
+function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true, lo?: NumKey, range?: () => [number, number] | null) {
   const s = SPEC[k]!;
   const sl = lo ? SPEC[lo]! : s;
   const min = Math.min(s.min, sl.min), max = Math.max(s.max, sl.max);
   const svg = svgEl('svg', { viewBox: '0 0 200 200', class: 'dial', role: 'slider', 'aria-label': s.label, tabindex: 0, 'aria-valuemin': s.min, 'aria-valuemax': s.max });
-  const R = 84, A0 = 135, SW = 270;
+  // Streifen 30 breit (200er-Raster), Griff etwas breiter, damit er sich mit dem Finger leicht greifen lässt
+  const R = 83, TW = 30, A0 = 135, SW = 270;
   const pt = (deg: number, r = R) => [100 + r * Math.cos((deg * Math.PI) / 180), 100 + r * Math.sin((deg * Math.PI) / 180)];
   const arc = (a: number, b: number) => { const [x1, y1] = pt(a); const [x2, y2] = pt(b); return `M${x1} ${y1} A${R} ${R} 0 ${b - a > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
   const ang = (v: number) => A0 + SW * Math.max(0, Math.min(1, (v - min) / (max - min)));
-  const allowed = svgEl('path', { fill: 'none', stroke: '#d9dce0', 'stroke-width': 20 });
+  const allowed = svgEl('path', { fill: 'none', stroke: '#d9dce0', 'stroke-width': TW });
   svg.append(
-    svgEl('circle', { cx: 100, cy: 100, r: 97, fill: '#fafafa' }),
-    svgEl('path', { d: arc(A0, A0 + SW), fill: 'none', stroke: '#f0f1f3', 'stroke-width': 20 }),
+    svgEl('circle', { cx: 100, cy: 100, r: 100, fill: '#fafafa' }),
+    svgEl('path', { d: arc(A0, A0 + SW), fill: 'none', stroke: '#f0f1f3', 'stroke-width': TW }),
     allowed,
   );
-  const fill = svgEl('path', { fill: 'none', stroke: 'rgba(214,40,58,.2)', 'stroke-width': 20 });
-  const mark = svgEl('path', { fill: 'none', stroke: '#d6283a', 'stroke-width': 22 });
-  const mark2 = svgEl('path', { fill: 'none', stroke: '#8f1622', 'stroke-width': 22 });
+  const fill = svgEl('path', { fill: 'none', stroke: 'rgba(214,40,58,.2)', 'stroke-width': TW });
+  const mark = svgEl('path', { class: 'knob', fill: 'none', stroke: '#d6283a', 'stroke-width': TW + 2 });
+  const mark2 = svgEl('path', { class: 'knob', fill: 'none', stroke: '#8f1622', 'stroke-width': TW + 2 });
   const cur = svgEl('circle', { r: 5, fill: '#6b7178' }); // aktueller Gerätewert
   const cur2 = svgEl('circle', { r: 5, fill: '#6b7178' });
-  const ico = dialIcon(icon);
-  svg.append(fill, mark, cur, svgEl('circle', { cx: 100, cy: 100, r: 62, fill: '#fff', stroke: '#e3e6ea', 'stroke-width': 1.5 }), ico);
-  if (lo) svg.append(mark2, cur2);
-  const thumb = (el: SVGElement, a: number) => el.setAttribute('d', arc(Math.max(A0, a - 9), Math.min(A0 + SW, a + 9)));
+  const IR = R - TW / 2 - 4; // Monitorfeld in der Mitte
+  const clip = svgEl('clipPath', { id: `c_${k}` });
+  clip.appendChild(svgEl('circle', { cx: 100, cy: 100, r: IR }));
+  const img = svgEl('image', { x: 100 - IR, y: 100 - IR * 0.48, width: 2 * IR, height: IR * 0.96, preserveAspectRatio: 'none', 'clip-path': `url(#c_${k})` });
+  svg.append(fill, cur, clip, svgEl('circle', { cx: 100, cy: 100, r: IR, fill: '#141414' }), img);
+  if (lo) svg.append(cur2, mark2);
+  svg.append(mark);
+  const thumb = (el: SVGElement, a: number) => el.setAttribute('d', arc(Math.max(A0, a - THUMB_DEG), Math.min(A0 + SW, a + THUMB_DEG)));
   const dot = (el: SVGElement, key: NumKey) => {
     const [cx, cy] = pt(ang(draft.base[key] as number));
     el.setAttribute('cx', String(cx)); el.setAttribute('cy', String(cy));
@@ -440,16 +460,14 @@ function dial(k: NumKey, icon: DialIcon, enabled: () => boolean = () => true, lo
       svg.setAttribute('aria-valuetext', `${fmt(k, v)} ${s.unit}${lo ? ` / ${fmt(lo, val(lo) as number)} ${sl.unit}` : ''}`.trim());
     }
     svg.setAttribute('aria-disabled', String(!enabled()));
-    if (icon === 'heart') {
-      // Herz schlägt mit der eingestellten Frequenz – nur bei tastbarem Puls
-      const p = current();
-      const beat = hasRate(p) && perfused(p) && p.hr > 0;
-      ico.classList.toggle('beat', beat);
-      if (beat) ico.style.setProperty('--beat', `${(60 / p.hr).toFixed(3)}s`);
-    }
+    const url = wave();
+    if (img.getAttribute('href') !== url) img.setAttribute('href', url);
   });
   let drag: NumKey | null = null;
   let raw = 0;
+  /** Abstand Griff − Fingerposition beim Anfassen: wer den Griff greift, verschiebt ihn relativ, statt ihn
+   *  auf die (beim Finger meist etwas tiefer liegende) Berührungsstelle springen zu lassen */
+  let off = 0;
   const valueAt = (e: PointerEvent) => {
     const r = svg.getBoundingClientRect();
     const deg = (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI;
@@ -465,7 +483,11 @@ function dial(k: NumKey, icon: DialIcon, enabled: () => boolean = () => true, lo
     drag = !lo ? k : Math.abs(v - (val(k) as number)) <= Math.abs(v - (val(lo) as number)) ? k : lo;
     svg.setPointerCapture(e.pointerId);
     raw = v;
-    apply(drag, v);
+    const kv = val(drag) as number;
+    // Griff getroffen (Griffbreite + Fingertoleranz): Wert bleibt, bis der Finger sich bewegt
+    const grab = Math.abs(ang(v) - ang(kv)) <= GRAB_DEG;
+    off = grab ? kv - v : 0;
+    if (!grab) apply(drag, v);
   });
   svg.addEventListener('pointermove', (e) => {
     if (!drag) return;
@@ -474,7 +496,7 @@ function dial(k: NumKey, icon: DialIcon, enabled: () => boolean = () => true, lo
     // Verglichen wird mit der Fingerposition, nicht mit dem (z. B. vom Rhythmus begrenzten) Wert
     if (Math.abs(v - raw) > (max - min) / 2) v = raw > (min + max) / 2 ? max : min;
     raw = v;
-    apply(drag, v);
+    apply(drag, v + off);
   });
   // Tastatur (WCAG 2.1.1): Pfeile = ein Schritt, Bild auf/ab = zehn Schritte, Pos1/Ende = Bereichsgrenzen
   svg.addEventListener('keydown', (e) => {
@@ -569,21 +591,21 @@ function tile(cls: string, title: string, unit: string, vals: Node[], dialEl: No
   );
 }
 const hfTile = tile('hf', 'HF', '/min', [valueEl('hr', 'val', (v) => (hasRateNow() ? String(v) : '–')), nowEl(['hr'], (b) => (hasRate(b) ? String(b.hr) : '–'))],
-  dial('hr', 'heart', hasRateNow, undefined, () => hrRange(val('rhythm'))),
+  dial('hr', () => waveImage('ecg', current()), hasRateNow, undefined, () => hrRange(val('rhythm'))),
   [stepper('hr', 'HF', hasRateNow)], [pulseChip, sensorChip('EKG-Kabel', 'ecg4')], rhythmBtn);
 refreshers.push(() => hfTile.classList.toggle('off', !hasRateNow()));
 
 const bpTile = tile('bp', 'Blutdruck', 'mmHg', [valueEl('sys'), valueEl('dia', 'val sub'), nowEl(['sys', 'dia'], (b) => `${b.sys}/${b.dia}`)],
-  dial('sys', 'gauge', () => true, 'dia'),
+  dial('sys', () => waveImage('art', current()), () => true, 'dia'),
   [stepper('sys', 'sys'), stepper('dia', 'dia')], [sensorChip('Manschette', 'nibdCuff')]);
 const spTile = tile('sp', 'SpO₂', '%', [valueEl('spo2'), nowEl(['spo2'], (b) => String(b.spo2))],
-  dial('spo2', 'drop'),
+  dial('spo2', () => waveImage('pleth', current())),
   [stepper('spo2', 'SpO₂')], [sensorChip('SpO₂-Sensor', 'spo2')]);
 refreshers.push(() => { spTile.classList.toggle('off', !perfusedNow()); bpTile.classList.toggle('off', !perfusedNow()); });
 const obstrChip = btn('Obstruktion', 'chip', () => setDraft('co2Obstruction', !val('co2Obstruction')), 'Atemwegsobstruktion: Kapnogramm ohne Plateau');
 refreshers.push(() => setCls(obstrChip, `chip ${val('co2Obstruction') ? 'warn' : ''}${pending('co2Obstruction') ? ' pend' : ''}`));
 const co2Tile = tile('co2', 'etCO₂ · AF', 'mmHg · /min', [valueEl('etco2'), valueEl('rr', 'val sub'), nowEl(['etco2', 'rr'], (b) => `${b.etco2} · ${b.rr}`)],
-  dial('etco2', 'lungs'),
+  dial('etco2', () => waveImage('co2', current())),
   [stepper('etco2', 'etCO₂'), stepper('rr', 'AF')], [sensorChip('CO₂-Sensor', 'co2'), obstrChip]);
 
 function miniTile(k: NumKey, title: string, cond?: () => boolean) {
@@ -696,7 +718,7 @@ const setRTab = (t: string) => {
   rBody.scrollTop = 0;
   refresh();
 };
-for (const [id, label, short] of [['run', 'Ablauf', 'Ablauf'], ['mon', 'Monitor', 'Monitor'], ['ev', 'Verlauf', 'Verlauf'], ['sen', 'Sensoren', 'Sensor'], ['dev', 'Gerät', 'Gerät'], ['pr', 'Drucke', 'Drucke']] as const) {
+for (const [id, label, short] of [['mon', 'Monitor', 'Monitor'], ['ev', 'Verlauf', 'Verlauf'], ['sen', 'Sensoren', 'Sensor'], ['dev', 'Gerät', 'Gerät'], ['pr', 'Drucke', 'Drucke']] as const) {
   rBtns[id] = btn(label === short ? label : h('span', { class: 'long' }, label), '', () => setRTab(id));
   if (label !== short) rBtns[id].appendChild(h('span', { class: 'short' }, short));
   rBtns[id].setAttribute('role', 'tab');
@@ -704,7 +726,6 @@ for (const [id, label, short] of [['run', 'Ablauf', 'Ablauf'], ['mon', 'Monitor'
 }
 const docBadge = h('span', { class: 'badge' });
 rBtns.pr.appendChild(docBadge);
-rBtns.run.classList.add('runTab');
 
 // ───────────────────────── Szenariotraining ─────────────────────────
 const scen = initScenarios({
@@ -714,16 +735,17 @@ const scen = initScenarios({
   startClock: () => { clock.reset(); clock.start(tNow()); },
   saveSession: () => saveSession(),
   setActive: (n) => { active = n; selected = null; },
-  setRTab: (t) => setRTab(t),
+  showRun: () => { quick.scrollTop = 0; if (document.body.dataset.layout === 'phone') showView('left'); },
   download: (b, n) => download(b, n),
   exportProtocol: () => exportProtocol(),
 });
-rPages.run = scen.page;
+runBox.appendChild(scen.page);
 refreshers.push(() => {
-  scen.showIf(rBtns.run);
-  document.body.classList.toggle('running', scen.active());
-  setText(navLbl.right, scen.active() ? 'Ablauf · Gerät' : 'Gerät');
-  if (!scen.active() && rTab === 'run') setRTab('mon');
+  const on = scen.active();
+  document.body.classList.toggle('running', on);
+  quickHead.hidden = quickBtns.hidden = on;
+  runBox.hidden = !on;
+  setText(navLbl.left, on ? 'Ablauf' : 'Zustände');
 });
 
 /** Liste mit stabilen Schlüsseln aktualisieren, ohne die Scrollposition zu verlieren */
@@ -937,15 +959,21 @@ sw(gMod, 'Druckerpapier eingelegt', (s) => s.paper, (v) => ({ t: 'paper', v }), 
 const batt = (label: string, k: 'mon' | 'pbox' | 'defi') => {
   const inp = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': label }) as HTMLInputElement;
   const out = h('output');
-  let tmr = 0;
+  let tmr = 0, touched = 0;
+  // iOS fokussiert Schieberegler beim Berühren nicht: Gerätewert erst übernehmen, wenn der Finger weg ist
+  // und das Gerät den neuen Stand gemeldet haben kann, sonst springt der Regler beim Ziehen zurück
+  let held = false;
+  inp.addEventListener('pointerdown', () => { held = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) inp.addEventListener(ev, () => { held = false; touched = performance.now(); });
   inp.addEventListener('input', () => {
+    touched = performance.now();
     setText(out, `${inp.value} %`);
     if (online()) send({ t: 'battery', k, v: Number(inp.value) });
     clearTimeout(tmr);
     tmr = window.setTimeout(() => { store.instr(tNow(), `Instruktor: ${label} ${inp.value} %`); saveSession(); refresh(); }, 800);
   });
   gMod.appendChild(h('div', { class: 'rows' }, h('div', { class: 'row' }, h('span', {}, label), inp, out)));
-  refreshers.push(() => { inp.disabled = !online(); if (!snap || document.activeElement === inp) return; const v = String(snap.modules.batt[k]); if (inp.value !== v) inp.value = v; setText(out, `${v} %`); });
+  refreshers.push(() => { inp.disabled = !online(); if (!snap || held || document.activeElement === inp || performance.now() - touched < 1500) return; const v = String(snap.modules.batt[k]); if (inp.value !== v) inp.value = v; setText(out, `${v} %`); });
 };
 batt('Akku Monitor', 'mon');
 batt('Akku Patientenbox', 'pbox');
@@ -1061,7 +1089,8 @@ const scenNo = h('span', { class: 'no' });
 const scenBig = h('b', {}, scenIcon, scenName, scenNo);
 const scenBtn = h('button', { class: 'scenBtn btn', type: 'button', id: 'scenBtn' }, scenSmall, scenBig) as HTMLButtonElement;
 scenBtn.addEventListener('click', () => {
-  if (scen.active()) { setRTab('run'); if (document.body.dataset.layout === 'phone') showView('right'); }
+  if (scen.active()) { quick.scrollTop = 0; if (document.body.dataset.layout === 'phone') showView('left'); }
+  else if (scen.stage() === 'prep') scen.openPrep();
   else scen.openLibrary();
 });
 /** Gerät: Verbindung, Ein/Aus, Betriebsart und oberster Alarm */
@@ -1115,9 +1144,10 @@ refreshers.push(() => {
   const d = snap?.display;
   const ok0 = online();
   const sp = scen.pill();
-  setText(scenSmall, sp ? `Szenario · Phase ${scen.run ? `${scen.run.index + 1}/${scen.run.sc.phases.length}` : ''}` : 'Szenariotraining');
-  setText(scenIcon, sp ? (scen.run?.ended ? '✓' : '●') : '▶');
-  setText(scenName, sp ? (scen.run?.ended ? 'beendet · Auswertung' : scen.run?.phase.name ?? sp) : 'Szenarien');
+  const stg = scen.stage();
+  setText(scenSmall, stg === 'prep' ? 'Szenario · Briefing' : sp ? `Szenario · Phase ${scen.run ? `${scen.run.index + 1}/${scen.run.sc.phases.length}` : ''}` : 'Szenariotraining');
+  setText(scenIcon, stg === 'prep' ? '◔' : sp ? (scen.run?.ended ? '✓' : '●') : '▶');
+  setText(scenName, stg === 'prep' ? scen.prepared()?.name ?? '' : sp ? (scen.run?.ended ? 'beendet · Auswertung' : scen.run?.phase.name ?? sp) : 'Szenarien');
   setText(scenNo, sp && scen.run && !scen.run.ended ? `${scen.run.index + 1}/${scen.run.sc.phases.length}` : '');
   scenBtn.classList.toggle('run', !!sp);
   scenBtn.title = sp ? `${sp} – Ablauf anzeigen` : 'Szenariotraining: Szenarien wählen, starten, bearbeiten';

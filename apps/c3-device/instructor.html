@@ -34,11 +34,12 @@
     select, input, textarea { font-size: 16px; font-family: inherit; }
     [hidden] { display: none !important; }
     /* Schieberegler mit großem Griff für Finger */
-    input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; height: 34px; margin: 0; width: 100%; }
-    input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: #c9cdd2; }
-    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; background: #fff; border: 3px solid var(--red); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-    input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: #c9cdd2; }
-    input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid var(--red); }
+    /* Schieberegler: dicke Spur, großer Knopf (Ø 36 px) zum leichten Greifen; Knopf mittig auf der Spur: margin-top = (10 − 36) / 2 */
+    input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; height: 44px; margin: 0; width: 100%; }
+    input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: #c9cdd2; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 36px; height: 36px; margin-top: -13px; border-radius: 50%; background: #fff; border: 4px solid var(--red); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+    input[type=range]::-moz-range-track { height: 10px; border-radius: 5px; background: #c9cdd2; }
+    input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 4px solid var(--red); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
     input[type=range]:disabled { opacity: .4; }
     #bottom input[type=range]::-webkit-slider-runnable-track { background: rgba(255,255,255,.3); }
     #bottom input[type=range]::-webkit-slider-thumb { border-color: #fff; background: var(--bar2); }
@@ -86,6 +87,26 @@
     .card img { display: block; width: 100%; height: 34px; border-radius: 3px; background: #111; object-fit: cover; }
     .card .vit { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; margin-top: 5px; color: var(--muted); }
     .card .vit b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+    #left [hidden], #quick [hidden] { display: none !important; }
+    /* Ablauf eines laufenden Szenarios in der Spalte der Schnellwahl */
+    .runBox { padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+    .runHlw { display: flex; align-items: center; justify-content: center; min-height: 40px; border: 0; border-radius: 8px; background: #2a2e33; color: #fff; font: inherit; }
+    .runHlw > span { display: flex; align-items: baseline; gap: 8px; }
+    .runHlw b { font-size: 17px; }
+    .runHlw small { color: #c3c8cd; font-size: 12px; }
+    .runHlw.hot { background: var(--red); }
+    .runHlw.hot small { color: #fff; }
+    .runBox .runHead { flex-wrap: nowrap; }
+    .runBox .runHead > b { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+    .runBox .runHead .infoChip { flex: none; }
+    .infoBtns { display: grid; gap: 8px; }
+    .infoBtns .mbtn { text-align: left; min-height: 58px; }
+    .infoBtns .mbtn b { display: block; font-size: 16px; }
+    .infoBtns .mbtn small { display: block; color: var(--muted); font-weight: 400; }
+    .prepSub { margin: -4px 0 0; color: var(--muted); font-size: 13px; }
+    .card.phase.active { background: #e3f1e8; border-color: var(--green); }
+    .card.phase.active h3 small { color: #1f6b38; font-weight: 700; }
+    .card.phase.seen { opacity: .72; }
     .card .del { position: absolute; top: -6px; right: -6px; border: 0; background: var(--red); color: #fff; border-radius: 50%; width: 30px; height: 30px; display: none; }
     #left.editing .card.user .del { display: block; }
     .addCard { margin: 4px 8px 14px; width: calc(100% - 16px); border: 2px dashed #b9bec4; background: transparent; border-radius: 6px; padding: 12px; color: var(--muted); }
@@ -109,8 +130,8 @@
     .tile .val { font-size: 28px; font-weight: 700; color: var(--red); font-variant-numeric: tabular-nums; line-height: 1.02; border-radius: 4px; padding: 0 3px; }
     .tile .val.sub { font-size: 20px; color: #8d949b; }
     .tile .val.pend { background: var(--amber2); box-shadow: inset 0 0 0 2px var(--amber); }
-    .tile .now { font-size: 12px; color: var(--muted); }
-    .tile .now:empty { display: none; }
+    /* Zeile „Gerät: …“ / „jetzt …“ hat immer ihren Platz: sonst rutscht der Regler beim Anfassen (Entwurf entsteht) nach unten */
+    .tile .now { font-size: 12px; color: var(--muted); min-height: 15px; line-height: 15px; }
     .tile.off .val, .tile.off .dialBox { opacity: .4; }
     /* große Kachel: Regler, daneben dicht das +/−-Paar (senkrecht: + oben, − unten), Schalter darunter */
     .tile .ctl { display: flex; align-items: center; justify-content: center; gap: 10px; flex: 1; min-height: 0; }
@@ -132,10 +153,6 @@
     .dial.disabled { opacity: .35; }
     .dial:focus { outline: none; }
     .dial:focus-visible { outline: 3px solid #1f6feb; outline-offset: 2px; border-radius: 50%; }
-    .dialIcon { pointer-events: none; }
-    .dialIcon.beat .anim { transform-box: fill-box; transform-origin: center; animation: dialBeat var(--beat, 1s) ease-out infinite; }
-    @keyframes dialBeat { 0% { transform: scale(1); } 12% { transform: scale(1.09); } 30% { transform: scale(.98); } 45%, 100% { transform: scale(1); } }
-    @media (prefers-reduced-motion: reduce) { .dialIcon.beat .anim { animation: none; } }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chips.wrap { margin: 6px 0; }
     .chip { border: 0; border-radius: 16px; padding: 7px 11px; background: var(--tile2); font-size: 13px; font-weight: 500; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -374,6 +391,57 @@
     .flow { margin: 0; padding-left: 24px; display: grid; gap: 6px; }
     .flow li b { display: block; }
     .flow li small { display: block; color: var(--muted); font-size: 13px; }
+    /* Szenario in vier Schritten: Briefing · Einsatzmeldung · Szenario · Auswertung */
+    .scSteps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; counter-reset: none; }
+    .scSteps li > span, .scSteps li > button { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 6px 2px; border: 0; border-radius: 8px; background: var(--tile); color: var(--muted); font: inherit; font-size: 12px; line-height: 1.2; text-align: center; min-height: 54px; }
+    .scSteps li > button { cursor: pointer; }
+    .scSteps li b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #d5d9dd; color: #4b5259; font-size: 13px; }
+    .scSteps li.on > * { background: #e3f1e8; color: #1f6b38; font-weight: 700; }
+    .scSteps li.on b { background: var(--green); color: #fff; }
+    .scSteps li.done b { background: #b9dcc4; color: #1f6b38; }
+    .scSteps.mini { display: flex; gap: 4px; }
+    .scSteps.mini li { flex: 1 1 0; min-width: 0; }
+    .scSteps.mini li > span { flex-direction: row; min-height: 0; padding: 3px 5px; gap: 4px; font-size: 11px; justify-content: flex-start; }
+    .scSteps.mini li > span > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .scSteps.mini li b { width: 18px; height: 18px; font-size: 11px; flex: none; }
+    .runHead small { color: var(--muted); font-size: 13px; }
+    .runEmpty { background: var(--tile2); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .runEmpty b { font-size: 17px; }
+    .runEmpty p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+    .prepCard { background: var(--tile2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .prepCard .sectionTitle { margin: 0; }
+    .brief { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; }
+    .brief .role { background: #eef4fb; border-left: 4px solid var(--blue); border-radius: 6px; padding: 8px 10px; }
+    .brief .role small { display: block; font-weight: 700; color: var(--blue); text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+    .brief .role p { margin: 2px 0 0; }
+    .brief section b { display: block; margin-bottom: 2px; }
+    .brief ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+    .instrInfo { background: var(--tile2); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+    .instrInfo summary { font-weight: 600; cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+    .instrInfo p { margin: 6px 0; line-height: 1.45; }
+    .startBtn:disabled { opacity: .5; }
+    /* Alarmkarte der Einsatzmeldung */
+    .alarm { border-radius: 10px; overflow: hidden; border: 2px solid #c4202f; background: #fff; }
+    .alarm .alarmTop { display: flex; justify-content: space-between; align-items: center; background: #c4202f; color: #fff; padding: 6px 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
+    .alarm .alarmTop time { text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+    .alarm .kw { font-size: 21px; font-weight: 800; padding: 10px 12px 4px; color: #1d2125; line-height: 1.2; }
+    .alarm dl { margin: 0; padding: 4px 12px 12px; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 15px; line-height: 1.4; }
+    .alarm dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding-top: 3px; }
+    .alarm dd { margin: 0; }
+    /* Teilnehmeransicht: Vollbild, groß und gut lesbar aus Abstand */
+    .present { position: fixed; inset: 0; z-index: 60; background: #f6f7f8; overflow: auto; padding: max(24px, env(safe-area-inset-top)) clamp(18px, 5vw, 64px) calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; }
+    .present[hidden] { display: none; }
+    .present h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); }
+    .present .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .present .brief.big { font-size: clamp(17px, 2.2vw, 22px); gap: 16px; max-width: 980px; }
+    .present .brief.big .role small { font-size: 13px; }
+    .present .alarm.big { max-width: 980px; width: 100%; margin: auto 0; }
+    .present .alarm.big .alarmTop { font-size: clamp(16px, 2vw, 20px); padding: 10px 18px; }
+    .present .alarm.big .kw { font-size: clamp(30px, 4.5vw, 46px); padding: 18px 18px 8px; }
+    .present .alarm.big dl { font-size: clamp(19px, 2.5vw, 26px); padding: 8px 18px 20px; gap: 12px 20px; }
+    .present .alarm.big dt { font-size: clamp(13px, 1.5vw, 16px); padding-top: 6px; }
+    .present .presActs { display: flex; gap: 10px; justify-content: flex-end; margin-top: auto; flex-wrap: wrap; }
+    .present .presActs .mbtn { min-height: 52px; font-size: 18px; padding: 0 22px; }
     .issues { display: grid; gap: 4px; font-size: 14px; }
     .issues > div { border-radius: 6px; padding: 6px 10px; }
     .issues .error { background: #fbe3e5; color: #a3121f; }
@@ -434,8 +502,10 @@
     body[data-layout=wide] #right { border-left: 1px solid var(--line); }
     @media (min-width: 1300px) { body[data-layout=wide] { grid-template-columns: 250px minmax(0, 1fr) 380px; --dial: 150px; } }
     /* laufendes Szenario: Ablauf braucht Breite – Zustände schmaler */
-    body.running[data-layout=wide] { grid-template-columns: 204px minmax(0, 1fr) 380px; }
-    @media (min-width: 1300px) { body.running[data-layout=wide] { grid-template-columns: 230px minmax(0, 1fr) 440px; } }
+    /* Szenario läuft: links breit für den Ablauf (oben) und die Phasen (unten), rechts schmaler */
+    body.running[data-layout=wide] { grid-template-columns: 330px minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 64fr) minmax(0, 36fr) var(--botH); }
+    @media (min-width: 1300px) { body.running[data-layout=wide] { grid-template-columns: 380px minmax(0, 1fr) 360px; } }
+    body.running #quick { overflow: auto; -webkit-overflow-scrolling: touch; min-height: 0; }
 
     /* ══ iPad hoch: Vitalwerte oben, Schnellwahl, Gerät unten; Zustände als Seitenleiste ══ */
     body[data-layout=tall] {
@@ -445,7 +515,8 @@
     }
     body[data-layout=tall] #main { padding-bottom: 8px; --tileMin: 210px; }
     /* laufendes Szenario: Ablauf unten braucht mehr Höhe (Phase und nächster Schritt zugleich sichtbar) */
-    body.running[data-layout=tall] { grid-template-rows: minmax(0, 58fr) auto minmax(0, 42fr) var(--botH); }
+    body.running[data-layout=tall] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 58fr) minmax(0, 42fr) var(--botH); grid-template-areas: "main main" "quick right" "bottom bottom"; }
+    body.running[data-layout=tall] #quick { border-right: 1px solid var(--line); }
     body.running[data-layout=tall] #main { --tileMin: 196px; }
     body[data-layout=tall] #bottom .scenBtn, body[data-layout=tall] #bottom .alarmBox { flex-basis: 150px; }
     body[data-layout=tall] #bottom .trans small, body[data-layout=tall] #markerBtn span, body[data-layout=tall] #discard span { display: none; }
@@ -471,6 +542,7 @@
       grid-template-areas: "nav" "content" "bottom"; padding-left: 0; padding-right: 0;
     }
     body[data-layout=phone][data-view=left] { grid-template-rows: 48px auto minmax(0, 1fr) auto; grid-template-areas: "nav" "quick" "content" "bottom"; }
+    body.running[data-layout=phone][data-view=left] { grid-template-rows: 48px minmax(0, 3fr) minmax(0, 2fr) auto; }
     body[data-layout=phone] #nav { grid-area: nav; display: flex; gap: 4px; padding: 5px max(8px, env(safe-area-inset-right)) 5px max(8px, env(safe-area-inset-left)); background: var(--bar2); }
     body[data-layout=phone] #nav button { flex: 1; border: 0; border-radius: 7px; background: transparent; color: #c9ced4; font-size: 15px; font-weight: 500; position: relative; }
     body[data-layout=phone] #nav button.on { background: #fff; color: var(--ink); font-weight: 600; }

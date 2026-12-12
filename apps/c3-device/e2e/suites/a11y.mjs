@@ -1,0 +1,36 @@
+export default async ({ page, sleep }) => {
+  let fails = 0;
+  const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
+  const ins = await page('/instructor.html', { w: 1180, h: 820 });
+  await sleep(1500);
+  const key = async (k, code = k) => { await ins.s('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, ...(k === 'Enter' ? { text: '\r' } : {}), windowsVirtualKeyCode: { ArrowUp: 38, ArrowDown: 40, PageUp: 33, End: 35, Escape: 27, Enter: 13, ' ': 32 }[k] ?? 0 }); await ins.s('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code }); await sleep(120); };
+  // Regler: Wert und Tastatur
+  await ins.eval(`document.querySelector('.tile.sp .dial').focus()`);
+  const a = await ins.eval(`const d = document.querySelector('.tile.sp .dial'); return [d.getAttribute('aria-valuenow'), d.getAttribute('aria-valuetext'), d.getAttribute('tabindex')]`);
+  ok(a[0] === '97' && a[1] === '97 %' && a[2] === '0', `SpO₂-Regler: ${JSON.stringify(a)}`);
+  await key('ArrowUp'); await key('ArrowUp');
+  ok(await ins.eval(`return document.querySelector('.tile.sp .val').textContent`) === '99', 'Pfeil hoch ×2 → 99');
+  await key('PageDown');
+  ok(await ins.eval(`return document.querySelector('.tile.sp .dial').getAttribute('aria-valuenow')`) === '89', 'Bild ab → 89');
+  await key('End');
+  ok(await ins.eval(`return document.querySelector('.tile.sp .val').textContent`) === '100', 'Ende → 100');
+  const bp = await ins.eval(`return document.querySelector('.tile.bp .dial').getAttribute('aria-valuetext')`);
+  ok(bp === '128 mmHg / 82 mmHg', `Blutdruck: ${bp}`);
+  // Dialog: Escape schließt, Fokus zurück
+  await ins.eval(`document.querySelector('#markerBtn').focus()`);
+  await key('Enter'); await sleep(200);
+  ok(!(await ins.eval(`return document.querySelector('#modal').hidden`)), 'Marker-Dialog per Enter');
+  ok(await ins.eval(`return document.querySelector('#modal').contains(document.activeElement)`), 'Fokus im Dialog');
+  ok(await ins.eval(`return document.querySelector('#modal .box').getAttribute('aria-labelledby') === 'modalTitle'`), 'Dialog benannt');
+  await key('Escape');
+  ok(await ins.eval(`return document.querySelector('#modal').hidden`), 'Escape schließt');
+  ok(await ins.eval(`return document.activeElement?.id`) === 'markerBtn', 'Fokus zurück auf Marker');
+  // Karte per Tastatur
+  await ins.eval(`[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Hypoxie')).focus()`);
+  await key('Enter'); await sleep(300);
+  ok(await ins.eval(`return document.querySelector('.tile.sp .val').textContent`) === '82', 'Karte „Hypoxie“ per Enter geladen');
+  // Reiter
+  const tabs = await ins.eval(`return [...document.querySelectorAll('.rtabs > button')].map(b => b.getAttribute('role') + ':' + b.getAttribute('aria-selected'))`);
+  ok(tabs.every((t) => t.startsWith('tab:')) && tabs.filter((t) => t.endsWith('true')).length === 1, `Reiter: ${tabs.join(' ')}`);
+  console.log(`A11y-E2E: fails ${fails}`);
+};

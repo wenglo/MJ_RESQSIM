@@ -284,3 +284,31 @@ describe('Protokoll mit Szenario-Auswertung', () => {
     expect(texts.some((t) => t.includes('[ ]'))).toBe(true);
   });
 });
+
+describe('Einsatzmeldung und Briefing', () => {
+  it('jedes mitgelieferte Szenario hat eine vollständige Alarmkarte', () => {
+    for (const sc of BUILTIN) {
+      expect(sc.dispatch, sc.id).toBeDefined();
+      for (const k of ['keyword', 'location', 'patient', 'units'] as const) expect(sc.dispatch![k].trim().length, `${sc.id}.${k}`).toBeGreaterThan(2);
+      expect(sc.briefing.length, sc.id).toBeGreaterThan(20);
+    }
+  });
+  it('Alarmkarte und Teilnehmer-Briefing überstehen Speichern und Import', () => {
+    const sc = { ...copyScenario(BUILTIN[0], 'Eigenes'), team: 'Sie sind ein NEF-Team.' };
+    const back = loadScenarios(saveScenarios([sc]))[0];
+    expect(back.dispatch).toEqual(BUILTIN[0].dispatch);
+    expect(back.team).toBe('Sie sind ein NEF-Team.');
+    expect(importScenarios(exportScenarios([sc]))[0].dispatch?.keyword).toBe(BUILTIN[0].dispatch!.keyword);
+  });
+  it('fremde Daten: Felder begrenzt, Unsinn verworfen, ältere Szenarien ohne Alarmkarte gültig', () => {
+    const base = { phases: [{ id: 'p1', name: 'A', p: {}, checks: [], next: [] }] };
+    const a = sanitizeScenario({ ...base, dispatch: { keyword: 'x'.repeat(500), location: 7, patient: null, units: ['RTW'] }, team: 42 })!;
+    expect(a.dispatch!.keyword.length).toBe(120);
+    expect(a.dispatch!.location).toBe('');
+    expect(a.dispatch!.units).toBe('');
+    expect(a.team).toBeUndefined();
+    expect(sanitizeScenario({ ...base, dispatch: 'Alarm' })!.dispatch).toBeUndefined();
+    expect(sanitizeScenario({ ...base, dispatch: { keyword: '', location: '', patient: '', units: '' } })!.dispatch).toBeUndefined();
+    expect(sanitizeScenario(base)!.dispatch).toBeUndefined();
+  });
+});

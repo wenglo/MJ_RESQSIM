@@ -4,10 +4,10 @@
  */
 import { DEFAULT_PATIENT, normalizePatient, RHYTHMS, rhythmDef, type PatientState as P, type RhythmId, type Sensors } from '@resqsim/sim-core';
 import type { Command, Snapshot } from './control';
-import { btn, h, setCls, setText, show } from './dom';
+import { btn, h, setCls, setText } from './dom';
 import { diffState, Draft, EventStore, fmt, full, mmss, NumKey, Preset, SPEC } from './instructorModel';
 import {
-  AUTO_LABEL, BUILTIN, checkScenario, copyScenario, emptyPhase, emptyScenario, EVENT_KINDS, exportScenarios, importScenarios, loadScenarios, newId,
+  AUTO_LABEL, BRIEFING_RULES, BUILTIN, checkScenario, DEFAULT_TEAM, copyScenario, emptyPhase, emptyScenario, EVENT_KINDS, exportScenarios, importScenarios, loadScenarios, newId,
   obsFrom, phaseShockOutcome, sanitizeScenario, saveScenarios, SCENARIO_KEY, ScenarioRun, TRIGGER_LABEL, triggerProgress, triggerText,
   type Auto, type Check, type Issue, type Obs, type Phase, type RunState, type Scenario, type Trigger, type TriggerKind,
 } from './scenarioModel';
@@ -32,12 +32,16 @@ export interface ScenarioCtx {
   startClock(): void;
   saveSession(): void;
   setActive(name: string): void;
-  setRTab(t: string): void;
+  /** Ablauf zeigen (links; am Handy: Ansicht wechseln) */
+  showRun(): void;
   download(b: Blob, name: string): void;
   exportProtocol(): void;
 }
 
 const RUN_KEY = 'resqsim.instructor.run';
+/** ausgewähltes, noch nicht gestartetes Szenario (Briefing, Einsatzmeldung) */
+const PREP_KEY = 'resqsim.instructor.prep';
+const STEPS = ['Briefing', 'Einsatzmeldung', 'Szenario', 'Auswertung'];
 const SENSORS_OFF: Partial<Sensors> = { ecg4: false, ecg6: false, spo2: false, co2: false, nibdCuff: false, padsContact: false, temp1: false, temp2: false, cprSensor: false, electrodesOff: [], electrodesPoor: [] };
 const fileName = (s: string) => s.normalize('NFKD').replace(/[^\w-]+/g, '_').replace(/_+/g, '_').slice(0, 40) || 'szenario';
 /** kurze Zusammenfassung eines Zustands: „VF · etCO₂ 14“, „SR 94 · RR 152/94 · SpO₂ 95 %“ */
@@ -75,6 +79,19 @@ export function initScenarios(ctx: ScenarioCtx) {
       if (!sc.phases.some((p) => p.id === run!.st.phase)) run = null;
     }
   } catch { run = null; }
+  /** Vorbereitung: Szenario gewählt, Teilnehmer werden gebrieft; das Gerät bleibt bis zum Start unverändert */
+  let prep: { sc: Scenario; sensorsOff: boolean; step: 0 | 1 } | null = null;
+  const persistPrep = () => {
+    try {
+      if (prep) localStorage.setItem(PREP_KEY, JSON.stringify(prep));
+      else localStorage.removeItem(PREP_KEY);
+    } catch { /* Speicher voll */ }
+  };
+  try {
+    const o = JSON.parse(localStorage.getItem(PREP_KEY) ?? 'null') as { sc?: unknown; sensorsOff?: unknown; step?: unknown } | null;
+    const sc = o ? sanitizeScenario(o.sc) : null;
+    if (sc) prep = { sc, sensorsOff: o!.sensorsOff !== false, step: o!.step === 1 ? 1 : 0 };
+  } catch { prep = null; }
 
   // ───────── Ablauf ─────────
   function applyPhase(ph: Phase, first = false) {
@@ -119,6 +136,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     if (sensorsOff) ctx.send({ t: 'sensors', p: SENSORS_OFF });
     const at = ctx.tNow();
     run = new ScenarioRun(JSON.parse(JSON.stringify(sc)) as Scenario, at);
+    prep = null;
+    persistPrep();
     ctx.store.instr(at, `Szenario gestartet: ${sc.name}${sensorsOff ? ' (Sensoren abgenommen)' : ''}`);
     ctx.store.instr(at + 1, `Szenario: Phase 1 – ${run.phase.name}`);
     applyPhase(run.phase, true);
@@ -126,9 +145,33 @@ export function initScenarios(ctx: ScenarioCtx) {
     persistRun();
     ctx.saveSession();
     rebuildKey = '';
-    ctx.setRTab('run');
+    ctx.closeModal();
+    ctx.showRun();
     ctx.refresh();
     return true;
+  }
+  /** Sprung des Instruktors in eine Phase (Zeitstrahl, Phasenkarten links) – mit Rückfrage */
+  function jumpTo(id: string) {
+    if (!run || run.ended || id === run.st.phase) return;
+    const i = run.sc.phases.findIndex((p) => p.id === id);
+    const p = run.sc.phases[i];
+    if (!p) return;
+    ctx.confirmDo(`Zu Phase ${i + 1} springen?`, `„${p.name}“: ${stateLine(normalizePatient(full(p.p)))}. Der Zustand wird an das Gerät gesendet.`, 'Springen', () => advance(p.id, 'Sprung (Instruktor)'));
+  }
+  /** Szenario auswählen: Ablauf zeigt Briefing und Einsatzmeldung, gestartet wird dort */
+  function prepare(sc: Scenario) {
+    const go = () => {
+      if (run && !run.ended) releaseShockOutcome();
+      run = null;
+      persistRun();
+      prep = { sc: JSON.parse(JSON.stringify(sc)) as Scenario, sensorsOff: sc.sensorsOff, step: 0 };
+      persistPrep();
+      rebuildKey = '';
+      ctx.refresh();
+      openPrep();
+    };
+    if (run && !run.ended) ctx.confirmDo('Laufendes Szenario beenden?', `„${run.sc.name}“ läuft noch. Wenn Sie „${sc.name}“ auswählen, endet es; der Patientenzustand am Gerät bleibt, bis Sie das neue Szenario starten.`, 'Beenden und auswählen', () => setTimeout(go, 0));
+    else go();
   }
   /** höchste Ereignisnummer des Geräts: sinkt sie, wurde der Simulator neu gestartet (Seite neu geladen) */
   let lastSeq = -1;
@@ -158,8 +201,61 @@ export function initScenarios(ctx: ScenarioCtx) {
   let live: Live | null = null;
   const phaseName = (id: string) => (id === 'end' ? 'Ende' : run?.sc.phases.find((p) => p.id === id)?.name ?? '?');
 
-  function showBriefing(sc: Scenario) {
-    ctx.openModal('Einsatzmeldung', [h('p', { class: 'briefing' }, sc.briefing || '–')], [['Schließen', 'primary', () => {}]], 'wideBox');
+  // ───────── Teilnehmeransicht (Vollbild: iPad den Teilnehmern zeigen) ─────────
+  const pres = h('div', { class: 'present', hidden: '', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'presTitle' });
+  document.body.appendChild(pres);
+  const closePresent = () => { pres.hidden = true; pres.innerHTML = ''; };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pres.hidden) { e.stopPropagation(); closePresent(); } }, true);
+  const clockTime = () => new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+  /** Alarmkarte der Einsatzmeldung */
+  function dispatchCard(sc: Scenario, big = false) {
+    const d = sc.dispatch;
+    const row = (k: string, v: string | undefined) => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
+    return h('div', { class: `alarm${big ? ' big' : ''}` },
+      h('div', { class: 'alarmTop' }, h('span', {}, 'Einsatz'), h('time', {}, `Alarm ${clockTime()}`)),
+      h('div', { class: 'kw' }, d?.keyword || 'Einsatzmeldung'),
+      h('dl', {}, ...row('Einsatzort', d?.location), ...row('Patient', d?.patient), ...row('Meldebild', sc.briefing || '–'), ...row('Alarmiert', d?.units)));
+  }
+  function briefingBody(sc: Scenario, big = false) {
+    return h('div', { class: `brief${big ? ' big' : ''}` },
+      h('div', { class: 'role' }, h('small', {}, 'Ihre Rolle'), h('p', {}, sc.team || DEFAULT_TEAM)),
+      ...BRIEFING_RULES.map((r) => h('section', {}, h('b', {}, r.title), h('ul', {}, ...r.items.map((i) => h('li', {}, i))))));
+  }
+  function present(sc: Scenario, kind: 'briefing' | 'dispatch') {
+    pres.innerHTML = '';
+    const close = btn('Schließen', 'mbtn', closePresent);
+    const acts = h('div', { class: 'presActs' }, close);
+    if (kind === 'briefing') {
+      pres.append(h('h1', { id: 'presTitle' }, 'Briefing'), briefingBody(sc, true));
+      acts.appendChild(btn('Weiter: Einsatzmeldung', 'mbtn primary', () => { if (prep && prep.sc.id === sc.id && prep.step !== 1) { prep.step = 1; persistPrep(); openPrep(); } present(sc, 'dispatch'); }));
+    } else {
+      pres.append(h('h1', { id: 'presTitle', class: 'sr' }, 'Einsatzmeldung'), dispatchCard(sc, true));
+    }
+    pres.appendChild(acts);
+    pres.hidden = false;
+    // Fokus auf die Hauptaktion, ohne ans Ende zu scrollen: die Teilnehmer lesen von oben
+    (acts.lastElementChild as HTMLElement).focus({ preventScroll: true });
+    pres.scrollTop = 0;
+  }
+  /** Schrittleiste: Briefing · Einsatzmeldung · Szenario · Auswertung; in der Vorbereitung sind 1 und 2 wählbar */
+  function stepper(cur: number, pick?: (i: 0 | 1) => void, mini = false) {
+    return h('ol', { class: `scSteps${mini ? ' mini' : ''}` }, ...STEPS.map((t, i) => {
+      const inner = [h('b', {}, i < cur ? '✓' : String(i + 1)), h('span', {}, t)];
+      const el = pick && i <= 1 ? btn(h('span', {}, ...inner), '', () => pick(i as 0 | 1), `Schritt ${i + 1}: ${t}`) : h('span', {}, ...inner);
+      return h('li', { class: i < cur ? 'done' : i === cur ? 'on' : '' }, el);
+    }));
+  }
+  function instructorInfo(sc: Scenario, open = false) {
+    const issues = checkScenario(sc);
+    const d = h('details', { class: 'instrInfo' }, h('summary', {}, 'Für den Instruktor: Hintergrund, Lernziele, Ablauf'),
+      sc.info ? h('p', {}, sc.info) : '',
+      sc.goals.length ? h('div', { class: 'sectionTitle' }, 'Lernziele') : '', sc.goals.length ? h('ul', { class: 'goals' }, ...sc.goals.map((g) => h('li', {}, g))) : '',
+      h('div', { class: 'sectionTitle' }, 'Ablauf'),
+      h('ol', { class: 'flow' }, ...sc.phases.map((p) => h('li', {}, h('b', {}, p.name), h('small', {}, stateLine(normalizePatient(full(p.p)))),
+        h('small', {}, p.next.length ? `weiter: ${p.next.map((t) => `${triggerText(t)} → ${t.to === 'end' ? 'Ende' : sc.phases.find((x) => x.id === t.to)?.name ?? '?'}`).join(' · ')}` : 'Ende')))),
+      issues.length ? h('div', { class: 'issues' }, ...issues.map((i) => h('div', { class: i.level }, i.text))) : '');
+    (d as HTMLDetailsElement).open = open;
+    return d;
   }
   function showInfo(sc: Scenario) {
     ctx.openModal(sc.name, [
@@ -167,15 +263,59 @@ export function initScenarios(ctx: ScenarioCtx) {
       h('div', { class: 'sectionTitle' }, 'Lernziele'), sc.goals.length ? h('ul', { class: 'goals' }, ...sc.goals.map((g) => h('li', {}, g))) : h('p', {}, '–'),
     ], [['Schließen', 'primary', () => {}]], 'wideBox');
   }
+  let startBtn: HTMLButtonElement | null = null;
+  let startNote: HTMLElement | null = null;
+  /** Vorbereitung im großen Fenster: Briefing → Einsatzmeldung → Start. „Später“ behält die Auswahl (Fußleiste). */
+  function openPrep() {
+    if (!prep) return;
+    const pr = prep;
+    const sc = pr.sc;
+    const pick = (i: 0 | 1) => { pr.step = i; persistPrep(); openPrep(); };
+    const body: (Node | string)[] = [stepper(pr.step, pick), h('p', { class: 'prepSub' }, `${sc.category} · ${sc.phases.length} Phase${sc.phases.length === 1 ? '' : 'n'}`)];
+    if (pr.step === 0) {
+      body.push(
+        h('div', { class: 'prepCard' }, h('div', { class: 'sectionTitle' }, 'Briefing für die Teilnehmer'), briefingBody(sc)),
+        h('div', { class: 'runBtns' },
+          btn('Teilnehmern zeigen', 'mbtn', () => present(sc, 'briefing'), 'Vollbild zum Zeigen oder Vorlesen'),
+          btn('Weiter: Einsatzmeldung', 'mbtn primary nextStep', () => pick(1))));
+    } else {
+      const sw = h('input', { type: 'checkbox' }) as HTMLInputElement;
+      sw.checked = pr.sensorsOff;
+      sw.addEventListener('change', () => { pr.sensorsOff = sw.checked; persistPrep(); });
+      startBtn = btn(h('span', {}, h('b', {}, 'Szenario starten'), h('small', {}, 'Gerät in den Ausgangszustand, Phase 1, Szenariouhr läuft')), 'mbtn primary wide nextBtn startBtn', () => {
+        if (checkScenario(sc).some((i) => i.level === 'error')) { ctx.toast('Szenario hat Fehler – bitte bearbeiten'); return; }
+        start(sc, pr.sensorsOff);
+      });
+      startNote = h('p', { class: 'hint' });
+      body.push(
+        h('div', { class: 'prepCard' }, h('div', { class: 'sectionTitle' }, 'Einsatzmeldung (vorlesen oder zeigen)'), dispatchCard(sc)),
+        h('div', { class: 'runBtns' }, btn('Teilnehmern zeigen', 'mbtn', () => present(sc, 'dispatch'), 'Alarmkarte im Vollbild'), btn('Zurück: Briefing', 'mbtn', () => pick(0))),
+        h('label', { class: 'sw' }, h('span', {}, 'Sensoren zu Beginn abnehmen (das Team legt sie an, Sie schalten sie zu)'), sw),
+        startBtn, startNote);
+    }
+    body.push(instructorInfo(sc));
+    ctx.openModal(sc.name, body, [
+      ['Verwerfen', 'danger', () => { prep = null; persistPrep(); ctx.refresh(); }],
+      ['Anderes Szenario …', '', () => { setTimeout(openLibrary, 0); }],
+      ['Später', '', () => { ctx.refresh(); }],
+    ], 'wideBox tallBox prepBox');
+    ctx.refresh();
+  }
   function build() {
     page.innerHTML = '';
     live = null;
     if (!run) return;
     const r = run;
     const sc = r.sc;
-    const head = h('div', { class: 'runHead' }, h('b', {}, sc.name),
-      h('div', { class: 'chips' }, btn('Einsatzmeldung', 'chip', () => showBriefing(sc)), btn('Hintergrund · Ziele', 'chip', () => showInfo(sc)), btn('Bibliothek …', 'chip tpl', () => openLibrary(), 'Szenarien ansehen, bearbeiten (das laufende Szenario läuft weiter)')));
-    page.appendChild(head);
+    // laufend: kompakt (Phase und nächster Schritt brauchen den Platz); Briefing, Meldung usw. hinter „Infos“
+    if (r.ended) page.appendChild(stepper(3, undefined, true));
+    const infos = () => ctx.openModal(sc.name, [h('div', { class: 'infoBtns' },
+      btn(h('span', {}, h('b', {}, 'Briefing'), h('small', {}, 'Teilnehmern im Vollbild zeigen')), 'mbtn', () => { ctx.closeModal(); present(sc, 'briefing'); }),
+      btn(h('span', {}, h('b', {}, 'Einsatzmeldung'), h('small', {}, 'Alarmkarte im Vollbild')), 'mbtn', () => { ctx.closeModal(); present(sc, 'dispatch'); }),
+      btn(h('span', {}, h('b', {}, 'Hintergrund · Lernziele'), h('small', {}, 'nur für den Instruktor')), 'mbtn', () => showInfo(sc)),
+      btn(h('span', {}, h('b', {}, 'Bibliothek …'), h('small', {}, 'Szenarien ansehen und bearbeiten – dieses läuft weiter')), 'mbtn', () => openLibrary()))],
+      [['Schließen', '', () => {}]]);
+    page.appendChild(h('div', { class: 'runHead' }, h('b', {}, sc.name), btn('Infos …', 'chip infoChip', infos, 'Briefing, Einsatzmeldung, Hintergrund, Bibliothek')));
     if (r.ended) {
       const [done, n] = r.score();
       page.append(
@@ -189,18 +329,16 @@ export function initScenarios(ctx: ScenarioCtx) {
           }))),
         h('div', { class: 'runBtns' },
           btn('Protokoll (PDF)', 'mbtn primary', () => ctx.exportProtocol()),
-          btn('Erneut starten …', 'mbtn', () => openStart(sc)),
-          btn('Ablauf schließen', 'mbtn', () => { run = null; persistRun(); rebuildKey = ''; ctx.setRTab('mon'); ctx.refresh(); })),
+          btn('Nochmal vorbereiten', 'mbtn', () => prepare(sc)),
+          btn('Anderes Szenario …', 'mbtn', () => openLibrary()),
+          btn('Ablauf schließen', 'mbtn', () => ctx.confirmDo('Ablauf schließen?', 'Die Auswertung verschwindet, links erscheint wieder die Schnellwahl. Verlauf und Protokoll (PDF) bleiben bis zur nächsten Übung erhalten.', 'Schließen', () => { run = null; persistRun(); rebuildKey = ''; ctx.refresh(); }))),
       );
       return;
     }
     const ph = r.phase;
     // Zeitstrahl: alle Phasen, aktuelle hervorgehoben, erledigte grün; antippen = Sprung (mit Rückfrage)
     const dots = sc.phases.map((p, i) => {
-      const b = btn(h('span', {}, String(i + 1)), 'dot', () => {
-        if (p.id === r.phase.id) return;
-        ctx.confirmDo(`Zu Phase ${i + 1} springen?`, `„${p.name}“: ${stateLine(normalizePatient(full(p.p)))}. Der Zustand wird an das Gerät gesendet.`, 'Springen', () => advance(p.id, 'Sprung (Instruktor)'));
-      }, `Phase ${i + 1}: ${p.name}`);
+      const b = btn(h('span', {}, String(i + 1)), 'dot', () => jumpTo(p.id), `Phase ${i + 1}: ${p.name}`);
       return b;
     });
     const lines = dots.slice(1).map(() => h('i', { class: 'ln' }));
@@ -249,8 +387,15 @@ export function initScenarios(ctx: ScenarioCtx) {
     live = { phaseTime, checks, trigs, count, dots, lines };
   }
   ctx.refreshers.push(() => {
-    const key = run ? `${run.sc.id}|${run.st.phase}|${run.st.path.length}|${run.ended}` : '';
+    const key = run ? `${run.sc.id}|${run.st.phase}|${run.st.path.length}|${run.ended}` : 'none';
     if (key !== rebuildKey) { rebuildKey = key; build(); }
+    if (startBtn && startNote && startBtn.isConnected) {
+      const s = ctx.snap();
+      const on = ctx.online();
+      startBtn.disabled = !on;
+      setText(startNote, !on ? 'Kein Gerät verbunden – Start möglich, sobald das Gerät verbunden ist.'
+        : s?.display.power === 'off' ? 'Das Gerät ist aus: Der Patient wird vorbereitet, das Team schaltet den Monitor selbst ein.' : 'Start setzt das Gerät in den Ausgangszustand und leert Verlauf und Szenariouhr.');
+    }
     if (!run || run.ended || !live) return;
     const now = ctx.tNow();
     setText(live.phaseTime, mmss(Math.max(0, now - run.st.phaseAt)));
@@ -306,7 +451,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       const grid = h('div', { class: 'scGrid' });
       for (const sc of l) {
         const btns = h('div', { class: 'scBtns' },
-          btn('Vorschau · Start', 'mbtn primary', () => openStart(sc)),
+          btn('Auswählen', 'mbtn primary', () => prepare(sc), 'Briefing und Einsatzmeldung im Ablauf, dort starten'),
           btn(sc.builtin ? 'Als Kopie bearbeiten' : 'Bearbeiten', 'mbtn', () => openEditor(sc.builtin ? copyScenario(sc, sc.name) : sc, !!sc.builtin)),
           btn('Exportieren', 'mbtn', () => ctx.download(new Blob([exportScenarios([sc])], { type: 'application/json' }), `szenario-${fileName(sc.name)}.json`)));
         if (!sc.builtin) {
@@ -331,26 +476,6 @@ export function initScenarios(ctx: ScenarioCtx) {
       btn('Eigene exportieren', 'chip', () => own.length ? ctx.download(new Blob([exportScenarios(own)], { type: 'application/json' }), 'szenarien.json') : ctx.toast('Keine eigenen Szenarien')));
     head.insertBefore(tools, head.lastElementChild);
   }
-  function openStart(sc: Scenario) {
-    const sw = h('input', { type: 'checkbox' }) as HTMLInputElement;
-    sw.checked = sc.sensorsOff;
-    const issues = checkScenario(sc);
-    const s = ctx.snap();
-    const devNote = !ctx.online() ? 'Kein Gerät verbunden – Start erst möglich, wenn das Gerät verbunden ist.'
-      : s?.display.power === 'off' ? 'Das Gerät ist aus: Der Patient wird vorbereitet, das Team schaltet den Monitor selbst ein.' : '';
-    ctx.openModal(sc.name, [
-      h('div', { class: 'sectionTitle' }, 'Einsatzmeldung (vorlesen)'), h('p', { class: 'briefing' }, sc.briefing || '–'),
-      sc.info ? h('div', { class: 'sectionTitle' }, 'Hintergrund (nur Instruktor)') : '', sc.info ? h('p', {}, sc.info) : '',
-      sc.goals.length ? h('div', { class: 'sectionTitle' }, 'Lernziele') : '', sc.goals.length ? h('ul', { class: 'goals' }, ...sc.goals.map((g) => h('li', {}, g))) : '',
-      h('div', { class: 'sectionTitle' }, 'Ablauf'),
-      h('ol', { class: 'flow' }, ...sc.phases.map((p) => h('li', {}, h('b', {}, p.name), h('small', {}, stateLine(normalizePatient(full(p.p)))),
-        h('small', {}, p.next.length ? `weiter: ${p.next.map((t) => `${triggerText(t)} → ${t.to === 'end' ? 'Ende' : sc.phases.find((x) => x.id === t.to)?.name ?? '?'}`).join(' · ')}` : 'Ende')))),
-      issues.length ? h('div', { class: 'issues' }, ...issues.map((i) => h('div', { class: i.level }, i.text))) : '',
-      h('label', { class: 'sw' }, h('span', {}, 'Sensoren zu Beginn abnehmen (das Team legt sie an, Sie schalten sie zu)'), sw),
-      h('p', { class: 'hint' }, `Start setzt das Gerät in den Ausgangszustand, leert Verlauf und Szenariouhr${run && !run.ended ? ' und beendet das laufende Szenario' : ''}. ${devNote}`),
-    ], [['Abbrechen', '', () => {}], ['Szenario starten', 'primary', () => (issues.some((i) => i.level === 'error') ? (ctx.toast('Szenario hat Fehler – bitte bearbeiten'), false) : start(sc, sw.checked))]], 'wideBox tallBox');
-  }
-
   // ───────── Editor ─────────
   const BOOLS: [keyof P, string][] = [['co2Obstruction', 'Atemwegsobstruktion'], ['implantedPacer', 'Implantierter Schrittmacher'], ['pacingMechanicalCapture', 'Mechanische Capture']];
   const MAIN_KEYS: NumKey[] = ['hr', 'sys', 'dia', 'spo2', 'etco2', 'rr', 'temp1'];
@@ -574,14 +699,22 @@ export function initScenarios(ctx: ScenarioCtx) {
     page,
     openLibrary,
     onSnapshot,
+    /** Ablauf links (laufend oder Auswertung) */
     active: () => !!run,
+    openPrep,
+    /** Stufe für Fußleiste und Tests */
+    stage: (): 'none' | 'prep' | 'run' | 'ended' => (run ? (run.ended ? 'ended' : 'run') : prep ? 'prep' : 'none'),
+    prepared: () => prep?.sc ?? null,
+    jumpTo,
+    /** Phasen des laufenden Szenarios mit Zielzustand (linke Spalte) */
+    phases: () => (run && !run.ended ? run.sc.phases.map((p, i) => ({ id: p.id, no: i + 1, name: p.name, st: normalizePatient(full(p.p)), cur: p.id === run!.st.phase, seen: run!.st.path.some((x) => x.phase === p.id) })) : []),
+    prepare,
     running: () => !!run && !run.ended,
-    pill: () => (run ? (run.ended ? `■ ${run.sc.name} · beendet` : `▶ ${run.sc.name} · Phase ${run.index + 1}/${run.sc.phases.length}: ${run.phase.name}`) : null),
+    pill: () => (run ? (run.ended ? `■ ${run.sc.name} · beendet` : `▶ ${run.sc.name} · Phase ${run.index + 1}/${run.sc.phases.length}: ${run.phase.name}`) : prep ? `${prep.sc.name} · vorbereitet` : null),
     summary: () => (run ? { title: run.sc.name, lines: run.summary(), score: run.score() } : null),
     /** Ablauf schließen (neue Übung ohne Szenario) */
     close() { if (!run) return; if (!run.ended) releaseShockOutcome(); run = null; pendingApply = false; persistRun(); rebuildKey = ''; ctx.refresh(); },
     /** für Tests */
     get run() { return run; },
-    showIf: (el: HTMLElement) => show(el, !!run),
   };
 }
