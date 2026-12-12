@@ -132,6 +132,8 @@ export function buildPdf(images: PdfImage[], pages: PdfPage[], info: { title: st
  *  in den letzten 45 mm (dunkle Pixel = Druck, das rote Raster zählt nicht) */
 export function cutPoints(ink: (xPx: number) => number, lengthPx: number, pxPerMm: number): number[] {
   const seg = Math.floor(SEG_MM * pxPerMm), look = Math.floor(45 * pxPerMm);
+  // ungültiger Maßstab (0, negativ, NaN): ein Abschnitt statt Endlosschleife
+  if (!(seg > 0) || !Number.isFinite(seg)) return [0, lengthPx];
   const cuts = [0];
   let at = 0;
   while (lengthPx - at > seg) {

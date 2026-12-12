@@ -336,23 +336,41 @@ export function snapshot(dev: Device, tMs = performance.now()): Snapshot {
 }
 
 /** WebSocket-Verbindung zum lokalen Relay (Vite-Dev-/Preview-Server), mit automatischer Wiederverbindung. */
+/** Ohne Nachricht so lange (ms) gilt die Verbindung als tot; der Relay schickt alle 4 s ein Lebenszeichen */
+export const LINK_TIMEOUT_MS = 12_000;
+
 export function connect(role: 'device' | 'instructor', onMsg: (m: unknown) => void, onState?: (ok: boolean) => void) {
   if (location.protocol === 'file:') return { send: (_: unknown) => false };
   let ws: WebSocket | null = null;
   let open = false;
+  let lastMsg = 0;
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/sim`;
   const go = () => {
-    ws = new WebSocket(url);
-    ws.onopen = () => { open = true; ws!.send(JSON.stringify({ hello: role })); onState?.(true); };
-    ws.onmessage = (e) => {
+    const sock = new WebSocket(url);
+    ws = sock;
+    sock.onopen = () => { open = true; lastMsg = Date.now(); sock.send(JSON.stringify({ hello: role })); onState?.(true); };
+    sock.onmessage = (e) => {
+      lastMsg = Date.now();
       let m: unknown;
       try { m = JSON.parse(String(e.data)); } catch { return; } // kaputte Nachricht: ignorieren
+      if (m && typeof m === 'object' && 'hb' in m) return; // Lebenszeichen des Relays
       // Fehler in der Verarbeitung sind Programmfehler: sichtbar machen statt verschlucken
       try { onMsg(m); } catch (err) { console.error('Nachricht konnte nicht verarbeitet werden', err); }
     };
-    ws.onclose = () => { open = false; onState?.(false); setTimeout(go, 1500); };
-    ws.onerror = () => ws?.close();
+    sock.onclose = () => { open = false; onState?.(false); setTimeout(go, 1500); };
+    sock.onerror = () => sock.close();
   };
+  // Halboffene Verbindung (WLAN kurz weg, iPad geschlafen): der Browser meldet das Schließen oft erst nach Minuten.
+  // Bleibt das Lebenszeichen aus, die alte Verbindung aufgeben und sofort neu verbinden.
+  setInterval(() => {
+    if (!open || !ws || Date.now() - lastMsg <= LINK_TIMEOUT_MS) return;
+    const old = ws;
+    old.onopen = old.onmessage = old.onclose = old.onerror = null;
+    try { old.close(); } catch { /* schon zu */ }
+    open = false;
+    onState?.(false);
+    go();
+  }, 2000);
   go();
   return { send: (m: unknown) => { if (open && ws) { ws.send(JSON.stringify(m)); return true; } return false; } };
 }

@@ -239,6 +239,9 @@ export class ScreenRenderer {
     const c = this.ctx;
     c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     c.imageSmoothingEnabled = false;
+    // Linienverbindung je Frame fest: mit „miter“ (Standard) ragen spitze Kurvenzacken (R-Zacke als Min/Max je
+    // Bildpunkt) bis zu 5 px über den Messwert hinaus – die Amplitude wäre falsch dargestellt
+    c.lineJoin = 'round';
     if (s.power === 'off') {
       this.layoutKey = '';
       if (tMs < s.shutdownUntil) return this.drawShutdown();
@@ -1266,7 +1269,7 @@ export class ScreenRenderer {
         g.beginPath(); g.moveTo(x0, base); g.lineTo(x0 + span, base); g.stroke(); g.restore();
         return;
       }
-      g.strokeStyle = pal.ecg; g.lineWidth = 1; g.beginPath();
+      g.strokeStyle = pal.ecg; g.lineWidth = 1; g.lineJoin = 'round'; g.beginPath();
       const n = Math.floor(shown * pxPerS);
       const yOf = (v: number) => Math.max(top + 2, Math.min(top + rowH - 2, base - v * gain));
       // Ein Bildpunkt umfasst ≈ 10 Abtastwerte (250 Hz bei 26 px/s): Minimum und Maximum je Bildpunkt zeichnen, an einem

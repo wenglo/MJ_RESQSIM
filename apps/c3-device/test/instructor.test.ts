@@ -596,4 +596,8 @@ describe('Ausdrucke beim Instruktor', () => {
     const docs = mergeDocs([], [null, 'x', { id: 1 }, doc(1, { at: NaN }), doc(2, { image: 'https://evil.example/p.gif' }), doc(3, { image: 'javascript:alert(1)' }), doc(4, { title: 5 }), doc(5)]);
     expect(docs.map((d) => d.id)).toEqual(['d5']);
   });
+  it('unplausible Papierbreite wird verworfen (sonst hängt der PDF-Export), gültige bleibt', () => {
+    const docs = mergeDocs([], [doc(1, { paperMm: -5 }), doc(2, { paperMm: 0 }), doc(3, { paperMm: NaN }), doc(4, { paperMm: 1e9 }), doc(5, { paperMm: 106 })]);
+    expect(Object.fromEntries(docs.map((d) => [d.id, d.paperMm]))).toEqual({ d1: undefined, d2: undefined, d3: undefined, d4: undefined, d5: 106 });
+  });
 });

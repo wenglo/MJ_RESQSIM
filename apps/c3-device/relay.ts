@@ -21,9 +21,27 @@ export function originAllowed(req: Pick<IncomingMessage, 'headers'>): boolean {
  * Gerät und Instruktor-Geräte verbinden sich per WebSocket auf /sim desselben Servers.
  * Befehle gehen Instruktor → Gerät, Zustandsmeldungen Gerät → Instruktoren. Keine Cloud.
  */
-export function attachRelay(server: Server | null) {
+/** Lebenszeichen-Takt (ms). Zwei verpasste Takte = Verbindung tot. */
+export const HEARTBEAT_MS = 4000;
+
+export function attachRelay(server: Server | null, opts: { heartbeatMs?: number } = {}) {
   if (!server) return;
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
+  // Halboffene Verbindungen (WLAN kurz weg, iPad schläft – ohne TCP-Abbau) bleiben sonst minutenlang „verbunden“:
+  // Gerät und Instruktor sähen einander nicht, der Instruktorzähler am Gerät stimmte nicht. Der Server pingt jede
+  // Verbindung (Browser antworten selbst mit Pong) und trennt stumme; zusätzlich ein Lebenszeichen { hb } für die
+  // Seiten, damit sie ihrerseits eine tote Verbindung erkennen und neu verbinden (control.ts connect).
+  const alive = new WeakMap<WebSocket, boolean>();
+  const hb = JSON.stringify({ hb: 1 });
+  const beat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (alive.get(ws) === false) { ws.terminate(); continue; }
+      alive.set(ws, false);
+      try { ws.ping(); if (ws.readyState === WebSocket.OPEN) ws.send(hb); } catch { /* Verbindung schließt gerade */ }
+    }
+  }, opts.heartbeatMs ?? HEARTBEAT_MS);
+  beat.unref?.();
+  server.on('close', () => clearInterval(beat));
   const roles = new Map<WebSocket, string>();
   /** Ausdrucke der Sitzung (Dokumente für den Instruktor), auch für später verbundene Instruktor-Geräte */
   let printouts: unknown[] = [];
@@ -45,7 +63,10 @@ export function attachRelay(server: Server | null) {
       // Ohne Handler wäre das ein unbehandeltes 'error'-Ereignis – es beendet den ganzen Server-Prozess.
       // (ws schließt die Verbindung danach selbst, mit passendem Code, z. B. 1009 = zu groß)
       ws.on('error', () => {});
+      alive.set(ws, true);
+      ws.on('pong', () => alive.set(ws, true));
       ws.on('message', (raw) => {
+        alive.set(ws, true);
         let m: { hello?: unknown; cmd?: unknown; to?: unknown; dev?: unknown; snapshot?: unknown; printout?: unknown; screen?: unknown };
         try { m = JSON.parse(String(raw)); } catch { return; }
         if (!m || typeof m !== 'object') return;

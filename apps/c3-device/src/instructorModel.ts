@@ -326,7 +326,9 @@ export function mergeDocs(docs: readonly PrintDoc[], incoming: readonly unknown[
     // nur eingebettete Bilder: keine Anfragen an fremde Adressen aus dem Instruktor-Tablet
     if (typeof d.image !== 'string' || !/^data:image\/(png|jpeg);base64,/.test(d.image)) continue;
     if (out.some((o) => o.id === d.id)) continue;
-    out.push({ id: d.id, title: d.title.slice(0, 120), kind: typeof d.kind === 'string' ? d.kind : '', at: d.at, image: d.image, ...(typeof d.paperMm === 'number' ? { paperMm: d.paperMm } : {}) });
+    // Papierbreite bestimmt den Maßstab des PDFs: nur plausible Werte (Gerät: 106 mm), sonst Standard
+    const paperMm = typeof d.paperMm === 'number' && Number.isFinite(d.paperMm) && d.paperMm >= 40 && d.paperMm <= 300 ? d.paperMm : undefined;
+    out.push({ id: d.id.slice(0, 80), title: d.title.slice(0, 120), kind: typeof d.kind === 'string' ? d.kind.slice(0, 60) : '', at: d.at, image: d.image, ...(paperMm ? { paperMm } : {}) });
   }
   return out.sort((a, b) => b.at - a.at).slice(0, max);
 }

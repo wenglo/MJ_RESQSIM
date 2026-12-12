@@ -44,8 +44,17 @@ async function loadFonts() {
 }
 
 // ───────── Front und Displayposition ─────────
+/** Front neu aufbauen (Start, Darstellungsoptionen). Gehaltene Tasten vorher loslassen: ihre Elemente verschwinden,
+ *  das pointerup käme nie an und die Taste bliebe im Simulator gedrückt (z. B. SCHOCK). */
 function layout() {
+  releaseAll();
   buildFront(svg, { displayOnly, face, labels });
+  bindFront();
+  place();
+}
+/** Display, Drucker und Referenzbild an die Front anlegen; bei Größenänderung nur das, ohne Neuaufbau
+ *  (iPad: Drehen, Safari-Leiste – eine gerade gehaltene Taste bleibt gültig) */
+function place() {
   if (ppi) {
     // 1 mm in CSS-Pixeln = ppi / 25,4 / devicePixelRatio
     const pxPerMm = ppi / 25.4 / (window.devicePixelRatio || 1);
@@ -65,12 +74,24 @@ function layout() {
     const ov = document.getElementById('refOverlay');
     if (ov) Object.assign(ov.style, st);
   });
-  bindFront();
 }
-window.addEventListener('resize', layout);
+window.addEventListener('resize', place);
 
-const down = (control: ControlId, source: InputSource) => { audio.unlock(); sim.feed({ kind: 'down', control, t: now(), source }); };
-const up = (control: ControlId, source: InputSource) => sim.feed({ kind: 'up', control, t: now(), source });
+/** gedrückte Tasten mit Quelle – zum Loslassen, wenn das Loslassen selbst nicht mehr ankommt */
+const held = new Map<ControlId, InputSource>();
+function releaseAll() { for (const [c, src] of [...held]) up(c, src); }
+// Fensterwechsel (App-Wechsel, Alt+Tab) während eine Taste gehalten wird: keyup/pointerup kommen nie an
+window.addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+// iPadOS/Safari: ohne das bricht das System einen langen Fingerdruck (Lupe, Textauswahl, Kontextmenü) nach ca. 0,5 s
+// mit pointercancel ab – die Taste galt dann als losgelassen, ein Langdruck (Einsatz, Ereignis, Alarm, Drucken …) war unmöglich.
+// Einmal am (bleibenden) SVG registrieren, nicht bei jedem Neuaufbau der Front.
+svg.addEventListener('touchstart', (e) => { if ((e.target as Element).closest('.key')) e.preventDefault(); }, { passive: false });
+svg.style.touchAction = 'none';
+svg.style.setProperty('-webkit-touch-callout', 'none');
+
+const down = (control: ControlId, source: InputSource) => { audio.unlock(); held.set(control, source); sim.feed({ kind: 'down', control, t: now(), source }); };
+const up = (control: ControlId, source: InputSource) => { held.delete(control); sim.feed({ kind: 'up', control, t: now(), source }); };
 /** Drehrad: 16 Rasten pro Umdrehung (am Originalgerät gezählt) */
 const DETENTS = 16;
 const DETENT_RAD = (2 * Math.PI) / DETENTS;
@@ -85,11 +106,6 @@ function rotate(delta: number, source: InputSource) {
 }
 
 function bindFront() {
-  // iPadOS/Safari: ohne das bricht das System einen langen Fingerdruck (Lupe, Textauswahl, Kontextmenü) nach ca. 0,5 s
-  // mit pointercancel ab – die Taste galt dann als losgelassen, ein Langdruck (Einsatz, Ereignis, Alarm, Drucken …) war unmöglich
-  svg.addEventListener('touchstart', (e) => { if ((e.target as Element).closest('.key')) e.preventDefault(); }, { passive: false });
-  svg.style.touchAction = 'none';
-  svg.style.setProperty('-webkit-touch-callout', 'none');
   svg.querySelectorAll<SVGGElement>('.key').forEach((g) => {
     const c = g.dataset.control as ControlId;
     if (c === 'ENC') return;

@@ -7,21 +7,26 @@ import { attachRelay, MAX_PAYLOAD, originAllowed } from '../relay';
 let server: Server | null = null;
 afterEach(() => new Promise<void>((r) => { if (!server) return r(); server.closeAllConnections(); server.close(() => r()); server = null; }));
 
-async function start() {
+async function start(heartbeatMs?: number) {
   server = createServer();
-  attachRelay(server);
+  attachRelay(server, heartbeatMs ? { heartbeatMs } : {});
   await new Promise<void>((r) => server!.listen(0, '127.0.0.1', () => r()));
   return (server.address() as AddressInfo).port;
 }
-const open = (port: number, origin?: string) => new Promise<WebSocket>((res, rej) => {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/sim`, origin ? { origin } : {});
+const open = (port: number, origin?: string, autoPong = true) => new Promise<WebSocket>((res, rej) => {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/sim`, { autoPong, ...(origin ? { origin } : {}) });
   ws.once('open', () => res(ws));
   ws.once('error', rej);
   ws.once('unexpected-response', (_q, r) => rej(new Error(`HTTP ${r.statusCode}`)));
 });
 const next = (ws: WebSocket, ms = 400) => new Promise<unknown>((res) => {
   const t = setTimeout(() => res(null), ms);
-  ws.once('message', (d) => { clearTimeout(t); res(JSON.parse(String(d))); });
+  const on = (d: unknown) => {
+    const m = JSON.parse(String(d));
+    if (m && typeof m === 'object' && 'hb' in m) return; // Lebenszeichen überspringen
+    clearTimeout(t); ws.off('message', on); res(m);
+  };
+  ws.on('message', on);
 });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -95,5 +100,30 @@ describe('Relay (Instruktor ↔ Gerät)', () => {
     const again = await open(port);
     expect(again.readyState).toBe(WebSocket.OPEN);
     again.close();
+  });
+
+  it('stumme Verbindung (halboffen, antwortet nicht auf Ping) wird getrennt, Instruktorzähler stimmt wieder', async () => {
+    const port = await start(60);
+    const dev = await open(port);
+    dev.send(JSON.stringify({ hello: 'device' }));
+    await next(dev);
+    const dead = await open(port, undefined, false); // simuliert ein iPad ohne Netz: kein Pong
+    const peers1 = next(dev);
+    dead.send(JSON.stringify({ hello: 'instructor' }));
+    expect(await peers1).toEqual({ peers: 1 });
+    const closed = new Promise((r) => dead.once('close', r));
+    const peers0 = next(dev, 1000);
+    await closed;
+    expect(await peers0).toEqual({ peers: 0 });
+    expect(dev.readyState).toBe(WebSocket.OPEN); // das antwortende Gerät bleibt verbunden
+    dev.close();
+  });
+
+  it('Lebenszeichen an alle Seiten (damit sie eine tote Verbindung selbst erkennen)', async () => {
+    const port = await start(50);
+    const ins = await open(port);
+    const hb = await new Promise((r) => ins.once('message', (d) => r(JSON.parse(String(d)))));
+    expect(hb).toEqual({ hb: 1 });
+    ins.close();
   });
 });

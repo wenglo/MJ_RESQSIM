@@ -40,4 +40,7 @@ describe('PDF der Ausdrucke (Instruktor-Download)', () => {
     expect(cuts[cuts.length - 1]).toBe(len);
     for (let i = 1; i < cuts.length; i++) expect(cuts[i] - cuts[i - 1]).toBeLessThanOrEqual(190 * pxPerMm);
   });
+  it('ungültiger Maßstab: ein Abschnitt statt Endlosschleife', () => {
+    for (const pxPerMm of [-1, 0, NaN, -Infinity]) expect(cutPoints(() => 1, 3000, pxPerMm)).toEqual([0, 3000]);
+  });
 });
