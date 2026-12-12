@@ -217,7 +217,7 @@ export class Stage {
     for (const t of [...this.tiles.values(), ...this.mics.values()]) void t.video.play().catch(() => {});
   }
 
-  /** Vitalwerte vom Monitor (Relay) – als Leiste über dem Spiegelbild bzw. groß, wenn kein Bild da ist */
+  /** Vitalwerte vom Monitor (Relay) – sichtbar nur, wenn kein Spiegelbild da ist (CSS: .monitor-novideo), dann groß */
   showSnapshot(s: Snapshot | null) {
     if (!s) { this.vitals.innerHTML = ''; return; }
     const d = s.display;
