@@ -7,6 +7,7 @@
  */
 import { h } from '../av/dom';
 import { SystemInfo } from '../av/hub';
+import { gwLevel, linkText } from './network';
 import { reachLevel } from './sources';
 
 type Level = 'ok' | 'todo' | 'skip';
@@ -93,6 +94,16 @@ function tiles(s: SystemInfo): Tile[] {
   if (mics.length) out.push({ title: 'Mikrofone', value: `${micsLive.length}/${mics.length} aktiv`, level: micsLive.length < mics.length ? 'bad' : 'ok',
     hint: mics.map((m) => m.name).join(', '),
     problem: micsLive.length < mics.length ? `Mikrofon „${mics.find((c) => !s.streams[c.id]?.ready)!.name}“ ohne Signal – Empfänger angesteckt?` : undefined });
+  const net = s.net;
+  if (net) {
+    const gl = gwLevel(net.gateway);
+    const bad = net.hints?.find((x) => x.level === 'bad');
+    const warn = net.hints?.find((x) => x.level === 'warn');
+    out.push({ title: 'Netzwerk', level: !net.link || gl === 0 || bad ? 'bad' : warn || gl === 1 ? 'warn' : 'ok',
+      value: !net.link ? 'kein Router' : gl === 0 ? 'Router weg' : net.gateway?.avg_ms != null ? `Router ${Math.round(net.gateway.avg_ms)} ms` : 'prüfe …',
+      hint: [linkText(net), warn?.text].filter(Boolean).join(' · '),
+      problem: bad ? `${bad.text} – ${bad.fix}` : undefined });
+  }
   out.push({ title: 'Öffentlicher Zugang', level: t.url ? 'ok' : t.error && t.enabled !== false ? 'bad' : 'off',
     value: t.url ? 'online' : t.enabled === false || !t.error ? 'aus' : 'gestört', hint: t.url ? t.url.replace('https://', '') : t.error ?? 'nur nötig für Geräte außerhalb des Netzes' });
   return out;

@@ -31,7 +31,8 @@ from .ingest import WsIngest
 from .relay import HubChannel, SimRelay
 from .settings import DATA_DIR, WEB_DIR, Settings
 from .setup_tools import (EventLog, Profiles, Snapshots, client_events, diagnostics_zip, network_check, own_ip_ok,
-                          relocate, with_host, wlan_ssid)
+                          relocate, with_host)
+from .network import NetMonitor
 from .tunnel import Tunnel, post_webhook, share_links
 
 KEY_COOKIE = "resqsim_key"
@@ -104,14 +105,8 @@ def create_app(settings: Settings) -> FastAPI:
     profiles = Profiles(DATA_DIR / "profiles")
     #: zuletzt geladenes Aufbau-Profil (Anzeige in der Zentrale)
     active_profile: dict[str, Any] = {"id": None, "name": None}
-    #: WLAN-Name des Laptops (für den QR-Code am Beamer), jede Minute neu gelesen
-    net_info: dict[str, Any] = {"ssid": None}
-
-    async def ssid_loop() -> None:
-        while True:
-            with contextlib.suppress(Exception):
-                net_info["ssid"] = await asyncio.to_thread(wlan_ssid)
-            await asyncio.sleep(60)
+    #: Netzwerk (Router, WLAN des Laptops, Geräte im Netz) – misst laufend im Hintergrund, siehe network.py
+    netmon = NetMonitor()
 
     async def push_recording() -> None:
         st = recorder.status()
@@ -263,7 +258,7 @@ def create_app(settings: Settings) -> FastAPI:
         tasks.append(asyncio.create_task(media.supervise()))
         tasks.append(asyncio.create_task(status_loop()))
         tasks.append(asyncio.create_task(reach_loop()))
-        tasks.append(asyncio.create_task(ssid_loop()))
+        tasks.append(asyncio.create_task(netmon.run()))
         if settings.tunnel:
             await tunnel.start()
         yield
@@ -352,7 +347,7 @@ def create_app(settings: Settings) -> FastAPI:
             "stage": hub.stage,
             "events": events.list(),
             "profile": active_profile,
-            "net": net_info,
+            "net": netmon.snapshot(store.cameras, clients),
         }
 
     # ───────── Zentrale: Diagnose ─────────
@@ -361,7 +356,7 @@ def create_app(settings: Settings) -> FastAPI:
         t = hub.status.get("tunnel") or {}
         res = await network_check(camlib.local_ipv4(), store.cameras, reach.summary(),
                                   [*relay.clients(), *hub.page_clients()], tunnel.active, t.get("url"))
-        net_info["ssid"] = res["ssid"]
+        netmon.refresh()
         return res
 
     @app.get("/api/system/diagnostics.zip")

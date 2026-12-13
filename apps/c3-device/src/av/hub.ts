@@ -108,8 +108,19 @@ export interface SystemInfo {
   events: HubEvent[];
   /** zuletzt geladenes bzw. gespeichertes Aufbau-Profil */
   profile: { id: string | null; name: string | null };
+  /** Netzwerk: Router, Verbindung des Laptops, Geräte im Netz (resqsim_hub/network.py) */
+  net?: NetInfo;
+}
+export interface NetInfo {
   /** WLAN des Laptops (null: Kabel bzw. unbekannt) */
-  net?: { ssid: string | null };
+  ssid: string | null;
+  link?: { gateway: string; iface: string | null; type: 'wlan' | 'lan'; speed_mbps: number | null; adapter: string | null; ip: string | null } | null;
+  wlan?: { ssid: string; band: '2.4' | '5' | '6' | null; channel: number | null; radio: string | null; signal: number | null; rssi: number | null;
+    rx_mbps: number | null; tx_mbps: number | null } | null;
+  gateway?: { ip: string; last_ms: number | null; avg_ms: number | null; jitter_ms: number | null; loss_pct: number | null; samples: number } | null;
+  devices?: { ip: string; mac: string | null; kind: 'router' | 'camera' | 'view' | 'other'; name: string; private?: boolean; seen?: boolean }[];
+  hints?: { level: 'bad' | 'warn' | 'info'; text: string; fix: string }[];
+  at?: number | null;
 }
 export interface HubEvent { t: number; level: 'ok' | 'warn' | 'bad' | 'info'; text: string }
 export interface NetCheck { ssid: string | null; at: number; checks: { level: 'ok' | 'warn' | 'bad' | 'info'; title: string; text: string; fix: string }[] }
