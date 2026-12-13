@@ -140,6 +140,25 @@ Kamera am Laptop anstecken, dann in der Zentrale **Kameras → ＋ Kamera → US
   werden über ihre Geräte-Kennung unterschieden und gehören dann immer an denselben Anschluss.
 - Schnittstelle: `GET /api/video-devices`; anlegen mit `POST /api/cameras` (`{kind: "usb", device, res, audio_device}`).
 
+## Kamera eines anderen Geräts (`camera.html`)
+
+Kameras, die **nicht am Laptop** stecken (Webcam am Laptop eines Kollegen, Handy, Tablet), senden über den Browser:
+Zentrale → **+ Kamera** → **Anderes Gerät** → Name → Speichern. Es erscheint ein **QR-Code/Link** (später über 🔗 an der
+Kachel). Auf dem Gerät öffnen → Kamera und Ton wählen → **Senden**.
+
+- **Nur über den öffentlichen Zugang:** Browser geben die Kamera nur über https frei; das gibt es nur über den Tunnel.
+- **Weg:** zuerst WebRTC/WHIP (gleiches WLAN, < 1 s Verzögerung); klappt das nicht binnen 10 s (von außen), nimmt die
+  Seite das Bild mit MediaRecorder auf und schickt es per WebSocket, der Hub wandelt es mit ffmpeg um (25 Bilder/s,
+  2,5 Mbit/s, 1–3 s Verzögerung) – wie die Monitor-Spiegelung. Danach ist es eine normale Kamera: Bühne, Aufnahme,
+  Wiedergabe. `?via=ws` erzwingt den Tunnel-Weg (Test).
+- **Sende-Link** `camera.html?s=<kamera>.<schlüssel>` (danach Cookie `resqsim_send`): erlaubt **nur das Senden auf diese
+  eine Kamera** und die Sendeseite – keine anderen Ansichten, nicht den Monitor-Pfad, keine andere Kamera. Der Schlüssel
+  steht in keiner API-Antwort außer dem Link für die Zentrale; „Neue Sitzung“ macht alle Sende-Links ungültig,
+  Umbenennen/Ändern nicht.
+- Die Seite muss dort **offen und im Vordergrund** bleiben (Handy: Bildschirm bleibt per Wake Lock an).
+- USB-Kameras **des Laptops** dagegen nur am Laptop selbst einrichten – über einen Zentrale-Link von einem anderen
+  Gerät sind sie gesperrt (`/api/video-devices`, Anlegen/Ändern: 403).
+
 ## Mikrofone / Funkempfänger
 Funkempfänger oder USB-Mikrofon am Laptop anstecken (Windows meldet es als Aufnahmegerät, z. B. „Mikrofon (USBAudio1.0)“),
 dann in der Zentrale **Mikrofone → Mikrofon hinzufügen** → Gerät wählen, Name, Kanal → Speichern. Bis zu 4 Mikrofone.

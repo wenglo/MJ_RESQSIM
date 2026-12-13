@@ -49,7 +49,9 @@ async function main() {
   const dir = mkdtempSync(join(tmpdir(), 'c3sim-e2e-'));
   const chrome = spawn(findChrome(), ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`,
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run',
-    '--no-default-browser-check', ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
+    '--no-default-browser-check', ...(process.env.CI ? ['--no-sandbox'] : []),
+    // z. B. simulierte Kamera: CHROME_ARGS="--use-fake-device-for-media-stream --use-fake-ui-for-media-stream"
+    ...(process.env.CHROME_ARGS ?? '').split(' ').filter(Boolean), 'about:blank'], { stdio: 'ignore' });
   let ver;
   for (let i = 0; i < 75 && !ver; i++) { try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); } catch { await sleep(200); } }
   if (!ver) { chrome.kill(); throw new Error('Chrome startet nicht (DevTools-Port antwortet nicht)'); }

@@ -19,6 +19,7 @@ const PAGES = {
   instructor: resolve(__dirname, 'instructor.html'),
   audience: resolve(__dirname, 'audience.html'),
   center: resolve(__dirname, 'center.html'),
+  camera: resolve(__dirname, 'camera.html'),
 };
 /** Im Dev-Modus Medien/API/Bühne an einen laufenden Hub weiterreichen (python -m resqsim_hub) */
 const HUB = process.env.RESQSIM_HUB ?? 'http://localhost:8000';

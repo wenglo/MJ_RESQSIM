@@ -438,3 +438,8 @@ main#main > #netzwerk > h2:first-child { margin: 0; height: auto; border-radius:
 .netdetails .kind { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--col); color: var(--muted); white-space: nowrap; }
 .netdetails .kind.k-camera, .netdetails .kind.k-view { background: #e3ecfa; color: #24508f; }
 .netdetails .item.off .dot { background: #c9cdd2; }
+
+/* Kamera eines anderen Geräts: Link/QR-Code */
+.sendQr { display: flex; justify-content: center; margin: 4px 0 10px; }
+.sendQr .qr { width: min(100%, 240px); height: auto; aspect-ratio: 1; padding: 10px; border-radius: 12px; background: #fff; }
+.sendUrl { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }

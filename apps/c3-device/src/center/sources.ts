@@ -12,7 +12,27 @@ import { askText, confirmDo, modal, toast } from './ui';
 const MAX_CAMS = 5;
 interface DevInfo { name: string; device: string; used_by: string }
 /** Kamera am Laptop selbst (kein Netz): Testbild und USB-Kamera */
-const local = (c: CameraInfo) => c.kind === 'test' || c.kind === 'usb';
+const local = (c: CameraInfo) => c.kind === 'test' || c.kind === 'usb' || c.kind === 'browser';
+
+/** Kamera eines anderen Geräts: Link/QR-Code zum Senden (camera.html). Nur über https gibt ein Browser die Kamera frei. */
+export async function openSendLink(cam: { id: string; name: string }) {
+  let links: { public: string | null; lan: string | null };
+  try { links = await api(`/api/cameras/${cam.id}/send-link`); } catch (e) { toast((e as Error).message); return; }
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(links.public!); toast('Sende-Link kopiert'); } catch { toast(links.public!); }
+  };
+  const body: (Node | string)[] = links.public
+    ? [
+      h('p', { class: 'note' }, 'Auf dem Gerät mit der Kamera (Laptop, Handy, Tablet) diesen QR-Code scannen oder den Link öffnen, '
+        + 'dann Kamera wählen und „Senden“ tippen. Funktioniert im selben WLAN und über das Internet.'),
+      h('div', { class: 'sendQr' }, h('img', { class: 'qr', src: `/api/cameras/${cam.id}/send-qr.svg?ts=${Date.now()}`, alt: 'QR-Code zum Senden' })),
+      h('div', { class: 'row' }, h('code', { class: 'sendUrl' }, links.public.replace(/\?s=.*/, '?s=…')), h('span', { class: 'sp' }), btn('Link kopieren', () => void copy(), 'btn small')),
+      h('p', { class: 'note' }, 'Der Link erlaubt nur das Senden dieser einen Kamera – keine anderen Ansichten. „Neue Sitzung“ macht ihn ungültig.'),
+    ]
+    : [h('div', { class: 'err' }, 'Dazu muss der öffentliche Zugang laufen (unter „Geräte verbinden“ starten): '
+        + 'Browser geben die Kamera nur über eine sichere https-Adresse frei – die gibt es nur über den öffentlichen Zugang.')];
+  modal(`„${cam.name}“ senden`, body, [{ label: 'Fertig', kind: 'primary' }]);
+}
 /** Zentrale am Laptop selbst? USB-Kameras des Laptops richtet nur er ein (über einen Zentrale-Link nicht) */
 let atLaptop = true;
 void api<HubInfo>('/api/info').then((i) => { atLaptop = i.laptop !== false; }).catch(() => {});
@@ -103,12 +123,13 @@ export function buildSources(onProfiles?: () => void) {
     const dead = lvl === 0;
     const kind = cam.kind === 'test' ? 'Testbild' : cam.kind === 'rtsp' ? 'RTSP'
       : cam.kind === 'usb' ? `USB-Kamera · ${cam.info.model ?? ''}`
+      : cam.kind === 'browser' ? 'Kamera eines anderen Geräts'
       : [cam.info.manufacturer, cam.info.model].filter(Boolean).join(' ') || 'IP-Kamera';
     const meta = ok
       ? [videoText(s), fmtRate(s!.kbps), errs > 0 ? `⚠ ${errs} Bildfehler` : ''].filter(Boolean).join(' · ')
       : dead ? 'antwortet nicht' : 'kein Signal';
 
-    const reach = local(cam) ? h('span', { class: 'reach' }, cam.kind === 'usb' ? 'USB' : 'lokal')
+    const reach = local(cam) ? h('span', { class: 'reach' }, cam.kind === 'usb' ? 'USB' : cam.kind === 'browser' ? 'Browser' : 'lokal')
       : !r?.samples ? h('span', { class: 'reach' }, 'misst …')
       : h('span', { class: `reach l${lvl}`, title: 'Empfang im Netz' }, h('span', { class: `bars l${lvl}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), REACH_TEXT[lvl ?? 0]);
 
@@ -138,6 +159,7 @@ export function buildSources(onProfiles?: () => void) {
       down.disabled = i === all.length - 1;
       acts.append(up, down);
     }
+    if (cam.kind === 'browser') acts.append(btn('🔗', () => void openSendLink(cam), 'icon', 'Link zum Senden'));
     acts.append(
       btn('✎', () => askText('Kamera umbenennen', 'Name', cam.name, (n) => api(`/api/cameras/${cam.id}`, 'PATCH', { name: n }).then(refresh)), 'icon', 'umbenennen'),
       btn('✕', () => confirmDo('Kamera entfernen?', `„${cam.name}“ wird aus der Liste entfernt.`, 'Entfernen',
@@ -155,8 +177,10 @@ export function buildSources(onProfiles?: () => void) {
     if (!ok) {
       const over = h('div', { class: 'over' }, h('span', {}, dead ? 'Antwortet nicht – Strom und Netzwerkkabel prüfen'
         : cam.kind === 'usb' ? usbHint(sys!.camera_users ?? [])
+        : cam.kind === 'browser' ? 'Wartet auf das Gerät'
         : 'Kein Bild – einen Moment warten'));
       if (dead && cam.kind === 'onvif') over.append(btn('Neue Adresse suchen', () => relocate(cam), 'btn small'));
+      if (cam.kind === 'browser') over.append(btn('Link / QR-Code', () => void openSendLink(cam), 'btn small'));
       pic.append(over);
     }
     return h('figure', { class: `cam-card${ok ? '' : ' off'}`, title: tip }, pic,
@@ -220,7 +244,7 @@ export function buildSources(onProfiles?: () => void) {
   // ───────── Dialog „Kamera hinzufügen“ ─────────
   interface Profile { name: string; uri?: string; width?: number; height?: number; encoding?: string; audio?: boolean; error?: string }
   function openForm(search = false) {
-    let kind: 'onvif' | 'rtsp' | 'usb' | 'test' = 'onvif';
+    let kind: 'onvif' | 'rtsp' | 'usb' | 'browser' | 'test' = 'onvif';
     const kindSeg = h('div', { class: 'seg' });
     const fName = h('input', { placeholder: 'z. B. Totale, Kopfende' }) as HTMLInputElement;
     const fIp = h('input', { placeholder: '192.168.0.139', inputmode: 'decimal' }) as HTMLInputElement;
@@ -284,13 +308,16 @@ export function buildSources(onProfiles?: () => void) {
       found.hidden = k !== 'onvif';
       rowProfiles.hidden = k !== 'onvif' || !fLive.options.length;
       rowRtsp.hidden = k !== 'rtsp';
-      rowAuth.hidden = k === 'test' || k === 'usb';
+      rowAuth.hidden = k === 'test' || k === 'usb' || k === 'browser';
       rowUsb.hidden = k !== 'usb';
       if (k === 'usb') { if (!usbLoaded) void loadUsb(); else say(''); return; }
       say(k === 'onvif' ? 'Port oft 80, 8000 oder 8080. Die Bildquellen werden automatisch ermittelt.'
-        : k === 'rtsp' ? 'Für Kameras ohne ONVIF – die Adresse steht im Handbuch oder in der Kamera-App.' : 'Farbbalken mit Ton, zum Ausprobieren ohne Kamera.');
+        : k === 'rtsp' ? 'Für Kameras ohne ONVIF – die Adresse steht im Handbuch oder in der Kamera-App.'
+        : k === 'browser' ? 'Kamera eines anderen Laptops, Handys oder Tablets: Nach dem Speichern gibt es einen Link und QR-Code. '
+          + 'Das Gerät sendet sein Bild dann über den Browser – im WLAN und über das Internet. Die Seite muss dort offen bleiben.'
+        : 'Farbbalken mit Ton, zum Ausprobieren ohne Kamera.');
     };
-    for (const [k, label] of [['onvif', 'IP-Kamera'], ['rtsp', 'RTSP'], ['usb', 'USB am Laptop'], ['test', 'Testbild']] as const) {
+    for (const [k, label] of [['onvif', 'IP-Kamera'], ['rtsp', 'RTSP'], ['usb', 'USB am Laptop'], ['browser', 'Anderes Gerät'], ['test', 'Testbild']] as const) {
       const b = btn(label, () => setKind(k));
       b.dataset.k = k;
       if (k === 'usb' && !atLaptop) {
@@ -326,9 +353,10 @@ export function buildSources(onProfiles?: () => void) {
         if (kind === 'onvif') Object.assign(body, { ip: fIp.value.trim(), port: Number(fPort.value) || 80, user: fUser.value, password: fPass.value, live: fLive.value || undefined, record: fRec.value || undefined });
         if (kind === 'rtsp') Object.assign(body, { rtsp_live: fRtsp.value.trim(), user: fUser.value, password: fPass.value });
         if (kind === 'usb') Object.assign(body, { device: fDev.value, res: fRes.value, audio_device: fAud.value });
-        await api('/api/cameras', 'POST', body);
-        toast('Kamera gespeichert – das Bild erscheint in wenigen Sekunden');
+        const saved = await api<CameraInfo>('/api/cameras', 'POST', body);
         void refresh();
+        if (kind === 'browser') { setTimeout(() => void openSendLink(saved), 0); return true; }
+        toast('Kamera gespeichert – das Bild erscheint in wenigen Sekunden');
         return true;
       } catch (e) { say((e as Error).message, 'err'); return false; }
     }
@@ -355,7 +383,7 @@ export function buildSources(onProfiles?: () => void) {
       { label: 'Abbrechen' },
       { label: 'Prüfen', run: probe, keepOpen: true },
       { label: 'Speichern', kind: 'primary', run: save },
-    ]);
+    ], true);
     setKind('onvif');
     // „Prüfen“ gibt es nur für IP-Kameras
     const probeBtn = Array.from(document.querySelectorAll('.modal .actions .btn')).find((b) => b.textContent === 'Prüfen') as HTMLElement | undefined;

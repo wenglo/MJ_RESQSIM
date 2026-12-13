@@ -21,7 +21,8 @@ MAX_MICS = 4
 class Camera:
     id: str                      # MediaMTX-Pfad, z. B. cam1
     name: str = ""
-    kind: str = "onvif"          # onvif | rtsp | test | usb (Kamera am Laptop) | mic (Mikrofon/Funkempfänger am Laptop, nur Ton)
+    kind: str = "onvif"          # onvif | rtsp | test | usb (Kamera am Laptop) | browser (Kamera eines anderen Geräts, sendet
+                                 # über den Browser) | mic (Mikrofon/Funkempfänger am Laptop, nur Ton)
     ip: str = ""
     onvif_port: int = 80
     user: str = ""
@@ -34,6 +35,7 @@ class Camera:
     res: str = ""                # usb: gewünschte Auflösung "720p" | "1080p" (Höchstwert)
     audio_device: str = ""       # usb: Mikrofon dazu (DirectShow-Kennung), "" = ohne Ton
     capture: dict[str, Any] = field(default_factory=dict)  # usb: gewähltes Format {codec, pix, w, h, fps} und Gerätename (ref)
+    send_token: str = ""         # browser: Sende-Schlüssel – erlaubt nur das Senden auf diese eine Kamera
 
     @property
     def is_mic(self) -> bool:
@@ -43,6 +45,7 @@ class Camera:
         """Für den Browser: ohne Passwort und ohne Zugangsdaten in den URLs."""
         d = asdict(self)
         d.pop("password")
+        d.pop("send_token")  # steht nur im Link der Zentrale
         d["rtsp_live"] = strip_credentials(self.rtsp_live)
         d["rtsp_record"] = strip_credentials(self.rtsp_record)
         return d
@@ -253,7 +256,7 @@ def discover(timeout: int = 3) -> list[dict[str, Any]]:
 
 def rtsp_endpoint(c: Camera) -> tuple[str, int] | None:
     """Host und Port, unter dem die Kamera ihren Live-Stream anbietet (für die Erreichbarkeitsmessung)."""
-    if c.kind in ("test", "mic", "usb") or not c.rtsp_live:
+    if c.kind in ("test", "mic", "usb", "browser") or not c.rtsp_live:
         return None
     p = urlsplit(c.rtsp_live)
     if not p.hostname:

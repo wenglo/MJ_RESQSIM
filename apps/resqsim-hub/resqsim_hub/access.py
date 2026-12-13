@@ -145,16 +145,25 @@ def required_level(method: str, path: str) -> int:
         return MONITOR
     if path.startswith("/api/"):
         p = path[5:]
-        if p in ("info", "login", "logout"):
+        if p in ("info", "login", "logout", "sender"):  # sender: Sendeseite einer Kamera fragt, wofür ihr Link gilt
             return VIEWER
         if method == "GET" and _REC_READ.fullmatch(path):  # Wiedergabe beim Publikum
             return VIEWER
         if p == "stage" or p.startswith(("recording", "exports/", "settings")):
             return INSTRUCTOR
         return ADMIN  # system, identify, qr, cameras, audio-devices, profiles, access … und alles Neue
-    if path.startswith("/media/ingest/") or re.search(r"/whip(/|$)", path):  # Monitorbild senden
+    if path.startswith("/media/ingest/") or re.search(r"/whip(/|$)", path):  # Monitorbild senden (Kameras: publish_target)
         return MONITOR
     return VIEWER  # Publikumsseite, Programmdateien, /sim, /hub, Medien lesen, Anmeldeseite
+
+
+_PUBLISH = re.compile(r"^/media/(?:webrtc/([^/]+)/whip(?:/.*)?|ingest/([^/]+))$")
+
+
+def publish_target(path: str) -> str | None:
+    """Auf welchen Medienpfad wird gesendet? (WHIP bzw. WebSocket-Ingest), sonst None."""
+    m = _PUBLISH.match(path)
+    return (m.group(1) or m.group(2)) if m else None
 
 
 def page_request(scope: dict[str, Any]) -> bool:

@@ -3,7 +3,7 @@ import { authClosed, authLost, clientId } from './auth';
 import { showIdentify } from './identify';
 
 export interface CameraInfo {
-  id: string; name: string; kind: 'onvif' | 'rtsp' | 'test' | 'usb' | 'mic'; ip: string; device?: string; channel?: '' | 'left' | 'right'; onvif_port: number; user: string;
+  id: string; name: string; kind: 'onvif' | 'rtsp' | 'test' | 'usb' | 'browser' | 'mic'; ip: string; device?: string; channel?: '' | 'left' | 'right'; onvif_port: number; user: string;
   /** usb: gewünschte Auflösung und Mikrofon dazu ('' = ohne Ton) */
   res?: '' | '720p' | '1080p'; audio_device?: string;
   rtsp_live: string; rtsp_record: string; info: Record<string, string>;

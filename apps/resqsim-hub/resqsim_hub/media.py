@@ -98,6 +98,9 @@ class MediaServer:
                 if not self.s.ffmpeg:
                     continue
                 paths[c.id] = {"runOnInit": test_source_cmd(self.s.ffmpeg, i), "runOnInitRestart": True}
+            elif c.kind == "browser":
+                # Kamera eines anderen Geräts: sendet selbst (WHIP bzw. WebSocket → ffmpeg); die neueste Verbindung gilt
+                paths[c.id] = {"source": "publisher", "overridePublisher": True}
             elif c.kind == "usb":
                 # Kamera am Laptop: ffmpeg wandelt um; abgesteckt/belegt → MediaMTX startet es immer wieder neu
                 if self.s.ffmpeg and c.capture.get("w"):

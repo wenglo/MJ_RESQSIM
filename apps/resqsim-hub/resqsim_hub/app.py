@@ -25,7 +25,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from . import cameras as camlib
 from . import usbcam
 from .access import (ADMIN, ADMIN_PAGE, AUTH_COOKIE, INSTRUCTOR, LEVEL_NAME, MONITOR, NONE, VIEWER, RateLimited, Sessions,
-                     login_page, page_request, required_level)
+                     login_page, page_request, publish_target, required_level)
 from .cameras import Camera, CameraStore
 from .media import MONITOR_PATH, MediaServer, record_path
 from .recorder import SAFE_FILE, Recorder
@@ -41,6 +41,8 @@ from .tunnel import Tunnel, post_webhook, share_links
 KEY_COOKIE = "resqsim_key"
 #: Geräte-Kennung der Instruktor-Seite (control.ts clientId) – nur das steuernde Gerät darf ändern
 CLIENT_HEADER = "x-resqsim-client"
+#: Sende-Link einer Kamera eines anderen Geräts (?s=<kamera>.<schlüssel>): erlaubt nur das Senden auf diese Kamera
+SEND_COOKIE = "resqsim_send"
 
 
 class AccessGuard:
@@ -52,14 +54,20 @@ class AccessGuard:
     - Die erreichte Stufe steht in scope["resqsim_level"] (Relay und Hub prüfen damit die angemeldete Rolle).
     - Ändernde Aufrufe der Stufe Instruktor nur vom steuernden Instruktor-Gerät (Kopfzeile X-Resqsim-Client) oder
       von der Zentrale – es steuert immer nur ein Gerät (relay.py).
+    - Senden auf eine Kamera (WHIP bzw. WebSocket-Ingest auf deren Pfad): nur mit deren Sende-Link (?s=…, dann Cookie)
+      oder als Zentrale; der Monitor-Pfad wie bisher ab Stufe Monitor. Der Sende-Link öffnet sonst nur, was das
+      Publikum auch darf (die Sendeseite selbst und ihre Dateien).
     """
 
     def __init__(self, app: ASGIApp, settings: Settings, sessions: Sessions,
-                 controls: Callable[[str | None], bool] = lambda _: True) -> None:
+                 controls: Callable[[str | None], bool] = lambda _: True,
+                 send_cam: Callable[[str], str] = lambda _: "") -> None:
         self.app = app
         self.settings = settings
         self.sessions = sessions
         self.controls = controls
+        #: Sende-Link → Kamera-ID ("" wenn ungültig)
+        self.send_cam = send_cam
         self._own: tuple[float, set[str]] = (0.0, set())
 
     def own_ips(self) -> set[str]:
@@ -80,17 +88,27 @@ class AccessGuard:
         q_key, q_tok = q.get("key", [""])[0], q.get("t", [""])[0]
         c_key = cookies[KEY_COOKIE].value if KEY_COOKIE in cookies else ""
         c_tok = cookies[AUTH_COOKIE].value if AUTH_COOKIE in cookies else ""
+        q_send = q.get("s", [""])[0]
+        c_send = cookies[SEND_COOKIE].value if SEND_COOKIE in cookies else ""
+        send_id = (self.send_cam(q_send) if q_send else "") or (self.send_cam(c_send) if c_send else "")
 
         laptop = not remote and host in self.own_ips()
         tok_level = max(self.sessions.level_of(q_tok), self.sessions.level_of(c_tok))
         key_ok = bool(self.settings.access_key) and self.settings.access_key in (q_key, c_key)
-        level = ADMIN if laptop else max(tok_level, VIEWER if (not remote or key_ok) else NONE)
+        level = ADMIN if laptop else max(tok_level, VIEWER if (not remote or key_ok or send_id) else NONE)
         scope["resqsim_level"] = level      # Relay und Hub prüfen damit die angemeldete Rolle
         scope["resqsim_laptop"] = laptop
+        scope["resqsim_send"] = send_id     # Kamera, für die ein gültiger Sende-Link vorliegt
 
         path = scope.get("path", "")
         need = required_level(scope.get("method", "GET"), path)
-        if level < need:
+        target = publish_target(path)
+        if target and target != MONITOR_PATH:
+            # Senden auf eine Kamera: nur mit ihrem Sende-Link oder als Zentrale
+            if not (level >= ADMIN or target == send_id):
+                return await self.deny(scope, send, remote, max(level, VIEWER), MONITOR,
+                                       "Senden nur mit dem Link dieser Kamera aus der Zentrale.")
+        elif level < need:
             return await self.deny(scope, send, remote, level, need)
         if (need == INSTRUCTOR and level < ADMIN and scope["type"] == "http"
                 and scope.get("method") not in ("GET", "HEAD", "OPTIONS") and not self.controls(headers.get(CLIENT_HEADER))):
@@ -103,11 +121,13 @@ class AccessGuard:
             set_cookies.append(f"{AUTH_COOKIE}={q_tok}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax{secure}")
         if q_key and key_ok and q_key != c_key:
             set_cookies.append(f"{KEY_COOKIE}={q_key}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax{secure}")
+        if q_send and send_id and q_send != c_send:
+            set_cookies.append(f"{SEND_COOKIE}={q_send}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax{secure}")
         if scope["type"] == "websocket" or not set_cookies:
             return await self.app(scope, receive, send)
         if page_request(scope):
             # Seite ohne Schlüssel in der Adresse neu laden – er soll nicht im Verlauf oder auf dem Bildschirm stehen
-            rest = {k: v for k, v in q.items() if k not in ("t", "key")}
+            rest = {k: v for k, v in q.items() if k not in ("t", "key", "s")}
             loc = path + ("?" + urlencode(rest, doseq=True) if rest else "")
             await send({"type": "http.response.start", "status": 303,
                         "headers": [(b"location", loc.encode()), *[(b"set-cookie", c.encode()) for c in set_cookies],
@@ -354,10 +374,14 @@ def create_app(settings: Settings) -> FastAPI:
     @app.websocket("/media/ingest/{path}")
     async def ws_ingest(ws: WebSocket, path: str) -> None:
         """Monitor-Spiegelung über den Tunnel (WebRTC kommt von außen nicht durch) – siehe ingest.py."""
-        if path != MONITOR_PATH:
+        cam = store.get(path)
+        if path == MONITOR_PATH:
+            await ingest.handle(ws, path)
+        elif cam and cam.kind == "browser":
+            # Kamera eines anderen Geräts über den Tunnel: flüssiger und schärfer als die Monitor-Spiegelung
+            await ingest.handle(ws, path, fps=25, kbps=2500)
+        else:
             await ws.close(code=4404)
-            return
-        await ingest.handle(ws, path)
 
     # ───────── Info / Bühne ─────────
     @app.get("/api/info")
@@ -399,6 +423,11 @@ def create_app(settings: Settings) -> FastAPI:
         """„Neue Sitzung“: neue PIN und Schlüssel – alle Geräte außer dem Laptop müssen sich neu anmelden."""
         sessions.renew()
         n = await relay.kick() + await hub.kick()
+        # Sende-Links der Kameras anderer Geräte gelten ebenfalls nicht mehr
+        for c in store.cameras:
+            if c.kind == "browser":
+                c.send_token = secrets.token_urlsafe(18)
+        store.save()
         t = dict(hub.status.get("tunnel") or {})
         if t.get("url"):
             t["links"] = share_links(t["url"], settings.access_key, sessions.public()["tokens"])
@@ -770,6 +799,48 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(403, "USB-Kameras lassen sich nur am Laptop mit MJ_RESQSIM selbst einrichten – "
                                      "eine Kamera an diesem Gerät gehört nicht dazu.")
 
+    # ───────── Kamera eines anderen Geräts (sendet über den Browser, camera.html) ─────────
+    def send_cam(value: str) -> str:
+        """Sende-Link „<kamera>.<schlüssel>“ → Kamera-ID, sonst ""."""
+        cid, _, tok = value.partition(".")
+        c = store.get(cid)
+        if c and c.kind == "browser" and c.send_token and tok and secrets.compare_digest(tok.encode(), c.send_token.encode()):
+            return c.id
+        return ""
+
+    def send_links(c: Camera) -> dict[str, str | None]:
+        q = f"/camera.html?s={c.id}.{c.send_token}"
+        lan = next((u for u in [f"http://{ip}:{settings.port}" for ip in camlib.local_ipv4()] if "//192.168.56." not in u), None)
+        url = (hub.status.get("tunnel") or {}).get("url")
+        return {"public": f"{url}{q}" if url else None, "lan": f"{lan}{q}" if lan else None}
+
+    @app.get("/api/sender")
+    async def sender(request: Request) -> dict[str, Any]:
+        """Sendeseite: für welche Kamera gilt der Sende-Link dieses Geräts?"""
+        c = store.get(str(request.scope.get("resqsim_send") or ""))
+        if not c:
+            raise HTTPException(401, "Kein gültiger Sende-Link – den Link bzw. QR-Code der Kamera in der Zentrale öffnen.")
+        return {"id": c.id, "name": c.name}
+
+    @app.get("/api/cameras/{cam_id}/send-link")
+    async def send_link(cam_id: str) -> dict[str, Any]:
+        """Zentrale: Sende-Link der Kamera – öffentlich (https, Browser geben die Kamera nur so frei) und lokal."""
+        c = store.get(cam_id)
+        if not c or c.kind != "browser":
+            raise HTTPException(404, "Keine Kamera eines anderen Geräts")
+        return send_links(c)
+
+    @app.get("/api/cameras/{cam_id}/send-qr.svg")
+    async def send_qr(cam_id: str, scope: str = "public") -> Response:
+        c = store.get(cam_id)
+        if not c or c.kind != "browser":
+            raise HTTPException(404, "Keine Kamera eines anderen Geräts")
+        url = send_links(c).get("public" if scope == "public" else "lan")
+        if not url:
+            raise HTTPException(404, "Öffentlicher Zugang läuft nicht")
+        svg = segno.make(url, error="m").svg_inline(scale=6, dark="#000", light="#fff", border=4, omitsize=True)
+        return Response(svg, media_type="image/svg+xml")
+
     @app.get("/api/video-devices")
     async def video_devices(request: Request) -> list[dict[str, str]]:
         """USB-Kameras und Capture-Sticks am Laptop – nur am Laptop selbst (seine Kamera schaltet niemand aus der Ferne ein)."""
@@ -837,6 +908,10 @@ def create_app(settings: Settings) -> FastAPI:
                 cam.rtsp_record = camlib.with_credentials(str(body.get("rtsp_record") or live), user, pw)
             elif kind == "test":
                 cam.info = {"model": "Testbild (ffmpeg)"}
+            elif kind == "browser":
+                # Kamera eines anderen Geräts: sendet über den Browser; der Sende-Link bleibt beim Ändern gültig
+                cam.send_token = old.send_token if old and old.kind == "browser" and old.send_token else secrets.token_urlsafe(18)
+                cam.info = {"model": "Kamera eines anderen Geräts"}
             elif kind == "usb":
                 if not settings.ffmpeg:
                     raise HTTPException(400, "ffmpeg fehlt – ohne ffmpeg keine USB-Kamera.")
@@ -1040,4 +1115,4 @@ def create_app(settings: Settings) -> FastAPI:
             return HTMLResponse(f"<h2>Weboberfläche fehlt</h2><p>Zuerst bauen: <code>npm run build:web</code> "
                                 f"(erwartet in {html.escape(str(WEB_DIR))})</p>", status_code=503)
 
-    return AccessGuard(app, settings, sessions, relay.controls)  # type: ignore[return-value]
+    return AccessGuard(app, settings, sessions, relay.controls, send_cam)  # type: ignore[return-value]
