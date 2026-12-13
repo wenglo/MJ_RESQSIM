@@ -2,7 +2,7 @@
    av.css / panel.css sind dunkel für die Publikumsansicht – diese Datei wird nur von der Zentrale geladen und überschreibt sie.
    Aufbau: Kopfzeile (Titel, Systemzustand) · links „Geräte verbinden“ · rechts „Kameras“ und „Mikrofone“. */
 :root {
-  --bar: #2a2e33; --bar2: #353a40; --bg: #e4e6e9; --col: #eceef0; --tile: #f4f5f6; --tile2: #ffffff; --line: #d5d8dc;
+  --bar: #0f1c2b; --bar2: #1d2b3b; --bg: #e4e6e9; --col: #eceef0; --tile: #f4f5f6; --tile2: #ffffff; --line: #d5d8dc;
   --ink: #23272b; --muted: #5a6168; --red: #d6283a; --amber: #f2c94c; --amber2: #fff3cc; --green: #1f7f45; --blue: #2f6fd6;
   --panel: var(--tile2); --panel2: var(--tile);
 }
@@ -24,24 +24,37 @@ footer.brand { margin-top: auto; display: flex; justify-content: center; padding
 footer.brand img { width: clamp(240px, 26vw, 400px); height: auto; display: block; }
 @media (max-width: 600px) { footer.brand { padding: 24px 16px 28px; } footer.brand img { width: 220px; } }
 
-/* ── Kopfzeile: dunkle Leiste, links der Titel, rechts der Systemzustand ── */
-body.center > header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px;
-  min-height: 52px; padding: 6px max(var(--gut), env(safe-area-inset-right)) 6px max(var(--gut), env(safe-area-inset-left));
-  padding-top: max(6px, env(safe-area-inset-top)); background: var(--bar); color: #fff; }
-body.center > header h1 { font-size: 17px; margin: 0; font-weight: 700; white-space: nowrap; letter-spacing: .2px; }
-body.center > header h1 span { font-weight: 400; color: #aeb4bb; margin-left: 6px; }
+/* ── Kopfzeile: marineblaue Leiste (Farbe des „M“ im Logo), links Logo und Seitenname, rechts Profil und Systemzustand ── */
+body.center > header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px;
+  min-height: 60px; padding: 8px max(var(--gut), env(safe-area-inset-right)) 8px max(var(--gut), env(safe-area-inset-left));
+  padding-top: max(8px, env(safe-area-inset-top)); background: var(--bar); color: #fff; border-bottom: 1px solid rgba(255,255,255,.06); }
+body.center > header h1 { display: flex; align-items: center; gap: 16px; margin: 0; white-space: nowrap; font-size: 16px; font-weight: 600; color: #d3d8dd; }
+body.center > header h1 img { display: block; height: 24px; width: auto; }
+body.center > header h1 .div { width: 1px; height: 22px; background: rgba(255,255,255,.18); }
 body.center > header .sp { flex: 1; }
-.sys, .hbtn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 18px;
-  background: var(--bar2); color: #fff; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
-.sys:hover, .hbtn:hover { background: #41474e; }
+.sys, .hbtn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px 0 12px; border: 1px solid rgba(255,255,255,.14);
+  border-radius: 8px; background: rgba(255,255,255,.06); color: #fff; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap;
+  transition: background-color .15s, border-color .15s; }
+.hbtn:hover { background: rgba(255,255,255,.12); }
+.hbtn .lbl { color: #b8bec5; }
 .hbtn b { font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-.sys .chev, .hbtn .chev { color: #aeb4bb; font-size: 11px; }
-.sys.lv-bad { background: #5b1f26; }
-.sys .dot.ok { background: #46d07a; } .sys .dot.bad { background: #ff5a5a; }
+.sys svg, .hbtn svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hbtn svg { color: #b8bec5; }
+.sys svg.chev, .hbtn svg.chev { stroke-width: 2.2; opacity: .75; }
+/* Systemzustand als Pille: grün bereit, gelb wartet, rot Problem (+n weitere) */
+.sys { --c: 242, 201, 76; border-radius: 18px; padding-left: 14px; gap: 9px; font-weight: 600; color: #f7e6ad;
+  border-color: rgba(var(--c), .4); background: rgba(var(--c), .12); }
+.sys.lv-ok { --c: 70, 208, 122; color: #c6f2d6; }
+.sys.lv-bad { --c: 255, 90, 90; color: #ffd3d3; border-color: rgba(var(--c), .5); background: rgba(var(--c), .16); }
+.sys:hover { background: rgba(var(--c), .22); }
+.sys .dot { width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 0 3px rgba(var(--c), .24); }
+.sys .txt { overflow: hidden; text-overflow: ellipsis; }
+.sys .n { font-size: 12px; padding: 1px 7px; border-radius: 9px; background: rgba(255,255,255,.14); color: #fff; }
 @media (max-width: 600px) {
   .hbtn { display: none; }
-  body.center > header h1 span { display: none; }
-  .sys { min-width: 0; } .sys span:not(.chev) { overflow: hidden; text-overflow: ellipsis; }
+  body.center > header h1 .div, body.center > header h1 .ttl { display: none; }
+  body.center > header h1 img { height: 26px; }
+  .sys { min-width: 0; }
   main#main .cams { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   main#main .cam-card .over { font-size: 12px; padding: 26px 6px 6px; }
 }
@@ -344,10 +357,10 @@ main#main > #startklar.warn { background: #fdecd0; }
 /* ── Ränder (breite Bildschirme): EKG-Linie durch beide Ränder hinter dem Inhalt, rechts das Herz ── */
 .rail { display: none; }
 @media (min-width: 1640px) {
-  .rail { display: block; position: fixed; top: 52px; bottom: 0; width: calc(var(--gut) - 12px); z-index: 0; pointer-events: none; }
+  .rail { display: block; position: fixed; top: 60px; bottom: 0; width: calc(var(--gut) - 12px); z-index: 0; pointer-events: none; }
   .rail.left { left: 0; } .rail.right { right: 0; }
   main#main { position: relative; z-index: 1; }
-  /* Grundlinie auf Höhe der Bereichsköpfe (Kopfzeile 52 + 150 + 23 ≈ Mitte der dunklen Leisten) */
+  /* Grundlinie auf Höhe der Bereichsköpfe (Kopfzeile 60 + 142 + 23 ≈ Mitte der dunklen Leisten) */
   .rail .ecg { position: absolute; top: 103px; overflow: visible; }
   .rail.left .ecg { right: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 35%); mask-image: linear-gradient(90deg, transparent, #000 35%); }
   .rail.right .ecg { left: 0; }

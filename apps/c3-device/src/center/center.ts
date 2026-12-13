@@ -39,6 +39,16 @@ function problems(s: SystemInfo | null): { level: Level; text: string }[] {
   return out;
 }
 
+/** Strich-Symbol (24er-Raster) für die Kopfzeile; Farbe und Strich kommen aus center.css */
+function icon(size: number, ...paths: string[]): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of [['width', size], ['height', size], ['viewBox', '0 0 24 24'], ['aria-hidden', 'true']]) svg.setAttribute(String(k), String(v));
+  for (const d of paths) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); svg.append(p); }
+  return svg;
+}
+function chevron() { const s = icon(14, 'm6 9 6 6 6-6'); s.classList.add('chev'); return s; }
+
 let headSig = '';
 function renderHeader() {
   const p = problems(sys);
@@ -48,11 +58,11 @@ function renderHeader() {
   if (sig === headSig) return;
   headSig = sig;
   const level: Level = p.some((x) => x.level === 'bad') ? 'bad' : p.length ? 'wait' : 'ok';
-  const text = p.length ? p[0].text + (p.length > 1 ? ` (+${p.length - 1})` : '') : 'System bereit';
-  sysBtn.replaceChildren(h('i', { class: `dot ${level}` }), h('span', {}, text), h('span', { class: 'chev', 'aria-hidden': 'true' }, '▾'));
+  const more = p.length > 1 ? h('span', { class: 'n', 'aria-label': `und ${p.length - 1} weitere` }, `+${p.length - 1}`) : null;
+  sysBtn.replaceChildren(h('i', { class: 'dot' }), h('span', { class: 'txt' }, p.length ? p[0].text : 'System bereit'), ...(more ? [more] : []), chevron());
   sysBtn.className = `sys lv-${level}`;
   sysBtn.title = 'System & Diagnose: Netzwerk-Check, Ereignisse, Diagnosepaket';
-  profBtn.replaceChildren('Profil: ', h('b', {}, name ?? 'keins'), h('span', { class: 'chev', 'aria-hidden': 'true' }, '▾'));
+  profBtn.replaceChildren(icon(16, 'M12 3 3 8l9 5 9-5-9-5z', 'm3 13 9 5 9-5'), h('span', { class: 'lbl' }, 'Profil'), h('b', {}, name ?? 'keins'), chevron());
   profBtn.title = 'Aufbau-Profile: gespeicherten Aufbau laden oder den aktuellen speichern';
 }
 
