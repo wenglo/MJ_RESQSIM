@@ -210,8 +210,8 @@ ADMIN_PAGE = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 <h2 style="margin-top:0;font-size:18px">Für die Zentrale braucht es einen eigenen Link</h2>
 <p style="color:#5a6168">PIN und Zugangsschlüssel öffnen nur Monitor, Instruktor und Publikum. Die Zentrale erlaubt alles
 (Kameras, Zugang, alle abmelden) und hat deshalb einen eigenen Link.</p>
-<p style="color:#5a6168">Am Laptop, auf dem MJ_RESQSIM läuft: oben rechts auf die Systemanzeige klicken →
-<b>System &amp; Diagnose</b> → <b>„Link für die Zentrale kopieren“</b> (lokal oder öffentlich) – und diesen Link hier öffnen.</p>
+<p style="color:#5a6168">Am Laptop, auf dem MJ_RESQSIM läuft: in der Zentrale bei <b>„Geräte verbinden“</b> auf
+<b>Zentrale</b> tippen (für ein Gerät außerhalb des WLANs oben „Öffentlich“) – QR-Code scannen oder den Link hier öffnen.</p>
 </main></body></html>"""
 
 

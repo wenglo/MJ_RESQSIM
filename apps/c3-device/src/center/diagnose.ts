@@ -108,7 +108,7 @@ export function openDiagnose(getSys: () => SystemInfo | null, hubUp: () => boole
     const s = getSys();
     const base = scope === 'public' ? s?.tunnel.url : s?.hub.lan.find((u) => !u.includes('//192.168.56.')) ?? s?.hub.lan[0];
     if (!s?.access || !base) { toast(scope === 'public' ? 'Öffentlicher Zugang läuft nicht – erst unter „Geräte verbinden“ starten' : 'Kein Link verfügbar'); return; }
-    const u = `${base}/center.html?t=${s.access.tokens.admin}`;
+    const u = `${base}/?t=${s.access.tokens.admin}`;
     try { await navigator.clipboard.writeText(u); toast(scope === 'public' ? 'Öffentlicher Link kopiert' : 'Link kopiert'); } catch { toast(u); }
   }
 

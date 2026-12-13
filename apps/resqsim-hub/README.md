@@ -194,7 +194,7 @@ jedem Medien-Endpunkt und jeder WebSocket-Anmeldung (ein reiner Passwort-Bildsch
 
 | Ansicht | Wer | Anmeldung |
 |---|---|---|
-| Zentrale | nur der Laptop selbst | keine (der Laptop ist der Vertrauensanker – man kann sich nicht aussperren); von einem anderen Gerät nur mit dem Link aus *System & Diagnose* |
+| Zentrale | nur der Laptop selbst | keine (der Laptop ist der Vertrauensanker – man kann sich nicht aussperren); von einem anderen Gerät nur mit ihrem Link (*Geräte verbinden* → **Zentrale**: QR-Code/Link, lokal oder öffentlich) |
 | Instruktor | Handy/Tablet | QR-Code bzw. Link aus *Geräte verbinden* – oder die **PIN** (6 Ziffern, steht in der Zentrale) |
 | Monitor | iPad am Übungsplatz | QR-Code bzw. Link – oder die PIN |
 | Publikum | alle | im lokalen Netz offen, über den Tunnel mit Zugangsschlüssel |

@@ -1,5 +1,6 @@
 /**
- * Zentrale · „Geräte verbinden“: die drei Ansichten des Trainings (Monitor, Instruktor, Publikum) mit Live-Status,
+ * Zentrale · „Geräte verbinden“: die Ansichten des Trainings (Monitor, Instruktor, Publikum) und die Zentrale selbst
+ * (für ein zweites Gerät, z. B. einen Kollegen über den öffentlichen Link) mit Live-Status,
  * großem QR-Code für das gewählte Gerät (Klick: bildschirmfüllend für den Beamer), Link kopieren/öffnen,
  * „Identifizieren“ lässt Monitor bzw. Publikum kurz aufleuchten. Umschalter Lokal ↔ Öffentlich; der öffentliche Zugang
  * (Cloudflare-Tunnel) wird genau dort gestartet, wo man ihn braucht.
@@ -13,7 +14,7 @@ import { btn, h } from '../av/dom';
 import { api, HubInfo, HubState, SystemInfo } from '../av/hub';
 import { confirmDo, toast } from './ui';
 
-export type Role = 'monitor' | 'instructor' | 'audience';
+export type Role = 'monitor' | 'instructor' | 'audience' | 'center';
 const ROLES: { key: Role; name: string; hint: string; path: string; icon: string }[] = [
   { key: 'monitor', name: 'Monitor', hint: 'iPad am Übungsplatz', path: '/monitor',
     icon: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M6 11h3l1.5-3 3 6 1.5-3H18"/><path d="M9 21h6M12 17v4"/>' },
@@ -21,7 +22,11 @@ const ROLES: { key: Role; name: string; hint: string; path: string; icon: string
     icon: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>' },
   { key: 'audience', name: 'Publikum', hint: 'Beamer oder TV', path: '/audience.html',
     icon: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .3 5.5 2.6 5.5 5.8"/>' },
+  { key: 'center', name: 'Zentrale', hint: 'für ein zweites Gerät', path: '/',
+    icon: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/><path d="M7 8h4M7 12h7"/><circle cx="16" cy="9" r="1.5"/>' },
 ];
+/** Sitzungs-Schlüssel je Ansicht (die Zentrale hat den der Stufe „admin“) */
+const TOKEN = { monitor: 'monitor', instructor: 'instructor', center: 'admin' } as const;
 
 const icon = (svg: string) => {
   const s = h('span', { class: 'ico', 'aria-hidden': 'true' });
@@ -57,7 +62,7 @@ export function buildConnect() {
     const copy = btn('⧉', () => void copyLink(r.key), 'icon', 'Link kopieren');
     const open = h('a', { class: 'icon', target: '_blank', rel: 'noopener', title: `${r.name} in neuem Tab öffnen` }, '↗') as HTMLAnchorElement;
     // Monitor und Publikum lassen sich aus der Ferne kurz aufleuchten (welches iPad / welcher Bildschirm ist es?)
-    const ident = r.key === 'instructor' ? null : btn('', () => void identify(r.key), 'icon ident', `Identifizieren: ${r.name} kurz aufleuchten lassen`);
+    const ident = r.key === 'instructor' || r.key === 'center' ? null : btn('', () => void identify(r.key), 'icon ident', `Identifizieren: ${r.name} kurz aufleuchten lassen`);
     if (ident) {
       ident.setAttribute('aria-label', `${r.name} identifizieren`);
       ident.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg>';
@@ -82,7 +87,7 @@ export function buildConnect() {
   const url = (k: Role) => {
     const r = ROLES.find((x) => x.key === k)!;
     if (scope === 'public') return state?.tunnel.links?.[k] ?? (state?.tunnel.url ? `${state.tunnel.url}${r.path}` : '');
-    const t = k === 'audience' ? '' : sys?.access?.tokens[k];
+    const t = k === 'audience' ? '' : sys?.access?.tokens[TOKEN[k]];
     return `${lanBase}${r.path}${t ? `?t=${t}` : ''}`;
   };
   /** Zum Anzeigen ohne Schlüssel – der gehört in den QR-Code, nicht auf den Bildschirm */
@@ -123,6 +128,7 @@ export function buildConnect() {
     audience: ['Mitschauen am eigenen Handy', 'QR-Code mit der Kamera scannen – das Live-Bild der Übung öffnet sich im Browser. Keine App nötig.'],
     instructor: ['Instruktor-Ansicht öffnen', 'QR-Code mit Handy oder Tablet scannen – die Steuerung öffnet sich im Browser.'],
     monitor: ['Monitor verbinden', 'QR-Code mit dem iPad am Übungsplatz scannen.'],
+    center: ['Zentrale öffnen', ''],
   };
   function beamer() {
     if (sel !== 'audience') return; // Steuerung nie für alle im Raum sichtbar
@@ -187,8 +193,16 @@ export function buildConnect() {
       stage.replaceChildren(qr, cap, h('span', { class: 'url' }, shown(url(sel))), big);
       return;
     }
-    // Monitor/Instruktor: der QR-Code meldet an – nur hier am Laptop zeigen, nicht am Beamer
+    // Monitor/Instruktor/Zentrale: der QR-Code meldet an – nur hier am Laptop zeigen, nicht am Beamer
     qr.classList.add('private');
+    if (sel === 'center') {
+      stage.replaceChildren(qr, h('b', { class: 'cap' }, 'Zentrale auf einem zweiten Gerät'), h('span', { class: 'url' }, shown(url(sel))),
+        h('p', { class: 'warnhint' }, 'Volle Rechte: Kameras, Zugang, alle abmelden. Link nur an Personen geben, die mit aufbauen. '
+          + 'Ohne diesen Link (nur mit PIN) geht die Zentrale nicht. „Neue Sitzung“ macht ihn ungültig.'),
+        ...(scope === 'lan' ? [h('p', { class: 'pinhint' }, 'Kollege nicht im selben WLAN? Oben auf „Öffentlich“ umschalten.')] : []),
+        h('div', { class: 'row' }, btn('Link kopieren', () => void copyLink('center'), 'btn small')));
+      return;
+    }
     const c = state.control;
     const ctlRow = sel !== 'instructor' ? null : c
       ? h('div', { class: 'ctl' }, h('i', { class: `dot ${c.online ? 'ok' : 'wait'}` }),
@@ -254,6 +268,11 @@ export function buildConnect() {
         // Weg des Bildes: direkt im WLAN (WebRTC) oder über den öffentlichen Zugang (WebSocket → ffmpeg im Hub)
         const pic = live ? (sys?.ingest?.monitor ? 'Bild live über öffentlichen Link' : 'Bild live') : 'noch kein Bild';
         text = n ? `verbunden${devices ? ` · ${devices}` : ''} · ${pic}` : live ? pic : 'nicht verbunden';
+      } else if (r.key === 'center') {
+        // dieser Laptop zählt mit
+        const others = clients.filter((c) => c.remote).length;
+        level = n > 1 ? 'ok' : '';
+        text = n > 1 ? `${n} Geräte offen${others ? ` · ${others} öffentlich` : ''}` : r.hint;
       } else if (n) {
         text = `${n === 1 ? 'verbunden' : `${n} verbunden`}${devices ? ` · ${devices}` : ''}${remote ? ` · ${remote} öffentlich` : ''}`;
         if (r.key === 'instructor' && n > 1) text += state?.control ? ` · es steuert ${state.control.device}` : ' · niemand steuert';

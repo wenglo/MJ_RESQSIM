@@ -443,3 +443,7 @@ main#main > #netzwerk > h2:first-child { margin: 0; height: auto; border-radius:
 .sendQr { display: flex; justify-content: center; margin: 4px 0 10px; }
 .sendQr .qr { width: min(100%, 240px); height: auto; aspect-ratio: 1; padding: 10px; border-radius: 12px; background: #fff; }
 .sendUrl { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+
+/* Zentrale für ein zweites Gerät: Hinweis auf die vollen Rechte */
+.qrStage .warnhint { margin: 4px 0 6px; max-width: 34em; padding: 8px 10px; border-radius: 8px; background: var(--amber2); color: #6b5300;
+  font-size: 13px; text-align: left; }

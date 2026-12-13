@@ -23,7 +23,7 @@ def share_links(base: str, key: str | None, tokens: dict[str, str]) -> dict[str,
     Monitor, Instruktor, Zentrale: der Sitzungs-Schlüssel ihrer Stufe (access.py) – er gilt auch über den Tunnel."""
     return {
         "audience": f"{base}/audience.html" + (f"?key={key}" if key else ""),
-        "center": f"{base}/center.html?t={tokens['admin']}",
+        "center": f"{base}/?t={tokens['admin']}",
         "instructor": f"{base}/instructor.html?t={tokens['instructor']}",
         "monitor": f"{base}/monitor?t={tokens['monitor']}",
     }
