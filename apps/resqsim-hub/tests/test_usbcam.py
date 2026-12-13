@@ -66,6 +66,12 @@ class TestModes(unittest.TestCase):
         self.assertTrue(cmd.endswith("rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH"))
         self.assertIn("-an", usbcam.usb_source_cmd("ffmpeg", "Cam", m))  # ohne Mikrofon kein Ton
 
+    def test_app_names(self) -> None:
+        """Wer belegt die Kamera? Registry-Schlüssel von Windows → verständlicher Name"""
+        self.assertEqual(usbcam._app_name("MSTeams_8wekyb3d8bbwe"), "Microsoft Teams")
+        self.assertEqual(usbcam._app_name("C:#Program Files#Zoom#bin#Zoom.exe"), "Zoom")
+        self.assertEqual(usbcam._app_name("C:#Tools#Irgendwas.exe"), "Irgendwas")
+
     def test_device_ref(self) -> None:
         devs = [{"name": "Cam", "device": "@a"}, {"name": "Twin", "device": "@b"}, {"name": "Twin", "device": "@c"}]
         self.assertEqual(usbcam.device_ref(devs, "@a"), "Cam")   # eindeutiger Name übersteht anderen USB-Anschluss
@@ -119,6 +125,25 @@ class TestApi(unittest.TestCase):
             r = self.c.post("/api/cameras", json={"kind": "usb", "device": "@device_pnp_c270"})
         self.assertEqual(r.status_code, 400)
         self.assertIn("belegt", r.json()["detail"])
+
+    def test_only_at_laptop(self) -> None:
+        """Zentrale über den Admin-Link von einem anderen Gerät: die Kameras des Laptops sind tabu."""
+        tok = json.loads((Path(self.tmp.name) / "session.json").read_text())["tokens"]["admin"]
+        for addr, hdr in ((("192.168.77.9", 1), {}), (("127.0.0.1", 1), {"cf-connecting-ip": "203.0.113.9"})):
+            remote = TestClient(self.app, client=addr)
+            remote.cookies.set("resqsim_auth", tok)
+            self.assertEqual(remote.get("/api/system", headers=hdr).status_code, 200)  # Zentrale geht …
+            self.assertFalse(remote.get("/api/info", headers=hdr).json()["laptop"])
+            r = remote.get("/api/video-devices", headers=hdr)
+            self.assertEqual(r.status_code, 403)  # … USB-Kameras nicht
+            self.assertIn("nur am Laptop", r.json()["detail"])
+            r = remote.post("/api/cameras", json={"kind": "usb", "device": "@device_pnp_c270"}, headers=hdr)
+            self.assertEqual(r.status_code, 403)
+        self.assertTrue(self.c.get("/api/info").json()["laptop"])
+        self.assertEqual(self.c.post("/api/cameras", json={"kind": "usb", "device": "@device_pnp_c270"}).status_code, 200)
+        # eingerichtete USB-Kamera aus der Ferne umstellen: ebenfalls nicht
+        r = remote.post("/api/cameras", json={"id": "cam1", "kind": "rtsp", "rtsp_live": "rtsp://x/y"}, headers=hdr)
+        self.assertEqual(r.status_code, 403)
 
     def test_video_devices_admin_only(self) -> None:
         self.assertEqual(TestClient(self.app, client=("192.168.77.9", 1)).get("/api/video-devices").status_code, 401)

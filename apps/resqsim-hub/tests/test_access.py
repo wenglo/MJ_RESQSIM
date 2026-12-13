@@ -129,7 +129,7 @@ class TestGuard(unittest.TestCase):
         self.assertEqual(r.status_code, 401)
         self.assertIn("PIN", r.text)
         self.assertEqual(c.get("/").status_code, 401)
-        self.assertIn("nur am Laptop", c.get("/center.html").text)
+        self.assertIn("eigenen Link", c.get("/center.html").text)
         self.assertEqual(c.get("/api/system").status_code, 401)
         self.assertEqual(c.post("/api/stage", json={"banner": "x"}).status_code, 401)
         self.assertIsNone(c.get("/api/info").json()["accessKey"])
@@ -148,7 +148,7 @@ class TestGuard(unittest.TestCase):
         self.assertEqual(c.get("/api/info?key=KEY123", headers=CF).status_code, 200)
         r = c.get("/audience.html?key=KEY123", headers=CF)  # Schlüssel → Cookie, Adresse ohne Schlüssel
         self.assertEqual((r.status_code, r.headers["location"]), (303, "/audience.html"))
-        self.assertIn("nur am Laptop", c.get("/center.html?key=KEY123", headers=CF).text)  # … aber keine Zentrale
+        self.assertIn("eigenen Link", c.get("/center.html?key=KEY123", headers=CF).text)  # … aber keine Zentrale
         self.assertEqual(c.get(f"/center.html?t={self.tokens['admin']}", headers=CF).status_code, 303)  # Admin-Link schon
 
     def test_token_link_sets_cookie_and_redirects(self) -> None:

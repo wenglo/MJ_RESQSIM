@@ -6,13 +6,20 @@
  * oder Testbild; max. 5. Sortieren, umbenennen, entfernen.
  */
 import { btn, h } from '../av/dom';
-import { api, CameraInfo, ReachStats, StreamStats, SystemInfo } from '../av/hub';
+import { api, CameraInfo, HubInfo, ReachStats, StreamStats, SystemInfo } from '../av/hub';
 import { askText, confirmDo, modal, toast } from './ui';
 
 const MAX_CAMS = 5;
 interface DevInfo { name: string; device: string; used_by: string }
 /** Kamera am Laptop selbst (kein Netz): Testbild und USB-Kamera */
 const local = (c: CameraInfo) => c.kind === 'test' || c.kind === 'usb';
+/** Zentrale am Laptop selbst? USB-Kameras des Laptops richtet nur er ein (über einen Zentrale-Link nicht) */
+let atLaptop = true;
+void api<HubInfo>('/api/info').then((i) => { atLaptop = i.laptop !== false; }).catch(() => {});
+/** USB-Kamera ohne Bild: meist von einem anderen Programm belegt – Windows sagt, von welchem */
+const usbHint = (users: string[]) => users.length
+  ? `Kein Bild – die Kamera wird gerade von ${users.join(', ')} verwendet. Dort die Kamera ausschalten oder das Programm schließen; das Bild kommt dann von selbst.`
+  : 'Kein Bild – angesteckt? Von Teams, Zoom oder der Kamera-App belegt? Kommt von selbst, sobald frei.';
 
 export const fmtRate = (kbps: number | null | undefined) =>
   kbps == null ? '–' : kbps >= 1000 ? `${(kbps / 1000).toLocaleString('de-AT', { maximumFractionDigits: 1 })} Mbit/s` : `${kbps} kbit/s`;
@@ -112,7 +119,7 @@ export function buildSources(onProfiles?: () => void) {
       r?.avg_ms != null ? `Antwortzeit Ø ${Math.round(r.avg_ms)} ms, max ${Math.round(r.max_ms ?? 0)} ms${r.loss_pct ? ` · ${r.loss_pct} % Aussetzer` : ''}` : '',
       hq?.ready ? `Aufnahme-Stream ${videoText(hq)} · ${fmtRate(hq.kbps)}` : '',
       cam.kind === 'usb' && cam.info.mode ? `Format ${cam.info.mode} · Umwandlung: ${cam.info.encoder ?? '–'}` : '',
-      cam.info.encoder_hint ?? '',
+      cam.info.encoder_hint ? `Tipp (Bild läuft trotzdem): ${cam.info.encoder_hint}` : '',
     ].filter(Boolean).join('\n');
 
     const move = (d: number) => {
@@ -147,7 +154,7 @@ export function buildSources(onProfiles?: () => void) {
     pic.append(h('span', { class: `tag ${ok ? 'live' : 'off'}` }, ok ? 'LIVE' : 'AUS'));
     if (!ok) {
       const over = h('div', { class: 'over' }, h('span', {}, dead ? 'Antwortet nicht – Strom und Netzwerkkabel prüfen'
-        : cam.kind === 'usb' ? 'Kein Bild – angesteckt? Von Teams, Zoom oder der Kamera-App belegt? Kommt von selbst, sobald frei.'
+        : cam.kind === 'usb' ? usbHint(sys!.camera_users ?? [])
         : 'Kein Bild – einen Moment warten'));
       if (dead && cam.kind === 'onvif') over.append(btn('Neue Adresse suchen', () => relocate(cam), 'btn small'));
       pic.append(over);
@@ -192,7 +199,7 @@ export function buildSources(onProfiles?: () => void) {
   function render() {
     if (!sys || pressing) return;
     const cams = sys.cameras.filter((c) => c.kind !== 'mic');
-    const k = JSON.stringify([profileCount, cams, cams.map((c) => [sys!.streams[c.id], sys!.reach[c.id], sys!.streams[`${c.id}_hq`]?.ready])]);
+    const k = JSON.stringify([profileCount, sys.camera_users, cams, cams.map((c) => [sys!.streams[c.id], sys!.reach[c.id], sys!.streams[`${c.id}_hq`]?.ready])]);
     if (k === sig) return;
     sig = k;
     const live = cams.filter((c) => sys!.streams[c.id]?.ready).length;
@@ -235,7 +242,7 @@ export function buildSources(onProfiles?: () => void) {
     const rowAuth = h('div', { class: 'pair' }, field('Benutzer', fUser), field('Passwort', fPass));
     const rowProfiles = h('div', { class: 'pair', hidden: true }, field('Live-Bild', fLive), field('Aufnahme', fRec));
     const rowUsb = h('div', { class: 'usbRows' },
-      h('div', { class: 'pairWide' }, field('Kamera', fDev), btn('↻ Neu suchen', () => void loadUsb(), 'btn small')),
+      h('div', { class: 'pairWide' }, field('Kamera am Laptop mit MJ_RESQSIM', fDev), btn('↻ Neu suchen', () => void loadUsb(), 'btn small')),
       h('div', { class: 'pair' }, field('Auflösung (höchstens)', fRes), field('Ton', fAud)));
     let usbLoaded = false;
     async function loadUsb() {
@@ -259,7 +266,7 @@ export function buildSources(onProfiles?: () => void) {
         fAud.value = own?.device ?? '';
         if (!sorted.length) say('Keine USB-Kamera gefunden – anstecken und „Neu suchen“.', 'err');
         else if (!pick) say('Alle gefundenen USB-Kameras sind schon eingerichtet – weitere anstecken und „Neu suchen“.', 'err');
-        else say('Das Bild wird am Laptop umgewandelt. USB reicht etwa 5 m, mit aktiver Verlängerung mehr. Teams, Zoom & Co. dürfen die Kamera nicht gleichzeitig nutzen.');
+        else say('Nur Kameras, die am Laptop mit MJ_RESQSIM stecken – nicht die des Geräts, auf dem diese Seite gerade offen ist. USB reicht etwa 5 m, mit aktiver Verlängerung mehr. Teams, Zoom & Co. dürfen die Kamera nicht gleichzeitig nutzen.');
       } catch (e) { say((e as Error).message, 'err'); }
     }
     fDev.addEventListener('change', () => {
@@ -283,9 +290,13 @@ export function buildSources(onProfiles?: () => void) {
       say(k === 'onvif' ? 'Port oft 80, 8000 oder 8080. Die Bildquellen werden automatisch ermittelt.'
         : k === 'rtsp' ? 'Für Kameras ohne ONVIF – die Adresse steht im Handbuch oder in der Kamera-App.' : 'Farbbalken mit Ton, zum Ausprobieren ohne Kamera.');
     };
-    for (const [k, label] of [['onvif', 'IP-Kamera'], ['rtsp', 'RTSP'], ['usb', 'USB'], ['test', 'Testbild']] as const) {
+    for (const [k, label] of [['onvif', 'IP-Kamera'], ['rtsp', 'RTSP'], ['usb', 'USB am Laptop'], ['test', 'Testbild']] as const) {
       const b = btn(label, () => setKind(k));
       b.dataset.k = k;
+      if (k === 'usb' && !atLaptop) {
+        b.disabled = true;
+        b.title = 'Nur am Laptop mit MJ_RESQSIM selbst – seine Kameras schaltet niemand aus der Ferne ein';
+      }
       kindSeg.append(b);
     }
 

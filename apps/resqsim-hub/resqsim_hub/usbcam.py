@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 import threading
+import time
 from typing import Any
 
 from .cameras import list_dshow_devices
@@ -163,3 +165,65 @@ def usb_source_cmd(ffmpeg: str, ref: str, mode: dict[str, Any], audio: str = "",
         "-f", "rtsp", "-rtsp_transport", "tcp", "rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH",
     ]
     return " ".join(parts)
+
+
+# ───────── Wer belegt die Kamera? ─────────
+#: bekannte Programme → verständlicher Name (Windows meldet Paket- bzw. Programmnamen)
+_APP_NAMES = {
+    "msteams": "Microsoft Teams", "ms-teams": "Microsoft Teams", "teams": "Microsoft Teams",
+    "microsoft.windowscamera": "die Windows-Kamera-App", "windowscamera": "die Windows-Kamera-App",
+    "zoom": "Zoom", "obs64": "OBS", "obs32": "OBS", "chrome": "Google Chrome", "msedge": "Microsoft Edge",
+    "firefox": "Firefox", "skype": "Skype", "microsoft.skypeapp": "Skype", "webex": "Webex", "ciscocollabhost": "Webex",
+    "discord": "Discord", "logitune": "Logi Tune", "lghub": "Logitech G HUB",
+}
+_users_cache: tuple[float, list[str]] = (0.0, [])
+
+
+def _app_name(key: str) -> str:
+    """Registry-Schlüssel → Programmname: „MSTeams_8wekyb3d8bbwe“ bzw. „C:#Program Files#Zoom#bin#Zoom.exe“."""
+    raw = key.split("#")[-1] if "#" in key else key.split("_")[0]
+    raw = re.sub(r"\.exe$", "", raw, flags=re.I)
+    return _APP_NAMES.get(raw.lower(), raw)
+
+
+def camera_users() -> list[str]:
+    """Programme, die gerade eine Kamera verwenden – laut Windows (dieselbe Liste wie die Kamera-Anzeige in der
+    Taskleiste). Kurz zwischengespeichert; außerhalb von Windows leer."""
+    global _users_cache
+    if sys.platform != "win32":
+        return []
+    if time.time() - _users_cache[0] < 3:
+        return _users_cache[1]
+    import winreg
+    base = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam"
+    names: list[str] = []
+
+    def scan(path: str) -> None:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as k:
+                i = 0
+                while True:
+                    try:
+                        sub = winreg.EnumKey(k, i)
+                    except OSError:
+                        break
+                    i += 1
+                    if sub == "NonPackaged":
+                        continue
+                    try:
+                        with winreg.OpenKey(k, sub) as sk:
+                            start = winreg.QueryValueEx(sk, "LastUsedTimeStart")[0]
+                            stop = winreg.QueryValueEx(sk, "LastUsedTimeStop")[0]
+                    except OSError:
+                        continue
+                    name = _app_name(sub)
+                    # Stop = 0: läuft gerade; das eigene ffmpeg zählt nicht
+                    if start and not stop and "ffmpeg" not in sub.lower() and name not in names:
+                        names.append(name)
+        except OSError:
+            pass
+
+    scan(base)
+    scan(base + "\\NonPackaged")
+    _users_cache = (time.time(), names)
+    return names

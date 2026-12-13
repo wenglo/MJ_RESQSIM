@@ -60,6 +60,7 @@ export function openDiagnose(getSys: () => SystemInfo | null, hubUp: () => boole
     h('div', { class: 'item' }, h('i', { class: `dot ${level}` }), h('div', { class: 'meta' }, h('b', {}, name), h('small', {}, detail)), act ?? h('span'));
   function renderSystem() {
     const s = getSys();
+    pubAdmin.hidden = !s?.tunnel.url; // öffentlicher Link nur, solange der Tunnel läuft
     const up = hubUp();
     const hrs = s ? recordHours(s) : null;
     const k = JSON.stringify([up, s?.tools, s?.media, s?.tunnel.running, s?.disk, s?.accessKey, hrs && Math.round(hrs), Math.floor(Date.now() / 60000)]);
@@ -90,6 +91,7 @@ export function openDiagnose(getSys: () => SystemInfo | null, hubUp: () => boole
       toast(what === 'media' ? 'Medienserver startet neu …' : 'Öffentlicher Zugang startet neu …');
     } catch (e) { toast((e as Error).message); }
   }
+  const pubAdmin = btn('Link für die Zentrale kopieren (öffentlich)', () => void copyAdmin('public'), 'btn');
   const tools = h('div', { class: 'tools' },
     h('a', { class: 'btn', href: '/api/system/diagnostics.zip', download: '' }, 'Diagnosepaket herunterladen (ZIP)'),
     btn('Zugangsschlüssel erneuern …', () => confirmDo('Zugangsschlüssel erneuern?',
@@ -97,15 +99,17 @@ export function openDiagnose(getSys: () => SystemInfo | null, hubUp: () => boole
       'Erneuern', async () => {
         try { await api('/api/system/access-key/renew', 'POST'); toast('Neuer Zugangsschlüssel aktiv'); } catch (e) { toast((e as Error).message); }
       }), 'btn'),
-    btn('Link für die Zentrale auf einem anderen Gerät kopieren', () => void copyAdmin(), 'btn'),
+    btn('Link für die Zentrale kopieren (lokal)', () => void copyAdmin('lan'), 'btn'),
+    pubAdmin,
     h('p', { class: 'note' }, 'Das Diagnosepaket enthält Systemzustand, Ereignisse und Logs – ohne Passwörter und ohne PIN. Zum Weitergeben, wenn etwas nicht ging. '
       + 'Der Link für die Zentrale erlaubt alles – nur an Vertrauenspersonen geben; „Neue Sitzung“ macht ihn ungültig.'));
-  async function copyAdmin() {
+  /** Link mit Admin-Schlüssel: lokal (gleiches Netz) oder öffentlich über den Tunnel (von überall) */
+  async function copyAdmin(scope: 'lan' | 'public') {
     const s = getSys();
-    const base = s?.hub.lan.find((u) => !u.includes('//192.168.56.')) ?? s?.hub.lan[0];
-    if (!s?.access || !base) { toast('Kein Link verfügbar'); return; }
+    const base = scope === 'public' ? s?.tunnel.url : s?.hub.lan.find((u) => !u.includes('//192.168.56.')) ?? s?.hub.lan[0];
+    if (!s?.access || !base) { toast(scope === 'public' ? 'Öffentlicher Zugang läuft nicht – erst unter „Geräte verbinden“ starten' : 'Kein Link verfügbar'); return; }
     const u = `${base}/center.html?t=${s.access.tokens.admin}`;
-    try { await navigator.clipboard.writeText(u); toast('Link kopiert'); } catch { toast(u); }
+    try { await navigator.clipboard.writeText(u); toast(scope === 'public' ? 'Öffentlicher Link kopiert' : 'Link kopiert'); } catch { toast(u); }
   }
 
   const grid = h('div', { class: 'diag' },

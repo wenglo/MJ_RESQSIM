@@ -83,7 +83,7 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
   return data as T;
 }
 
-export interface HubInfo extends HubState { remote: boolean; lan: string[]; accessKey: string | null }
+export interface HubInfo extends HubState { remote: boolean; lan: string[]; accessKey: string | null; level?: string; laptop?: boolean }
 export const getInfo = () => api<HubInfo>('/api/info');
 
 // ───────── Zentrale: Gesamtstatus (/api/system) ─────────
@@ -121,6 +121,8 @@ export interface SystemInfo {
   net?: NetInfo;
   /** Zugang (nur für die Zentrale): PIN und Sitzungs-Schlüssel je Stufe für QR-Codes und Links (resqsim_hub/access.py) */
   access?: AccessInfo | null;
+  /** Programme, die laut Windows gerade eine Kamera verwenden (nur mit USB-Kamera): erklärt „Kein Bild“ */
+  camera_users?: string[];
 }
 export interface AccessInfo { pin: string; tokens: { monitor: string; instructor: string; admin: string }; created_ms: number }
 export interface NetInfo {

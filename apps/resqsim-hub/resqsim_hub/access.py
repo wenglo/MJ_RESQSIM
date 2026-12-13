@@ -198,9 +198,12 @@ ADMIN_PAGE = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 <header style="background:#0f1c2b;color:#fff;padding:16px 20px;font-weight:700">MJ_RESQSIM
 <span style="font-weight:400;color:#c9ced4;margin-left:10px">Zentrale</span></header>
 <main style="max-width:460px;margin:32px auto;background:#fff;border-radius:12px;padding:20px 22px">
-<h2 style="margin-top:0;font-size:18px">Die Zentrale ist nur am Laptop erreichbar</h2>
-<p style="color:#5a6168">Bitte am Laptop öffnen, auf dem MJ_RESQSIM läuft. Für ein anderes Gerät gibt es in der Zentrale
-unter „System &amp; Diagnose“ einen eigenen Link.</p></main></body></html>"""
+<h2 style="margin-top:0;font-size:18px">Für die Zentrale braucht es einen eigenen Link</h2>
+<p style="color:#5a6168">PIN und Zugangsschlüssel öffnen nur Monitor, Instruktor und Publikum. Die Zentrale erlaubt alles
+(Kameras, Zugang, alle abmelden) und hat deshalb einen eigenen Link.</p>
+<p style="color:#5a6168">Am Laptop, auf dem MJ_RESQSIM läuft: oben rechts auf die Systemanzeige klicken →
+<b>System &amp; Diagnose</b> → <b>„Link für die Zentrale kopieren“</b> (lokal oder öffentlich) – und diesen Link hier öffnen.</p>
+</main></body></html>"""
 
 
 def login_page(path: str) -> str:

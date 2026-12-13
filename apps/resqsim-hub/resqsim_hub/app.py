@@ -368,6 +368,7 @@ def create_app(settings: Settings) -> FastAPI:
             "lan": [f"http://{ip}:{settings.port}" for ip in camlib.local_ipv4()],
             "accessKey": settings.access_key if level >= ADMIN and "cf-connecting-ip" not in request.headers else None,
             "level": LEVEL_NAME[level],
+            "laptop": bool(request.scope.get("resqsim_laptop")),  # Seite läuft am Laptop selbst (USB-Kameras nur dort)
             **hub.snapshot(level),
         }
 
@@ -462,6 +463,8 @@ def create_app(settings: Settings) -> FastAPI:
             "profile": active_profile,
             "net": netmon.snapshot(store.cameras, clients),
             "access": sessions.public() if with_access else None,  # PIN und Schlüssel nie ins Diagnosepaket
+            # USB-Kamera ohne Bild: welche Programme laut Windows gerade eine Kamera verwenden (Teams, Zoom …)
+            "camera_users": usbcam.camera_users() if any(c.kind == "usb" for c in store.cameras) else [],
         }
 
     # ───────── Zentrale: Diagnose ─────────
@@ -761,9 +764,16 @@ def create_app(settings: Settings) -> FastAPI:
         used.update({c.audio_device: c.name for c in store.cameras if c.kind == "usb" and c.audio_device})
         return [{**d, "used_by": used.get(d["device"], "")} for d in await run_in_threadpool(camlib.list_audio_devices, settings.ffmpeg)]
 
+    def only_laptop(request: Request) -> None:
+        """Geräte des Laptops (USB-Kameras) nur am Laptop selbst – nicht über einen Zentrale-Link von einem anderen Gerät."""
+        if not request.scope.get("resqsim_laptop"):
+            raise HTTPException(403, "USB-Kameras lassen sich nur am Laptop mit MJ_RESQSIM selbst einrichten – "
+                                     "eine Kamera an diesem Gerät gehört nicht dazu.")
+
     @app.get("/api/video-devices")
-    async def video_devices() -> list[dict[str, str]]:
-        """USB-Kameras und Capture-Sticks am Laptop."""
+    async def video_devices(request: Request) -> list[dict[str, str]]:
+        """USB-Kameras und Capture-Sticks am Laptop – nur am Laptop selbst (seine Kamera schaltet niemand aus der Ferne ein)."""
+        only_laptop(request)
         used = {c.device: c.name for c in store.cameras if c.kind == "usb"}
         return [{**d, "used_by": used.get(d["device"], "")} for d in await run_in_threadpool(usbcam.list_video_devices, settings.ffmpeg)]
 
@@ -795,10 +805,13 @@ def create_app(settings: Settings) -> FastAPI:
         return res
 
     @app.post("/api/cameras")
-    async def save_camera(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    async def save_camera(request: Request, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         """Kamera anlegen/ändern. ONVIF: ip, port, user, password (+ optional live/record-Profil-URIs aus probe).
         RTSP direkt: kind='rtsp', rtsp_live (und optional rtsp_record)."""
         kind = str(body.get("kind") or "onvif")
+        prev = store.get(str(body.get("id") or ""))
+        if kind == "usb" or (prev and prev.kind == "usb"):
+            only_laptop(request)  # USB-Kamera einrichten/ändern nur am Laptop selbst
         try:
             cam_id = str(body.get("id") or "") or store.free_id(mic=kind == "mic")
         except ValueError as e:
@@ -887,7 +900,7 @@ def create_app(settings: Settings) -> FastAPI:
         await apply_cameras()
         events.add("info", f"{'Mikrofon' if cam.is_mic else 'Kamera'} „{cam.name}“ {'geändert' if old else 'hinzugefügt'}")
         if cam.info.get("encoder_hint"):
-            events.add("warn", str(cam.info["encoder_hint"]))
+            events.add("info", f"Tipp (das Bild läuft trotzdem): {cam.info['encoder_hint']}")
         return cam.public()
 
     @app.patch("/api/cameras/{cam_id}")
