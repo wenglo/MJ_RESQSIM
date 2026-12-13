@@ -142,6 +142,25 @@ Kamera am Laptop anstecken, dann in der Zentrale **Kameras → ＋ Kamera → US
   werden über ihre Geräte-Kennung unterschieden und gehören dann immer an denselben Anschluss.
 - Schnittstelle: `GET /api/video-devices`; anlegen mit `POST /api/cameras` (`{kind: "usb", device, res, audio_device}`).
 
+## Gemeinsamer Takt: Monitor und Kameras synchron beim Publikum
+
+Jede Kamera zeigt ein Ereignis etwas später als der Monitor (Encoder in der Kamera, Umwandlung, Tunnel). Damit das Publikum
+Monitor und Video im selben Moment sieht, wartet die schnellere Quelle auf die langsamere – die Verzögerung insgesamt
+richtet sich nach der spätesten Kamera, Monitor und Instruktor-Ansicht selbst bleiben unverzögert.
+
+- **Abgleich je Kamera** (Zentrale → Kamera-Kachel → ⏱): Kamera auf das Monitor-iPad richten → „Automatisch messen“.
+  Der Monitor blinkt 10 s schwarz/weiß in unregelmäßigem Takt (höchstens 2,5 Wechsel/s), die Zentrale vergleicht die
+  Helligkeit im Monitorbild mit einem Raster im Kamerabild und findet die Verschiebung (`src/av/syncCalc.ts`). Oder von
+  Hand mit dem Regler, die Vorschau zeigt den Takt schon so wie das Publikum. Gespeichert als `delay_ms` der Kamera
+  (auch im Aufbau-Profil).
+- **Publikum im WLAN (WebRTC):** jede Quelle wird über den Empfangspuffer des Browsers verzögert (`jitterBufferTarget`,
+  Chrome/Edge, höchstens 4 s; Safari/Firefox ohne Wirkung). Ton wird mit verzögert.
+- **Publikum über die öffentliche Adresse (HLS):** jede Quelle hat dort ihren eigenen Abstand zum Live-Rand; geregelt wird
+  über die Zeitstempel des Medienservers (Ankunft am Hub) – fein über die Wiedergabegeschwindigkeit (±10 %), grob durch
+  kurzes Anhalten bzw. Springen.
+- Gemessen mit einer simulierten Kamera (Monitorbild um 0,7 / 1,5 s verzögert gefilmt): ohne Abgleich lag die Kamera beim
+  Publikum 0,8 s hinter dem Monitor, mit Abgleich 30–40 ms (ein Bild).
+
 ## Kamera eines anderen Geräts (`camera.html`)
 
 Kameras, die **nicht am Laptop** stecken (Webcam am Laptop eines Kollegen, Handy, Tablet), senden über den Browser:

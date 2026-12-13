@@ -79,7 +79,8 @@ function frame() {
 
 async function main() {
   const info = await getInfo().catch(() => null);
-  stage = new Stage(app, { remote: info?.remote ?? false });
+  // ?via=hls: Weg über die öffentliche Adresse auch im WLAN (zum Testen)
+  stage = new Stage(app, { remote: (info?.remote ?? false) || new URLSearchParams(location.search).get('via') === 'hls' });
   app.append(badge, progress);
   const apply = (s: HubState) => {
     if (s.server_ms) offset = s.server_ms - Date.now();

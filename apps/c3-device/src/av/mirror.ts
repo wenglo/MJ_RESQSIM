@@ -10,6 +10,14 @@ import type { AudioEngine } from '../audio';
 import { publish } from './stream';
 import { every } from '../ticker';
 
+/** Abgleich (flash.ts): solange gesetzt, zeigt das Spiegelbild diese Farbe statt des Displays */
+let flashColor: string | null = null;
+let redraw: (() => void) | null = null;
+export function mirrorFlash(color: string | null) {
+  flashColor = color;
+  redraw?.(); // sofort, nicht erst beim nächsten Takt – sonst wäre die Messung bis zu 1/15 s ungenau
+}
+
 export async function startMirror(screen: HTMLCanvasElement, audio: AudioEngine) {
   if (location.protocol === 'file:' || new URLSearchParams(location.search).get('mirror') === '0') return;
   if (!('captureStream' in HTMLCanvasElement.prototype)) return;
@@ -26,7 +34,11 @@ export async function startMirror(screen: HTMLCanvasElement, audio: AudioEngine)
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
   // every statt setInterval: auch bei verdecktem Tab 15 Bilder/s (setInterval wird dort auf 1/s gedrosselt)
-  every(1000 / 15, () => ctx.drawImage(screen, 0, 0, c.width, c.height));
+  const draw = () => {
+    if (flashColor) { ctx.fillStyle = flashColor; ctx.fillRect(0, 0, c.width, c.height); } else ctx.drawImage(screen, 0, 0, c.width, c.height);
+  };
+  redraw = draw;
+  every(1000 / 15, draw);
   // Safari übernimmt nachträglich per addTrack angehängte Spuren eines Canvas-Streams nicht → neuer Stream aus beiden
   const video = c.captureStream(15).getVideoTracks();
   const sound = audio.tap()?.getAudioTracks() ?? [];

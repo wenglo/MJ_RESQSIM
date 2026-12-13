@@ -8,6 +8,7 @@
 import { btn, h } from '../av/dom';
 import { api, CameraInfo, HubInfo, ReachStats, StreamStats, SystemInfo } from '../av/hub';
 import { askText, confirmDo, modal, toast } from './ui';
+import { openSync } from './sync';
 
 const MAX_CAMS = 5;
 interface DevInfo { name: string; device: string; used_by: string }
@@ -141,6 +142,7 @@ export function buildSources(onProfiles?: () => void) {
       hq?.ready ? `Aufnahme-Stream ${videoText(hq)} · ${fmtRate(hq.kbps)}` : '',
       cam.kind === 'usb' && cam.info.mode ? `Format ${cam.info.mode} · Umwandlung: ${cam.info.encoder ?? '–'}` : '',
       cam.info.encoder_hint ? `Tipp (Bild läuft trotzdem): ${cam.info.encoder_hint}` : '',
+      cam.delay_ms ? `Abgleich: ${cam.delay_ms > 0 ? '+' : ''}${cam.delay_ms} ms gegenüber dem Monitor` : 'Abgleich mit dem Monitor: noch nicht gemessen',
     ].filter(Boolean).join('\n');
 
     const move = (d: number) => {
@@ -160,6 +162,9 @@ export function buildSources(onProfiles?: () => void) {
       acts.append(up, down);
     }
     if (cam.kind === 'browser') acts.append(btn('🔗', () => void openSendLink(cam), 'icon', 'Link zum Senden'));
+    const syncBtn = btn('⏱', () => openSync(cam, sys, () => void refresh()), `icon${cam.delay_ms ? ' synced' : ''}`, 'Abgleich mit dem Monitor (gemeinsamer Takt fürs Publikum)');
+    syncBtn.disabled = !ok;
+    acts.append(syncBtn);
     acts.append(
       btn('✎', () => askText('Kamera umbenennen', 'Name', cam.name, (n) => api(`/api/cameras/${cam.id}`, 'PATCH', { name: n }).then(refresh)), 'icon', 'umbenennen'),
       btn('✕', () => confirmDo('Kamera entfernen?', `„${cam.name}“ wird aus der Liste entfernt.`, 'Entfernen',
