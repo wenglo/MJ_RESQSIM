@@ -73,6 +73,7 @@ zeigen die Ränder eine EKG-Linie, die hinter dem Inhalt durchläuft und rechts 
     der kleinste Stream wird für die Live-Kachel gewählt, der größte für die Aufnahme. „Speichern“.
   - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery und übernimmt IP/Port.
   - *RTSP*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
+  - *USB*: Webcam oder HDMI-Capture-Stick direkt am Laptop (siehe „USB-Kameras“ unten).
 - **Mikrofone** mit Live-Pegel (siehe unten).
 - **Netzwerk** (schmales Band über ganze Breite unter der Startklar-Leiste – das Netz ist die Grundlage für alles darunter;
   funktioniert mit jedem Router, ohne dessen Zugangsdaten – `resqsim_hub/network.py`). Drei Felder: **Router** mit Antwortzeit
@@ -117,6 +118,27 @@ alle 250 ms ein Stück per WebSocket an `/media/ingest/monitor`. Der Hub wandelt
 demselben Pfad `monitor` bereit wie im lokalen Netz – Publikum und Aufnahme merken keinen Unterschied.
 Verzögerung ca. 1–3 s (lokal < 1 s); ffmpeg-Meldungen in `data/ingest.log`. Die Zentrale zeigt beim Monitor unter
 *Geräte verbinden*, welcher Weg gerade genutzt wird.
+
+## USB-Kameras (Webcam, HDMI-Capture-Stick) (`resqsim_hub/usbcam.py`)
+Kamera am Laptop anstecken, dann in der Zentrale **Kameras → ＋ Kamera → USB** → Kamera, Auflösung (720p empfohlen oder
+1080p, jeweils als Höchstwert) und optional den Ton (z. B. das Mikrofon der Webcam) wählen → Speichern. Zählt zu den 5 Kameras.
+- Über einen **HDMI-Capture-Stick** wird jede Kamera mit HDMI-Ausgang zur USB-Quelle (GoPro, Camcorder, Systemkamera).
+- **Format:** Beim Speichern fragt der Hub die Kamera nach ihren Bildformaten und nimmt das beste bis zur gewählten Höhe:
+  flüssig (≥ 24 fps) vor Breitbild (16:9) vor groß, MJPEG vor unkomprimiert. Webcams liefern 720p mit 30 fps oft nur als
+  MJPEG; unkomprimiert z. B. nur 7,5 fps. Liefert die Kamera nur größere Formate, wird verkleinert. Das gewählte Format steht im
+  Tooltip der Kachel.
+- **Umwandlung:** ffmpeg macht daraus H.264 ohne B-Frames (WebRTC) mit Schlüsselbild alle 2 s, 3 Mbit/s bei 720p und 5 Mbit/s
+  bei 1080p, Ton Opus. Hardware (NVIDIA, Intel, AMD) wird verwendet, wenn sie nach einem kurzen Probelauf wirklich
+  funktioniert, sonst der Prozessor. Scheitert eine vorhandene NVIDIA-Karte nur am zu alten Treiber, steht ein Hinweis im
+  Ereignisprotokoll und im Tooltip.
+- **Ein Stream:** Live-Bild und Aufnahme verwenden denselben Stream (kein getrennter Haupt-/Substream wie bei IP-Kameras).
+- **Belegt oder abgesteckt:** Eine Kamera kann unter Windows nur ein Programm gleichzeitig nutzen (Teams, Zoom, Kamera-App).
+  Die Kachel zeigt dann „Kein Bild – … belegt?“. MediaMTX startet ffmpeg immer wieder neu, das Bild kommt von selbst,
+  sobald die Kamera frei bzw. wieder angesteckt ist.
+- **Kabel:** USB reicht etwa 5 m, mit aktiver Verlängerung 10–15 m. Für weit entfernte Positionen IP-Kameras verwenden.
+- Erkannt wird die Kamera am Namen, solange er eindeutig ist (übersteht einen anderen USB-Anschluss). Zwei gleiche Kameras
+  werden über ihre Geräte-Kennung unterschieden und gehören dann immer an denselben Anschluss.
+- Schnittstelle: `GET /api/video-devices`; anlegen mit `POST /api/cameras` (`{kind: "usb", device, res, audio_device}`).
 
 ## Mikrofone / Funkempfänger
 Funkempfänger oder USB-Mikrofon am Laptop anstecken (Windows meldet es als Aufnahmegerät, z. B. „Mikrofon (USBAudio1.0)“),

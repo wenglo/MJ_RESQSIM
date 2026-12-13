@@ -23,6 +23,7 @@ from starlette.background import BackgroundTask
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import cameras as camlib
+from . import usbcam
 from .access import (ADMIN, ADMIN_PAGE, AUTH_COOKIE, INSTRUCTOR, LEVEL_NAME, MONITOR, NONE, VIEWER, RateLimited, Sessions,
                      login_page, page_request, required_level)
 from .cameras import Camera, CameraStore
@@ -757,7 +758,14 @@ def create_app(settings: Settings) -> FastAPI:
     async def audio_devices() -> list[dict[str, str]]:
         """Aufnahmegeräte des Laptops (Funkempfänger, USB-Mikrofone, eingebautes Mikrofon)."""
         used = {c.device: c.name for c in store.cameras if c.is_mic}
+        used.update({c.audio_device: c.name for c in store.cameras if c.kind == "usb" and c.audio_device})
         return [{**d, "used_by": used.get(d["device"], "")} for d in await run_in_threadpool(camlib.list_audio_devices, settings.ffmpeg)]
+
+    @app.get("/api/video-devices")
+    async def video_devices() -> list[dict[str, str]]:
+        """USB-Kameras und Capture-Sticks am Laptop."""
+        used = {c.device: c.name for c in store.cameras if c.kind == "usb"}
+        return [{**d, "used_by": used.get(d["device"], "")} for d in await run_in_threadpool(usbcam.list_video_devices, settings.ffmpeg)]
 
     @app.get("/api/cameras/discover")
     async def discover() -> list[dict[str, Any]]:
@@ -816,6 +824,47 @@ def create_app(settings: Settings) -> FastAPI:
                 cam.rtsp_record = camlib.with_credentials(str(body.get("rtsp_record") or live), user, pw)
             elif kind == "test":
                 cam.info = {"model": "Testbild (ffmpeg)"}
+            elif kind == "usb":
+                if not settings.ffmpeg:
+                    raise HTTPException(400, "ffmpeg fehlt – ohne ffmpeg keine USB-Kamera.")
+                cam.device = str(body.get("device") or (old.device if old else ""))
+                cam.res = str(body.get("res") or (old.res if old else "") or "720p")
+                if cam.res not in usbcam.RESOLUTIONS:
+                    raise HTTPException(400, "Auflösung: 720p oder 1080p")
+                cam.audio_device = str(body.get("audio_device") if "audio_device" in body else (old.audio_device if old else ""))
+                devs = await run_in_threadpool(usbcam.list_video_devices, settings.ffmpeg)
+                dev = next((d for d in devs if d["device"] == cam.device), None)
+                if not dev:
+                    raise HTTPException(400, "USB-Kamera nicht gefunden – angesteckt?")
+                if any(c.kind == "usb" and c.device == cam.device and c.id != cam_id for c in store.cameras):
+                    raise HTTPException(400, "Diese USB-Kamera ist schon eingerichtet.")
+                if cam.audio_device:
+                    auds = await run_in_threadpool(camlib.list_audio_devices, settings.ffmpeg)
+                    if not any(a["device"] == cam.audio_device for a in auds):
+                        raise HTTPException(400, "Mikrofon nicht gefunden – angesteckt?")
+                ref = usbcam.device_ref(devs, cam.device)
+                mode = None
+                if old and old.kind == "usb" and old.device == cam.device and old.res == cam.res and old.capture.get("w"):
+                    mode = {k: v for k, v in old.capture.items() if k != "ref"}  # nur umbenannt/Ton geändert: Format bleibt
+                if not mode:
+                    # Kamera läuft schon (gleiche Kamera, neue Auflösung): kurz anhalten, sonst ist sie für die Abfrage belegt
+                    if old and old.kind == "usb":
+                        store.remove(cam_id)
+                        await apply_cameras()
+                        await asyncio.sleep(1.5)
+                    mode = usbcam.pick_mode(await run_in_threadpool(usbcam.list_modes, settings.ffmpeg, ref), usbcam.RESOLUTIONS[cam.res])
+                if not mode:
+                    if old:
+                        store.upsert(old)
+                        await apply_cameras()
+                    raise HTTPException(400, f"„{dev['name']}“ meldet kein nutzbares Bildformat – von einem anderen Programm belegt "
+                                             "(Teams, Zoom, Kamera-App)? Dort schließen und erneut versuchen.")
+                cam.capture = {**mode, "ref": ref}
+                encoder, hint = await run_in_threadpool(usbcam.encoder_info, settings.ffmpeg)
+                if not body.get("name") and not old:
+                    cam.name = dev["name"][:40]
+                cam.info = {"model": dev["name"], "mode": usbcam.mode_text(mode), "encoder": encoder,
+                            **({"encoder_hint": hint} if hint else {})}
             elif kind == "mic":
                 cam.device = str(body.get("device") or (old.device if old else ""))
                 cam.channel = str(body.get("channel") if "channel" in body else (old.channel if old else ""))
@@ -837,6 +886,8 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(502, f"Kamera nicht erreichbar: {e}") from e
         await apply_cameras()
         events.add("info", f"{'Mikrofon' if cam.is_mic else 'Kamera'} „{cam.name}“ {'geändert' if old else 'hinzugefügt'}")
+        if cam.info.get("encoder_hint"):
+            events.add("warn", str(cam.info["encoder_hint"]))
         return cam.public()
 
     @app.patch("/api/cameras/{cam_id}")

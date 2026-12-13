@@ -2,13 +2,17 @@
  * Zentrale · „Kameras“: eine Kachel je Kamera mit Standbild (alle 5 s), Name, Auflösung · Datenrate und Empfang.
  * Messwerte (online seit, Zuschauer, Antwortzeit, Aussetzer, Aufnahme-Stream) stehen im Tooltip der Kachel.
  * Antwortet eine IP-Kamera nicht, sucht „Neue Adresse suchen“ sie im Netz wieder (neue IP nach Router-Neustart).
- * Hinzufügen im Dialog: ONVIF per IP (mit Suche im Netz), RTSP-Adresse oder Testbild; max. 5. Sortieren, umbenennen, entfernen.
+ * Hinzufügen im Dialog: ONVIF per IP (mit Suche im Netz), RTSP-Adresse, USB-Kamera am Laptop (Webcam, HDMI-Capture-Stick)
+ * oder Testbild; max. 5. Sortieren, umbenennen, entfernen.
  */
 import { btn, h } from '../av/dom';
 import { api, CameraInfo, ReachStats, StreamStats, SystemInfo } from '../av/hub';
 import { askText, confirmDo, modal, toast } from './ui';
 
 const MAX_CAMS = 5;
+interface DevInfo { name: string; device: string; used_by: string }
+/** Kamera am Laptop selbst (kein Netz): Testbild und USB-Kamera */
+const local = (c: CameraInfo) => c.kind === 'test' || c.kind === 'usb';
 
 export const fmtRate = (kbps: number | null | undefined) =>
   kbps == null ? '–' : kbps >= 1000 ? `${(kbps / 1000).toLocaleString('de-AT', { maximumFractionDigits: 1 })} Mbit/s` : `${kbps} kbit/s`;
@@ -88,15 +92,16 @@ export function buildSources(onProfiles?: () => void) {
     const hq = sys!.streams[`${cam.id}_hq`];
     const ok = !!s?.ready;
     const errs = s?.errors_recent ?? 0;
-    const lvl = cam.kind === 'test' ? null : reachLevel(r);
+    const lvl = local(cam) ? null : reachLevel(r);
     const dead = lvl === 0;
     const kind = cam.kind === 'test' ? 'Testbild' : cam.kind === 'rtsp' ? 'RTSP'
+      : cam.kind === 'usb' ? `USB-Kamera · ${cam.info.model ?? ''}`
       : [cam.info.manufacturer, cam.info.model].filter(Boolean).join(' ') || 'IP-Kamera';
     const meta = ok
       ? [videoText(s), fmtRate(s!.kbps), errs > 0 ? `⚠ ${errs} Bildfehler` : ''].filter(Boolean).join(' · ')
       : dead ? 'antwortet nicht' : 'kein Signal';
 
-    const reach = cam.kind === 'test' ? h('span', { class: 'reach' }, 'lokal')
+    const reach = local(cam) ? h('span', { class: 'reach' }, cam.kind === 'usb' ? 'USB' : 'lokal')
       : !r?.samples ? h('span', { class: 'reach' }, 'misst …')
       : h('span', { class: `reach l${lvl}`, title: 'Empfang im Netz' }, h('span', { class: `bars l${lvl}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), REACH_TEXT[lvl ?? 0]);
 
@@ -106,6 +111,8 @@ export function buildSources(onProfiles?: () => void) {
       ok ? `online seit ${fmtSince(s!.ready_since)} · ${s!.readers} Zuschauer` : 'kein Signal',
       r?.avg_ms != null ? `Antwortzeit Ø ${Math.round(r.avg_ms)} ms, max ${Math.round(r.max_ms ?? 0)} ms${r.loss_pct ? ` · ${r.loss_pct} % Aussetzer` : ''}` : '',
       hq?.ready ? `Aufnahme-Stream ${videoText(hq)} · ${fmtRate(hq.kbps)}` : '',
+      cam.kind === 'usb' && cam.info.mode ? `Format ${cam.info.mode} · Umwandlung: ${cam.info.encoder ?? '–'}` : '',
+      cam.info.encoder_hint ?? '',
     ].filter(Boolean).join('\n');
 
     const move = (d: number) => {
@@ -139,7 +146,9 @@ export function buildSources(onProfiles?: () => void) {
     }
     pic.append(h('span', { class: `tag ${ok ? 'live' : 'off'}` }, ok ? 'LIVE' : 'AUS'));
     if (!ok) {
-      const over = h('div', { class: 'over' }, h('span', {}, dead ? 'Antwortet nicht – Strom und Netzwerkkabel prüfen' : 'Kein Bild – einen Moment warten'));
+      const over = h('div', { class: 'over' }, h('span', {}, dead ? 'Antwortet nicht – Strom und Netzwerkkabel prüfen'
+        : cam.kind === 'usb' ? 'Kein Bild – angesteckt? Von Teams, Zoom oder der Kamera-App belegt? Kommt von selbst, sobald frei.'
+        : 'Kein Bild – einen Moment warten'));
       if (dead && cam.kind === 'onvif') over.append(btn('Neue Adresse suchen', () => relocate(cam), 'btn small'));
       pic.append(over);
     }
@@ -204,7 +213,7 @@ export function buildSources(onProfiles?: () => void) {
   // ───────── Dialog „Kamera hinzufügen“ ─────────
   interface Profile { name: string; uri?: string; width?: number; height?: number; encoding?: string; audio?: boolean; error?: string }
   function openForm(search = false) {
-    let kind: 'onvif' | 'rtsp' | 'test' = 'onvif';
+    let kind: 'onvif' | 'rtsp' | 'usb' | 'test' = 'onvif';
     const kindSeg = h('div', { class: 'seg' });
     const fName = h('input', { placeholder: 'z. B. Totale, Kopfende' }) as HTMLInputElement;
     const fIp = h('input', { placeholder: '192.168.0.139', inputmode: 'decimal' }) as HTMLInputElement;
@@ -213,6 +222,10 @@ export function buildSources(onProfiles?: () => void) {
     const fPass = h('input', { type: 'password', autocomplete: 'new-password' }) as HTMLInputElement;
     const fRtsp = h('input', { placeholder: 'rtsp://192.168.0.10:554/stream1' }) as HTMLInputElement;
     const fLive = h('select') as HTMLSelectElement;
+    // USB-Kamera am Laptop: Gerät, Auflösung (Höchstwert), Mikrofon dazu
+    const fDev = h('select', { 'aria-label': 'USB-Kamera' }) as HTMLSelectElement;
+    const fRes = h('select', { 'aria-label': 'Auflösung' }, h('option', { value: '720p' }, '720p (empfohlen)'), h('option', { value: '1080p' }, '1080p')) as HTMLSelectElement;
+    const fAud = h('select', { 'aria-label': 'Ton' }) as HTMLSelectElement;
     const fRec = h('select') as HTMLSelectElement;
     const msg = h('div', { class: 'msg' });
     const found = h('div', { class: 'found' });
@@ -221,6 +234,39 @@ export function buildSources(onProfiles?: () => void) {
     const rowRtsp = field('RTSP-Adresse', fRtsp);
     const rowAuth = h('div', { class: 'pair' }, field('Benutzer', fUser), field('Passwort', fPass));
     const rowProfiles = h('div', { class: 'pair', hidden: true }, field('Live-Bild', fLive), field('Aufnahme', fRec));
+    const rowUsb = h('div', { class: 'usbRows' },
+      h('div', { class: 'pairWide' }, field('Kamera', fDev), btn('↻ Neu suchen', () => void loadUsb(), 'btn small')),
+      h('div', { class: 'pair' }, field('Auflösung (höchstens)', fRes), field('Ton', fAud)));
+    let usbLoaded = false;
+    async function loadUsb() {
+      usbLoaded = true;
+      fDev.replaceChildren(h('option', { value: '' }, 'suche …'));
+      try {
+        const [vids, auds] = await Promise.all([api<DevInfo[]>('/api/video-devices'), api<DevInfo[]>('/api/audio-devices')]);
+        // virtuelle Kameras (OBS & Co.) ans Ende; schon eingerichtete markiert
+        const virt = (d: DevInfo) => /virtual|obs|snap camera|xsplit/i.test(d.name);
+        const sorted = [...vids.filter((d) => !virt(d)), ...vids.filter(virt)];
+        fDev.replaceChildren(...(sorted.length
+          ? sorted.map((d) => h('option', { value: d.device, disabled: !!d.used_by }, `${d.name}${d.used_by ? ` (schon: ${d.used_by})` : ''}`))
+          : [h('option', { value: '' }, 'keine USB-Kamera gefunden')]));
+        const pick = sorted.find((d) => !d.used_by);
+        if (sorted.length && !pick) fDev.prepend(h('option', { value: '' }, 'alle schon eingerichtet'));
+        fDev.value = pick?.device ?? '';
+        if (pick && !fName.value) fName.value = pick.name;
+        fAud.replaceChildren(h('option', { value: '' }, 'ohne Ton'), ...auds.map((a) => h('option', { value: a.device }, a.name)));
+        // Mikrofon der Kamera selbst vorschlagen (gleicher Name, z. B. „Mikrofon (Logi C270 HD WebCam)“)
+        const own = pick ? auds.find((a) => a.name.includes(pick.name)) : undefined;
+        fAud.value = own?.device ?? '';
+        if (!sorted.length) say('Keine USB-Kamera gefunden – anstecken und „Neu suchen“.', 'err');
+        else if (!pick) say('Alle gefundenen USB-Kameras sind schon eingerichtet – weitere anstecken und „Neu suchen“.', 'err');
+        else say('Das Bild wird am Laptop umgewandelt. USB reicht etwa 5 m, mit aktiver Verlängerung mehr. Teams, Zoom & Co. dürfen die Kamera nicht gleichzeitig nutzen.');
+      } catch (e) { say((e as Error).message, 'err'); }
+    }
+    fDev.addEventListener('change', () => {
+      const name = fDev.selectedOptions[0]?.textContent ?? '';
+      if (!fName.value || fName.dataset.auto === '1') { fName.value = name; fName.dataset.auto = '1'; }
+    });
+    fName.addEventListener('input', () => { fName.dataset.auto = ''; });
     const findBtn = btn('Im Netz suchen', () => void discover(), 'btn small');
     const say = (text: string, cls = 'note') => msg.replaceChildren(text ? h('div', { class: cls }, text) : '');
 
@@ -231,11 +277,13 @@ export function buildSources(onProfiles?: () => void) {
       found.hidden = k !== 'onvif';
       rowProfiles.hidden = k !== 'onvif' || !fLive.options.length;
       rowRtsp.hidden = k !== 'rtsp';
-      rowAuth.hidden = k === 'test';
+      rowAuth.hidden = k === 'test' || k === 'usb';
+      rowUsb.hidden = k !== 'usb';
+      if (k === 'usb') { if (!usbLoaded) void loadUsb(); else say(''); return; }
       say(k === 'onvif' ? 'Port oft 80, 8000 oder 8080. Die Bildquellen werden automatisch ermittelt.'
         : k === 'rtsp' ? 'Für Kameras ohne ONVIF – die Adresse steht im Handbuch oder in der Kamera-App.' : 'Farbbalken mit Ton, zum Ausprobieren ohne Kamera.');
     };
-    for (const [k, label] of [['onvif', 'IP-Kamera'], ['rtsp', 'RTSP'], ['test', 'Testbild']] as const) {
+    for (const [k, label] of [['onvif', 'IP-Kamera'], ['rtsp', 'RTSP'], ['usb', 'USB'], ['test', 'Testbild']] as const) {
       const b = btn(label, () => setKind(k));
       b.dataset.k = k;
       kindSeg.append(b);
@@ -260,11 +308,13 @@ export function buildSources(onProfiles?: () => void) {
     }
 
     async function save() {
-      say(kind === 'onvif' ? 'Verbinde und speichere …' : 'Speichere …');
+      if (kind === 'usb' && !fDev.value) { say('Bitte eine USB-Kamera wählen.', 'err'); return false; }
+      say(kind === 'onvif' ? 'Verbinde und speichere …' : kind === 'usb' ? 'Frage die Kamera nach ihren Bildformaten …' : 'Speichere …');
       try {
         const body: Record<string, unknown> = { kind, name: fName.value.trim() };
         if (kind === 'onvif') Object.assign(body, { ip: fIp.value.trim(), port: Number(fPort.value) || 80, user: fUser.value, password: fPass.value, live: fLive.value || undefined, record: fRec.value || undefined });
         if (kind === 'rtsp') Object.assign(body, { rtsp_live: fRtsp.value.trim(), user: fUser.value, password: fPass.value });
+        if (kind === 'usb') Object.assign(body, { device: fDev.value, res: fRes.value, audio_device: fAud.value });
         await api('/api/cameras', 'POST', body);
         toast('Kamera gespeichert – das Bild erscheint in wenigen Sekunden');
         void refresh();
@@ -289,7 +339,7 @@ export function buildSources(onProfiles?: () => void) {
 
     modal('Kamera hinzufügen', [
       h('div', { class: 'row' }, kindSeg, h('span', { class: 'sp' }), findBtn), found,
-      field('Name', fName), rowIp, rowRtsp, rowAuth, rowProfiles, msg,
+      field('Name', fName), rowIp, rowRtsp, rowUsb, rowAuth, rowProfiles, msg,
     ], [
       { label: 'Abbrechen' },
       { label: 'Prüfen', run: probe, keepOpen: true },
