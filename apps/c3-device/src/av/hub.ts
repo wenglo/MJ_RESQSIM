@@ -1,8 +1,11 @@
 /** Verbindung zum Hub: Bühnenzustand, Kameras, Streamstatus, Tunnel (WebSocket /hub) + REST-Helfer. */
+import { authClosed, authLost, clientId } from './auth';
 import { showIdentify } from './identify';
 
 export interface CameraInfo {
-  id: string; name: string; kind: 'onvif' | 'rtsp' | 'test' | 'mic'; ip: string; device?: string; channel?: '' | 'left' | 'right'; onvif_port: number; user: string;
+  id: string; name: string; kind: 'onvif' | 'rtsp' | 'test' | 'usb' | 'browser' | 'mic'; ip: string; device?: string; channel?: '' | 'left' | 'right'; onvif_port: number; user: string;
+  /** usb: gewünschte Auflösung und Mikrofon dazu ('' = ohne Ton) */
+  res?: '' | '720p' | '1080p'; audio_device?: string;
   rtsp_live: string; rtsp_record: string; info: Record<string, string>;
 }
 export interface StreamStatus { ready: boolean; tracks: string[]; readers: number }
@@ -25,7 +28,11 @@ export interface HubState {
   exports?: ExportJob[];
   /** Wer gerade verbunden ist: monitor, instructor, audience, center → Anzahl */
   presence?: Record<string, number>;
+  /** welches Instruktor-Gerät steuert (null: niemand); ip nur für die Zentrale */
+  control?: ControlInfo | null;
 }
+/** Steuerndes Instruktor-Gerät (resqsim_hub/relay.py control_info) */
+export interface ControlInfo { device: string; ip: string; remote: boolean; since: number; online: boolean }
 /** Marker einer Aufnahme: „device“ automatisch vom Monitor, „manual“ von Hand gesetzt (POST /api/recording/marker) */
 export interface MarkerInfo { id: string; t: number; label: string; kind: 'manual' | 'device'; level: string }
 /** Eintrag der Aufnahmeliste (GET /api/recordings) */
@@ -55,7 +62,7 @@ export function connectHub(onState: (s: HubState) => void, onConn?: (ok: boolean
       if (m && typeof m === 'object' && 'identify' in m) { showIdentify((m as { identify: object }).identify); return; }
       onState(m as HubState);
     };
-    ws.onclose = () => { onConn?.(false); setTimeout(go, 2000); };
+    ws.onclose = (e) => { if (authClosed(e.code)) authLost(); onConn?.(false); setTimeout(go, 2000); };
     ws.onerror = () => ws.close();
     const ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 25000);
     ws.addEventListener('close', () => clearInterval(ping));
@@ -66,15 +73,17 @@ export function connectHub(onState: (s: HubState) => void, onConn?: (ok: boolean
 export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const r = await fetch(path, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    // Geräte-Kennung: ändernde Aufrufe der Stufe Instruktor nimmt der Hub nur vom steuernden Gerät an
+    headers: { 'X-Resqsim-Client': clientId(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text();
+  if (r.status === 401) authLost(); // nicht (mehr) angemeldet: neu laden → Anmeldung
   if (!r.ok) throw new Error((data as { detail?: string })?.detail ?? `HTTP ${r.status}`);
   return data as T;
 }
 
-export interface HubInfo extends HubState { remote: boolean; lan: string[]; accessKey: string | null }
+export interface HubInfo extends HubState { remote: boolean; lan: string[]; accessKey: string | null; level?: string; laptop?: boolean }
 export const getInfo = () => api<HubInfo>('/api/info');
 
 // ───────── Zentrale: Gesamtstatus (/api/system) ─────────
@@ -110,7 +119,12 @@ export interface SystemInfo {
   profile: { id: string | null; name: string | null };
   /** Netzwerk: Router, Verbindung des Laptops, Geräte im Netz (resqsim_hub/network.py) */
   net?: NetInfo;
+  /** Zugang (nur für die Zentrale): PIN und Sitzungs-Schlüssel je Stufe für QR-Codes und Links (resqsim_hub/access.py) */
+  access?: AccessInfo | null;
+  /** Programme, die laut Windows gerade eine Kamera verwenden (nur mit USB-Kamera): erklärt „Kein Bild“ */
+  camera_users?: string[];
 }
+export interface AccessInfo { pin: string; tokens: { monitor: string; instructor: string; admin: string }; created_ms: number }
 export interface NetInfo {
   /** WLAN des Laptops (null: Kabel bzw. unbekannt) */
   ssid: string | null;

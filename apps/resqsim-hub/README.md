@@ -37,12 +37,14 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 (Port 8000 für die Seiten, 8189 UDP/TCP für die Videoübertragung im WLAN).
 
 ## Seiten (Adresse steht beim Start in der Konsole)
+`/` öffnet die Zentrale; ohne Zentrale-Zugang (Tablet, alte Monitor-Links und Lesezeichen) leitet es zu `/monitor` weiter.
+
 | Seite | Adresse | Wer |
 |---|---|---|
-| Monitor | `http://<IP>:8000/` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) – im lokalen Netz per WebRTC, über die öffentliche Adresse per WebSocket (siehe unten) |
+| Monitor | `http://<IP>:8000/monitor` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) – im lokalen Netz per WebRTC, über die öffentliche Adresse per WebSocket (siehe unten) |
 | Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
 | Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
-| Zentrale | `/center.html` | Aufbau: Geräte verbinden, Kameras/Mikrofone einrichten, Systemstatus |
+| Zentrale | `/` (auch `/center.html`) | Aufbau: Geräte verbinden, Kameras/Mikrofone einrichten, Systemstatus |
 
 > **Umbau:** Debriefer (`debrief.html`) und Review-Seite (`review.html`) sind entfernt. Aufnahme, Marker, Aufnahmeliste,
 > Wiederholung, Export, Bibliothek, Löschfrist und die Steuerung der Publikumsansicht wandern in die **Instruktor-Ansicht**.
@@ -73,6 +75,7 @@ zeigen die Ränder eine EKG-Linie, die hinter dem Inhalt durchläuft und rechts 
     der kleinste Stream wird für die Live-Kachel gewählt, der größte für die Aufnahme. „Speichern“.
   - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery und übernimmt IP/Port.
   - *RTSP*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
+  - *USB*: Webcam oder HDMI-Capture-Stick direkt am Laptop (siehe „USB-Kameras“ unten).
 - **Mikrofone** mit Live-Pegel (siehe unten).
 - **Netzwerk** (schmales Band über ganze Breite unter der Startklar-Leiste – das Netz ist die Grundlage für alles darunter;
   funktioniert mit jedem Router, ohne dessen Zugangsdaten – `resqsim_hub/network.py`). Drei Felder: **Router** mit Antwortzeit
@@ -118,6 +121,46 @@ demselben Pfad `monitor` bereit wie im lokalen Netz – Publikum und Aufnahme me
 Verzögerung ca. 1–3 s (lokal < 1 s); ffmpeg-Meldungen in `data/ingest.log`. Die Zentrale zeigt beim Monitor unter
 *Geräte verbinden*, welcher Weg gerade genutzt wird.
 
+## USB-Kameras (Webcam, HDMI-Capture-Stick) (`resqsim_hub/usbcam.py`)
+Kamera am Laptop anstecken, dann in der Zentrale **Kameras → ＋ Kamera → USB** → Kamera, Auflösung (720p empfohlen oder
+1080p, jeweils als Höchstwert) und optional den Ton (z. B. das Mikrofon der Webcam) wählen → Speichern. Zählt zu den 5 Kameras.
+- Über einen **HDMI-Capture-Stick** wird jede Kamera mit HDMI-Ausgang zur USB-Quelle (GoPro, Camcorder, Systemkamera).
+- **Format:** Beim Speichern fragt der Hub die Kamera nach ihren Bildformaten und nimmt das beste bis zur gewählten Höhe:
+  flüssig (≥ 24 fps) vor Breitbild (16:9) vor groß, MJPEG vor unkomprimiert. Webcams liefern 720p mit 30 fps oft nur als
+  MJPEG; unkomprimiert z. B. nur 7,5 fps. Liefert die Kamera nur größere Formate, wird verkleinert. Das gewählte Format steht im
+  Tooltip der Kachel.
+- **Umwandlung:** ffmpeg macht daraus H.264 ohne B-Frames (WebRTC) mit Schlüsselbild alle 2 s, 3 Mbit/s bei 720p und 5 Mbit/s
+  bei 1080p, Ton Opus. Hardware (NVIDIA, Intel, AMD) wird verwendet, wenn sie nach einem kurzen Probelauf wirklich
+  funktioniert, sonst der Prozessor. Scheitert eine vorhandene NVIDIA-Karte nur am zu alten Treiber, steht ein Hinweis im
+  Ereignisprotokoll und im Tooltip.
+- **Ein Stream:** Live-Bild und Aufnahme verwenden denselben Stream (kein getrennter Haupt-/Substream wie bei IP-Kameras).
+- **Belegt oder abgesteckt:** Eine Kamera kann unter Windows nur ein Programm gleichzeitig nutzen (Teams, Zoom, Kamera-App).
+  Die Kachel zeigt dann „Kein Bild – … belegt?“. MediaMTX startet ffmpeg immer wieder neu, das Bild kommt von selbst,
+  sobald die Kamera frei bzw. wieder angesteckt ist.
+- **Kabel:** USB reicht etwa 5 m, mit aktiver Verlängerung 10–15 m. Für weit entfernte Positionen IP-Kameras verwenden.
+- Erkannt wird die Kamera am Namen, solange er eindeutig ist (übersteht einen anderen USB-Anschluss). Zwei gleiche Kameras
+  werden über ihre Geräte-Kennung unterschieden und gehören dann immer an denselben Anschluss.
+- Schnittstelle: `GET /api/video-devices`; anlegen mit `POST /api/cameras` (`{kind: "usb", device, res, audio_device}`).
+
+## Kamera eines anderen Geräts (`camera.html`)
+
+Kameras, die **nicht am Laptop** stecken (Webcam am Laptop eines Kollegen, Handy, Tablet), senden über den Browser:
+Zentrale → **+ Kamera** → **Anderes Gerät** → Name → Speichern. Es erscheint ein **QR-Code/Link** (später über 🔗 an der
+Kachel). Auf dem Gerät öffnen → Kamera und Ton wählen → **Senden**.
+
+- **Nur über den öffentlichen Zugang:** Browser geben die Kamera nur über https frei; das gibt es nur über den Tunnel.
+- **Weg:** zuerst WebRTC/WHIP (gleiches WLAN, < 1 s Verzögerung); klappt das nicht binnen 10 s (von außen), nimmt die
+  Seite das Bild mit MediaRecorder auf und schickt es per WebSocket, der Hub wandelt es mit ffmpeg um (25 Bilder/s,
+  2,5 Mbit/s, 1–3 s Verzögerung) – wie die Monitor-Spiegelung. Danach ist es eine normale Kamera: Bühne, Aufnahme,
+  Wiedergabe. `?via=ws` erzwingt den Tunnel-Weg (Test).
+- **Sende-Link** `camera.html?s=<kamera>.<schlüssel>` (danach Cookie `resqsim_send`): erlaubt **nur das Senden auf diese
+  eine Kamera** und die Sendeseite – keine anderen Ansichten, nicht den Monitor-Pfad, keine andere Kamera. Der Schlüssel
+  steht in keiner API-Antwort außer dem Link für die Zentrale; „Neue Sitzung“ macht alle Sende-Links ungültig,
+  Umbenennen/Ändern nicht.
+- Die Seite muss dort **offen und im Vordergrund** bleiben (Handy: Bildschirm bleibt per Wake Lock an).
+- USB-Kameras **des Laptops** dagegen nur am Laptop selbst einrichten – über einen Zentrale-Link von einem anderen
+  Gerät sind sie gesperrt (`/api/video-devices`, Anlegen/Ändern: 403).
+
 ## Mikrofone / Funkempfänger
 Funkempfänger oder USB-Mikrofon am Laptop anstecken (Windows meldet es als Aufnahmegerät, z. B. „Mikrofon (USBAudio1.0)“),
 dann in der Zentrale **Mikrofone → Mikrofon hinzufügen** → Gerät wählen, Name, Kanal → Speichern. Bis zu 4 Mikrofone.
@@ -145,14 +188,52 @@ dann in der Zentrale **Mikrofone → Mikrofon hinzufügen** → Gerät wählen, 
   Gelöscht wird alles der Aufnahme (Spuren, Marker, Szenen, Exporte). Aus Datenschutzgründen empfohlen – Simulanten
   vorher über Aufnahme, Zweck und Löschfrist informieren.
 
+## Zugang: wer darf was (`resqsim_hub/access.py`)
+Zuschauer sollen nicht in Instruktor oder Zentrale gelangen. Geprüft wird **im Hub** – bei jeder Seite, jeder Schnittstelle,
+jedem Medien-Endpunkt und jeder WebSocket-Anmeldung (ein reiner Passwort-Bildschirm wäre wirkungslos, die Schnittstellen wären offen).
+
+| Ansicht | Wer | Anmeldung |
+|---|---|---|
+| Zentrale | nur der Laptop selbst | keine (der Laptop ist der Vertrauensanker – man kann sich nicht aussperren); von einem anderen Gerät nur mit ihrem Link (*Geräte verbinden* → **Zentrale**: QR-Code/Link, lokal oder öffentlich) |
+| Instruktor | Handy/Tablet | QR-Code bzw. Link aus *Geräte verbinden* – oder die **PIN** (6 Ziffern, steht in der Zentrale) |
+| Monitor | iPad am Übungsplatz | QR-Code bzw. Link – oder die PIN |
+| Publikum | alle | im lokalen Netz offen, über den Tunnel mit Zugangsschlüssel |
+
+- Die Links/QR-Codes enthalten einen **Sitzungs-Schlüssel** (`?t=…`). Einmal geöffnet, merkt sich das Gerät ihn als Cookie
+  (HttpOnly) und lädt die Seite ohne Schlüssel in der Adresse neu. Gespeichert wird nie die PIN.
+- Die Sitzung gilt, bis in der Zentrale **„Neue Sitzung …“** gedrückt wird (neue PIN, neue QR-Codes, alle Geräte außer dem Laptop
+  werden sofort getrennt und sehen die Anmeldung) – oder nach 24 h ohne jede Nutzung, aber nie, solange Monitor oder Instruktor
+  verbunden sind. Gespeichert in `data/session.json` (überlebt einen Neustart des Hubs).
+- PIN: höchstens 5 Fehlversuche je Minute und Gerät.
+- „Am Beamer zeigen“ gibt es nur für das Publikum – die QR-Codes für Monitor und Instruktor melden an und bleiben am Laptop.
+- In der Zentrale ist die PIN verdeckt; das Auge zeigt sie 15 Sekunden lang.
+- **Nur ein Instruktor steuert** (`resqsim_hub/relay.py`): Das erste Instruktor-Gerät übernimmt die Steuerung, jedes weitere
+  sieht nur zu (Fußleiste „Nur ansehen · Es steuert …“). Dort sind alle Bedienelemente passiv und ausgegraut, auch rein lokale
+  wie Entwurf, Szenario, Notiz, Marker und Szenariouhr. Ansehen bleibt möglich: Reiter, Monitorbild, Verlauf, Protokoll-PDF und
+  Ausdrucke. Befehle zuschauender Geräte gibt der Hub nicht weiter. Ändernde
+  Schnittstellen der Stufe Instruktor (Bühne, Aufnahmen, Einstellungen) nimmt er nur vom steuernden Gerät
+  (Kopfzeile `X-Resqsim-Client`) oder von der Zentrale an.
+  - **Übernehmen**: „Steuerung übernehmen“ mit der PIN aus der Zentrale (Fehlversuche wie bei der Anmeldung begrenzt);
+    am Laptop selbst und bei freier Steuerung ohne PIN.
+  - Das Gerät wird an einer zufälligen Kennung im Browser erkannt. Nach dem Neuladen oder einem kurzen WLAN-Aussetzer steuert es
+    weiter: Die Steuerung bleibt nach dem Trennen 30 Sekunden für dieses Gerät reserviert, danach ist sie frei.
+  - Zentrale → *Geräte verbinden* → Instruktor zeigt, welches Gerät steuert. **„Entziehen …“** macht die Steuerung frei
+    (`POST /api/control/release`). Ganz abmelden lässt sich ein Gerät nur über „Neue Sitzung …“.
+- Grenzen: im lokalen Netz läuft alles über HTTP (unverschlüsselt) – das schützt vor neugierigen Zuschauern, nicht vor jemandem,
+  der den WLAN-Verkehr mitschneidet. Darum ein eigenes WLAN mit Passwort für das Training verwenden.
+- Schnittstellen: `POST /api/login` (`{pin}`), `POST /api/logout`, `POST /api/access/renew` (nur Zentrale);
+  PIN und Schlüssel stehen für die Zentrale in `GET /api/system` unter `access` (nie im Diagnosepaket).
+- Tests: `.venv\Scripts\python -m unittest discover -s tests -v`
+
 ## Öffentlicher Zugang (Tunnel)
 Auf Knopfdruck (Zentrale → *Geräte verbinden* → *Öffentlich* → „Öffentlichen Zugang starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
 öffnet der Hub einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
 `https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Zentrale unter *Geräte verbinden → Internet* (mit QR-Code)
 und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, Teams/Power Automate, Slack).
 - Aufs Handy: in der Zentrale unter *Geräte verbinden* → *Öffentlich* → Ansicht antippen → QR-Code scannen.
-- Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht in den geteilten Links als `?key=…`, danach Cookie für 30 Tage).
-  Im lokalen Netz geht es ohne Schlüssel. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
+- Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht im Publikums-Link als `?key=…`, danach Cookie für 30 Tage)
+  oder einen Sitzungs-Schlüssel (Monitor-/Instruktor-Link, siehe *Zugang*). Im lokalen Netz geht Zuschauen ohne Schlüssel.
+  Die Zentrale ist über den Tunnel nur mit ihrem eigenen Link erreichbar. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
 - Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).
 - Die neue Adresse wird erst angezeigt bzw. an den Webhook geschickt, wenn sie im DNS auflösbar ist (meist 5–30 s nach dem Verbinden).
   Wer sie zu früh aufruft, bekommt „Website nicht erreichbar“ (`DNS_PROBE_FINISHED_NXDOMAIN`), und der Browser merkt sich das
@@ -173,7 +254,8 @@ Monitor-Tablet ──WHIP──► │  (Pfad „monitor“: Display 800×600 + 
 Hub (FastAPI, Port 8000): Seiten · /sim Relay · /hub Bühne · /api Kameras · /media → MediaMTX · Zugangsschutz
 cloudflared ──► öffentlicher Zugang zum Hub
 ```
-- `resqsim_hub/app.py` – Routen, Medien-Proxy, Zugangsschutz für den Tunnel
+- `resqsim_hub/app.py` – Routen, Medien-Proxy, Zugangsprüfung (`AccessGuard`)
+- `resqsim_hub/access.py` – Zugangsstufen, Sitzung (PIN, Schlüssel), welche Adresse welche Stufe braucht
 - `resqsim_hub/relay.py` – `/sim` (wie `apps/c3-device/relay.ts`, + Rolle `viewer`) und `/hub` (Bühnenzustand, Kamera-/Stream-/Tunnelstatus)
 - `resqsim_hub/cameras.py` – Kameraliste `data/cameras.json`, ONVIF-Abfrage, Suche
 - `resqsim_hub/media.py` – MediaMTX-Konfiguration (`data/mediamtx.json`, wird bei Änderungen automatisch neu geladen) und Prozess

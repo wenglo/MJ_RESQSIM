@@ -7,7 +7,7 @@ import { btn, h } from '../av/dom';
 import { api, ProfileInfo } from '../av/hub';
 import { Action, askText, confirmDo, modal, toast } from './ui';
 
-const KIND: Record<string, string> = { onvif: 'IP-Kamera', rtsp: 'RTSP-Kamera', test: 'Testbild', mic: 'Mikrofon' };
+const KIND: Record<string, string> = { onvif: 'IP-Kamera', rtsp: 'RTSP-Kamera', test: 'Testbild', usb: 'USB-Kamera', mic: 'Mikrofon' };
 const CH: Record<string, string> = { '': 'beide Kanäle', left: 'links', right: 'rechts' };
 const day = (ms: number | null) => ms ? new Date(ms).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–';
 

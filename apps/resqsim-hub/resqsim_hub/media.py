@@ -18,6 +18,7 @@ import httpx
 
 from .cameras import Camera
 from .settings import Settings
+from .usbcam import pick_encoder, usb_source_cmd
 
 MONITOR_PATH = "monitor"
 
@@ -97,6 +98,15 @@ class MediaServer:
                 if not self.s.ffmpeg:
                     continue
                 paths[c.id] = {"runOnInit": test_source_cmd(self.s.ffmpeg, i), "runOnInitRestart": True}
+            elif c.kind == "browser":
+                # Kamera eines anderen Geräts: sendet selbst (WHIP bzw. WebSocket → ffmpeg); die neueste Verbindung gilt
+                paths[c.id] = {"source": "publisher", "overridePublisher": True}
+            elif c.kind == "usb":
+                # Kamera am Laptop: ffmpeg wandelt um; abgesteckt/belegt → MediaMTX startet es immer wieder neu
+                if self.s.ffmpeg and c.capture.get("w"):
+                    cmd = usb_source_cmd(self.s.ffmpeg, c.capture.get("ref") or c.device, c.capture, c.audio_device,
+                                         pick_encoder(self.s.ffmpeg))
+                    paths[c.id] = {"runOnInit": cmd, "runOnInitRestart": True}
             elif c.rtsp_live:
                 paths[c.id] = {"source": c.rtsp_live, "rtspTransport": "tcp", "sourceOnDemand": False}
                 if c.rtsp_record and c.rtsp_record != c.rtsp_live:

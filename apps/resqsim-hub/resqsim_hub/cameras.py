@@ -21,7 +21,8 @@ MAX_MICS = 4
 class Camera:
     id: str                      # MediaMTX-Pfad, z. B. cam1
     name: str = ""
-    kind: str = "onvif"          # onvif | rtsp | test | mic (Mikrofon/Funkempfänger am Laptop, nur Ton)
+    kind: str = "onvif"          # onvif | rtsp | test | usb (Kamera am Laptop) | browser (Kamera eines anderen Geräts, sendet
+                                 # über den Browser) | mic (Mikrofon/Funkempfänger am Laptop, nur Ton)
     ip: str = ""
     onvif_port: int = 80
     user: str = ""
@@ -29,8 +30,12 @@ class Camera:
     rtsp_live: str = ""          # Substream (Live-Kachel)
     rtsp_record: str = ""        # Mainstream (Aufnahme, ab M2)
     info: dict[str, Any] = field(default_factory=dict)
-    device: str = ""             # mic: Windows-Aufnahmegerät (DirectShow-Kennung)
+    device: str = ""             # mic/usb: Windows-Aufnahmegerät (DirectShow-Kennung)
     channel: str = ""            # mic: "" = beide Kanäle gemischt, "left" | "right" = nur ein Kanal (2 Sender an 1 Empfänger)
+    res: str = ""                # usb: gewünschte Auflösung "720p" | "1080p" (Höchstwert)
+    audio_device: str = ""       # usb: Mikrofon dazu (DirectShow-Kennung), "" = ohne Ton
+    capture: dict[str, Any] = field(default_factory=dict)  # usb: gewähltes Format {codec, pix, w, h, fps} und Gerätename (ref)
+    send_token: str = ""         # browser: Sende-Schlüssel – erlaubt nur das Senden auf diese eine Kamera
 
     @property
     def is_mic(self) -> bool:
@@ -40,6 +45,7 @@ class Camera:
         """Für den Browser: ohne Passwort und ohne Zugangsdaten in den URLs."""
         d = asdict(self)
         d.pop("password")
+        d.pop("send_token")  # steht nur im Link der Zentrale
         d["rtsp_live"] = strip_credentials(self.rtsp_live)
         d["rtsp_record"] = strip_credentials(self.rtsp_record)
         return d
@@ -120,9 +126,14 @@ class CameraStore:
         self.save()
 
 
-# ───────── Mikrofone (Aufnahmegeräte des Laptops) ─────────
+# ───────── Mikrofone und USB-Kameras (Aufnahmegeräte des Laptops) ─────────
 def list_audio_devices(ffmpeg: str | None) -> list[dict[str, str]]:
-    """Windows-Aufnahmegeräte über DirectShow: [{name, device}] – device ist die eindeutige Kennung (@device_cm_…)."""
+    """Windows-Aufnahmegeräte (Ton) über DirectShow: [{name, device}] – device ist die eindeutige Kennung (@device_cm_…)."""
+    return list_dshow_devices(ffmpeg, "audio")
+
+
+def list_dshow_devices(ffmpeg: str | None, want: str) -> list[dict[str, str]]:
+    """DirectShow-Geräte einer Art ('audio' | 'video'): [{name, device}] – device ist die eindeutige Kennung."""
     import re
     import subprocess
     if not ffmpeg:
@@ -142,7 +153,7 @@ def list_audio_devices(ffmpeg: str | None) -> list[dict[str, str]]:
     for line in out.splitlines():
         m = re.search(r'"([^"]+)" \((audio|video)\)', line)
         if m:
-            pending = m.group(1) if m.group(2) == "audio" else None
+            pending = m.group(1) if m.group(2) == want else None
             continue
         m = re.search(r'Alternative name "([^"]+)"', line)
         if m and pending:
@@ -245,7 +256,7 @@ def discover(timeout: int = 3) -> list[dict[str, Any]]:
 
 def rtsp_endpoint(c: Camera) -> tuple[str, int] | None:
     """Host und Port, unter dem die Kamera ihren Live-Stream anbietet (für die Erreichbarkeitsmessung)."""
-    if c.kind in ("test", "mic") or not c.rtsp_live:
+    if c.kind in ("test", "mic", "usb", "browser") or not c.rtsp_live:
         return None
     p = urlsplit(c.rtsp_live)
     if not p.hostname:

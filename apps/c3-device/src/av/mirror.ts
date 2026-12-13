@@ -43,7 +43,7 @@ export async function startMirror(screen: HTMLCanvasElement, audio: AudioEngine)
 }
 
 /** Containerformat, das der Browser aufnehmen kann: WebM (Chrome, Firefox, Android) oder MP4 (Safari/iPad) */
-function pickMime(withSound = true): string | null {
+export function pickMime(withSound = true): string | null {
   if (typeof MediaRecorder === 'undefined') return null;
   const all = withSound
     ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm', 'video/mp4;codecs=avc1,mp4a', 'video/mp4']

@@ -1,5 +1,5 @@
 export default async ({ page, sleep }) => {
-  let dev = await page('/', { w: 1180, h: 820 });
+  let dev = await page('/monitor', { w: 1180, h: 820 });
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await ins.eval(`localStorage.clear(); location.reload()`); await sleep(1500);
   await dev.eval(`__sim.feed({kind:'down',control:'POWER',t:performance.now(),source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:performance.now()+150,source:'mouse'})`);

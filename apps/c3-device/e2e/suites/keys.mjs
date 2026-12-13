@@ -1,6 +1,6 @@
 // Gehaltene Tasten: Größenänderung und Fensterwechsel dürfen keine Taste im Simulator „gedrückt“ zurücklassen
 export default async ({ page, sleep }) => {
-  const dev = await page('/', { w: 1180, h: 820 });
+  const dev = await page('/monitor', { w: 1180, h: 820 });
   let fails = 0;
   const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
   await sleep(800);

@@ -1,5 +1,5 @@
 export default async ({ page, sleep }) => {
-  const dev = await page('/', { w: 1180, h: 820 });
+  const dev = await page('/monitor', { w: 1180, h: 820 });
   const key = (c) => dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'${c}',t,source:'mouse'}); __sim.feed({kind:'up',control:'${c}',t:t+120,source:'mouse'});`);
   await key('POWER'); await sleep(7500);
   await dev.eval(`const d = __sim.device, t = performance.now(); d.monitor.setSensors({ ecg4: true, ecg6: true, electrodesOff: [] }, t/1000); d.physio.set({ rhythm: 'SR', hr: 75 }, t/1000); d.openRekg(t);`);

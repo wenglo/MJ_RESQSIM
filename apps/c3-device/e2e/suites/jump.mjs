@@ -1,7 +1,7 @@
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
-  const dev = await page('/', { w: 1180, h: 820 });
+  const dev = await page('/monitor', { w: 1180, h: 820 });
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);
   await sleep(3000);
