@@ -278,7 +278,7 @@ dev.log.onEvent((e) => {
 // Netzwerk: Befehle vom Instruktor annehmen, Zustand regelmäßig melden
 /** Bildschirmspiegel für die Instruktor-Ansicht „Monitor“: nur solange angefordert (spart Bandbreite) */
 let mirrorUntil = 0;
-const MIRROR_MS = 250;
+const MIRROR_MS = 66;
 const mirrorCanvas = document.createElement('canvas');
 mirrorCanvas.width = 480;
 mirrorCanvas.height = 360;
@@ -297,7 +297,7 @@ const link = connect('device', (m) => {
   if (msg.identify) showIdentify(msg.identify);
   // Befehle an ein anderes Gerät (mehrere Geräteseiten am selben Server) nicht ausführen
   if (msg.cmd && typeof msg.cmd === 'object' && (!msg.to || msg.to === DEV_ID)) {
-    if (msg.cmd.t === 'mirror') mirrorUntil = now() + 5000;
+    if (msg.cmd.t === 'mirror') { mirrorUntil = now() + 5000; mirrorCredit = true; }
     else { try { applyCommand(dev, msg.cmd, now()); } catch (err) { console.warn('Instruktor-Befehl verworfen', msg.cmd, err); } }
     refreshPanel();
   }
@@ -305,12 +305,21 @@ const link = connect('device', (m) => {
 }, (ok) => netStatus(ok ? 'Verbunden · warte auf Instruktor' : 'Kein Relay erreichbar (npm run dev?)'));
 // every statt setInterval: läuft auch im Hintergrund-Tab im vollen Takt weiter (Instruktor, Publikum)
 every(500, () => { link.send({ snapshot: { ...snapshot(dev), dev: DEV_ID } }); refreshPanel(); });
-/** Spiegelbild für die Monitoransicht des Instruktors: 4 Bilder/s, solange angefordert (Takt über `tick`) */
+/**
+ * Spiegelbild für die Monitoransicht des Instruktors, solange angefordert (Takt über `frame`/`tick`).
+ * Bild für Bild: das nächste erst, wenn ein Instruktor das letzte angezeigt hat (Anforderung `mirror`), höchstens
+ * 15 Bilder/s – so passt sich die Bildrate der Leitung an und nichts staut sich (früher fest 4 Bilder/s, im WLAN
+ * mit wachsender Verzögerung). Ohne Rückmeldung (verlorene Nachricht) spätestens nach 1 s ein neues Bild.
+ */
 let lastMirror = 0;
+let mirrorCredit = false;
 function mirrorTick() {
   const t = now();
-  if (t > mirrorUntil || t - lastMirror < MIRROR_MS || dev.s.power === 'off' || !screen.width) return;
+  if (t > mirrorUntil || dev.s.power === 'off' || !screen.width) return;
+  if (t - lastMirror < (mirrorCredit ? MIRROR_MS : 1000)) return;
+  if (link.buffered() > 256 * 1024) return; // Leitung hängt: Bild auslassen statt Verzögerung aufzubauen
   lastMirror = t;
+  mirrorCredit = false;
   const x = mirrorCanvas.getContext('2d')!;
   x.drawImage(screen, 0, 0, mirrorCanvas.width, mirrorCanvas.height);
   link.send({ screen: mirrorCanvas.toDataURL('image/jpeg', 0.7), dev: DEV_ID });

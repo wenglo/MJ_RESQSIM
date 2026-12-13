@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedItem } from '../src/instructorModel';
 import {
-  debriefTargetMs, facts, fromExercise, fromRun, loadNotes, noFlowMs, openChecks, STEPS, timeBelow, timeline, type VitalSample,
+  CRM, crmFocus, debriefTargetMs, facts, fromExercise, fromRun, loadNotes, noFlowMs, openChecks, STEPS, timeBelow, timeline, type VitalSample,
 } from '../src/debriefModel';
 import { BUILTIN, importScenarios, exportScenarios, ScenarioRun, sanitizeScenario } from '../src/scenarioModel';
 
@@ -29,7 +29,7 @@ describe('Debriefing-Daten aus einem Szenario', () => {
     run.goto('p2', T0 + 120_000, 'Therapie wirkt (mit Notarzt)');
     run.goto('end', T0 + 180_000, 'Szenario beenden');
     const events = [ev(-60_000, 'therapy', 'vor dem Szenario'), ev(30_000, 'therapy', 'NIBD-Messung', 'nibd.start'), ev(40_000, 'alarm', 'Alarm: SpO2 < 90 %'),
-      ev(50_000, 'marker', 'Marker 1'), ev(70_000, 'therapy', 'Ereignis: Salbutamol', 'device.event', 'Medikament'), ev(61_000, 'instr', 'Übergang gesendet')];
+      ev(50_000, 'marker', 'Marker 1'), ev(70_000, 'therapy', 'Ereignis: Salbutamol', 'device.event', 'Medikament'), ev(61_000, 'instr', 'Übergang gesendet'), ev(95_000, 'therapy', 'Notarzt alarmiert', 'notarzt')];
     const vitals = [0, 30, 60, 90, 120, 150, 180].map((s) => vs(s * 1000, { spo2: s === 0 ? 90 : s < 120 ? 85 + (s === 90 ? 1 : 0) : 95 }));
     const d = fromRun(run, events, vitals, T0 + 999_000);
     expect(d.phases.map((p) => p.no)).toEqual([1, 3, 2]);
@@ -41,6 +41,7 @@ describe('Debriefing-Daten aus einem Szenario', () => {
     expect(f.Dauer.value).toBe('3:00');
     expect(f.NIBD.value).toBe('1×');
     expect(f['Ereignis-Taste'].hint).toBe('Medikament');
+    expect(f['Notarzt alarmiert'].value).toBe('1:35');
     expect(f['SpO₂ min.'].value).toBe('85 %');
     expect(f['SpO₂ min.'].hint).toBe('unter 90 %: 1:30');
     expect(f.Marker.value).toBe('1');
@@ -102,5 +103,18 @@ describe('Szenarienskript', () => {
     const y = sanitizeScenario({ ...sc, script: { codeword: 'Biene', evil: 'x' } });
     expect(y?.script?.codeword).toBe('Biene');
     expect((y?.script as unknown as Record<string, unknown>).evil).toBeUndefined();
+  });
+});
+
+describe('CRM-Leitsätze', () => {
+  it('15 Leitsätze im Wortlaut (Rall & Gaba)', () => {
+    expect(CRM).toHaveLength(15);
+    expect(CRM[3]).toBe('Übernimm die Führungsrolle oder sei ein gutes Teammitglied mit Beharrlichkeit.');
+    expect(CRM[9]).toBe('Habe Zweifel und überprüfe genau. (Double check! Nie etwas annehmen!)');
+  });
+  it('Lernziele heben passende Leitsätze hervor', () => {
+    expect([...crmFocus(['Fixierungsfehler vermeiden', 'Merkhilfen nutzen (ABCDE, SAMPLER)', 'Teamarbeit'])].sort((a, b) => a - b)).toEqual([8, 10, 12]);
+    expect([...crmFocus(['Aufgabenverteilung', 'Re-Evaluation / 10-für-10', 'Frühe Hilfeanforderung', 'Lagebewusstsein'])].sort((a, b) => a - b)).toEqual([2, 4, 11, 13]);
+    expect(crmFocus([]).size).toBe(0);
   });
 });

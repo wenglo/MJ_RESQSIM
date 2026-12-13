@@ -4,9 +4,9 @@
  * offene Maßnahmen, Zeitachse). Teilnehmeransicht im Vollbild, Debriefing-Uhr, Protokoll mit Notizen (PDF).
  */
 import { btn, h, setCls, setText, svgEl } from './dom';
-import { mmss } from './instructorModel';
+import { markerTone, mmss } from './instructorModel';
 import {
-  CRM, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, OBSERVERS, openChecks, STEPS, THREE_B, timeline,
+  CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, OBSERVERS, openChecks, STEPS, THREE_B, timeline,
   type DebriefData, type DebriefNotes, type Moment, type VitalSample,
 } from './debriefModel';
 
@@ -110,9 +110,12 @@ export function initDebrief(ctx: DebriefCtx) {
     stepBox.innerHTML = '';
     // Zurück/Weiter oben neben der Überschrift: ohne Scrollen zum nächsten Schritt
     const nav = h('div', { class: 'dbNav' });
-    if (step > 0) nav.appendChild(btn(`‹ ${STEPS[step - 1].title}`, 'mbtn', () => go(step - 1), `Zurück: ${STEPS[step - 1].title}`));
-    if (step < STEPS.length - 1) nav.appendChild(btn(`Weiter: ${STEPS[step + 1].title} ›`, 'mbtn primary', () => { notes.ticks[`step:${s.id}`] = true; persist(); go(step + 1); }));
-    else nav.appendChild(btn('Übung abschließen …', 'mbtn primary', () => { notes.ticks[`step:${s.id}`] = true; persist(); renderStepper(); ctx.finish(); }, 'Protokoll vorher sichern – danach ist alles im Ausgangszustand'));
+    // immer beide, feste Beschriftung und Breite (Ziel im Tooltip) – die Knöpfe bleiben beim Blättern an derselben Stelle
+    const back = btn('‹ Zurück', 'mbtn', () => go(step - 1), step > 0 ? `Zurück: ${STEPS[step - 1].title}` : 'erster Schritt');
+    back.disabled = step === 0;
+    nav.appendChild(back);
+    if (step < STEPS.length - 1) nav.appendChild(btn('Weiter ›', 'mbtn primary', () => { notes.ticks[`step:${s.id}`] = true; persist(); go(step + 1); }, `Weiter: ${STEPS[step + 1].title}`));
+    else nav.appendChild(btn('Abschließen …', 'mbtn primary', () => { notes.ticks[`step:${s.id}`] = true; persist(); renderStepper(); ctx.finish(); }, 'Protokoll vorher sichern – danach ist alles im Ausgangszustand'));
     stepBox.append(h('div', { class: 'dbStepHead' }, h('div', { class: 'lt' }, h('b', {}, `${step + 1}. ${s.title}`), h('small', {}, s.sub)), nav));
     stepBox.appendChild(h('div', { class: 'checks' }, ...s.prompts.map((p) => tick(`${s.id}:${p.id}`, p.text, p.hint))));
     if (s.id === 'problem' && d && (d.problem || d.goalsMed.length)) {
@@ -127,13 +130,13 @@ export function initDebrief(ctx: DebriefCtx) {
         h('div', { class: 'sectionTitle' }, '3B-Fragetechnik'),
         h('dl', { class: 'threeB' }, ...THREE_B.flatMap((x) => [h('dt', {}, h('b', {}, x.b), h('small', {}, x.what)), h('dd', {}, x.say)]))));
       const goalsCrm = d?.goalsCrm ?? [];
+      const fokus = crmFocus(goalsCrm);
       stepBox.appendChild(h('div', { class: 'dbBox' },
         h('div', { class: 'sectionTitle' }, 'CRM-Leitsätze', h('small', {}, 'antippen = besprochen')),
         goalsCrm.length ? h('p', { class: 'hint' }, `Lernziele dieses Szenarios: ${goalsCrm.join(' · ')}`) : '',
         h('div', { class: 'crmChips' }, ...CRM.map((c, i) => {
           const id = `crm:${i}`;
-          const cl = c.toLowerCase().replace(/[^a-zäöüß ]/g, '').trim();
-          const focus = goalsCrm.some((g) => { const gl = g.toLowerCase(); return gl.includes(cl) || cl.includes(gl.replace(/\s*\(.*\)/, '').trim()); });
+          const focus = fokus.has(i);
           const b = btn(`${i + 1}. ${c}`, `chip${notes.ticks[id] ? ' on' : ''}${focus ? ' focus' : ''}`, () => { notes.ticks[id] = !notes.ticks[id]; b.classList.toggle('on', !!notes.ticks[id]); persist(); });
           return b;
         }))));
@@ -176,7 +179,7 @@ export function initDebrief(ctx: DebriefCtx) {
     if (d.vitals.length >= 2) chartBox.appendChild(chart(d));
     const open = openChecks(d);
     if (open.length) openBox.append(h('div', { class: 'sectionTitle' }, 'Nicht erledigt', h('small', {}, `${open.length}`)), h('ul', {}, ...open.map((c) => h('li', {}, h('span', {}, c.text), h('small', {}, c.phase)))));
-    for (const m of timeline(d, { instr: showInstr })) tlBox.appendChild(h('li', { class: `m ${m.kind}` }, h('time', {}, m.rel), h('i', {}, KIND_LABEL[m.kind]), h('span', {}, m.text)));
+    for (const m of timeline(d, { instr: showInstr })) tlBox.appendChild(h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), h('i', {}, KIND_LABEL[m.kind]), h('span', {}, m.text)));
     if (!tlBox.children.length) tlBox.appendChild(h('li', { class: 'dbEmpty' }, 'keine Ereignisse'));
   }
   function refreshClock() {
@@ -257,7 +260,7 @@ export function initDebrief(ctx: DebriefCtx) {
       h('p', { class: 'dbPresSub' }, `Dauer ${mmss(durationMs(d, now))}`),
       d.phases.length ? h('ol', { class: 'dbPresPhases' }, ...d.phases.map((p) => h('li', {}, h('time', {}, mmss(Math.max(0, p.at - d.startedAt))), h('b', {}, p.name)))) : '',
       d.vitals.length >= 2 ? chart(d) : '',
-      h('ol', { class: 'dbTimeline big' }, ...timeline(d).filter((m) => m.kind !== 'phase').map((m) => h('li', { class: `m ${m.kind}` }, h('time', {}, m.rel), h('i', {}, KIND_LABEL[m.kind]), h('span', {}, m.text)))),
+      h('ol', { class: 'dbTimeline big' }, ...timeline(d).filter((m) => m.kind !== 'phase').map((m) => h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), h('i', {}, KIND_LABEL[m.kind]), h('span', {}, m.text)))),
       h('div', { class: 'presActs' }, btn('Schließen', 'mbtn primary', closePresent)),
     );
     pres.hidden = false;
@@ -274,7 +277,7 @@ export function initDebrief(ctx: DebriefCtx) {
       const extra: string[] = [];
       if (s.id === 'analysis') {
         const crm = CRM.filter((_, i) => notes.ticks[`crm:${i}`]);
-        if (crm.length) extra.push(`CRM besprochen: ${crm.join(', ')}`);
+        if (crm.length) extra.push(`CRM besprochen: ${crm.join(' ')}`);
         for (const o of OBSERVERS) { const t = (notes.text[`obs:${o.id}`] ?? '').trim(); if (t) extra.push(`${o.role}: ${t.replace(/\s*\n\s*/g, ' · ')}`); }
       }
       if (ticked.length || text.length || extra.length) out.push({ title: s.title, lines: [...text, ...extra, ...ticked] });

@@ -35,5 +35,16 @@ export default async ({ page, sleep }) => {
   await dev.tap('.key[data-control="MONITOR"]');
   await sleep(200);
   ok(!(await dev.eval(`return __sim.input.isHeld('MONITOR')`)), 'Antippen: kein Hängenbleiben');
+  // Alarm AUS (Taste Alarm 3 s halten): durchgestrichene Glocke mit ablaufender Restzeit links vor der Uhrzeit
+  await dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);
+  await sleep(8000);
+  const ink = () => dev.eval(`const c = document.querySelector('canvas'), g = c.getContext('2d'), k = c.width / 640; const d = g.getImageData(Math.round(160 * k), 2, Math.round(62 * k), Math.round(21 * k)).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i+1] + d[i+2] < 300) n++; return n;`);
+  const before0 = await ink();
+  await dev.eval(`__sim.feed({kind:'down',control:'ALARM',t:performance.now(),source:'mouse'})`); await sleep(3300);
+  await dev.eval(`__sim.feed({kind:'up',control:'ALARM',t:performance.now(),source:'mouse'})`); await sleep(1200);
+  const rest = await dev.eval(`return Math.round(__sim.device.alarms.suppressedUntil - performance.now() / 1000)`);
+  ok(rest > 100 && rest <= 120, `Alarm AUS aktiv, Restzeit ${rest} s`);
+  ok(before0 < 5 && (await ink()) > 40, `Glocke und Restzeit links vor der Uhrzeit sichtbar (${before0} → ${await ink()} Bildpunkte)`);
+  ok(!(await dev.eval(`return __sim.device.s.modules.mains`)), 'Standard: Akkubetrieb (kein Netz)');
   console.log('Keys-E2E: fails', fails, before >= 0 ? '' : '');
 };

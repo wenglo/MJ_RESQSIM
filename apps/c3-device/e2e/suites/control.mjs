@@ -117,7 +117,7 @@ export default async ({ page, sleep, errors }) => {
   const monH = [];
   for (let i = 0; i < 6; i++) { await sleep(500); monH.push(await ins.eval(`return document.querySelector('#rightBody').scrollHeight`)); }
   ok(new Set(monH).size === 1, `Monitor-Seite Höhe stabil: ${monH}`);
-  ok(await ins.eval(`const i = document.querySelector('.mon .screen img'); return i.naturalWidth > 0 && i.style.visibility === 'visible'`), 'Live-Bild des Monitors');
+  ok(await ins.eval(`const c = document.querySelector('.mon .screen canvas'); return Number(c.dataset.frame) > 0 && c.style.visibility === 'visible'`), 'Live-Bild des Monitors');
 
   console.log('4) Sensoren, Gerät, Telemetrie, webMessage');
   await I(`I.setRTab('sen')`); await sleep(300);

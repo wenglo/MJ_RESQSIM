@@ -64,7 +64,7 @@ export default async ({ page, sleep }) => {
   await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(300);
   await ins.tap(`$[...document.querySelectorAll('.startBtn')].find(b => b.offsetParent)`); await sleep(1500);
   const sb = await ins.eval(`const b = document.querySelector('#main .tabs button[data-tab=scen]'); return b.textContent + ' | ' + b.title`);
-  ok(sb.includes('1/6') && sb.includes('Phase 1'), `Reiter zeigt Phase: ${sb}`);
+  ok(sb.includes('1/7') && sb.includes('Phase 1'), `Reiter zeigt Phase: ${sb}`);
   const vis = (w, hgt) => ins.eval(`
     const R = (e) => e.getBoundingClientRect();
     const m = document.querySelector('#main'), nb = document.querySelector('.nextBox'), n = document.querySelector('.phName');
@@ -77,9 +77,9 @@ export default async ({ page, sleep }) => {
   await ins.eval(`__instr.setTab('vital')`); await sleep(200);
   await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);
   ok(await ins.eval(`return __instr.tab === 'scen' && !!document.querySelector('.runWrap').offsetParent`), 'Reiter zeigt Ablauf');
-  await ins.tap(`$[...document.querySelectorAll('.nextBtn')].find(b => b.textContent.includes('Kollaps'))`); await sleep(1200);
+  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Kollaps')).querySelector('.goBtn')`); await sleep(1200);
   ok(await ins.eval(`return document.querySelector('.track .node.cur i').textContent === '2' && document.querySelector('.track .node i').textContent === '✓'`), 'Phasenleiste: Phase 2 aktuell, 1 erledigt');
-  ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent`)).includes('2/6'), 'Reiter: Phase 2');
+  ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent`)).includes('2/7'), 'Reiter: Phase 2');
   for (const [w, hgt] of [[820, 1180], [390, 844]]) {
     await ins.resize(w, hgt); await sleep(600);
     if (hgt === 844) { await ins.eval(`[...document.querySelectorAll('#nav button')][0].click()`); await sleep(200); await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(400); }
@@ -93,7 +93,7 @@ export default async ({ page, sleep }) => {
       for (const k of kids) for (const c of k.querySelectorAll('*')) { if (!c.offsetParent || !c.textContent.trim() || c.children.length) continue; if (R(c).right > R(k).right + 2 && getComputedStyle(c.parentElement).textOverflow !== 'ellipsis' && getComputedStyle(c).textOverflow !== 'ellipsis') bad.push('Text ragt: ' + c.textContent.trim()); }
       return [bad, document.querySelector('#main .tabs').innerText.trim()];`);
     ok(!fb[0].length, `${w}x${hgt}: Fußleiste im Szenario ohne Überlappung ${fb[0]} (${fb[1]})`);
-    if (hgt === 844) ok(fb[1].includes('2/6'), `iPhone: Fußleiste zeigt 2/6 (${fb[1]})`);
+    if (hgt === 844) ok(fb[1].includes('2/7'), `iPhone: Fußleiste zeigt 2/7 (${fb[1]})`);
     await ins.shot(`L_run_${w}x${hgt}.png`);
     if (w === 820) {
       await ins.eval(`__instr.setTab('vital')`); await sleep(300);

@@ -17,7 +17,7 @@ describe('Steuerbefehle: Prüfung auf der Geräteseite', () => {
     expect(d.s.printer.paper).toBe(true);
     applyCommand(d, bad({ t: 'modules', p: { pbox: 'laser', mains: 'x' } }), 8000);
     expect(d.s.modules.pbox).toBe('ir');
-    expect(d.s.modules.mains).toBe(true);
+    expect(d.s.modules.mains).toBe(false);
     applyCommand(d, bad({ t: 'interp', v: 'foo' }), 8000);
     expect(d.licenses).toEqual({ glasgowFull: true, hesPro: false });
     applyCommand(d, bad({ t: 'links', p: { network: 'x' } }), 8000);

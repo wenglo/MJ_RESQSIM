@@ -18,8 +18,8 @@ export default async ({ page, sleep }) => {
   ok(tabs.join('|') === 'Vitalparameter|Schnellwahl|EKG · HLW · Schrittmacher|Szenarien|Debriefing', `Reiter: ${tabs.join('|')}`);
   await I(`I.setTab('scen')`); await sleep(300);
   await tapText('.libRow', 'Apfelbaum'); await sleep(400);
-  await tapText('.prepHead .chip', 'Für dich'); await sleep(300);
-  ok(await ins.eval(`return document.querySelector('#modal').textContent.includes('Biene')`), 'Startseite → „Für dich“: Skript mit Codewort');
+  await ins.tap('.prepTile[data-kind=info]'); await sleep(300);
+  ok(await ins.eval(`return document.querySelector('#modal').textContent.includes('Biene')`), 'Startseite → „Instruktor-Infos“: Skript mit Codewort');
   await tapText('#modal .mbtn', 'Schließen'); await sleep(200);
   await ins.tap('.prepTile[data-kind=plenum]'); await sleep(300);
   ok(await ins.eval(`return document.querySelectorAll('.present:not([hidden]) .obs').length`) === 3, 'Plenum: drei Beobachterrollen');
@@ -32,15 +32,20 @@ export default async ({ page, sleep }) => {
   const p = await dev.eval(`return __sim.device.physio.state`);
   ok(p.hr === 120 && p.spo2 === 90 && p.rr === 29 && p.co2Obstruction === true, `Phase 1 am Gerät: HF ${p.hr}, SpO₂ ${p.spo2}, AF ${p.rr}`);
   await tapText('.runHead .chip', 'Infos'); await sleep(300);
-  ok(await ins.eval(`return [...document.querySelectorAll('#modal .mbtn')].some(b => b.textContent.includes('Rettungsanker'))`), 'Infos: Rettungsanker · Rollenspiel');
+  ok(await ins.eval(`return [...document.querySelectorAll('#modal .mbtn')].some(b => b.textContent.includes('Rettungsanker'))`), 'Infos: Rettungsanker · Figurant');
   await tapText('#modal .mbtn', 'Rettungsanker'); await sleep(300);
   ok(await ins.eval(`return document.querySelector('#modal').textContent.includes('Life-Saver')`), 'Skript: Life-Saver');
   await ins.eval(`document.querySelector('#modal .mbtn.primary')?.click()`); await sleep(200);
   await sleep(11000);
   await ins.tap(`$document.querySelector('.runChecks .chk')`); await sleep(200);
-  await tapText('.nextBtn', 'Verschlechterung'); await sleep(11000);
-  await tapText('.nextBtn', 'Therapie wirkt'); await sleep(6000);
-  await tapText('.nextBtn', 'beenden'); await sleep(800);
+  // „Verschlechterung“ ist ein Szenario-Saver: nicht unter „Wie geht es weiter?“, sondern bei den Rettungsankern
+  ok(!(await ins.eval(`return [...document.querySelectorAll('.nextBox .trig.man')].some(b => b.textContent.includes('Verschlechterung'))`)), 'Saver nicht als regulärer Weg');
+  await ins.tap('.nextBox .saver.scenario'); await sleep(300);
+  ok((await ins.eval(`return document.querySelector('#modal .saverTxt')?.textContent ?? ''`)).includes('Biene'), 'Szenario-Saver: Skripttext');
+  await tapText('#modal .saverGo', 'Verschlechterung'); await sleep(11000);
+  ok((await txt('.phaseBox .phName')).includes('Verschlechterung'), 'Szenario-Saver führt in die Verschlechterung');
+  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Therapie wirkt')).querySelector('.goBtn')`); await sleep(6000);
+  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('beenden')).querySelector('.goBtn')`); await sleep(800);
   ok(await I(`I.scen.stage()`) === 'ended', 'Szenario beendet');
 
   console.log('2) Debriefing: Daten');
@@ -66,8 +71,14 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return document.querySelector('.dbClock').classList.contains('on')`), 'Debriefing-Uhr läuft');
   ok((await txt('.dbClock b')).includes('/ 10 min'), 'Richtwert 10 min');
   ok(await ins.eval(`return document.querySelector('.dbNav').getBoundingClientRect().bottom <= document.querySelector('.dbStep .chk').getBoundingClientRect().top`), 'Zurück/Weiter oben über den Fragen');
+  const navPos = () => ins.eval(`return [...document.querySelectorAll('.dbNav .mbtn')].map(b => { const r = b.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width) }).join(' ') + ' ' + Math.round(document.querySelector('.dbStep .checks').getBoundingClientRect().top - document.querySelector('.dbStepHead').getBoundingClientRect().top)`);
+  await ins.eval(`document.querySelector('#main').scrollTop = 0`); await sleep(100);
+  const pos0 = await navPos();
+  ok(await ins.eval(`return document.querySelector('.dbNav .mbtn').disabled`), 'erster Schritt: Zurück ausgegraut, aber an seinem Platz');
   await ins.eval(`document.querySelector('#main').scrollTop = 400`);
   await tapText('.dbNav .mbtn', 'Weiter'); await sleep(300);
+  const pos1 = await navPos();
+  ok(pos1 === pos0, `Zurück/Weiter bleiben an derselben Stelle (${pos0} → ${pos1})`);
   ok(await ins.eval(`const t = document.querySelector('#main > .tabs').getBoundingClientRect(); return t.top >= 0 && document.documentElement.scrollTop === 0 && document.body.scrollTop === 0 && document.querySelector('#main').scrollTop === 0`), `„Weiter“: Reiterleiste bleibt sichtbar (${await ins.eval("return [document.querySelector('#main > .tabs').getBoundingClientRect().top, document.body.scrollTop, document.querySelector('#main').scrollTop].join('/')")})`);
   ok(await ins.eval(`const l = document.querySelectorAll('.dbStepper li'); return l[0].classList.contains('done') && l[1].classList.contains('on')`), '„Weiter“ markiert Auffangen grün (nicht alle Punkte abgehakt)');
   ok(!(await ins.eval(`return document.querySelectorAll('.dbStepper li')[1].classList.contains('done')`)), 'Hauptproblem noch offen');
@@ -76,7 +87,7 @@ export default async ({ page, sleep }) => {
   await tapText('.dbStepper button', 'Analyse'); await sleep(200);
   ok(await ins.eval(`return document.querySelectorAll('.threeB dt').length`) === 3, 'Analyse: 3B');
   ok(await ins.eval(`return document.querySelectorAll('.crmChips .chip').length`) === 15, 'Analyse: 15 CRM-Leitsätze');
-  ok(await ins.eval(`return [...document.querySelectorAll('.crmChips .chip.focus')].map(c => c.textContent).join('|')`) === '9. Fixierungsfehler vermeiden|11. Merkhilfen nutzen|13. Teamarbeit', 'Analyse: CRM-Lernziele hervorgehoben');
+  ok(await ins.eval(`return [...document.querySelectorAll('.crmChips .chip.focus')].map(c => c.textContent).join('|')`) === '9. Verhindere und erkenne Fixierungsfehler.|11. Verwende Merkhilfen und schlage nach.|13. Achte auf gute Teamarbeit – andere unterstützen und sich koordinieren.', 'Analyse: CRM-Lernziele hervorgehoben');
   await ins.tap(`$[...document.querySelectorAll('.crmChips .chip')][8]`); await sleep(100);
   ok(await ins.eval(`return document.querySelectorAll('.obsGrid .obs textarea').length`) === 3, 'Analyse: Beobachter mit Notizfeld');
   await ins.eval(`const t = document.querySelector('.obsGrid .obs textarea'); t.value = 'Rollen klar verteilt'; t.dispatchEvent(new Event('input'))`);
@@ -95,12 +106,14 @@ export default async ({ page, sleep }) => {
   await tapText('.dbHead .mbtn', 'Protokoll'); await sleep(1500);
   const pdf = await ins.eval(`const b = window.__blobs.at(-1); return b ? await b.text() : ''`);
   ok(pdf.startsWith('%PDF'), 'PDF erzeugt');
-  ok(pdf.includes('(Debriefing)') && pdf.includes('Team war n') && pdf.includes('Regie: Rollen klar verteilt') && pdf.includes('Fixierungsfehler vermeiden'), 'PDF: Debriefing-Notizen, Beobachter, CRM');
+  ok(pdf.includes('(Debriefing)') && pdf.includes('Team war n') && pdf.includes('Regie: Rollen klar verteilt') && pdf.includes('Verhindere und erkenne Fixierungsfehler.'), 'PDF: Debriefing-Notizen, Beobachter, CRM');
 
   console.log('6) Übung abschließen: alles zurück, dann Start');
   await tapText('.dbStepper button', 'Take-Home'); await sleep(200);
-  ok(await has('.dbNav .mbtn', 'Übung abschließen'), 'letzter Schritt: Übung abschließen');
-  await tapText('.dbNav .mbtn', 'Übung abschließen'); await sleep(300);
+  await ins.eval(`document.querySelector('#main').scrollTop = 0`);
+  const posN = await navPos();
+  ok(await has('.dbNav .mbtn', 'Abschließen') && posN === pos0, `letzter Schritt: Abschließen, gleiche Stelle (${pos0} → ${posN})`);
+  await tapText('.dbNav .mbtn', 'Abschließen'); await sleep(300);
   ok((await txt('#modal p')).includes('Debriefing'), 'Rückfrage nennt Debriefing');
   await tapText('#modal .mbtn', 'Abschließen'); await sleep(1500);
   ok(await I(`I.scen.stage()`) === 'none', 'kein Szenario');

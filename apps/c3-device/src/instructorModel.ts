@@ -270,6 +270,13 @@ export class EventStore {
     this.prune();
     this.version++;
   }
+  /** „Notarzt alarmiert“ (Taste in der unteren Leiste): Handlung des Teams, im Debriefing mit Zeitpunkt */
+  doctor(at: number) { return this.marker(at, 'Notarzt alarmiert'); }
+  /** erste Notarzt-Alarmierung der Übung */
+  doctorCall(): FeedItem | null {
+    return [...this.m.values()].filter(isDoctorCall).sort((a, b) => a.at - b.at)[0] ?? null;
+  }
+  remove(key: string) { if (this.m.delete(key)) this.version++; }
   /** Verlauf leeren; mit `since` bleiben ältere Geräteereignisse künftig draußen */
   clear(since = this.since) { this.m.clear(); this.markerN = 0; this.since = since; this.version++; }
   dump(): { items: FeedItem[]; markerN: number; since: number } { return { items: [...this.m.values()], markerN: this.markerN, since: this.since }; }
@@ -349,10 +356,30 @@ export function mergeDocs(docs: readonly PrintDoc[], incoming: readonly unknown[
 /** Vorschläge für Marker (Nachbesprechung): Maßnahmen, die das Gerät selbst nicht protokolliert – Schocks, Analysen,
  *  Alarme und Moduswechsel erscheinen ohnehin im Verlauf. Reihenfolge nach ALS-Ablauf (ERC 2021). */
 export const MARKER_SUGGESTIONS: readonly { group: string; items: readonly string[] }[] = [
-  { group: 'Reanimation', items: ['Kreislaufstillstand erkannt', 'HLW-Beginn', 'Helferwechsel', 'Rhythmuskontrolle', 'Pulskontrolle', 'HLW-Pause zu lang', 'ROSC erkannt'] },
-  { group: 'Medikamente', items: ['Adrenalin 1 mg', 'Amiodaron 300 mg', 'Amiodaron 150 mg', 'Volumen', 'Atropin', 'Analgesie/Sedierung'] },
+  { group: 'Reanimation', items: ['Kreislaufstillstand erkannt', 'HLW-Beginn', 'Helferwechsel', 'Rhythmuskontrolle', 'Pulskontrolle', 'ROSC erkannt'] },
+  // Arzneimittellisten I (NFS) und II (NKA, i.v. NKV) des ÖRK
+  { group: 'Medikamente', items: ['Adrenalin 1 mg', 'Amiodaron 300 mg', 'Amiodaron 150 mg', 'ASS 250 mg p.o.', 'Berodualin inhalativ', 'Adrenalin inhalativ', 'Adrenalin i.m. (Anaphylaxie)', 'Glucose 33 % i.v.',
+    'Urapidil 5 mg', 'Flumazenil 0,5 mg', 'Diazepam rektal', 'Midazolam bukkal', 'Midazolam i.v.', 'Paracetamol', 'Methoxyfluran', 'Diphenhydramin/Prednisolon', 'Elektrolytlösung 500 ml'] },
   { group: 'Atemweg · Zugang', items: ['Sauerstoff', 'Beutel-Masken-Beatmung', 'Supraglottischer Atemweg', 'Intubation', 'i.v.-Zugang', 'i.o.-Zugang'] },
-  { group: 'Team · Nachbesprechung', items: ['Reversible Ursachen (4 H / HITS)', 'Gute Teamkommunikation', 'Unklare Kommunikation', 'Nachbesprechen', 'Gut gemacht'] },
+  { group: 'Team · Organisation', items: ['Notarzt alarmiert', 'Reversible Ursachen (4 H / HITS)'] },
+  { group: 'Gut gelaufen', items: ['Gut gemacht', 'Gute Teamkommunikation'] },
+  { group: 'Verbesserbar', items: ['HLW-Pause zu lang', 'Unklare Kommunikation', 'Nachbesprechen'] },
+];
+/** Bewertung eines Markers für die Nachbesprechung: grün (positiv) oder rot (negativ) – in Übersicht, Journal, Debriefing */
+export type MarkerTone = 'pos' | 'neg' | '';
+const TONE: Record<string, MarkerTone> = Object.fromEntries([
+  ...MARKER_SUGGESTIONS.find((g) => g.group === 'Gut gelaufen')!.items.map((i) => [i, 'pos']),
+  ...MARKER_SUGGESTIONS.find((g) => g.group === 'Verbesserbar')!.items.map((i) => [i, 'neg']),
+]);
+/** Ton aus dem Eintragstext („Marker 3: Gut gemacht“) oder dem Vorschlag selbst */
+export const markerTone = (text: string): MarkerTone => TONE[text.replace(/^Marker \d+: /, '')] ?? '';
+/** Notarzt-Alarmierung: als Marker „Notarzt alarmiert“ (ältere Sitzungen: eigener Eintragstyp) */
+export const isDoctorCall = (e: FeedItem) => e.type === 'notarzt' || (e.type === 'marker' && /^Marker \d+: Notarzt alarmiert$/.test(e.text));
+
+/** häufigste Marker: direkt in der Übersicht (ein Tippen); alle übrigen und eigener Text über „Marker“ unten */
+export const MARKER_QUICK: readonly string[] = [
+  'Notarzt alarmiert', 'Kreislaufstillstand erkannt', 'HLW-Beginn', 'Rhythmuskontrolle', 'Helferwechsel', 'ROSC erkannt',
+  'Adrenalin 1 mg', 'Amiodaron 300 mg', 'Sauerstoff', 'i.v.-Zugang', 'Gut gemacht', 'Nachbesprechen',
 ];
 
 export class DeviceFollower {
