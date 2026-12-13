@@ -2,7 +2,7 @@
 let fails = 0, passes = 0;
 const ok = (c, msg) => { if (c) passes++; else { fails++; console.log('  ✗', msg); } };
 export default async ({ page, sleep }) => {
-  const dev = await page('/', { w: 900, h: 700 });
+  const dev = await page('/monitor', { w: 900, h: 700 });
   await dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await ins.eval(`localStorage.clear(); location.reload()`); await sleep(4000);

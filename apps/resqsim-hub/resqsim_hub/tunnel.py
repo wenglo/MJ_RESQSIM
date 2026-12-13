@@ -25,7 +25,7 @@ def share_links(base: str, key: str | None, tokens: dict[str, str]) -> dict[str,
         "audience": f"{base}/audience.html" + (f"?key={key}" if key else ""),
         "center": f"{base}/center.html?t={tokens['admin']}",
         "instructor": f"{base}/instructor.html?t={tokens['instructor']}",
-        "monitor": f"{base}/?t={tokens['monitor']}",
+        "monitor": f"{base}/monitor?t={tokens['monitor']}",
     }
 
 

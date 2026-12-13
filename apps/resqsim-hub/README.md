@@ -37,12 +37,14 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 (Port 8000 für die Seiten, 8189 UDP/TCP für die Videoübertragung im WLAN).
 
 ## Seiten (Adresse steht beim Start in der Konsole)
+`/` öffnet die Zentrale; ohne Zentrale-Zugang (Tablet, alte Monitor-Links und Lesezeichen) leitet es zu `/monitor` weiter.
+
 | Seite | Adresse | Wer |
 |---|---|---|
-| Monitor | `http://<IP>:8000/` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) – im lokalen Netz per WebRTC, über die öffentliche Adresse per WebSocket (siehe unten) |
+| Monitor | `http://<IP>:8000/monitor` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) – im lokalen Netz per WebRTC, über die öffentliche Adresse per WebSocket (siehe unten) |
 | Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
 | Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
-| Zentrale | `/center.html` | Aufbau: Geräte verbinden, Kameras/Mikrofone einrichten, Systemstatus |
+| Zentrale | `/` (auch `/center.html`) | Aufbau: Geräte verbinden, Kameras/Mikrofone einrichten, Systemstatus |
 
 > **Umbau:** Debriefer (`debrief.html`) und Review-Seite (`review.html`) sind entfernt. Aufnahme, Marker, Aufnahmeliste,
 > Wiederholung, Export, Bibliothek, Löschfrist und die Steuerung der Publikumsansicht wandern in die **Instruktor-Ansicht**.

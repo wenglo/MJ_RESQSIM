@@ -128,7 +128,8 @@ class TestGuard(unittest.TestCase):
         r = c.get("/instructor.html")
         self.assertEqual(r.status_code, 401)
         self.assertIn("PIN", r.text)
-        self.assertEqual(c.get("/").status_code, 401)
+        self.assertEqual(c.get("/monitor").status_code, 401)
+        self.assertIn("PIN", c.get("/monitor").text)
         self.assertIn("eigenen Link", c.get("/center.html").text)
         self.assertEqual(c.get("/api/system").status_code, 401)
         self.assertEqual(c.post("/api/stage", json={"banner": "x"}).status_code, 401)
@@ -166,8 +167,29 @@ class TestGuard(unittest.TestCase):
     def test_monitor_token(self) -> None:
         c = self.client()
         c.cookies.set(access.AUTH_COOKIE, self.tokens["monitor"])
-        self.assertEqual(c.get("/").status_code, 200)
+        self.assertEqual(c.get("/monitor").status_code, 200)
         self.assertEqual(c.get("/instructor.html").status_code, 401)
+
+    def test_root_is_center(self) -> None:
+        """„/“ = Zentrale (Laptop, Zentrale-Link); sonst weiter zum Monitor – alte Monitor-Links mit ?t= gehen weiter."""
+        lap = self.client(LAPTOP)
+        r = lap.get("/")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("<title>MJ_RESQSIM – Zentrale</title>", r.text)
+        self.assertNotIn("Zentrale</title>", lap.get("/monitor").text)
+        self.assertEqual(lap.get("/monitor").status_code, 200)
+        self.assertEqual(lap.get("/monitor/").status_code, 200)
+        c = self.client()
+        r = c.get(f"/?t={self.tokens['monitor']}")
+        self.assertEqual((r.status_code, r.headers["location"]), (307, f"/monitor?t={self.tokens['monitor']}"))
+        r = c.get(r.headers["location"])
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/monitor"))  # Schlüssel gemerkt, Adresse sauber
+        self.assertEqual(c.get("/monitor").status_code, 200)
+        self.assertEqual(c.get("/").status_code, 307)  # Monitor-Gerät: „/“ bleibt der Monitor
+        admin = self.client()
+        r = admin.get(f"/?t={self.tokens['admin']}")
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/"))
+        self.assertIn("Zentrale</title>", admin.get("/").text)
 
     def test_pin_login(self) -> None:
         c = self.client(("192.168.77.51", 1))

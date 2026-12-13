@@ -101,6 +101,21 @@ class AccessGuard:
         scope["resqsim_send"] = send_id     # Kamera, für die ein gültiger Sende-Link vorliegt
 
         path = scope.get("path", "")
+        # Adressen: „/“ = Zentrale (am Laptop bzw. mit ihrem Link), „/monitor“ = Monitor. Wer ohne Zentrale-Zugang „/“
+        # öffnet (alte Lesezeichen/QR-Codes des Monitors, Tablets), landet beim Monitor.
+        shown = path  # Adresse in der Adresszeile (für das Weiterleiten nach dem Merken des Schlüssels)
+        if scope["type"] == "http" and path == "/":
+            if level < ADMIN:
+                qs = scope.get("query_string", b"").decode()
+                await send({"type": "http.response.start", "status": 307,
+                            "headers": [(b"location", ("/monitor" + (f"?{qs}" if qs else "")).encode()), (b"content-length", b"0")]})
+                await send({"type": "http.response.body", "body": b""})
+                return
+            path = "/center.html"
+        elif path in ("/monitor", "/monitor/"):
+            path = "/index.html"
+        if path != shown:
+            scope = {**scope, "path": path, "raw_path": path.encode()}
         need = required_level(scope.get("method", "GET"), path)
         target = publish_target(path)
         if target and target != MONITOR_PATH:
@@ -128,7 +143,7 @@ class AccessGuard:
         if page_request(scope):
             # Seite ohne Schlüssel in der Adresse neu laden – er soll nicht im Verlauf oder auf dem Bildschirm stehen
             rest = {k: v for k, v in q.items() if k not in ("t", "key", "s")}
-            loc = path + ("?" + urlencode(rest, doseq=True) if rest else "")
+            loc = shown + ("?" + urlencode(rest, doseq=True) if rest else "")
             await send({"type": "http.response.start", "status": 303,
                         "headers": [(b"location", loc.encode()), *[(b"set-cookie", c.encode()) for c in set_cookies],
                                     (b"content-length", b"0")]})

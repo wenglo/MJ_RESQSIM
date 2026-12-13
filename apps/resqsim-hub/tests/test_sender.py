@@ -63,7 +63,7 @@ class TestSender(unittest.TestCase):
         self.assertEqual(c.get("/api/sender", headers=CF).json(), {"id": self.cam["id"], "name": "Handy Kollege"})
         # … sonst nichts: keine anderen Ansichten, keine Zentrale
         self.assertEqual(c.get("/instructor.html", headers=CF).status_code, 401)
-        self.assertEqual(c.get("/", headers=CF).status_code, 401)
+        self.assertEqual(c.get("/monitor", headers=CF).status_code, 401)
         self.assertIn(c.get("/api/system", headers=CF).status_code, (401, 403))
 
     def test_publish_only_own_camera(self) -> None:

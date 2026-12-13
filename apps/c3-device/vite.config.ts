@@ -4,11 +4,17 @@ import type { Server } from 'node:http';
 import { resolve } from 'node:path';
 import { attachRelay } from './relay.ts';
 
-/** Relay für die Instruktorensteuerung (relay.ts) im Entwicklungs- und Vorschauserver */
+/** Relay für die Instruktorensteuerung (relay.ts) im Entwicklungs- und Vorschauserver; /monitor wie beim Hub */
 function simRelay(): Plugin {
   return {
     name: 'sim-relay',
-    configureServer: (s) => attachRelay(s.httpServer as Server | null),
+    configureServer: (s) => {
+      attachRelay(s.httpServer as Server | null);
+      s.middlewares.use((req, _res, next) => {
+        if (req.url && /^\/monitor\/?(\?|$)/.test(req.url)) req.url = '/index.html' + req.url.replace(/^\/monitor\/?/, '');
+        next();
+      });
+    },
     configurePreviewServer: (s) => attachRelay(s.httpServer as Server | null),
   };
 }

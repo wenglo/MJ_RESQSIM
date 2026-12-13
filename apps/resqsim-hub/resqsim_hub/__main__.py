@@ -30,10 +30,10 @@ def main() -> None:
     print("  " + "─" * 46)
     for ip in local_ipv4():
         base = f"http://{ip}:{s.port}"
-        print(f"  Monitor     {base}/")
+        print(f"  Monitor     {base}/monitor")
         print(f"  Instruktor  {base}/instructor.html")
         print(f"  Publikum    {base}/audience.html")
-        print(f"  Zentrale    {base}/center.html\n")
+        print(f"  Zentrale    {base}/\n")
     missing = [n for n, p in (("ffmpeg", s.ffmpeg), ("mediamtx", s.mediamtx)) if not p]
     if missing:
         print(f"  ⚠ nicht gefunden: {', '.join(missing)} – Kamerabilder sind deaktiviert")

@@ -1,11 +1,11 @@
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
-  const d1 = await page('/', { w: 900, h: 700 });
+  const d1 = await page('/monitor', { w: 900, h: 700 });
   await sleep(1500);
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await sleep(1500);
-  const d2 = await page('/', { w: 900, h: 700 });
+  const d2 = await page('/monitor', { w: 900, h: 700 });
   const on = (d) => d.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);
   await on(d1); await on(d2); await sleep(3000);
   await d2.eval(`__sim.device.physio.set({rhythm:'VF', pulse:false, rr:0}, performance.now()/1000)`);
