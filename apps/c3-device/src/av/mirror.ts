@@ -3,12 +3,20 @@
  * Feste Auflösung 800×600, 15 Bilder/s – unabhängig von der Bildschirmgröße des Tablets. ?mirror=ws erzwingt den Tunnel-Weg.
  *  - Lokales Netz: WHIP/WebRTC (< 1 s Verzögerung).
  *  - Über den Tunnel (öffentliche Adresse): WebRTC kommt von außen nicht zum Laptop durch. Stattdessen nimmt
- *    MediaRecorder das Bild auf und schickt alle 250 ms ein Stück per WebSocket; der Hub wandelt es mit ffmpeg um
- *    (ca. 1–3 s Verzögerung). Für Publikum und Aufnahme ist es derselbe Stream „monitor“.
+ *    MediaRecorder das Bild auf und schickt alle 100 ms ein Stück per WebSocket; der Hub wandelt es mit ffmpeg um
+ *    (ca. 0,5 s bis zum Hub; 250-ms-Stücke kosteten gemessen ca. 0,2 s mehr). Für Publikum und Aufnahme ist es derselbe Stream „monitor“.
  */
 import type { AudioEngine } from '../audio';
 import { publish } from './stream';
 import { every } from '../ticker';
+
+/** Abgleich (flash.ts): solange gesetzt, zeigt das Spiegelbild diese Farbe statt des Displays */
+let flashColor: string | null = null;
+let redraw: (() => void) | null = null;
+export function mirrorFlash(color: string | null) {
+  flashColor = color;
+  redraw?.(); // sofort, nicht erst beim nächsten Takt – sonst wäre die Messung bis zu 1/15 s ungenau
+}
 
 export async function startMirror(screen: HTMLCanvasElement, audio: AudioEngine) {
   if (location.protocol === 'file:' || new URLSearchParams(location.search).get('mirror') === '0') return;
@@ -26,7 +34,11 @@ export async function startMirror(screen: HTMLCanvasElement, audio: AudioEngine)
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
   // every statt setInterval: auch bei verdecktem Tab 15 Bilder/s (setInterval wird dort auf 1/s gedrosselt)
-  every(1000 / 15, () => ctx.drawImage(screen, 0, 0, c.width, c.height));
+  const draw = () => {
+    if (flashColor) { ctx.fillStyle = flashColor; ctx.fillRect(0, 0, c.width, c.height); } else ctx.drawImage(screen, 0, 0, c.width, c.height);
+  };
+  redraw = draw;
+  every(1000 / 15, draw);
   // Safari übernimmt nachträglich per addTrack angehängte Spuren eines Canvas-Streams nicht → neuer Stream aus beiden
   const video = c.captureStream(15).getVideoTracks();
   const sound = audio.tap()?.getAudioTracks() ?? [];
@@ -101,7 +113,7 @@ function tunnelMirror(video: MediaStreamTrack[], sound: MediaStreamTrack[], audi
         ws.send(e.data);
       };
       rec.onerror = () => stop();
-      rec.start(250);
+      rec.start(100);
     };
     ws.onclose = () => stop();
     ws.onerror = () => ws.close();

@@ -61,7 +61,7 @@ class TestModes(unittest.TestCase):
         self.assertIn('-vcodec mjpeg -video_size 1280x720 -framerate 30', cmd)
         self.assertIn('-i "video=Logi C270 HD WebCam:audio=@device_cm_{X}\\\\wave_{Y}"', cmd)  # Backslash verdoppelt
         self.assertIn("-bf 0", cmd)
-        self.assertIn("-g 60", cmd)  # Schlüsselbild alle 2 s
+        self.assertIn("-g 30", cmd)  # Schlüsselbild jede Sekunde (Tunnel-Zuschauer steigen schneller ein)
         self.assertIn("libopus", cmd)
         self.assertTrue(cmd.endswith("rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH"))
         self.assertIn("-an", usbcam.usb_source_cmd("ffmpeg", "Cam", m))  # ohne Mikrofon kein Ton

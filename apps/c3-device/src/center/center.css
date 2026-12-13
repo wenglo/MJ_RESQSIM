@@ -447,3 +447,14 @@ main#main > #netzwerk > h2:first-child { margin: 0; height: auto; border-radius:
 /* Zentrale für ein zweites Gerät: Hinweis auf die vollen Rechte */
 .qrStage .warnhint { margin: 4px 0 6px; max-width: 34em; padding: 8px 10px; border-radius: 8px; background: var(--amber2); color: #6b5300;
   font-size: 13px; text-align: left; }
+
+/* Abgleich Monitor ↔ Kamera */
+.syncPanes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+.syncPane { position: relative; margin: 0; background: #111; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9; }
+.syncPane video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.syncPane figcaption { position: absolute; left: 8px; bottom: 6px; color: #fff; font-size: 13px; font-weight: 600; text-shadow: 0 1px 2px #000; }
+.syncPane .st { position: absolute; inset: 0; display: grid; place-items: center; color: #aeb4bb; font-size: 13px; pointer-events: none; }
+.syncCtl { display: grid; grid-template-columns: 200px 1fr auto; gap: 12px; align-items: end; margin: 4px 0 8px; }
+.syncCtl input[type=range] { width: 100%; margin-bottom: 12px; accent-color: var(--blue); }
+@media (max-width: 640px) { .syncPanes, .syncCtl { grid-template-columns: 1fr; } }
+.cam-card .acts .icon.synced { color: var(--green); }

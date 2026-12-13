@@ -36,6 +36,8 @@ class Camera:
     audio_device: str = ""       # usb: Mikrofon dazu (DirectShow-Kennung), "" = ohne Ton
     capture: dict[str, Any] = field(default_factory=dict)  # usb: gewähltes Format {codec, pix, w, h, fps} und Gerätename (ref)
     send_token: str = ""         # browser: Sende-Schlüssel – erlaubt nur das Senden auf diese eine Kamera
+    delay_ms: int = 0            # so viel später als der Monitor zeigt diese Kamera dasselbe Ereignis (Abgleich in der
+                                 # Zentrale); das Publikum verzögert alle anderen Quellen entsprechend (gemeinsamer Takt)
 
     @property
     def is_mic(self) -> bool:

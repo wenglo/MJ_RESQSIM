@@ -5,6 +5,7 @@
 import type { Snapshot } from '../control';
 import type { HubState, StageState } from './hub';
 import { play, Player, StreamState } from './stream';
+import { holdBack } from './syncCalc';
 import { audioIds, LevelMeter } from './sound';
 
 const MONITOR = 'monitor';
@@ -20,6 +21,8 @@ export interface StageOptions {
   onTileClick?: (id: string) => void;
   /** Ton-Symbol je Kachel anklickbar */
   onAudioClick?: (id: string) => void;
+  /** Gemeinsamer Takt (Standard an): Monitor und schnellere Kameras warten auf die späteste Kamera (Abgleich) */
+  sync?: boolean;
 }
 
 export class Stage {
@@ -108,7 +111,53 @@ export class Stage {
     const cur = Array.from(this.el.children).map((c) => (c as HTMLElement).dataset.id);
     if (order.join() !== cur.join()) for (const id of order) this.el.appendChild(this.tiles.get(id)!.el);
     this.el.classList.toggle('monitor-novideo', !(h.streams[MONITOR]?.ready));
+    this.applySync(h);
     this.applyStage(h.stage);
+  }
+
+  /** Zusätzliche Verzögerung je Quelle aktuell (ms) – zum Anzeigen/Testen */
+  holds: Record<string, number> = {};
+
+  /**
+   * Gemeinsamer Takt: jede Kamera hat aus dem Abgleich „so viel später als der Monitor“ (delay_ms). Die späteste Kamera,
+   * die gerade Bild liefert, gibt den Takt vor; Monitor, Mikrofone und schnellere Kameras warten entsprechend.
+   */
+  private applySync(h: HubState) {
+    const delays: Record<string, number> = { [MONITOR]: 0 };
+    for (const c of h.cameras) {
+      if (c.kind === 'mic') delays[c.id] = 0;
+      else if (h.streams[c.id]?.ready) delays[c.id] = this.opts.sync === false ? 0 : c.delay_ms ?? 0;
+    }
+    this.holds = holdBack(delays);
+    this.offsets = delays;
+    for (const [id, t] of this.tiles) t.player?.setDelay(this.holds[id] ?? 0);
+    for (const [id, m] of this.mics) m.player?.setDelay(this.holds[id] ?? 0);
+    if (!this.syncTimer) this.syncTimer = window.setInterval(() => this.syncHls(), 1000);
+  }
+
+  private offsets: Record<string, number> = {};
+  private syncTimer = 0;
+  /** Ziel-Alter je HLS-Kachel (ms) – zum Anzeigen/Testen */
+  targets: Record<string, number> = {};
+
+  /**
+   * HLS (Publikum über die öffentliche Adresse): jede Quelle hat dort ihren eigenen Abstand zum Live-Rand. Darum nicht
+   * „gleich viel dazu“, sondern über die Zeitstempel des Medienservers (Ankunft am Hub): jede Kachel zeigt das Bild,
+   * das (Abgleich-Wert) ms nach dem Monitorbild am Hub ankam. Der Takt richtet sich nach der Kachel, die am wenigsten
+   * früh kann.
+   */
+  private syncHls() {
+    const players = [...this.tiles.entries(), ...this.mics.entries()]
+      .filter(([id, t]) => t.player?.mode === 'hls' && id in this.offsets)
+      .map(([id, t]) => ({ id, p: t.player!, tm: t.player!.timing() }));
+    const known = players.filter((x) => x.tm);
+    if (!known.length) return;
+    const k = Math.max(...known.map((x) => x.tm!.natural + this.offsets[x.id])) + 100;
+    for (const x of players) {
+      const target = k - this.offsets[x.id];
+      this.targets[x.id] = target;
+      x.p.setTargetLag(x.tm ? target : null);
+    }
   }
 
   private updateMics(h: HubState) {

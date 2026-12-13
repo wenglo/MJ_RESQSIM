@@ -1,7 +1,7 @@
 """MediaMTX steuern: Konfiguration aus den Kameras erzeugen, Prozess starten/überwachen, Status abfragen.
 
-MediaMTX holt die RTSP-Streams der Kameras und gibt sie ohne Umkodieren als WebRTC (LAN, < 1 s Verzögerung)
-und LL-HLS (über den Tunnel) an den Browser weiter. Der Monitor veröffentlicht sein Display per WHIP auf 'monitor'.
+MediaMTX holt die RTSP-Streams der Kameras und gibt sie ohne Umkodieren als WebRTC (LAN, < 0,1 s zusätzlich)
+und Low-Latency-HLS (über den Tunnel, ca. 1–1,7 s statt 3–5 s mit normalem HLS – gemessen) an den Browser weiter. Der Monitor veröffentlicht sein Display per WHIP auf 'monitor'.
 Die HTTP-Schnittstellen hören nur auf 127.0.0.1; der Browser erreicht sie über den Hub (/media/...).
 Die Konfiguration wird als JSON geschrieben (gültiges YAML); MediaMTX lädt sie bei Änderungen selbst neu.
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -43,7 +44,7 @@ def test_source_cmd(ffmpeg: str, n: int) -> str:
         f"-f lavfi -i testsrc2=size=1280x720:rate=25 "
         f"-f lavfi -i sine=frequency={440 + n * 110}:beep_factor=4:sample_rate=48000 "
         f"-vf hue=h={hue} -af volume=0.15 "
-        f"-c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -b:v 1500k -g 50 -bf 0 "
+        f"-c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -b:v 1500k -g 25 -bf 0 "
         f"-c:a libopus -b:a 48k -ac 1 "
         f"-f rtsp -rtsp_transport tcp rtsp://127.0.0.1:$RTSP_PORT/$MTX_PATH"
     )
@@ -72,6 +73,8 @@ class MediaServer:
         self._prev: dict[str, tuple[float, int, int]] = {}  # Pfad → (Zeit, empfangene Bytes, Fehlerbilder)
         self.restarts = 0
         self.started_at: float | None = None
+        #: zuletzt geschriebene Pfade – sync_paths() gibt sie MediaMTX auch über die API durch
+        self.want_paths: dict[str, Any] = {}
 
     @property
     def running(self) -> bool:
@@ -112,6 +115,7 @@ class MediaServer:
                 if c.rtsp_record and c.rtsp_record != c.rtsp_live:
                     # Hauptstream für die Aufnahme: nur abholen, solange aufgenommen wird
                     paths[record_path(c)] = {"source": c.rtsp_record, "rtspTransport": "tcp", "sourceOnDemand": True}
+        self.want_paths = paths
         cfg = {
             "logLevel": "warn",
             "logDestinations": ["stdout"],
@@ -119,8 +123,11 @@ class MediaServer:
             "metrics": False, "pprof": False, "playback": False,
             "rtsp": True, "rtspAddress": f"127.0.0.1:{self.s.rtsp_port}", "rtspTransports": ["tcp"],
             "rtmp": False, "srt": False, "moq": False,
-            "hls": True, "hlsAddress": f"127.0.0.1:{self.s.hls_port}", # HLS nur für Zuschauer über den Tunnel: normales fMP4-HLS (robust, auch iOS; ca. 3 s Verzögerung)
-            "hlsVariant": "fmp4", "hlsSegmentDuration": "1s",
+            # HLS nur für Zuschauer über den Tunnel. Low-Latency-HLS: der Player holt 200-ms-Teilstücke statt ganzer
+            # Segmente – gemessen durch den Cloudflare-Tunnel ca. 1–1,7 s statt 3–5 s mit normalem fMP4-HLS.
+            # Safari ohne HTTP/2 spielt es wie normales HLS (nur langsamer); über den Tunnel ist es immer HTTP/2.
+            "hls": True, "hlsAddress": f"127.0.0.1:{self.s.hls_port}",
+            "hlsVariant": "lowLatency", "hlsSegmentDuration": "1s", "hlsPartDuration": "200ms",
             "hlsAlwaysRemux": True,  # Tunnel-Zuschauer starten sofort
             "webrtc": True, "webrtcAddress": f"127.0.0.1:{self.s.webrtc_port}",
             "webrtcLocalUDPAddress": f":{self.s.webrtc_udp_port}",
@@ -132,7 +139,34 @@ class MediaServer:
             ],
             "paths": paths,
         }
-        self.cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        # Atomar ersetzen: MediaMTX lädt die Datei bei Änderungen selbst neu – liest es dabei eine halb geschriebene
+        # Datei, behält es die alte Konfiguration (neue Kameras fehlten dann, bis MediaMTX neu startete)
+        tmp = self.cfg_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        os.replace(tmp, self.cfg_path)
+
+    async def sync_paths(self) -> None:
+        """Pfade über die MediaMTX-API angleichen. Auf Windows übernimmt MediaMTX (1.22) Änderungen der Konfigurationsdatei
+        nur einmal – danach fehlten neue Kameras, bis es neu startete. Unveränderte Pfade bleiben unberührt (sonst
+        würden Kameras und ffmpeg-Quellen neu verbinden)."""
+        if not self.running:
+            return  # startet mit der Datei
+        base = f"http://127.0.0.1:{self.s.api_port}/v3/config/paths"
+        try:
+            async with httpx.AsyncClient(timeout=3) as cl:
+                r = await cl.get(f"{base}/list", params={"itemsPerPage": 1000})
+                r.raise_for_status()
+                have = {it["name"]: it for it in r.json().get("items", [])}
+                for name, want in self.want_paths.items():
+                    cur = have.get(name)
+                    if cur is None:
+                        await cl.post(f"{base}/add/{name}", json=want)
+                    elif any(cur.get(k) != v for k, v in want.items()):
+                        await cl.post(f"{base}/replace/{name}", json=want)
+                for name in have.keys() - self.want_paths.keys():
+                    await cl.delete(f"{base}/delete/{name}")
+        except Exception:
+            pass  # MediaMTX (noch) nicht bereit – es liest beim nächsten Start die Datei
 
     def _kill_stale(self) -> None:
         """Übrig gebliebenes MediaMTX (Hub zuvor hart beendet) blockiert sonst die Ports."""

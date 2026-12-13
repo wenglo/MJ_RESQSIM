@@ -8,6 +8,7 @@ import { PrinterView } from './printout';
 import { ScreenRenderer } from './render';
 import { startMirror } from './av/mirror';
 import { IdentifyMsg, showIdentify } from './av/identify';
+import { FlashMsg, runFlash } from './av/flash';
 import { every } from './ticker';
 
 const sim = new Simulator();
@@ -292,7 +293,9 @@ const DEV_ID = (() => {
   } catch { return mk(); }
 })();
 const link = connect('device', (m) => {
-  const msg = m as { cmd?: Command; to?: string; peers?: number; identify?: IdentifyMsg };
+  const msg = m as { cmd?: Command; to?: string; peers?: number; identify?: IdentifyMsg; flash?: FlashMsg };
+  // Abgleich aus der Zentrale: schwarz/weiß blinken (Display und Spiegelbild), die Kamera filmt es
+  if (msg.flash) runFlash(msg.flash);
   // „Identifizieren“ aus der Zentrale: kurz aufleuchten, damit man das iPad im Raum findet
   if (msg.identify) showIdentify(msg.identify);
   // Befehle an ein anderes Gerät (mehrere Geräteseiten am selben Server) nicht ausführen

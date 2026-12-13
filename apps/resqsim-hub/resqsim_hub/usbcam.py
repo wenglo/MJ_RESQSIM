@@ -152,7 +152,7 @@ def usb_source_cmd(ffmpeg: str, ref: str, mode: dict[str, Any], audio: str = "",
     h, fps = int(mode["h"]), int(mode["fps"])
     out_h = int(mode.get("out_h") or h)
     kbps = BITRATE[1080] if out_h >= 1080 else BITRATE[720] if out_h >= 720 else BITRATE[0]
-    enc = dict(_encoders(kbps, fps * 2))[encoder]
+    enc = dict(_encoders(kbps, fps))[encoder]  # Schlüsselbild jede Sekunde: Zuschauer über den Tunnel steigen schneller ein
     fmt = ["-vcodec", "mjpeg"] if mode.get("codec") == "mjpeg" else (["-pixel_format", mode["pix"]] if mode.get("pix") else [])
     src = f"video={_q(ref)}" + (f":audio={_q(audio)}" if audio else "")
     parts = [

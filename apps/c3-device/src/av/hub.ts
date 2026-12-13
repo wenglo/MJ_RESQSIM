@@ -6,6 +6,8 @@ export interface CameraInfo {
   id: string; name: string; kind: 'onvif' | 'rtsp' | 'test' | 'usb' | 'browser' | 'mic'; ip: string; device?: string; channel?: '' | 'left' | 'right'; onvif_port: number; user: string;
   /** usb: gewünschte Auflösung und Mikrofon dazu ('' = ohne Ton) */
   res?: '' | '720p' | '1080p'; audio_device?: string;
+  /** Abgleich: so viele ms später als der Monitor zeigt diese Kamera dasselbe (gemeinsamer Takt beim Publikum) */
+  delay_ms?: number;
   rtsp_live: string; rtsp_record: string; info: Record<string, string>;
 }
 export interface StreamStatus { ready: boolean; tracks: string[]; readers: number }
