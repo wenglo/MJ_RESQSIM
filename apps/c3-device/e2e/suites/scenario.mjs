@@ -108,6 +108,7 @@ export default async ({ page, sleep }) => {
   console.log('3) Kollaps (Weiter)');
   await tapText('.nextBtn', 'Kollaps auslösen'); await sleep(1500);
   ok(await D(`d.physio.state.rhythm`) === 'VF' && !(await D(`d.physio.state.pulse`)), 'VF am Gerät');
+  ok(await ins.eval(`const t = [...document.querySelectorAll('.runVitals .tile.mini')].find(x => x.textContent.startsWith('HF')); return t.querySelector('.val').textContent === '–' && [...t.querySelectorAll('.steps button')].every(b => b.disabled)`), 'Ablauf bei VF: HF „–“, ± gesperrt');
   ok(await D(`d.shockOutcome && d.shockOutcome.rhythm`) === 'VF', 'Schockreaktion gesetzt');
   ok(await I(`I.store.list('instr').some(e => e.text.startsWith('Szenario: Phase 2'))`), 'Phasenwechsel im Verlauf');
   // HLW (Schnellwahl) → Beatmung dazu

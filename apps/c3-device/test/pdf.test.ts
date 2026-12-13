@@ -30,6 +30,10 @@ describe('PDF der Ausdrucke (Instruktor-Download)', () => {
     expect(s).toContain('(SpO2 94\x9698 % \xb7 etCO2 >= 35 -> Phase 2 <= 3 min x -5 ~ 1)'.replace(/\\x([0-9a-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
     expect(s).not.toMatch(/SpO\?|etCO\?/);
   });
+  it('Windows-1252-Zeichen 0x80–0x9F (‹ › ‰ ™ Œ) werden kodiert, nicht zu „?“', () => {
+    const s = text(buildPdf([], [{ images: [], texts: [{ x: 10, y: 13, size: 10, s: '‹Zurück› 5 ‰ corpuls™ Œ' }] }], { title: 't', at: new Date(2026, 11, 11) }));
+    expect(s).toContain('(\x8bZur\xfcck\x9b 5 \x89 corpuls\x99 \x8c)'.replace(/\\x([0-9a-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+  });
   it('Streifen wird bevorzugt an Lücken ohne Druckbild geteilt, höchstens 190 mm je Abschnitt', () => {
     const pxPerMm = 6, len = 500 * pxPerMm;
     // überall Druck außer einer Lücke bei 170 mm

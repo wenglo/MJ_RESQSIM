@@ -159,11 +159,14 @@ export function analyzeRekg(snap: RekgSnapData, patient: RekgPatient = {}): Rekg
     }
     peaks.push(r);
   }
-  if (peaks.length < 3 || thr <= 1e-6) return failed(rate, peaks, 'Keine regelmäßigen QRS-Komplexe erkannt');
+  // flache Linie (Asystolie): jede Stelle wäre ein „Maximum“ – keine Schlagmarken auf dem Ausdruck
+  if (thr <= 1e-6) return failed(rate, [], 'Keine regelmäßigen QRS-Komplexe erkannt');
+  if (peaks.length < 3) return failed(rate, peaks, 'Keine regelmäßigen QRS-Komplexe erkannt');
   const rr = peaks.slice(1).map((p, i) => p - peaks[i]);
   const rrMed = median(rr);
   const rrCv = sd(rr) / mean(rr);
-  if (rrCv > 0.45) return failed(rate, peaks, 'Keine regelmäßigen QRS-Komplexe erkannt');
+  // völlig unregelmäßig (Kammerflimmern): die Maxima sind keine QRS-Komplexe – keine Schlagmarken
+  if (rrCv > 0.45) return failed(rate, [], 'Keine regelmäßigen QRS-Komplexe erkannt');
 
   // ── repräsentativer Schlag: Median aller vollständigen Schläge
   const pre = S(0.45), post = S(0.45), len = pre + post;

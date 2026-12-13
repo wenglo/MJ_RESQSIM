@@ -121,11 +121,11 @@ export function initScenarios(ctx: ScenarioCtx) {
     if (lastData.endedAt === null) lastData.endedAt = now;
     try { localStorage.setItem(LAST_KEY, JSON.stringify(lastData)); } catch { /* Speicher voll */ }
   }
-  // Vitalwerte während des Szenarios mitschreiben (Zustand der Simulation)
+  // Vitalwerte mitschreiben (Zustand der Simulation): im Szenario bis zum Ende, frei gesteuert bei eingeschaltetem Gerät
   ctx.refreshers.push(() => {
-    if (!run || run.ended) return;
+    if (run?.ended) return;
     const s = ctx.snap();
-    if (!s || !ctx.online()) return;
+    if (!s || !ctx.online() || (!run && s.display.power === 'off')) return;
     const now = ctx.tNow();
     if (vitals.length && now - vitals[vitals.length - 1].t < VITAL_MS) return;
     const p = s.patient;
@@ -135,7 +135,7 @@ export function initScenarios(ctx: ScenarioCtx) {
   });
 
   /** Vorbereitung: Szenario gewählt, Teilnehmer werden gebrieft; das Gerät bleibt bis zum Start unverändert */
-  let prep: { sc: Scenario; sensorsOff: boolean; step: 0 | 1 } | null = null;
+  let prep: { sc: Scenario; sensorsOff: boolean } | null = null;
   const persistPrep = () => {
     try {
       if (prep) localStorage.setItem(PREP_KEY, JSON.stringify(prep));
@@ -143,9 +143,9 @@ export function initScenarios(ctx: ScenarioCtx) {
     } catch { /* Speicher voll */ }
   };
   try {
-    const o = JSON.parse(localStorage.getItem(PREP_KEY) ?? 'null') as { sc?: unknown; sensorsOff?: unknown; step?: unknown } | null;
+    const o = JSON.parse(localStorage.getItem(PREP_KEY) ?? 'null') as { sc?: unknown; sensorsOff?: unknown } | null;
     const sc = o ? sanitizeScenario(o.sc) : null;
-    if (sc) prep = { sc, sensorsOff: o!.sensorsOff !== false, step: o!.step === 1 ? 1 : 0 };
+    if (sc) prep = { sc, sensorsOff: o!.sensorsOff !== false };
   } catch { prep = null; }
 
   // ───────── Ablauf ─────────
@@ -224,8 +224,11 @@ export function initScenarios(ctx: ScenarioCtx) {
       keepForDebrief();
       run = null;
       persistRun();
-      prep = { sc: JSON.parse(JSON.stringify(sc)) as Scenario, sensorsOff: sc.sensorsOff, step: 0 };
+      prep = { sc: JSON.parse(JSON.stringify(sc)) as Scenario, sensorsOff: sc.sensorsOff };
       persistPrep();
+      // neue Vorbereitung: noch nichts gezeigt
+      shown.clear();
+      shownFor = sc.id;
       rebuildKey = '';
       ctx.refresh();
       openPrep();
@@ -421,7 +424,13 @@ export function initScenarios(ctx: ScenarioCtx) {
     });
     const endState = r.ended ? 'done' : nextIds.has('end') ? 'next' : '';
     const endNode = btn(h('span', {}, h('i', {}, '⚑'), h('b', {}, 'Ende'), h('small', {}, r.ended && r.st.endedAt ? mmss(Math.max(0, r.st.endedAt - r.st.startedAt)) : '')), `node end ${endState}`, () => { if (!r.ended) askEnd(); }, 'Szenario beenden');
-    return h('nav', { class: 'track', 'aria-label': 'Phasen des Szenarios' }, ...nodes, endNode);
+    const nav = h('nav', { class: 'track', 'aria-label': 'Phasen des Szenarios' }, ...nodes, endNode);
+    // viele Phasen: Leiste scrollt waagrecht – aktuelle Phase in die Mitte (nur die Leiste, nicht die Seite)
+    requestAnimationFrame(() => {
+      const c = nav.querySelector<HTMLElement>('.node.cur') ?? endNode;
+      if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = c.offsetLeft - (nav.clientWidth - c.offsetWidth) / 2;
+    });
+    return nav;
   }
   function build() {
     page.innerHTML = '';
@@ -562,12 +571,6 @@ export function initScenarios(ctx: ScenarioCtx) {
   function renderLib() {
     libKey = libStateKey();
     libPage.innerHTML = '';
-    // Status oben: laufendes oder vorbereitetes Szenario
-    if (run) {
-      libPage.appendChild(h('div', { class: 'libNow' },
-        h('div', { class: 'lt' }, h('small', {}, run.ended ? 'Beendet · Auswertung links' : `Läuft · Phase ${run.index + 1}/${run.sc.phases.length}`), h('b', {}, run.sc.name)),
-        btn('Abschließen …', 'mbtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')));
-    }
     libPage.appendChild(h('div', { class: 'libTools' },
       h('span', {}, 'Antippen: Briefing, Einsatzmeldung, Start'),
       btn('＋ Neu', 'chip', () => openEditor(emptyScenario(), true)),
@@ -877,19 +880,15 @@ export function initScenarios(ctx: ScenarioCtx) {
     stage: (): 'none' | 'prep' | 'run' | 'ended' => (run ? (run.ended ? 'ended' : 'run') : prep ? 'prep' : 'none'),
     prepared: () => prep?.sc ?? null,
     jumpTo,
-    /** Phasen des laufenden Szenarios mit Zielzustand (linke Spalte) */
-    phases: () => (run && !run.ended ? run.sc.phases.map((p, i) => ({ id: p.id, no: i + 1, name: p.name, st: normalizePatient(full(p.p)), cur: p.id === run!.st.phase, seen: run!.st.path.some((x) => x.phase === p.id) })) : []),
     prepare,
-    running: () => !!run && !run.ended,
-    pill: () => (run ? (run.ended ? `■ ${run.sc.name} · beendet` : `▶ ${run.sc.name} · Phase ${run.index + 1}/${run.sc.phases.length}: ${run.phase.name}`) : prep ? `${prep.sc.name} · vorbereitet` : null),
     /** Daten für das Debriefing: laufendes/beendetes Szenario, sonst das zuletzt verlassene, sonst die freie Übung */
-    debriefData: (): DebriefData | null => (run ? fromRun(run, ctx.store.list(), vitals, ctx.tNow()) : lastData ?? fromExercise(ctx.store.list(), null, ctx.tNow())),
+    debriefData: (): DebriefData | null => (run ? fromRun(run, ctx.store.list(), vitals, ctx.tNow()) : lastData ?? fromExercise(ctx.store.list(), null, ctx.tNow(), vitals)),
     summary: () => (run ? { title: run.sc.name, lines: run.summary(), score: run.score() } : null),
-    /** Ablauf schließen (neue Übung ohne Szenario) */
     /** Übung abschließen: Szenario, Vorbereitung und Debriefing-Daten verwerfen (Gerät setzt der Aufrufer zurück) */
     reset() {
       if (run && !run.ended) releaseShockOutcome();
       run = null; prep = null; lastData = null; vitals = []; pendingApply = false;
+      shown.clear(); shownFor = '';
       persistRun(); persistPrep(); persistVitals();
       try { localStorage.removeItem(LAST_KEY); } catch { /* privat */ }
       rebuildKey = '';

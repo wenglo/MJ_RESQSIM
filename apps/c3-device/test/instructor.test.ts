@@ -373,6 +373,10 @@ describe('Vorlagen: medizinisch plausibel und vom Gerät unverändert übernomme
     expect(presetUserStore('kaputt')).toEqual([]);
     expect(presetUserStore('{"a":1}')).toEqual([]);
     expect(presetUserStore('[{"name":3},{"name":"x","p":{"hr":80}}]')).toHaveLength(1);
+    // fremde Speicherdaten: nur bekannte Größen mit passendem Typ, gültiger Rhythmus
+    const [x] = presetUserStore(JSON.stringify([{ name: 'x', p: { hr: 'schnell', spo2: 91, foo: 1, rhythm: 'XYZ', pulse: true, sys: null } }]));
+    expect(x.p).toEqual({ spo2: 91, pulse: true });
+    expect(presetUserStore('[{"name":"","p":{}}]')).toEqual([]);
   });
   it('hasRate/perfused', () => {
     expect(hasRate(full({ rhythm: 'VF' }))).toBe(false);

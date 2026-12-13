@@ -14,4 +14,17 @@ export default async ({ page, sleep }) => {
   const b = await dev.eval(`return __sim.device.physio.state.rhythm + ' ' + __sim.device.physio.state.hr`);
   console.log('vor Neuladen', a, '· danach', b);
   if (b !== 'AVB3 32') throw new Error('Phase nicht wiederhergestellt');
+
+  // Übung abschließen, während das Gerät nicht erreichbar ist: Zurücksetzen beim nächsten Kontakt nachholen
+  await dev.eval(`window.__send = WebSocket.prototype.send; WebSocket.prototype.send = function () {};`);
+  await sleep(4500);
+  if (await ins.eval(`return __instr.online()`)) throw new Error('Gerät sollte nicht erreichbar sein');
+  await ins.eval(`[...document.querySelectorAll('.runHead .chip')].find(b => b.textContent.startsWith('Abschließen')).click()`); await sleep(300);
+  await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen').click()`); await sleep(1200);
+  const c = await dev.eval(`return __sim.device.physio.state.rhythm + ' ' + __sim.device.physio.state.hr`);
+  await dev.eval(`WebSocket.prototype.send = window.__send;`);
+  await sleep(3000);
+  const d = await dev.eval(`return __sim.device.physio.state.rhythm + ' ' + __sim.device.physio.state.hr`);
+  console.log('abgeschlossen ohne Gerät:', c, '· nach Wiederverbindung', d);
+  if (c !== 'AVB3 32' || d !== 'SR 72') throw new Error('Zurücksetzen nach Wiederverbindung fehlt');
 };

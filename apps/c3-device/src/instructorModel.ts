@@ -4,7 +4,7 @@
  *  - Vorlagen (Szenario-Zustände)
  *  - Ereignisverlauf (Gerät + Marker/Notizen des Instruktors), Szenariouhr, Protokoll für die Nachbesprechung
  */
-import { DEFAULT_PATIENT, normalizePatient, RHYTHM_HR, rhythmDef } from '@resqsim/sim-core';
+import { DEFAULT_PATIENT, normalizePatient, RHYTHM_HR, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { PatientState, RhythmId } from '@resqsim/sim-core';
 import type { DeviceEvent } from './control';
 
@@ -184,8 +184,21 @@ export function presetTarget(cur: P, p: Partial<P>, reset = false): P {
 export function presetUserStore(raw: string | null): Preset[] {
   try {
     const l = JSON.parse(raw ?? '[]') as { name?: unknown; p?: unknown }[];
-    return Array.isArray(l) ? l.filter((x) => typeof x?.name === 'string' && x.p && typeof x.p === 'object').map((x) => ({ name: String(x.name), group: 'Eigene Zustände', p: x.p as Partial<P>, user: true })) : [];
+    return Array.isArray(l) ? l.filter((x) => typeof x?.name === 'string' && x.name && x.p && typeof x.p === 'object').map((x) => ({ name: String(x.name).slice(0, 60), group: 'Eigene Zustände', p: cleanPatient(x.p), user: true })) : [];
   } catch { return []; }
+}
+/** Patientenwerte aus fremden Daten: nur bekannte Größen mit passendem Typ und endlichen Zahlen, gültiger Rhythmus */
+export function cleanPatient(x: unknown): Partial<P> {
+  const out: Record<string, unknown> = {};
+  if (!x || typeof x !== 'object') return out;
+  const def = DEFAULT_PATIENT as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(x)) {
+    if (!(k in def) || typeof v !== typeof def[k] || (typeof v === 'number' && !Number.isFinite(v))) continue;
+    if (Array.isArray(def[k]) || (typeof v === 'object' && v !== null)) continue;
+    out[k] = v;
+  }
+  if (out.rhythm !== undefined && !RHYTHMS.some((r) => r.id === out.rhythm)) delete out.rhythm;
+  return out as Partial<P>;
 }
 export const presetUserSave = (l: Preset[]) => JSON.stringify(l.filter((x) => x.user).map(({ name, p }) => ({ name, p })));
 /** Zustand als Vorlage: nur Abweichungen vom Ausgangszustand */

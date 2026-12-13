@@ -263,7 +263,7 @@ export class ScenarioRun {
       const ph = this.sc.phases.find((x) => x.id === v.phase);
       if (!ph) return;
       const end = this.st.path[this.st.path.indexOf(v) + 1]?.at ?? this.st.endedAt;
-      out.push(`${rel(v.at)}${end ? `–${rel(end)}` : ''}  Phase ${this.sc.phases.indexOf(ph) + 1}: ${ph.name}${n && !ph.name.toLowerCase().includes(v.via.toLowerCase()) ? ` (${v.via})` : ''}`);
+      out.push(`${rel(v.at)}${end != null ? `–${rel(end)}` : ''}  Phase ${this.sc.phases.indexOf(ph) + 1}: ${ph.name}${n && !ph.name.toLowerCase().includes(v.via.toLowerCase()) ? ` (${v.via})` : ''}`);
       // Maßnahmen nur beim ersten Besuch der Phase auflisten
       if (visits.findIndex((x) => x.phase === v.phase) !== n) return;
       ph.checks.forEach((c, i) => {
@@ -271,7 +271,7 @@ export class ScenarioRun {
         out.push(`   ${done ? '[x]' : '[ ]'} ${done ? rel(done.at) : '    '}  ${c.text}${done?.auto ? ' (Gerät)' : ''}`);
       });
     });
-    if (this.st.endedAt) out.push(`${rel(this.st.endedAt)}  Szenario beendet`);
+    if (this.st.endedAt !== null) out.push(`${rel(this.st.endedAt)}  Szenario beendet`);
     return out;
   }
   /** Anteil erledigter Maßnahmen (besuchte Phasen) */

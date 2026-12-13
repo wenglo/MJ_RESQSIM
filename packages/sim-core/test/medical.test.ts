@@ -24,6 +24,14 @@ function record(p: Partial<PatientState>, patient: { sex?: string; age?: number 
 const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
 
 describe('EKG-Modell und Vermessung: Normbereiche', () => {
+  it('Asystolie und Kammerflimmern: keine QRS-Komplexe, keine Schlagmarken auf dem Ausdruck', () => {
+    for (const p of [{ rhythm: 'ASY', pulse: false, rr: 0 }, { rhythm: 'VF', pulse: false, rr: 0 }] as Partial<PatientState>[]) {
+      const { a } = record(p);
+      expect(a.ok).toBe(false);
+      expect(a.rPeaks).toEqual([]);
+      expect(a.rhythm.join(' ')).toContain('Keine regelmäßigen QRS-Komplexe');
+    }
+  });
   it('Sinusrhythmus 72/min: P, PQ, QRS, QTc im Normbereich, Normales EKG', () => {
     const { a } = record({ rhythm: 'SR', hr: 72 });
     expect(a.dur.p!).toBeGreaterThanOrEqual(60); expect(a.dur.p!).toBeLessThanOrEqual(120);

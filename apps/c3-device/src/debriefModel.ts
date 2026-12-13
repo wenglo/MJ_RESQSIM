@@ -84,13 +84,14 @@ export function fromRun(run: ScenarioRun, events: readonly FeedItem[], vitals: r
   };
 }
 
-/** Daten einer freien Übung (ohne Szenario): Verlauf seit Beginn der Szenariouhr */
-export function fromExercise(events: readonly FeedItem[], startedAt: number | null, now: number): DebriefData | null {
-  const list = events.filter((e) => startedAt === null || e.at >= startedAt - 2000).slice().sort((a, b) => a.at - b.at);
+/** Daten einer freien Übung (ohne Szenario): Verlauf seit Beginn (startedAt, sonst erstes Ereignis), Vitalverlauf ab dann */
+export function fromExercise(events: readonly FeedItem[], startedAt: number | null, now: number, vitals: readonly VitalSample[] = []): DebriefData | null {
+  const list = events.filter((e) => (startedAt === null || e.at >= startedAt - 2000) && e.at <= now + 2000).slice().sort((a, b) => a.at - b.at);
   if (!list.length) return null;
+  const from = startedAt ?? list[0].at;
   return {
-    title: 'Freie Übung', scId: '', startedAt: startedAt ?? list[0].at, endedAt: null, phases: [], checks: [],
-    events: list, vitals: [], problem: '', goalsMed: [], goalsCrm: [],
+    title: 'Freie Übung', scId: '', startedAt: from, endedAt: null, phases: [], checks: [],
+    events: list, vitals: vitals.filter((v) => v.t >= from - 1000 && v.t <= now + 1000), problem: '', goalsMed: [], goalsCrm: [],
   };
 }
 

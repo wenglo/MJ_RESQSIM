@@ -69,6 +69,8 @@ let selected: string | null = null; // geladene, noch nicht gesendete Vorlage
 let active = 'Ausgangszustand';
 /** Entwurf beim Einschalten des Geräts senden */
 let armed = false;
+/** Übung abgeschlossen, während das Gerät nicht erreichbar war: Gerät beim nächsten Kontakt zurücksetzen */
+let resetPending = false;
 let lastPower = '';
 const USER_KEY = 'resqsim.instructor.states';
 const SESSION_KEY = 'resqsim.instructor.session';
@@ -78,6 +80,7 @@ for (const k of ['session', 'tab', 'run', 'prep', 'vitals', 'lastRun', 'debrief'
   try { localStorage.removeItem(`resqsim.instructor.${k}`); } catch { /* privat */ }
 }
 let users = presetUserStore(localStorage.getItem(USER_KEY));
+const saveUsers = () => { try { localStorage.setItem(USER_KEY, presetUserSave(users)); } catch { toast('Speicher voll – Zustand nicht dauerhaft gespeichert'); } };
 const store = new EventStore();
 /** Gerätezeit: Ereignisse des Geräts tragen dessen Uhrzeit. Eigene Einträge (Eingriffe, Marker, Szenariouhr) in derselben
  *  Zeitbasis – sonst verschiebt eine abweichende Uhr von iPad und Gerät die Reihenfolge im Verlauf und die Zählung von
@@ -153,6 +156,7 @@ function onSnapshot(s: Snapshot) {
   deviceSeen = Date.now();
   if (typeof s.now === 'number' && Number.isFinite(s.now)) devOffset = s.now - deviceSeen;
   draft.setBase(s.patient, s.trend?.to ?? {}, tNow());
+  if (resetPending) { resetPending = false; send({ t: 'reset' }); draft.clear(); draft.sent(full({}), tNow()); store.clear(tNow()); toast('Gerät verbunden – auf Ausgangszustand zurückgesetzt'); }
   if (store.merge(s.events ?? [])) saveSession();
   scen.onSnapshot(s);
   const p = s.display.power;
@@ -289,7 +293,7 @@ const addBtn = btn('＋ Aktuellen Zustand speichern', 'addCard', () => {
     const existing = users.findIndex((u) => u.name === name);
     const pr = presetFrom(name, current());
     if (existing >= 0) users[existing] = pr; else users.push(pr);
-    localStorage.setItem(USER_KEY, presetUserSave(users));
+    saveUsers();
     buildCards();
     toast(`„${name}“ gespeichert`);
   });
@@ -325,7 +329,7 @@ function buildCards() {
     if (pr.user) {
       el.appendChild(btn('✕', 'del', () => confirmDo('Zustand löschen', `„${pr.name}“ löschen?`, 'Löschen', () => {
         users = users.filter((u) => u !== pr);
-        localStorage.setItem(USER_KEY, presetUserSave(users));
+        saveUsers();
         buildCards();
       }), 'Löschen'));
     }
@@ -583,10 +587,10 @@ const co2Tile = tile('co2', 'etCO₂ · AF', 'mmHg · /min', [valueEl('etco2'), 
   dial('etco2', () => waveImage('co2', DIAL_ART)),
   [stepper('etco2', 'etCO₂'), stepper('rr', 'AF')], [sensorChip('CO₂-Sensor', 'co2'), obstrChip]);
 
-function miniTile(k: NumKey, title: string, cond?: () => boolean) {
+function miniTile(k: NumKey, title: string, cond?: () => boolean, enabled?: () => boolean) {
   const t = h('section', { class: 'tile mini' },
-    h('div', { class: 'head' }, h('div', { class: 'ttl' }, title, h('small', {}, SPEC[k]!.unit)), h('div', { class: 'vals' }, valueEl(k))),
-    stepper(k),
+    h('div', { class: 'head' }, h('div', { class: 'ttl' }, title, h('small', {}, SPEC[k]!.unit)), h('div', { class: 'vals' }, valueEl(k, 'val', k === 'hr' ? (v) => (hasRateNow() ? String(v) : '–') : undefined))),
+    stepper(k, '', enabled),
   );
   if (cond) refreshers.push(() => show(t, cond()));
   return t;
@@ -727,7 +731,8 @@ const runRhythm = btn(runRhythmLbl, 'rhythmBtn', () => openRhythms(), 'Rhythmus 
 runRhythm.prepend(h('i', {}, '♥'));
 refreshers.push(() => { setText(runRhythmLbl, rhythmDef(val('rhythm')).label); runRhythm.classList.toggle('pend', pending('rhythm')); });
 const runMini = (k: NumKey, title: string, on?: () => boolean) => {
-  const t = miniTile(k, title);
+  // HF ohne Frequenz (VF, Asystolie) nicht verstellbar – wie im Reiter Vitalparameter
+  const t = miniTile(k, title, undefined, k === 'hr' ? hasRateNow : undefined);
   if (on) refreshers.push(() => t.classList.toggle('off', !on()));
   return t;
 };
@@ -1043,7 +1048,9 @@ refreshers.push(() => {
 const gEx = group(devp, 'Übung');
 /** neue Übung: Gerät (Patient, Sensoren, Module, Umgebung) zurück, Entwurf, Verlauf und Szenariouhr leer */
 function newExercise() {
-  if (online()) { send({ t: 'reset' }); draft.clear(); draft.sent(full({}), tNow()); }
+  if (online()) { send({ t: 'reset' }); draft.clear(); draft.sent(full({}), tNow()); resetPending = false; }
+  // Gerät gerade nicht erreichbar: Zurücksetzen beim nächsten Kontakt nachholen
+  else resetPending = true;
   draft.clear(); selected = null; armed = false; active = 'Ausgangszustand';
   clock.reset(); store.clear(tNow()); saveSession();
   refresh();
@@ -1057,10 +1064,12 @@ function finishAll() {
   scen.reset();
   debrief.reset();
   newExercise();
-  // Zeitstempel der Ausdrucke stammen vom Gerät (eigene Uhr): Grenze = neuester bekannter Ausdruck
-  docsSince = Math.max(docsSince, ...docs.map((d) => d.at));
+  // Ausdrucke tragen Gerätezeit: Grenze = jetzt (Gerätezeit) bzw. neuester bekannter Ausdruck – auch Ausdrucke, die
+  // das Gerät erst später (erneut) meldet, gehören zur abgeschlossenen Übung
+  docsSince = Math.max(docsSince, tNow(), ...docs.map((d) => d.at));
   docs = [];
   docsSeenAt = 0;
+  setTab('vital');
   setRTab('mon');
   toast('Übung abgeschlossen · Ausgangszustand');
   openStart();

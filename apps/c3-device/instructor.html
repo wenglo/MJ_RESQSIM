@@ -106,7 +106,7 @@
     .runTop .runHead .lt time { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ink); }
     .runTop .runHead .chip { flex: none; }
     .runTop .endBtn { margin: 0; }
-    .track { display: flex; align-items: flex-start; background: #fff; border-radius: 10px; padding: 10px 6px 8px; overflow-x: auto; scrollbar-width: none; }
+    .track { position: relative; display: flex; align-items: flex-start; background: #fff; border-radius: 10px; padding: 10px 6px 8px; overflow-x: auto; scrollbar-width: none; }
     .track .node { flex: 1 1 0; min-width: 72px; position: relative; border: 0; background: none; padding: 0 3px; font: inherit; color: #8a9196; cursor: pointer; }
     .track .node > span { display: flex; flex-direction: column; align-items: center; gap: 3px; }
     /* Verbindungslinie zur vorigen Station */
@@ -666,10 +666,8 @@
     body[data-layout=phone] .dbTimeline li.m i { display: none; }
     body[data-layout=phone] .page.dbPage { padding: 8px; }
     .scenLib { display: flex; flex-direction: column; }
-    .libNow { display: flex; align-items: center; gap: 8px; background: #e3f1e8; border-radius: 10px; padding: 10px 12px; margin-bottom: 4px; }
-    .libNow .lt, .libRow .lt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-    .libNow small, .libRow small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .libNow b { font-size: 17px; }
+    .libRow .lt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .libRow small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .libTools { display: flex; align-items: center; gap: 8px; margin: 8px 2px 0; }
     .libTools span { flex: 1; color: var(--muted); font-size: 13px; }
     .libList { display: flex; flex-direction: column; background: var(--tile2); border-radius: 10px; overflow: hidden; }

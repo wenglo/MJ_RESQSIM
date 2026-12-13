@@ -206,7 +206,7 @@ export function initDebrief(ctx: DebriefCtx) {
     ];
     const H = rows.length * (ROW + GAP) + 14;
     const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'vitChart', role: 'img', 'aria-label': 'Vitalverlauf' });
-    const x = (t: number) => L + ((t - t0) / (t1 - t0)) * (W - L - 6);
+    const x = (t: number) => L + Math.max(0, Math.min(1, (t - t0) / (t1 - t0))) * (W - L - 6);
     // Phasenwechsel
     for (const p of d.phases) {
       const xx = x(p.at);

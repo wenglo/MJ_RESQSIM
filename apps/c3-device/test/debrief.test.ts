@@ -63,6 +63,14 @@ describe('Debriefing-Daten aus einem Szenario', () => {
     expect(fromExercise([], null, T0)).toBeNull();
     expect(fromExercise([ev(5, 'therapy', 'Schock')], null, T0)?.title).toBe('Freie Übung');
   });
+  it('freie Übung: Vitalverlauf ab dem ersten Ereignis, nichts aus der Zukunft', () => {
+    const e = [ev(10_000, 'therapy', 'Schock'), ev(20_000, 'marker', 'Marker 1')];
+    const v = [vs(-60_000), vs(10_000), vs(15_000), vs(500_000)];
+    const d = fromExercise(e, null, T0 + 30_000, v)!;
+    expect(d.startedAt).toBe(T0 + 10_000);
+    expect(d.vitals.map((x) => x.t - T0)).toEqual([10_000, 15_000]);
+    expect(fromExercise([ev(10_000, 'therapy', 'Schock'), ev(900_000, 'info', 'später')], null, T0 + 30_000)!.events).toHaveLength(1);
+  });
 });
 
 describe('Debriefing-Notizen', () => {

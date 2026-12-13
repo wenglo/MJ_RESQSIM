@@ -104,6 +104,7 @@ export default async ({ page, sleep }) => {
   ok((await txt('#modal p')).includes('Debriefing'), 'Rückfrage nennt Debriefing');
   await tapText('#modal .mbtn', 'Abschließen'); await sleep(1500);
   ok(await I(`I.scen.stage()`) === 'none', 'kein Szenario');
+  ok(await I(`I.tab`) === 'vital', 'Reiter wie beim Start: Vitalparameter');
   ok(await dev.eval(`return __sim.device.physio.state.rhythm + ' ' + __sim.device.physio.state.hr`) === 'SR 72', 'Gerät im Ausgangszustand');
   ok(await ins.eval(`return document.querySelectorAll('#modal .startChoice').length`) === 2, 'Start: Szenariotraining oder frei steuern');
   await tapText('#modal .startChoice', 'Frei steuern'); await sleep(300);
@@ -112,6 +113,11 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return document.querySelector('.dbNote textarea').value`) === '', 'Notizen leer');
   ok(!(await ins.eval(`return document.querySelector('.dbClock').classList.contains('on')`)), 'Debriefing-Uhr steht');
   ok((await txt('.dbStepHead b')).includes('Auffangen'), 'Debriefing beginnt wieder bei Schritt 1');
+  // freie Übung: Ereignis und Vitalverlauf im Debriefing (Abtastung alle 5 s bei eingeschaltetem Gerät)
+  await I(`I.store.marker(I.tNow(), 'frei')`); await sleep(11500);
+  const fr = await I(`(() => { const d = I.scen.debriefData(); return d ? { t: d.title, v: d.vitals.length } : null; })()`);
+  ok(fr && fr.t === 'Freie Übung' && fr.v >= 2, `freie Übung: Debriefing mit Vitalverlauf (${JSON.stringify(fr)})`);
+  ok(await ins.eval(`return !!document.querySelector('.dbChart .vitChart')`), 'freie Übung: Vitalverlauf im Debriefing');
   // Neustart der Seite: ebenfalls Ausgangszustand
   await ins.eval(`const t = document.querySelector('.dbNote textarea'); t.value = 'frei'; t.dispatchEvent(new Event('input'))`);
   await ins.eval(`location.reload()`); await sleep(2500);
