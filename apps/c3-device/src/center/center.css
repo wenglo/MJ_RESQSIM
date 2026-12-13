@@ -278,11 +278,14 @@ main#main > #startklar.warn { background: #fdecd0; }
 @media (hover: none) { .cam-card .acts { opacity: 1; } }
 
 /* ── Mikrofone: Pegel ── */
-.item.mic { grid-template-columns: 12px minmax(0, 1fr) minmax(90px, 160px) auto auto; }
-.item.mic .meter { height: 10px; border-radius: 5px; background: var(--col); overflow: hidden; }
-.item.mic .meter i { display: block; height: 100%; width: 0; border-radius: 5px; background: var(--green); transition: width .05s linear; }
-.item.mic .meter i.hot { background: var(--red); }
-.item.mic.off .meter { opacity: .4; }
+.item.microw { grid-template-columns: 12px minmax(0, 1fr) minmax(90px, 160px) auto auto; }
+.item.microw .meter { height: 10px; border-radius: 5px; background: var(--col); overflow: hidden; }
+.item.microw .meter i { display: block; height: 100%; width: 0; border-radius: 5px; background: var(--green); transition: width .05s linear; }
+.item.microw .meter i.hot { background: var(--red); }
+/* aus: Zeile bleibt voll lesbar (Name, Kanal, Aktionen); statt des Pegels ein roter Hinweis wie „AUS“ bei den Kameras */
+.item.microw.off .meta b { color: var(--ink); }
+.item.microw .nosig { justify-self: start; display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px;
+  background: #fbe3e5; color: #a3121f; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .unlock { margin-top: 8px; }
 
 /* ── Geräte verbinden: Identifizieren, QR-Code anklickbar ── */

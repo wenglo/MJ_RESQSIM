@@ -98,10 +98,11 @@ export function buildMics() {
     chSel.value = c.channel ?? '';
     chSel.addEventListener('change', () => void api('/api/cameras', 'POST', { id: c.id, kind: 'mic', device: c.device, channel: chSel.value, name: c.name })
       .catch((e) => toast((e as Error).message)));
-    return h('div', { class: `item mic${ok ? '' : ' off'}`, title: c.info.model ?? '' },
+    // Klasse „microw“, nicht „mic“: die ist in av.css die dunkle Mikrofon-Pille der Publikumsansicht
+    return h('div', { class: `item microw${ok ? '' : ' off'}`, title: c.info.model ?? '' },
       h('i', { class: `dot ${ok ? 'ok' : 'bad'}` }),
-      h('div', { class: 'meta' }, h('b', {}, c.name), h('small', {}, ok ? `${c.info.model ?? 'live'}` : 'kein Signal – Empfänger angesteckt?')),
-      m.meter.el, m.video, chSel,
+      h('div', { class: 'meta' }, h('b', {}, c.name), h('small', {}, ok ? `${c.info.model ?? 'live'}` : 'Empfänger angesteckt und an?')),
+      ok ? m.meter.el : h('span', { class: 'nosig' }, 'Kein Signal'), m.video, chSel,
       h('div', { class: 'acts' },
         btn('✎', () => askText('Mikrofon umbenennen', 'Name', c.name, (n) => api(`/api/cameras/${c.id}`, 'PATCH', { name: n })), 'icon', 'umbenennen'),
         btn('✕', () => confirmDo('Mikrofon entfernen?', `„${c.name}“ wird aus der Liste entfernt.`, 'Entfernen', () => api(`/api/cameras/${c.id}`, 'DELETE')), 'icon del', 'entfernen')));
