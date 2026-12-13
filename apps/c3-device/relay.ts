@@ -85,7 +85,11 @@ export function attachRelay(server: Server | null, opts: { heartbeatMs?: number 
         if (m.cmd && roles.get(ws) === 'instructor') send('device', { cmd: m.cmd, ...(typeof m.to === 'string' ? { to: m.to } : {}) });
         const dev = typeof m.dev === 'string' ? { dev: m.dev } : {};
         if (m.snapshot && roles.get(ws) === 'device') { lastSnapshot = JSON.stringify({ snapshot: m.snapshot }); send('instructor', { snapshot: m.snapshot }); send('viewer', { snapshot: m.snapshot }); }
-        if (typeof m.screen === 'string' && roles.get(ws) === 'device') send('instructor', { screen: m.screen, ...dev });
+        if (typeof m.screen === 'string' && roles.get(ws) === 'device') {
+          // Spiegelbild: einem Instruktor mit voller Leitung kein weiteres Bild aufstauen (nur das jeweils aktuelle zählt)
+          const data = JSON.stringify({ screen: m.screen, ...dev });
+          for (const [w, r] of roles) if (r === 'instructor' && w.readyState === WebSocket.OPEN && w.bufferedAmount < 256 * 1024) w.send(data);
+        }
         if (m.printout && roles.get(ws) === 'device') {
           printouts = [m.printout, ...printouts].slice(0, 30);
           send('instructor', { printout: m.printout, ...dev });

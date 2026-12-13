@@ -9,6 +9,7 @@ import { protocolPages, wrap } from '../src/debrief';
 import { MARKER_SUGGESTIONS, MAX_DOCS, mergeDocs,
   changeText, cprToggle, DeviceFollower, Draft, EventStore, full, hasRate, hrRange, perfused, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
   type NumKey,
+  isDoctorCall, markerTone,
 } from '../src/instructorModel';
 
 let T = 0;
@@ -61,7 +62,7 @@ describe('Steuerprotokoll: Befehle', () => {
     const d = sim.device;
     cmd(sim, { t: 'patient', p: { rhythm: 'VF', pulse: false, rr: 0 } });
     cmd(sim, { t: 'sensors', p: { spo2: false, electrodesOff: ['R'], ibp: ['art', 'none', 'none', 'none'], ibpHeightCm: [10, 0, 0, 0] } });
-    cmd(sim, { t: 'modules', p: { pbox: 'none', defi: 'radio', mains: false } });
+    cmd(sim, { t: 'modules', p: { pbox: 'none', defi: 'radio', mains: true } });
     cmd(sim, { t: 'battery', k: 'defi', v: 5 });
     cmd(sim, { t: 'paper', v: false });
     cmd(sim, { t: 'shockOutcome', v: { rhythm: 'ASY', pulse: false } });
@@ -71,7 +72,7 @@ describe('Steuerprotokoll: Befehle', () => {
     tick(sim, 2000);
     expect(d.physio.state).toEqual(normalizePatient({ ...DEFAULT_PATIENT }));
     expect(d.monitor.sensors).toMatchObject({ spo2: true, electrodesOff: [], ibp: ['none', 'none', 'none', 'none'], ibpHeightCm: [0, 0, 0, 0] });
-    expect(d.s.modules).toMatchObject({ pbox: 'ir', defi: 'ir', mains: true });
+    expect(d.s.modules).toMatchObject({ pbox: 'ir', defi: 'ir', mains: false });
     expect(d.s.modules.batt.defi).toBe(95);
     expect(d.s.printer.paper).toBe(true);
     expect(d.shockOutcome).toBeNull();
@@ -603,5 +604,24 @@ describe('Ausdrucke beim Instruktor', () => {
   it('unplausible Papierbreite wird verworfen (sonst hängt der PDF-Export), gültige bleibt', () => {
     const docs = mergeDocs([], [doc(1, { paperMm: -5 }), doc(2, { paperMm: 0 }), doc(3, { paperMm: NaN }), doc(4, { paperMm: 1e9 }), doc(5, { paperMm: 106 })]);
     expect(Object.fromEntries(docs.map((d) => [d.id, d.paperMm]))).toEqual({ d1: undefined, d2: undefined, d3: undefined, d4: undefined, d5: 106 });
+  });
+});
+
+describe('Marker: Bewertung und Notarzt', () => {
+  it('positive grün, negative rot, Maßnahmen neutral – auch mit Nummer', () => {
+    expect(markerTone('Gut gemacht')).toBe('pos');
+    expect(markerTone('Marker 4: Gute Teamkommunikation')).toBe('pos');
+    expect(markerTone('Marker 2: HLW-Pause zu lang')).toBe('neg');
+    expect(markerTone('Unklare Kommunikation')).toBe('neg');
+    expect(markerTone('Marker 1: Adrenalin 1 mg')).toBe('');
+    expect(markerTone('Marker 3')).toBe('');
+  });
+  it('Notarzt alarmiert ist ein Marker; ältere Sitzungen mit eigenem Typ zählen weiter', () => {
+    const s = new EventStore();
+    s.marker(5, 'Adrenalin 1 mg');
+    s.marker(9, 'Notarzt alarmiert');
+    expect(s.doctorCall()?.at).toBe(9);
+    expect(isDoctorCall({ key: 'na|1', at: 1, text: 'Notarzt alarmiert', level: 'therapy', type: 'notarzt' })).toBe(true);
+    expect(isDoctorCall({ key: 'm|1', at: 1, text: 'Marker 1: Notarzt alarmiert – verspätet', level: 'marker', type: 'marker' })).toBe(false);
   });
 });

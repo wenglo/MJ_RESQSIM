@@ -5,11 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { normalizePatient, Simulator, type PatientState } from '@resqsim/sim-core';
 import { applyCommand, snapshot, tickTrend, type Command } from '../src/control';
-import { EventStore, full, perfused } from '../src/instructorModel';
+import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructorModel';
 import { protocolPages } from '../src/debrief';
 import {
-  autoDone, BUILTIN, checkScenario, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
-  sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, type Obs, type Scenario,
+  autoDone, BUILTIN, markerFits, MARKER_LINKS, normTeam, teamText, regular as isRegular, checkScenario, checkSensors, regular, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
+  sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, type Check, type Level, type Obs, type Scenario,
 } from '../src/scenarioModel';
 
 let T = 0;
@@ -69,6 +69,33 @@ describe('Mitgelieferte Szenarien', () => {
   }
   it('Kennungen eindeutig', () => {
     expect(new Set(BUILTIN.map((s) => s.id)).size).toBe(BUILTIN.length);
+  });
+});
+
+describe('Rettungsanker (Life-Saver, Szenario-Saver)', () => {
+  it('jedes mitgelieferte Szenario hat beide – als Skripttext oder Auslöser; Saver-Ziele sind gültig', () => {
+    for (const sc of BUILTIN) {
+      for (const kind of ['life', 'scenario'] as const) {
+        const txt = (kind === 'life' ? sc.script?.saverLife : sc.script?.saverScenario)?.trim();
+        const trig = sc.phases.some((p) => p.next.some((t) => t.saver === kind));
+        expect(!!txt || trig, `${sc.name}: ${kind}`).toBe(true);
+      }
+      for (const p of sc.phases) {
+        // jede Phase mit Auslösern hat einen regulären Weg; Saver nur manuell
+        if (p.next.length) expect(p.next.some(regular), `${sc.name} ${p.id}`).toBe(true);
+        for (const t of p.next) if (t.saver) expect(t.kind).toBe('manual');
+      }
+      expect(checkScenario(sc).filter((i) => i.level === 'error')).toEqual([]);
+    }
+  });
+  it('Saver übersteht Export/Import, ungültige Werte entfallen; Warnung ohne regulären Weg', () => {
+    const sc = copyScenario(BUILTIN.find((s) => s.id === 'b-vf')!);
+    const back = importScenarios(exportScenarios([sc]))[0];
+    expect(back.phases[1].next.filter((t) => t.saver).map((t) => t.saver)).toEqual(['life', 'scenario']);
+    const bad = sanitizeScenario({ ...sc, phases: [{ ...sc.phases[0], next: [{ kind: 'time', s: 60, to: 'p2', saver: 'life' }, { kind: 'manual', to: 'p2', saver: 'x' }] }, sc.phases[1]] })!;
+    expect(bad.phases[0].next.map((t) => t.saver)).toEqual([undefined, undefined]);
+    const only = { ...sc, phases: [{ ...sc.phases[0], next: [{ kind: 'manual' as const, to: 'p2', saver: 'scenario' as const }] }, ...sc.phases.slice(1)] };
+    expect(checkScenario(only).some((i) => i.text.includes('kein regulärer Weg'))).toBe(true);
   });
 });
 
@@ -150,6 +177,16 @@ describe('Auslöser und Checkliste', () => {
     expect(autoDone({ text: '', auto: 'event', ev: 'Adrenalin' }, o, 200)).toBe(false);
     expect(autoDone({ text: '', auto: 'rekg' }, o, 0)).toBe(true);
     expect(autoDone({ text: '' }, o, 0)).toBe(false);
+    // Notarzt: einmal je Übung – auch eine Alarmierung vor Beginn der Phase zählt
+    expect(autoDone({ text: '', auto: 'na' }, o, 0)).toBe(false);
+    const store = new EventStore();
+    store.doctor(100);
+    expect(autoDone({ text: '', auto: 'na' }, obs({ events: store.list() }), 500)).toBe(true);
+    expect(store.doctorCall()?.text).toBe('Marker 1: Notarzt alarmiert');
+    store.remove(store.doctorCall()!.key);
+    expect(store.doctorCall()).toBeNull();
+    // Asthma-Szenario: „Notarzt nachgefordert“ wird automatisch erkannt
+    expect(BUILTIN.flatMap((s) => s.phases.flatMap((p) => p.checks)).filter((c) => c.text.startsWith('Notarzt nachgefordert')).every((c) => c.auto === 'na')).toBe(true);
   });
   it('Gerätereaktion auf den Schock nur, wenn eindeutig', () => {
     const vf = BUILTIN.find((s) => s.id === 'b-vf')!;
@@ -161,33 +198,42 @@ describe('Auslöser und Checkliste', () => {
   });
   it('Ablauf: Phasen, Häkchen, Auswertung, Sicherung', () => {
     const sc = BUILTIN.find((s) => s.id === 'b-avb3')!;
-    const r = new ScenarioRun(sc, 1000);
+    // Team mit NKV: Venenzugang und Adrenalin i.v. werden erwartet
+    const r = new ScenarioRun(sc, 1000, undefined, ['NKV']);
+    expect(r.team).toEqual(['NFS', 'NKA', 'NKV']);
     expect(r.phase.id).toBe('p1');
     expect(r.observe(obs({ now: 2000, sensors: { ecg4: true, ecg6: false, spo2: true, co2: false, padsContact: false } }))).toBeNull();
-    expect(Object.keys(r.st.checks)).toEqual(['p1#0', 'p1#1']);
-    r.toggle(4, 3000); // Atropin von Hand
-    r.toggle(1, 3100); // versehentlich – wieder weg
-    expect(Object.keys(r.st.checks).sort()).toEqual(['p1#0', 'p1#4']);
+    expect(Object.keys(r.st.checks)).toEqual(['p1#1', 'p1#2']);
+    r.toggle(7, 3000); // Venenzugang von Hand
+    r.toggle(2, 3100); // versehentlich – wieder weg
+    expect(Object.keys(r.st.checks).sort()).toEqual(['p1#1', 'p1#7']);
     const t = r.observe(obs({ now: 245_000 }));
     expect(t).toMatchObject({ kind: 'time', to: 'p2' });
     r.goto(t!.to, 245_000, triggerText(t!));
     expect(r.phase.id).toBe('p2');
-    const t2 = r.observe(obs({ now: 300_000, patient: full({ pacingThresholdMa: 70 }), pacer: { on: true, ma: 80 } }));
-    expect(t2).toMatchObject({ kind: 'capture', to: 'p3' });
+    // Kammerasystolie: HLW, Analyse, Adrenalin über die Ereignistaste
+    r.observe(obs({ now: 250_000, patient: full({ cpr: true }), events: [ev('aed.analysisStart', 248_000), ev('device.event', 249_000, 'Adrenalin')] }));
+    expect(r.st.checks['p2#1']?.auto).toBe(true);
     expect(r.st.checks['p2#2']?.auto).toBe(true);
-    r.goto('p3', 300_000, 'Capture');
-    r.goto('end', 400_000, 'Instruktor');
+    expect(r.st.checks['p2#4']?.auto).toBe(true);
+    const t2 = r.observe(obs({ now: 425_000 }));
+    expect(t2).toMatchObject({ kind: 'time', to: 'p3' });
+    r.goto('p3', 425_000, triggerText(t2!));
+    r.goto('end', 500_000, 'Instruktor');
     expect(r.ended).toBe(true);
-    expect(r.observe(obs({ now: 500_000 }))).toBeNull();
+    expect(r.observe(obs({ now: 600_000 }))).toBeNull();
     const s = r.summary();
-    expect(s[0]).toBe('0:00–4:04  Phase 1: AV-Block III°');
+    expect(s[0]).toBe('Team: RS + NFS (NKA, NKV)');
+    expect(s[1]).toBe('0:00–4:04  Phase 1: AV-Block III°');
+    expect(s).toContain('   [x] 0:02  Venenzugang (PVK)');
     expect(s).toContain('   [x] 0:01  EKG-Kabel (Gerät)');
     expect(s).toContain('   [ ]       NIBD');
-    expect(s[s.length - 1]).toBe('6:39  Szenario beendet');
+    expect(s[s.length - 1]).toBe('8:19  Szenario beendet');
     expect(r.score()[1]).toBe(sc.phases.reduce((n, p) => n + p.checks.length, 0));
     const copy = new ScenarioRun(sc, 0, JSON.parse(JSON.stringify(r.st)));
     expect(copy.summary()).toEqual(s);
   });
+
 });
 
 describe('Kompletter Ablauf am Gerät: Kammerflimmern (ALS)', () => {
@@ -196,7 +242,7 @@ describe('Kompletter Ablauf am Gerät: Kammerflimmern (ALS)', () => {
     const sim = boot();
     const d = sim.device;
     const store = new EventStore();
-    const run = new ScenarioRun(sc, snapshot(d, T).now);
+    const run = new ScenarioRun(sc, snapshot(d, T).now, undefined, ['NKV']); // NFS mit NKV: Adrenalin i.v. wird erwartet
     const apply = () => {
       const ph = run.phase;
       cmd(sim, { t: 'shockOutcome', v: phaseShockOutcome(sc, ph) });
@@ -218,8 +264,8 @@ describe('Kompletter Ablauf am Gerät: Kammerflimmern (ALS)', () => {
     expect(d.physio.state).toMatchObject({ rhythm: 'SR', stElevationMv: 0.25 });
     cmd(sim, { t: 'sensors', p: { ecg4: true, spo2: true } });
     step(1000);
-    expect(run.st.checks['p1#0']).toBeDefined();
     expect(run.st.checks['p1#1']).toBeDefined();
+    expect(run.st.checks['p1#2']).toBeDefined();
     // Kollaps (Instruktor: Weiter)
     run.goto('p2', snapshot(d, T).now, 'Kollaps auslösen'); apply();
     step(1000);
@@ -277,8 +323,8 @@ describe('Protokoll mit Szenario-Auswertung', () => {
     expect(pages.length).toBeGreaterThan(2);
     const texts = pages.flatMap((p) => p.texts.map((t) => t.s));
     expect(texts).toContain('Szenario-Auswertung');
-    expect(texts).toContain('Verlauf');
-    expect(texts.indexOf('Szenario-Auswertung')).toBeLessThan(texts.indexOf('Verlauf'));
+    expect(texts).toContain('Journal');
+    expect(texts.indexOf('Szenario-Auswertung')).toBeLessThan(texts.indexOf('Journal'));
     expect(texts.filter((t) => t === 'Ereignis').length).toBeGreaterThanOrEqual(1);
     for (const p of pages) for (const t of p.texts) { expect(t.y).toBeGreaterThan(0); expect(t.y).toBeLessThanOrEqual(291); }
     expect(texts.some((t) => t.includes('[ ]'))).toBe(true);
@@ -293,22 +339,327 @@ describe('Einsatzmeldung und Briefing', () => {
       expect(sc.briefing.length, sc.id).toBeGreaterThan(20);
     }
   });
-  it('Alarmkarte und Teilnehmer-Briefing überstehen Speichern und Import', () => {
-    const sc = { ...copyScenario(BUILTIN[0], 'Eigenes'), team: 'Sie sind ein NEF-Team.' };
+  it('Alarmkarte, Schwierigkeit und Besetzung überstehen Speichern und Import', () => {
+    const sc = { ...copyScenario(BUILTIN[0], 'Eigenes'), difficulty: 'schwer' as const };
     const back = loadScenarios(saveScenarios([sc]))[0];
     expect(back.dispatch).toEqual(BUILTIN[0].dispatch);
-    expect(back.team).toBe('Sie sind ein NEF-Team.');
+    expect(back.difficulty).toBe('schwer');
+    expect(back.crew).toEqual(['NFS', 'NKA', 'NKV']);
+    expect(sanitizeScenario({ ...sc, difficulty: 'extrem' })!.difficulty).toBeUndefined();
     expect(importScenarios(exportScenarios([sc]))[0].dispatch?.keyword).toBe(BUILTIN[0].dispatch!.keyword);
   });
   it('fremde Daten: Felder begrenzt, Unsinn verworfen, ältere Szenarien ohne Alarmkarte gültig', () => {
     const base = { phases: [{ id: 'p1', name: 'A', p: {}, checks: [], next: [] }] };
-    const a = sanitizeScenario({ ...base, dispatch: { keyword: 'x'.repeat(500), location: 7, patient: null, units: ['RTW'] }, team: 42 })!;
+    const a = sanitizeScenario({ ...base, dispatch: { keyword: 'x'.repeat(500), location: 7, patient: null, units: ['RTW'] }, team: 42 })! as Record<string, unknown> & ReturnType<typeof sanitizeScenario> & object;
     expect(a.dispatch!.keyword.length).toBe(120);
     expect(a.dispatch!.location).toBe('');
     expect(a.dispatch!.units).toBe('');
-    expect(a.team).toBeUndefined();
+    expect(a.team).toBeUndefined(); // altes Teilnehmer-Briefing wird nicht mehr übernommen
     expect(sanitizeScenario({ ...base, dispatch: 'Alarm' })!.dispatch).toBeUndefined();
     expect(sanitizeScenario({ ...base, dispatch: { keyword: '', location: '', patient: '', units: '' } })!.dispatch).toBeUndefined();
     expect(sanitizeScenario(base)!.dispatch).toBeUndefined();
+  });
+});
+
+describe('Maßnahme ↔ Sensor', () => {
+  const S = { ecg4: false, ecg6: false, spo2: false, co2: false, pads: 'none', padsContact: false, nibdCuff: false } as unknown as Parameters<typeof checkSensors>[2];
+  it('abhaken legt an, zurücknehmen nimmt ab; schon so: nichts', () => {
+    expect(checkSensors('spo2', true, S)).toEqual({ spo2: true });
+    expect(checkSensors('spo2', false, { ...S, spo2: true })).toEqual({ spo2: false });
+    expect(checkSensors('spo2', true, { ...S, spo2: true })).toBeNull();
+    expect(checkSensors('ecg', true, { ...S, ecg6: true })).toBeNull();
+    expect(checkSensors('ecg', false, { ...S, ecg4: true })).toEqual({ ecg4: false, ecg6: false });
+    expect(checkSensors('pads', true, S)).toEqual({ pads: 'corpatch', padsContact: true });
+    expect(checkSensors('pads', true, { ...S, pads: 'paddles' })).toEqual({ padsContact: true });
+    expect(checkSensors('nibd', true, S)).toEqual({ nibdCuff: true });
+    expect(checkSensors('nibd', false, { ...S, nibdCuff: true })).toBeNull();
+    expect(checkSensors('shock', true, S)).toBeNull();
+    expect(checkSensors(undefined, true, S)).toBeNull();
+  });
+  it('Gegenrichtung: angelegter Sensor hakt die Maßnahme ab', () => {
+    for (const [a, k] of [['spo2', 'spo2'], ['co2', 'co2'], ['ecg', 'ecg4'], ['pads', 'padsContact']] as const) {
+      const o = { now: 0, patient: {}, sensors: { ...S, [k]: true }, pacer: { on: false, ma: 0 }, events: [] } as unknown as Obs;
+      expect(autoDone({ text: '', auto: a }, o, 0)).toBe(true);
+    }
+  });
+});
+
+describe('Kompetenzen im Team (RS, NFS, NKV, NKA, NKI, Notarzt)', () => {
+  it('NFS-Kompetenzen werden nur erwartet, wenn sie mitspielen', () => {
+    const sc = BUILTIN.find((s) => s.id === 'b-vf')!;
+    const rs = new ScenarioRun(sc, 0);
+    const nka = new ScenarioRun(sc, 0, undefined, ['NKV']);
+    expect(rs.team).toEqual([]);
+    expect(nka.team).toEqual(['NFS', 'NKA', 'NKV']); // NKV setzt NKA und NFS voraus
+    const asa = sc.phases[0].checks.find((c) => c.text.startsWith('ASS'))!;
+    expect(asa.lv).toBe('NFS');
+    expect(rs.expects(asa)).toBe(false);
+    expect(nka.expects(asa)).toBe(true);
+    for (const r of [rs, nka]) for (const ph of sc.phases.slice(1)) r.goto(ph.id, 1000, 'Test');
+    expect(rs.score()[1]).toBeLessThan(nka.score()[1]);
+    expect(rs.summary().join('\n')).not.toContain('Adrenalin');
+    expect(nka.summary().join('\n')).toContain('Adrenalin 1 mg i.v.');
+    expect(rs.summary()[0]).toBe('Team: RS');
+    expect(nka.summary()[0]).toBe('Team: RS + NFS (NKA, NKV)');
+    expect(teamText(['NFS', 'NKA', 'NKV'])).toBe('RS + NFS (NKA, NKV)');
+  });
+  it('nicht erwartete Maßnahmen werden am Gerät nicht abgehakt', () => {
+    const sc = BUILTIN.find((s) => s.id === 'b-avb3')!;
+    const r = new ScenarioRun(sc, 0);
+    r.goto('p2', 1000, 'Test');
+    r.goto('p4', 2000, 'Test');
+    r.observe(obs({ now: 5000, events: [ev('Adrenalin', 4000, 'Adrenalin')] }));
+    expect(Object.keys(r.st.checks).some((k) => k.startsWith('p4#5'))).toBe(false); // Adrenalin ist NKA-Maßnahme
+  });
+  it('mitgelieferte Szenarien: Arzneimittel und invasive Maßnahmen tragen ihre Kompetenz', () => {
+    const drug = /\b(ASS|Adrenalin|Amiodaron|Berodualin|Glucose 33|Urapidil|Flumazenil|Midazolam|Diazepam|Paracetamol|Methoxyfluran|Diphenhydramin|Elektrolytlösung|Venenzugang)\b/;
+    const doctor = /\b(Atropin|Naloxon|Intubation|Analgosedierung|Thorax entlasten)\b/;
+    for (const sc of BUILTIN) for (const ph of sc.phases) for (const c of ph.checks) {
+      if (drug.test(c.text) && !/Keine Wiederholung|vor der AML|^Überwachung/.test(c.text)) expect(c.lv, `${sc.name}: ${c.text}`).toBeDefined();
+      // Notarzt-Maßnahmen erwartet das Team nicht (es bedient das Gerät auf Anordnung)
+      expect(doctor.test(c.text) && !/Notarzt|Überwachung/.test(c.text), `${sc.name}: ${c.text}`).toBe(false);
+    }
+  });
+  it('alte Läufe ohne Team und unbekannte Werte: RS-Team', () => {
+    expect(normTeam(['NKV', 'xx', 'NA', 'NKA'])).toEqual(['NFS', 'NKA', 'NKV']);
+    expect(normTeam(['NKA'])).toEqual(['NFS', 'NKA']);
+    expect(normTeam(['NFS', 'NKV'])).toEqual(['NFS', 'NKA', 'NKV']);
+    expect(normTeam([])).toEqual([]);
+    expect(normTeam(['nfs', 7, null])).toEqual([]);
+    expect(normTeam(undefined)).toEqual([]);
+    const sc = sanitizeScenario({ ...BUILTIN[0], crew: ['foo', 'NKV'], phases: [{ ...BUILTIN[0].phases[0], checks: [{ text: 'x', lv: 'NKV' }, { text: 'y', lv: 'Chef' }] }] })!;
+    expect(sc.crew).toEqual(['NFS', 'NKA', 'NKV']);
+    expect(sc.phases[0].checks).toEqual([{ text: 'x', lv: 'NKV' }, { text: 'y' }]);
+  });
+  it('Kinder: Patientenkategorie am Monitor hakt „Monitor auf Kind eingestellt“ ab', () => {
+    const sc = BUILTIN.find((s) => s.id === 'k-paed-01')!;
+    const c = sc.phases[0].checks.find((x) => x.auto === 'child')!;
+    expect(c).toBeDefined();
+    expect(autoDone(c, obs({ now: 1 }), 0)).toBe(false);
+    expect(autoDone(c, { ...obs({ now: 1 }), child: true }, 0)).toBe(true);
+    const snap = { ...snapshot(boot().device, 0) };
+    expect(obsFrom(snap, [], 0).child).toBe(false);
+    expect(obsFrom({ ...snap, display: { ...snap.display, patCat: 'Kind' } }, [], 0).child).toBe(true);
+    expect(obsFrom({ ...snap, display: { ...snap.display, metronome: 'Kind 15:2' } }, [], 0).child).toBe(true);
+  });
+});
+
+describe('Marker ↔ Maßnahme', () => {
+  const mk = (text: string, at: number) => ({ key: `m${at}`, at, type: 'marker', text, level: 'marker' as const });
+  it('Vorschläge hakt die passende Maßnahme ab, eigene Texte bei Übereinstimmung', () => {
+    expect(markerFits('Venenzugang (PVK)', 'Marker 1: i.v.-Zugang')).toBe(true);
+    expect(markerFits('Sauerstoff bis SpO₂ > 94 %', 'Marker 2: Sauerstoff')).toBe(true);
+    expect(markerFits('O₂ 10–15 l/min, Reanimationsbereitschaft', 'Sauerstoff')).toBe(true);
+    expect(markerFits('SpO₂ gemessen', 'Sauerstoff')).toBe(false);
+    expect(markerFits('Atemweg mit SGA (Larynxtubus), Beatmung mit O₂', 'Sauerstoff')).toBe(false);
+    expect(markerFits('Atemweg mit SGA (Larynxtubus), Beatmung mit O₂', 'Supraglottischer Atemweg')).toBe(true);
+    expect(markerFits('Adrenalin 1 mg i.v. alle 3–5 min (AML II)', 'Adrenalin 1 mg')).toBe(true);
+    expect(markerFits('Adrenalin 0,5 mg i.m. (AML II), nach 5 min einmal wiederholen', 'Adrenalin 1 mg')).toBe(false);
+    expect(markerFits('Adrenalin-Autoinjektor 0,3 mg i.m. (AML I)', 'Adrenalin i.m. (Anaphylaxie)')).toBe(true);
+    expect(markerFits('Keine Wiederholung von Berodualin (AML I) – assistierte Beatmung vorbereitet', 'Berodualin inhalativ')).toBe(false);
+    expect(markerFits('Beckenschlinge', 'Marker 4: Beckenschlinge angelegt')).toBe(false);
+    expect(markerFits('Beckenschlinge angelegt', 'Marker 4: Beckenschlinge')).toBe(true);
+    expect(markerFits('Venenzugang (PVK)', 'Marker 5')).toBe(false);
+    expect(markerFits('Volumen', 'Gut gemacht')).toBe(false);
+  });
+  it('jeder Medikamenten- und Zugangs-Vorschlag trifft mindestens eine mitgelieferte Maßnahme', () => {
+    const texts = BUILTIN.flatMap((sc) => sc.phases.flatMap((p) => p.checks.map((c) => c.text)));
+    const meds = MARKER_SUGGESTIONS.find((g) => g.group === 'Medikamente')!.items;
+    // Amiodaron 150 mg: erst nach dem 5. Schock – kein mitgeliefertes Szenario kommt so weit
+    for (const m of [...meds.filter((x) => x !== 'Amiodaron 150 mg'), 'i.v.-Zugang', 'Sauerstoff', 'Beutel-Masken-Beatmung', 'Supraglottischer Atemweg', 'Kreislaufstillstand erkannt', 'HLW-Beginn', 'Helferwechsel', 'Rhythmuskontrolle', 'ROSC erkannt']) {
+      expect(texts.some((t) => markerFits(t, m)), m).toBe(true);
+    }
+    expect(MARKER_LINKS.length).toBeGreaterThan(20);
+  });
+  it('Marker im Ablauf hakt ab; von Hand zurückgenommen bleibt offen bis zum nächsten Marker', () => {
+    const sc = BUILTIN.find((s) => s.id === 'b-hypo')!;
+    const r = new ScenarioRun(sc, 0, undefined, ['NKV']);
+    const i = sc.phases[0].checks.findIndex((c) => c.text.startsWith('Venenzugang'));
+    expect(i).toBeGreaterThan(-1);
+    r.observe(obs({ now: 5000, events: [mk('Marker 1: i.v.-Zugang', 4000)] }));
+    expect(r.st.checks[`p1#${i}`]?.auto).toBe(true);
+    r.toggle(i, 6000);
+    r.observe(obs({ now: 7000, events: [mk('Marker 1: i.v.-Zugang', 4000)] }));
+    expect(r.st.checks[`p1#${i}`]).toBeUndefined();
+    r.observe(obs({ now: 9000, events: [mk('Marker 1: i.v.-Zugang', 4000), mk('Marker 2: i.v.-Zugang', 8000)] }));
+    expect(r.st.checks[`p1#${i}`]).toBeDefined();
+    // nicht erwartete Kompetenz: kein Häkchen
+    const rs = new ScenarioRun(sc, 0);
+    rs.observe(obs({ now: 5000, events: [mk('Marker 1: i.v.-Zugang', 4000)] }));
+    expect(rs.st.checks[`p1#${i}`]).toBeUndefined();
+  });
+  it('Notarzt: einmal je Übung, nach Zurücknehmen erst wieder mit neuer Alarmierung', () => {
+    const sc = BUILTIN.find((s) => s.id === 'b-avb3')!;
+    const r = new ScenarioRun(sc, 0);
+    const i = sc.phases[0].checks.findIndex((c) => c.auto === 'na');
+    r.observe(obs({ now: 3000, events: [mk('Marker 1: Notarzt alarmiert', 2000)] }));
+    expect(r.st.checks[`p1#${i}`]).toBeDefined();
+    r.toggle(i, 4000);
+    r.observe(obs({ now: 5000, events: [mk('Marker 1: Notarzt alarmiert', 2000)] }));
+    expect(r.st.checks[`p1#${i}`]).toBeUndefined();
+  });
+});
+
+describe('Kompetenzstufen und Arzneimittellisten', () => {
+  it('Teamstufe: die höchste gewählte Kompetenz zählt mit allen darunter', () => {
+    expect(normTeam(['NKV'])).toEqual(['NFS', 'NKA', 'NKV']);
+    expect(normTeam(['NKA'])).toEqual(['NFS', 'NKA']);
+    expect(normTeam(['NFS'])).toEqual(['NFS']);
+    expect(normTeam(undefined)).toEqual([]);
+    expect(teamText([])).toBe('RS');
+    expect(teamText(['NFS'])).toBe('RS + NFS');
+  });
+  const all = BUILTIN.flatMap((sc) => sc.phases.flatMap((p) => p.checks.map((c) => ({ sc, c }))));
+  const AML1 = /\b(ASS|Berodualin|Paracetamol Supp|Diazepam|Midazolam 10 mg bukkal|Adrenalin-Autoinjektor|Adrenalin 3 mg inhalativ)\b/;
+  const AML2 = /\b(Adrenalin|Amiodaron|Glucose 33|Urapidil|Flumazenil|Midazolam 2 mg|Paracetamol 1 g|Methoxyfluran|Diphenhydramin|Prednisolon|Elektrolytlösung)\b/;
+  it('nur Arzneimittel der Listen I und II, kein ärztliches Medikament', () => {
+    for (const { sc, c } of all) {
+      expect(/\b(Naloxon|Atropin|Ketamin|Morphin|Fentanyl|Furosemid|Nitro|Heparin|Analgosedierung|Intubation|Thorax entlasten)\b/.test(c.text), `${sc.name}: ${c.text}`).toBe(false);
+    }
+  });
+  it('Arzneimittelliste I = NFS, Liste II ohne Venenzugang = NKA, i.v. und Venenzugang = NKV', () => {
+    for (const { sc, c } of all) {
+      const where = `${sc.name}: ${c.text}`;
+      if (/Keine Wiederholung|vor der AML/.test(c.text)) continue;
+      if (/Venenzugang|\bi\.v\./.test(c.text)) expect(c.lv, where).toBe('NKV');
+      else if (AML1.test(c.text)) expect(c.lv, where).toBe('NFS');
+      else if (AML2.test(c.text)) expect(c.lv, where).toBe('NKA');
+      if (/AML I\b(?! I)/.test(c.text) && !/AML II/.test(c.text)) expect(c.lv, where).toBe('NFS');
+    }
+  });
+  it('ohne Notarzt lösbar: kein Schrittmacher, keine Kardioversion, Ende über reguläre Wege erreichbar', () => {
+    for (const sc of BUILTIN) {
+      for (const p of sc.phases) {
+        for (const c of p.checks) expect(['pacer', 'capture', 'sync'].includes(c.auto ?? ''), `${sc.name}: ${c.text}`).toBe(false);
+        for (const t of p.next) expect(['pacer', 'capture', 'syncShock'].includes(t.kind), `${sc.name} ${p.id}: ${t.kind}`).toBe(false);
+      }
+      // reguläre Wege (ohne Rettungsanker) führen vom Start zum Ende
+      const seen = new Set<string>([sc.phases[0].id]);
+      const queue = [sc.phases[0].id];
+      let end = false;
+      while (queue.length) {
+        const id = queue.shift();
+        const ph = sc.phases.find((x) => x.id === id)!;
+        for (const t of ph.next.filter(isRegular)) {
+          if (t.to === 'end') end = true;
+          else if (!seen.has(t.to)) { seen.add(t.to); queue.push(t.to); }
+        }
+      }
+      expect(end, sc.name).toBe(true);
+    }
+  });
+  it('kein Team vorbelegt: ohne Auswahl nur RS-Maßnahmen, jede Stufe erwartet mehr', () => {
+    for (const sc of BUILTIN) {
+      const n = (t: Parameters<typeof normTeam>[0]) => sc.phases.reduce((a, p) => a + p.checks.filter((c) => !c.lv || normTeam(t).includes(c.lv)).length, 0);
+      expect(n([]), sc.name).toBeGreaterThan(0);
+      expect(n(['NFS'])).toBeGreaterThanOrEqual(n([]));
+      expect(n(['NKA'])).toBeGreaterThanOrEqual(n(['NFS']));
+      expect(n(['NKV'])).toBeGreaterThanOrEqual(n(['NKA']));
+    }
+  });
+  it('Altersgerechte Dosis in den Kinder-Szenarien', () => {
+    const t = (id: string) => BUILTIN.find((s) => s.id === id)!.phases[0].checks.map((c) => c.text).join(' | ');
+    expect(t('k-paed-01')).toContain('Adrenalin 3 mg inhalativ'); // 3 Jahre
+    expect(t('k-paed-02')).toContain('Paracetamol Supp. 250 mg'); // 2 Jahre
+    expect(t('k-paed-02')).toContain('Diazepam 5 mg rektal');
+    for (const id of ['k-paed-03', 'k-paed-06']) expect(t(id)).not.toMatch(/Venenzugang|i\.v\./); // Säuglinge: kein PVK
+  });
+});
+
+describe('Monitor → Szenario: jede Gerätehandlung hakt die passende Maßnahme ab', () => {
+  const mk = (checks: Check[], team: Level[] = []) => new ScenarioRun({ ...BUILTIN[0], id: 'x', phases: [{ id: 'p1', name: 'P', durS: 0, p: {}, note: '', checks, next: [{ kind: 'manual', to: 'end', label: 'Ende' }] }] }, 0, undefined, team);
+  const cases: [Check, Partial<Obs>][] = [
+    [{ text: 'EKG', auto: 'ecg' }, { sensors: { ecg4: false, ecg6: true, spo2: false, co2: false, padsContact: false } }],
+    [{ text: 'SpO₂', auto: 'spo2' }, { sensors: { ecg4: false, ecg6: false, spo2: true, co2: false, padsContact: false } }],
+    [{ text: 'CO₂', auto: 'co2' }, { sensors: { ecg4: false, ecg6: false, spo2: false, co2: true, padsContact: false } }],
+    [{ text: 'Pads', auto: 'pads' }, { sensors: { ecg4: false, ecg6: false, spo2: false, co2: false, padsContact: true } }],
+    [{ text: 'Temperatur gemessen', auto: 'temp' }, { sensors: { ecg4: false, ecg6: false, spo2: false, co2: false, padsContact: false, temp: true } }],
+    [{ text: 'NIBD', auto: 'nibd' }, { events: [ev('nibd.start', 10)] }],
+    [{ text: 'Analyse', auto: 'analysis' }, { events: [ev('aed.analysisStart', 10)] }],
+    [{ text: 'Schock', auto: 'shock' }, { events: [ev('defi.shock', 10)] }],
+    [{ text: '12-Kanal', auto: 'rekg' }, { events: [ev('rekg.start', 10)] }],
+    [{ text: 'O₂ gegeben', auto: 'event', ev: 'O2' }, { events: [ev('device.event', 10, 'O2')] }],
+    [{ text: 'HLW', auto: 'cpr' }, { patient: full({ cpr: true }) }],
+    [{ text: 'Kind', auto: 'child' }, { child: true }],
+  ];
+  for (const [c, o] of cases) {
+    it(`${c.auto}: Gerät hakt ab, ohne Gerät nicht`, () => {
+      const r = mk([c]);
+      r.observe(obs({ now: 5 }));
+      expect(r.st.checks['p1#0']).toBeUndefined();
+      r.observe(obs({ now: 20, ...o }));
+      expect(r.st.checks['p1#0']).toEqual({ at: 20, auto: true });
+    });
+  }
+  it('Ereignisse vor dem Phasenbeginn zählen nicht, die falsche Ereignisart auch nicht', () => {
+    const r = mk([{ text: 'O₂', auto: 'event', ev: 'O2' }, { text: 'NIBD', auto: 'nibd' }]);
+    r.st.phaseAt = 100;
+    r.observe(obs({ now: 200, events: [ev('device.event', 50, 'O2'), ev('nibd.start', 100), ev('device.event', 150, 'Adrenalin')] }));
+    expect(r.st.checks).toEqual({});
+    r.observe(obs({ now: 300, events: [ev('device.event', 250, 'O2'), ev('nibd.start', 260)] }));
+    expect(Object.keys(r.st.checks).sort()).toEqual(['p1#0', 'p1#1']);
+  });
+  it('Gerät hakt keine Maßnahme ab, die das Team nicht darf (Kompetenz fehlt)', () => {
+    const c: Check = { text: 'Adrenalin 1 mg i.v.', auto: 'event', ev: 'Adrenalin', lv: 'NKV' };
+    const o = obs({ now: 20, events: [ev('device.event', 10, 'Adrenalin')] });
+    for (const [team, want] of [[[], false], [['NFS'], false], [['NKA'], false], [['NKV'], true]] as [Level[], boolean][]) {
+      const r = mk([c], team);
+      r.observe(o);
+      expect(!!r.st.checks['p1#0'], team.join()).toBe(want);
+    }
+  });
+  it('Marker und Gerät: der Marker hakt die verknüpfte Maßnahme ab, ein fremder Marker nicht', () => {
+    const r = mk([{ text: 'Venenzugang (PVK)', lv: 'NKV' }, { text: 'Berodualin 30 Tropfen über Verneblermaske (AML I)', lv: 'NFS' }, { text: 'Lagerung: Oberkörper hoch' }], ['NKV']);
+    r.observe(obs({ now: 10, events: [{ ...ev('marker', 5), text: 'Marker 1: Adrenalin 1 mg' }] }));
+    expect(r.st.checks).toEqual({});
+    r.observe(obs({ now: 20, events: [{ ...ev('marker', 15), text: 'Marker 2: i.v.-Zugang' }, { ...ev('marker', 16), text: 'Marker 3: Berodualin inhalativ' }, { ...ev('marker', 17), text: 'Marker 4: Oberkörper hoch' }] }));
+    expect(Object.keys(r.st.checks).sort()).toEqual(['p1#0', 'p1#1', 'p1#2']);
+  });
+  it('Sensor ist ein Zustand: Häkchen weg bei angelegtem Sensor → kommt zurück (der Instruktor nimmt dabei den Sensor ab)', () => {
+    const r = mk([{ text: 'SpO₂', auto: 'spo2' }]);
+    const on = obs({ now: 10, sensors: { ecg4: false, ecg6: false, spo2: true, co2: false, padsContact: false } });
+    r.observe(on);
+    expect(r.st.checks['p1#0']).toBeDefined();
+    r.toggle(0, 20);
+    expect(r.st.checks['p1#0']).toBeUndefined();
+    r.observe({ ...on, now: 30 });
+    expect(r.st.checks['p1#0']).toEqual({ at: 30, auto: true });
+    r.toggle(0, 40);
+    r.observe(obs({ now: 50 }));
+    expect(r.st.checks['p1#0']).toBeUndefined();
+  });
+  it('Temperatursonde: Maßnahme abhaken legt die Sonde an, zurücknehmen entfernt sie', () => {
+    const s = { ecg4: true, ecg6: false, spo2: true, co2: true, pads: 'corpatch', padsContact: false, nibdCuff: false, temp1: false, temp2: false } as unknown as Parameters<typeof checkSensors>[2];
+    expect(checkSensors('temp', true, s)).toEqual({ temp1: true });
+    expect(checkSensors('temp', false, s)).toBeNull();
+    expect(checkSensors('temp', false, { ...s, temp2: true })).toEqual({ temp1: false, temp2: false });
+    expect(checkSensors('temp', true, { ...s, temp2: true })).toBeNull();
+  });
+  it('Marker nach Applikationsweg: bukkal/rektal (AML I) und i.v. (AML II) getrennt', () => {
+    const aml1 = 'Bei anhaltendem Anfall: Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (AML I)';
+    const aml2 = 'Bei anhaltendem Anfall: Midazolam 2 mg i.v. (AML II), nach 5 min einmal wiederholbar';
+    expect(markerFits(aml1, 'Marker 1: Midazolam bukkal')).toBe(true);
+    expect(markerFits(aml1, 'Diazepam rektal')).toBe(true);
+    expect(markerFits(aml1, 'Midazolam i.v.')).toBe(false);
+    expect(markerFits(aml2, 'Midazolam i.v.')).toBe(true);
+    expect(markerFits(aml2, 'Midazolam bukkal')).toBe(false);
+    expect(markerFits(aml2, 'Diazepam rektal')).toBe(false);
+    // Adrenalin: i.v., i.m. und inhalativ nicht verwechseln
+    expect(markerFits('Adrenalin 0,5 mg i.m. (AML II), nach 5 min einmal wiederholen', 'Adrenalin 1 mg')).toBe(false);
+    expect(markerFits('Adrenalin 3 mg inhalativ über Verneblermaske 6–8 l (AML I, ab 3. vLJ)', 'Adrenalin i.m. (Anaphylaxie)')).toBe(false);
+    expect(markerFits('Adrenalin 3 mg inhalativ über Verneblermaske 6–8 l (AML I, ab 3. vLJ)', 'Adrenalin inhalativ')).toBe(true);
+    expect(markerFits('Adrenalin-Autoinjektor 0,3 mg i.m. (AML I)', 'Adrenalin i.m. (Anaphylaxie)')).toBe(true);
+    expect(markerFits('Adrenalin 1 mg i.v. so früh wie möglich (AML II)', 'Adrenalin inhalativ')).toBe(false);
+    // leere oder reine Zeitmarke, zu kurzer eigener Text
+    expect(markerFits('Venenzugang (PVK)', 'Marker 4')).toBe(false);
+    expect(markerFits('Venenzugang (PVK)', '')).toBe(false);
+    expect(markerFits('Venenzugang (PVK)', 'PVK')).toBe(false);
+    expect(markerFits('Venenzugang (PVK)', 'Marker 9: venenzugang')).toBe(true);
+  });
+  it('Ende der Übung: danach hakt nichts mehr ab', () => {
+    const r = mk([{ text: 'NIBD', auto: 'nibd' }]);
+    r.goto('end', 5, 'Instruktor');
+    r.observe(obs({ now: 20, events: [ev('nibd.start', 10)] }));
+    expect(r.st.checks).toEqual({});
   });
 });

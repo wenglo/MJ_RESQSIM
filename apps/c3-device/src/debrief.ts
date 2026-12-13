@@ -79,7 +79,7 @@ export function protocolPages(rows: ProtocolRow[], meta: ProtocolMeta): PdfPage[
   }
   if (meta.summary?.length || meta.notes?.length) {
     if (y + 20 > BOTTOM) head(false, false);
-    page!.texts.push({ x: 15, y, size: 11, s: 'Verlauf', bold: true });
+    page!.texts.push({ x: 15, y, size: 11, s: 'Journal', bold: true });
     y += 7;
     tableHead();
   }

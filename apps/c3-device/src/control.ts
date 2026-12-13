@@ -72,6 +72,8 @@ export interface Snapshot {
     alarms: { text: string; prio: string; active: boolean }[];
     energy: number; defiPhase: string; shocks: number;
     pacer: { on: boolean; mode: string; rate: number; ma: number }; metronome: string; user: string;
+    /** Patientenkategorie der NIBD (Erw./Kind/Neonat) */
+    patCat: string;
   };
 }
 
@@ -265,7 +267,7 @@ export function applyCommand(dev: Device, c: Command, tMs: number) {
       dev.physio.set({ ...DEFAULT_PATIENT }, ts);
       dev.monitor.setSensors({ ...DEFAULT_SENSORS, electrodesOff: [], electrodesPoor: [], ibp: [...DEFAULT_SENSORS.ibp], ibpHeightCm: [...DEFAULT_SENSORS.ibpHeightCm] }, ts);
       if (dev.s.modules.pbox !== 'ir' || dev.s.modules.defi !== 'ir') dev.setModules({ pbox: 'ir', defi: 'ir' }, tMs);
-      dev.s.modules.mains = true;
+      dev.s.modules.mains = false; // Ausgangszustand: Akkubetrieb
       dev.s.modules.batt = { mon: 99, pbox: 88, defi: 95 };
       dev.s.printer.paper = true;
       dev.shockOutcome = null;
@@ -331,7 +333,7 @@ export function snapshot(dev: Device, tMs = performance.now()): Snapshot {
       alarms: on ? dev.alarms.list().slice(0, 8).map((a) => ({ text: a.text, prio: a.priority, active: a.active })) : [],
       energy: dev.energy(), defiPhase: dev.s.defi.phase,
       shocks: dev.s.defi.shocks, pacer: { on: dev.s.pacer.on, mode: dev.s.pacer.mode, rate: dev.s.pacer.rate, ma: dev.s.pacer.intensityMa },
-      metronome: dev.s.metronome.mode, user: dev.s.user,
+      metronome: dev.s.metronome.mode, user: dev.s.user, patCat: dev.monitor.nibd.mode,
     },
   };
 }
@@ -341,7 +343,7 @@ export function snapshot(dev: Device, tMs = performance.now()): Snapshot {
 export const LINK_TIMEOUT_MS = 12_000;
 
 export function connect(role: 'device' | 'instructor' | 'viewer', onMsg: (m: unknown) => void, onState?: (ok: boolean) => void) {
-  if (location.protocol === 'file:') return { send: (_: unknown) => false };
+  if (location.protocol === 'file:') return { send: (_: unknown) => false, buffered: () => 0 };
   let ws: WebSocket | null = null;
   let open = false;
   let lastMsg = 0;
@@ -376,5 +378,9 @@ export function connect(role: 'device' | 'instructor' | 'viewer', onMsg: (m: unk
     go();
   }, 2000);
   go();
-  return { send: (m: unknown) => { if (open && ws) { ws.send(JSON.stringify(m)); return true; } return false; } };
+  return {
+    send: (m: unknown) => { if (open && ws) { ws.send(JSON.stringify(m)); return true; } return false; },
+    /** noch nicht gesendete Daten (Bytes): wächst, wenn die Leitung nicht nachkommt */
+    buffered: () => (open && ws ? ws.bufferedAmount : 0),
+  };
 }

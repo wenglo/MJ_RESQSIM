@@ -4,7 +4,7 @@
  * Reine Funktionen ohne DOM – testbar.
  */
 import type { FeedItem } from './instructorModel';
-import { mmss } from './instructorModel';
+import { isDoctorCall, mmss } from './instructorModel';
 import type { ScenarioRun } from './scenarioModel';
 
 /** Vitalwerte im Abstand weniger Sekunden während des Szenarios (Patientenzustand der Simulation) */
@@ -70,6 +70,7 @@ export function fromRun(run: ScenarioRun, events: readonly FeedItem[], vitals: r
   for (const ph of sc.phases) {
     if (!seen.has(ph.id)) continue;
     ph.checks.forEach((c, i) => {
+      if (!run.expects(c)) return; // Kompetenz nicht im Team: nicht erwartet
       const d = st.checks[`${ph.id}#${i}`];
       checks.push({ phase: ph.name, text: c.text, at: d?.at ?? null, auto: !!d?.auto });
     });
@@ -117,6 +118,8 @@ export function facts(d: DebriefData, now: number): Fact[] {
   if (nibd) out.push({ label: 'NIBD', value: `${nibd}×`, hint: `erste bei ${rel(first((e) => e.type === 'nibd.start')!.at)}` });
   const rekg = first((e) => e.type === 'rekg.start');
   if (rekg) out.push({ label: '12-Kanal-EKG', value: rel(rekg.at) });
+  const na = first(isDoctorCall);
+  if (na) out.push({ label: 'Notarzt alarmiert', value: rel(na.at) });
   const meds = d.events.filter((e) => e.type === 'device.event' && e.k);
   if (meds.length) out.push({ label: 'Ereignis-Taste', value: String(meds.length), hint: [...new Set(meds.map((e) => e.k))].join(', ') });
   const marks = count((e) => e.level === 'marker');
@@ -179,7 +182,7 @@ export const STEPS: Step[] = [
       { id: 'thanks', text: 'Applaus und Danke an die aktiven Teilnehmenden' },
       { id: 'feel', text: 'Wie geht es euch? Wie war das Szenario für euch?', hint: 'zuerst die aktiven Teilnehmenden, dann das Plenum' },
       { id: 'real', text: 'Realistisch und relevant für euren Arbeitsalltag?' },
-      { id: 'artificial', text: 'Gab es Probleme mit der Übungssituation?', hint: 'Simulator, Puppe, Ausrüstung, Rollenspiel' },
+      { id: 'artificial', text: 'Gab es Probleme mit der Übungssituation?', hint: 'Simulator, Puppe, Ausrüstung, Figurant' },
       { id: 'rules', text: 'Rahmen erinnern: Was hier passiert, bleibt hier. Fehler sind erwünscht.' },
     ],
     note: { id: 'catch', label: 'Notizen', placeholder: 'Emotionen, Übungskünstlichkeit, Stimmung …' },
@@ -228,24 +231,37 @@ export const THREE_B: { b: string; what: string; say: string }[] = [
   { b: 'Befragung', what: 'ehrlich neugierig, offen', say: '„Wie habt ihr das erlebt?“ · „Was ging euch da durch den Kopf?“' },
 ];
 
-/** CRM-Leitsätze (nach Rall & Gaba) als kurze Stichworte zum Anhaken im Gespräch */
+/** CRM-Leitsätze nach Rall & Gaba (©2005–2016) in Miller's Anesthesia, 8. Auflage (InPASS) – im Wortlaut */
 export const CRM: string[] = [
-  'Arbeitsumgebung kennen',
-  'Vorausplanen',
-  'Früh Hilfe anfordern',
-  'Führen – oder gutes Teammitglied sein',
-  'Arbeit verteilen',
-  'Alle Ressourcen nutzen',
-  'Klar kommunizieren',
-  'Alle Informationen nutzen',
-  'Fixierungsfehler vermeiden',
-  'Double Check',
-  'Merkhilfen nutzen',
-  'Re-evaluieren (10-für-10)',
-  'Teamarbeit',
-  'Aufmerksamkeit lenken',
-  'Prioritäten dynamisch setzen',
+  'Kenne Deine Arbeitsumgebung.',
+  'Antizipiere und plane voraus.',
+  'Fordere Hilfe an – lieber früh als spät.',
+  'Übernimm die Führungsrolle oder sei ein gutes Teammitglied mit Beharrlichkeit.',
+  'Verteile die Arbeitsbelastung. (10-für-10-Prinzip)',
+  'Mobilisiere alle verfügbaren Ressourcen. (Personen und Technik)',
+  'Kommuniziere sicher und effektiv – sag, was Dich bewegt.',
+  'Beachte und verwende alle vorhandenen Informationen.',
+  'Verhindere und erkenne Fixierungsfehler.',
+  'Habe Zweifel und überprüfe genau. (Double check! Nie etwas annehmen!)',
+  'Verwende Merkhilfen und schlage nach.',
+  'Re-evaluiere die Situation immer wieder. (10-für-10-Prinzip)',
+  'Achte auf gute Teamarbeit – andere unterstützen und sich koordinieren.',
+  'Lenke Deine Aufmerksamkeit bewusst.',
+  'Setze Prioritäten dynamisch.',
 ];
+/** Stichworte je Leitsatz: CRM-Lernziele eines Szenarios („Fixierungsfehler vermeiden“) heben den Leitsatz hervor */
+const CRM_KEYS: string[][] = [
+  ['arbeitsumgebung', 'umgebung kennen'], ['antizip', 'vorausplan', 'plane voraus', 'planung', 'planen'], ['hilfeanf', 'hilfsanf', 'hilfe anf', 'hilfe früh', 'nachforder'],
+  ['führung', 'teammitglied', 'leadership'], ['arbeitsbelastung', 'aufgabenverteilung', 'aufgaben zuweisen', 'arbeit verteilen', 'rollen'], ['ressourc'],
+  ['kommuni', 'closed loop', 'rückfrage'], ['information', 'anamnese'], ['fixier'], ['double check', 'zweifel', 'überprüf', 'messfehler', 'durch messung'],
+  ['merkhilfe', 'schlage nach', 'checkliste'], ['re-evalu', 'reevalu', 'lageaktualisierung', '10-für-10'], ['teamarbeit', 'koordin'],
+  ['aufmerksamkeit', 'lagebewusst'], ['priori'],
+];
+/** Indizes der Leitsätze, die zu den CRM-Lernzielen passen */
+export function crmFocus(goals: readonly string[]): Set<number> {
+  const g = goals.map((x) => x.toLowerCase());
+  return new Set(CRM_KEYS.flatMap((keys, i) => (g.some((x) => keys.some((k) => x.includes(k))) ? [i] : [])));
+}
 
 /** Beobachtungsaufgaben für das Plenum (vor dem Szenario verteilen, im Debriefing abfragen) */
 export const OBSERVERS: { id: string; role: string; task: string; look: string[]; say: string }[] = [

@@ -18,12 +18,13 @@ import { Command, connect, Snapshot } from './control';
 import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
 import {
-  changeText, clampKey, DeviceFollower, MARKER_SUGGESTIONS, mergeDocs, type PrintDoc, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
+  changeText, clampKey, DeviceFollower, MARKER_QUICK, MARKER_SUGGESTIONS, markerTone, mergeDocs, type PrintDoc, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
   cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
 } from './instructorModel';
 import { paperPdf } from './pdf';
 import { btn, h, setCls, setText, show, svgEl } from './dom';
 import { initScenarios } from './scenarioUi';
+import { checkSensors, SENSOR_OF } from './scenarioModel';
 
 // ───────────────────────── Kurven-Vorschaubilder ─────────────────────────
 type Wave = 'ecg' | 'pleth' | 'co2' | 'art';
@@ -124,7 +125,7 @@ let docs: PrintDoc[] = [];
 let docsSeenAt = 0;
 /** Ausdrucke bis zu diesem Zeitpunkt gehören zu einer abgeschlossenen Übung */
 let docsSince = 0;
-let screenUrl = '';
+/** Zeitpunkt des zuletzt angezeigten Spiegelbilds (0 = keins) */
 let screenAt = 0;
 let linkUp = false;
 /** gesteuertes Gerät: sind mehrere Geräteseiten verbunden, folgt der Instruktor genau einer (der zuerst gemeldeten);
@@ -216,7 +217,7 @@ const link = connect('instructor', (m) => {
     docs = mergeDocs(docs, incoming).filter((d) => d.at > docsSince);
     refresh();
   }
-  if (typeof msg.screen === 'string' && (msg.screen === '' || msg.screen.startsWith('data:image/'))) { screenUrl = msg.screen; screenAt = Date.now(); refresh(); }
+  if (typeof msg.screen === 'string' && msg.screen.startsWith('data:image/')) showFrame(msg.screen);
   if (msg.snapshot) onSnapshot(msg.snapshot);
 }, (ok) => { linkUp = ok; refresh(); });
 const online = () => deviceSeen > 0 && Date.now() - deviceSeen < 3000;
@@ -365,7 +366,45 @@ const runHlw = btn(h('span', {}, h('b', {}, 'HLW'), h('small', {}, 'ein/aus')), 
 refreshers.push(() => runHlw.classList.toggle('hot', !!snap?.patient.cpr && online()));
 const runBox = h('div', { class: 'runBox' });
 const quickPage = h('div', { class: 'page quickPage' });
-const editBtn = btn('Bearbeiten', 'textBtn', () => { quickPage.classList.toggle('editing'); setText(editBtn, quickPage.classList.contains('editing') ? 'Fertig' : 'Bearbeiten'); }, 'Eigene Zustände bearbeiten');
+const editBtn = btn('Bearbeiten', 'textBtn', () => setEditing(!quickPage.classList.contains('editing')), 'Eigene Zustände bearbeiten');
+/** Bearbeitungsmodus der eigenen Zustände (Vorlagen sind fest): antippen = umbenennen, überschreiben, löschen */
+function setEditing(on: boolean) {
+  quickPage.classList.toggle('editing', on);
+  setText(editBtn, on ? 'Fertig' : 'Bearbeiten');
+}
+function editPreset(pr: Preset) {
+  const inp = h('input', { type: 'text', maxlength: '60' }) as HTMLInputElement;
+  inp.value = pr.name;
+  const upd = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  const save = () => {
+    const name = inp.value.trim();
+    if (!name) { inp.focus(); return false; }
+    if (PRESETS.some((p) => p.name === name) || users.some((u) => u !== pr && u.name === name)) { toast('Name schon vergeben – bitte anderen Namen wählen'); inp.focus(); return false; }
+    const i = users.indexOf(pr);
+    if (i < 0) return;
+    users[i] = upd.checked ? presetFrom(name, current()) : { ...pr, name };
+    if (active === pr.name) active = name;
+    if (selected === pr.name) selected = name;
+    saveUsers();
+    buildCards();
+    toast(`„${name}“ gespeichert`);
+  };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (save() !== false) closeModal(); } });
+  openModal('Zustand bearbeiten', [
+    h('label', { class: 'field' }, h('span', {}, 'Name'), inp),
+    h('label', { class: 'check' }, upd, h('span', {}, 'Werte durch den aktuellen Zustand ersetzen')),
+  ], [
+    ['Löschen', 'danger', () => { confirmDo('Zustand löschen', `„${pr.name}“ löschen?`, 'Löschen', () => removePreset(pr)); return false; }],
+    ['Abbrechen', '', () => {}],
+    ['Speichern', 'primary', save],
+  ], 'editBox');
+  setTimeout(() => { inp.focus(); inp.select(); }, 50);
+}
+function removePreset(pr: Preset) {
+  users = users.filter((u) => u !== pr);
+  saveUsers();
+  buildCards();
+}
 const cardsEl = h('div', { class: 'cards' });
 const addBtn = btn('＋ Aktuellen Zustand speichern', 'addCard', () => {
   askText('Zustand speichern', 'Name', `Eigener Zustand ${users.length + 1}`, (name) => {
@@ -381,7 +420,7 @@ const addBtn = btn('＋ Aktuellen Zustand speichern', 'addCard', () => {
 quickPage.append(
   h('div', { class: 'secHead' }, h('b', {}, 'Sofort'), h('small', {}, 'wirkt ohne Senden')),
   quickBtns,
-  h('div', { class: 'secHead' }, h('b', {}, 'Zustände'), h('small', {}, 'antippen = Entwurf, dann Senden'), editBtn),
+  h('div', { class: 'secHead' }, h('b', {}, 'Zustände'), h('small', {}, h('span', { class: 'pickHint' }, 'antippen = Entwurf, dann Senden'), h('span', { class: 'editHint' }, 'eigenen Zustand antippen = bearbeiten')), editBtn),
   cardsEl, addBtn);
 
 function vitRow(st: P) {
@@ -407,18 +446,21 @@ function buildCards() {
       vitRow(st),
     );
     if (pr.user) {
-      el.appendChild(btn('✕', 'del', () => confirmDo('Zustand löschen', `„${pr.name}“ löschen?`, 'Löschen', () => {
-        users = users.filter((u) => u !== pr);
-        saveUsers();
-        buildCards();
-      }), 'Löschen'));
+      el.appendChild(btn('✕', 'del', () => confirmDo('Zustand löschen', `„${pr.name}“ löschen?`, 'Löschen', () => removePreset(pr)), 'Löschen'));
     }
-    el.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.del')) return; loadPreset(pr); afterPick(); });
+    el.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.del')) return;
+      if (quickPage.classList.contains('editing')) { if (pr.user) editPreset(pr); return; }
+      loadPreset(pr); afterPick();
+    });
     // role="button": auch mit Enter/Leertaste auswählbar
-    el.addEventListener('keydown', (e) => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); loadPreset(pr); afterPick(); } });
+    el.addEventListener('keydown', (e) => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.click(); } });
     cardEls.push({ name: pr.name, el });
     cardsEl.appendChild(el);
   }
+  // „Bearbeiten“ nur, wenn es eigene Zustände gibt (Vorlagen sind nicht änderbar)
+  editBtn.hidden = !users.length;
+  if (!users.length) setEditing(false);
   refresh();
 }
 refreshers.push(() => {
@@ -779,7 +821,7 @@ const setRTab = (t: string) => {
   rBody.scrollTop = 0;
   refresh();
 };
-for (const [id, label, short] of [['mon', 'Monitor', 'Monitor'], ['ev', 'Verlauf', 'Verlauf'], ['sen', 'Sensoren', 'Sensor'], ['dev', 'Gerät', 'Gerät'], ['pr', 'Drucke', 'Drucke']] as const) {
+for (const [id, label, short] of [['mon', 'Monitor', 'Monitor'], ['ev', 'Journal', 'Journal'], ['sen', 'Sensoren', 'Sensor'], ['dev', 'Gerät', 'Gerät'], ['pr', 'Drucke', 'Drucke']] as const) {
   rBtns[id] = btn(label === short ? label : h('span', { class: 'long' }, label), '', () => setRTab(id));
   if (label !== short) rBtns[id].appendChild(h('span', { class: 'short' }, short));
   rBtns[id].setAttribute('role', 'tab');
@@ -801,6 +843,18 @@ const scen = initScenarios({
   showDebrief: () => setTab('debrief'),
   finish: () => askFinish(),
   hlwBtn: runHlw,
+  // Maßnahme abgehakt → am Gerät wie getan (Sensor angelegt, HLW läuft, Notarzt alarmiert); zurückgenommen → rückgängig
+  linkCheck: (c, on) => {
+    const p = snap && online() ? checkSensors(c.auto, on, snap.sensors) : null;
+    if (p) act({ t: 'sensors', p }, `${SENSOR_OF[c.auto!]} ${on ? 'angelegt' : 'entfernt'} (Maßnahme „${c.text}“)`);
+    if (c.auto === 'cpr' && snap && online() && snap.patient.cpr !== on) now(cprToggle(powered() ? draft.base : current()));
+    if (c.auto === 'na') {
+      const call = store.doctorCall();
+      if (on && !call) store.doctor(tNow()); // als Marker „Notarzt alarmiert“
+      else if (!on && call) store.remove(call.key);
+      saveSession();
+    }
+  },
   download: (b, n) => download(b, n),
   exportProtocol: () => exportProtocol(),
 });
@@ -871,11 +925,43 @@ function keyedList<T>(box: HTMLElement, items: T[], key: (x: T) => string, make:
 }
 
 // Monitor: Live-Bild des Gerätebildschirms und Messwerte
-const monImg = h('img', { alt: 'Bildschirm des Geräts' }) as HTMLImageElement;
+const monCanvas = h('canvas', { width: '480', height: '360', role: 'img', 'aria-label': 'Bildschirm des Geräts' }) as HTMLCanvasElement;
+const monCtx = monCanvas.getContext('2d')!;
+/** Spiegelbild: dekodieren, auf das Canvas zeichnen, dann das nächste Bild anfordern (Bild für Bild, siehe main.ts).
+ *  Kommen Bilder schneller als sie dekodiert sind, zählt nur das neueste. */
+let frameBusy = false;
+let frameNext = '';
+let frameN = 0;
+function showFrame(url: string) {
+  if (frameBusy) { frameNext = url; return; }
+  frameBusy = true;
+  const im = new Image();
+  const done = () => {
+    frameBusy = false;
+    if (frameNext) { const n = frameNext; frameNext = ''; showFrame(n); }
+  };
+  im.onload = () => {
+    monCtx.drawImage(im, 0, 0, monCanvas.width, monCanvas.height);
+    monCanvas.dataset.frame = String(++frameN);
+    const wasFresh = Date.now() - screenAt < 4000;
+    screenAt = Date.now();
+    if (!wasFresh) refresh(); // Hinweis „Bild wird geladen …“ ausblenden – sonst keine Oberflächen-Aktualisierung je Bild
+    if (rTab === 'mon' && !frameNext) requestMirror();
+    done();
+  };
+  im.onerror = done;
+  im.src = url;
+}
 const monNote = h('div', { class: 'monNote' });
 const monVals = h('div', { class: 'monVals' });
 const monAlarms = h('div', { class: 'monAlarms' });
-rPages.mon = h('div', { class: 'mon' }, h('div', { class: 'screen' }, monImg, monNote), h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Alarme am Gerät'), monAlarms));
+// Marker direkt in der Übersicht: ein Tippen setzt ihn (Zeitpunkt des Tippens); „Mehr …“ = alle Vorschläge, eigener Text
+const quickMarks = h('div', { class: 'quickMarks', role: 'group', 'aria-label': 'Marker setzen' },
+  btn('⚑ Zeitmarke', 'chip qMark time', () => setMarker(tNow()), 'Nur Zeitmarke setzen'),
+  ...MARKER_QUICK.map((m) => btn(m, `chip qMark ${markerTone(m)}`, () => setMarker(tNow(), m), `Marker „${m}“ setzen`)),
+  btn('Mehr …', 'chip qMark more', () => openMarker(), 'Alle Vorschläge, eigener Text'));
+rPages.mon = h('div', { class: 'mon' }, h('div', { class: 'screen' }, monCanvas, monNote),
+  h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Alarme am Gerät'), monAlarms, h('div', { class: 'sectionTitle' }, 'Marker'), quickMarks));
 const mv: Record<string, HTMLElement> = {};
 for (const [k, label] of [['hf', 'HF'], ['spo2', 'SpO₂'], ['nibd', 'NIBD'], ['co2', 'etCO₂ · AF'], ['temp', 'Temperatur'], ['defi', 'Defi · Schocks']] as const) {
   mv[k] = h('b');
@@ -894,9 +980,8 @@ refreshers.push(() => {
   if (rTab === 'mon' && Date.now() - lastMirrorReq > 2000) requestMirror();
   const d = snap?.display;
   const ok = online() && !!d;
-  const fresh = Date.now() - screenAt < 4000 && !!screenUrl;
-  if (fresh && monImg.getAttribute('src') !== screenUrl) monImg.src = screenUrl;
-  monImg.style.visibility = fresh && ok && d!.power !== 'off' ? 'visible' : 'hidden';
+  const fresh = Date.now() - screenAt < 4000;
+  monCanvas.style.visibility = fresh && ok && d!.power !== 'off' ? 'visible' : 'hidden';
   setText(monNote, !ok ? 'Kein Gerät verbunden' : d!.power === 'off' ? 'Gerät ist ausgeschaltet' : fresh ? '' : 'Bild wird geladen …');
   const on = ok && d!.power === 'on';
   const v = (x: number | null | undefined) => (on && x !== null && x !== undefined ? String(x) : '--');
@@ -919,7 +1004,7 @@ const feed = h('div', { class: 'feed' });
 const feedSeg = h('div', { class: 'seg feedSeg' });
 const feedBtns: [FeedFilter, HTMLButtonElement][] = ([['all', 'Alle'], ['therapy', 'Therapie'], ['alarm', 'Alarme'], ['instr', 'Instruktor']] as const)
   .map(([f, l]) => { const b = btn(l, '', () => { filter = f; feedVer = -1; refresh(); }); feedSeg.appendChild(b); return [f, b]; });
-const noteBtn = btn('＋ Notiz', 'chip', () => askText('Notiz zum Verlauf', 'Notiz (erscheint im Protokoll)', '', (t) => { store.marker(tNow(), t); saveSession(); refresh(); }), 'Notiz mit Zeitstempel');
+const noteBtn = btn('＋ Notiz', 'chip', () => askText('Notiz zum Journal', 'Notiz (erscheint im Protokoll)', '', (t) => { store.marker(tNow(), t); saveSession(); refresh(); }), 'Notiz mit Zeitstempel');
 const pdfBtn = btn('Protokoll (PDF)', 'chip', () => exportProtocol(), 'Übungsprotokoll als PDF');
 rPages.ev = h('div', { class: 'evPage' }, h('div', { class: 'feedBar' }, feedSeg), h('div', { class: 'feedBar' }, noteBtn, pdfBtn), feed);
 let feedVer = -1;
@@ -938,7 +1023,7 @@ refreshers.push(() => {
   keyedList(feed, list.length ? list : [null as unknown as FeedItem], (e) => (e ? e.key : 'empty'), (e) => {
     if (!e) return h('div', { class: 'empty' }, 'Noch keine Einträge. Schocks, Analysen, Alarme, Moduswechsel am Gerät sowie Ihre Eingriffe und Marker erscheinen hier mit Szenariozeit.');
     const s = clock.at(e.at);
-    return h('div', { class: `ev ${e.level}` },
+    return h('div', { class: `ev ${e.level}${e.type === 'marker' ? ` ${markerTone(e.text)}` : ''}` },
       h('time', {}, h('b', {}, s === null ? '' : mmss(s)), h('small', {}, new Date(e.at).toLocaleTimeString('de-AT'))),
       h('i', {}, LEVEL_ICON[e.level] ?? '•'), h('span', {}, e.text));
   }, feedCache);
@@ -1138,7 +1223,7 @@ function newExercise() {
 gEx.appendChild(btn('Übung abschließen …', 'mbtn danger wide', () => askFinish()));
 /** Übung abschließen: Szenario, Debriefing und alles andere in den Ausgangszustand – wie beim ersten Start */
 function askFinish() {
-  confirmDo('Übung abschließen?', `Szenario${scen.stage() === 'run' ? ' (läuft noch)' : ''}, Debriefing mit Notizen, Patient, Sensoren, Module, Szenariouhr, Verlauf und Ausdrucke werden zurückgesetzt – wie beim ersten Start. Das Gerät selbst (Ein/Aus, Einsätze) bleibt. Eigene Szenarien und gespeicherte Zustände bleiben erhalten. Protokoll vorher sichern (Debriefing → Protokoll).`, 'Abschließen', () => setTimeout(finishAll, 0));
+  confirmDo('Übung abschließen?', `Szenario${scen.stage() === 'run' ? ' (läuft noch)' : ''}, Debriefing mit Notizen, Patient, Sensoren, Module, Szenariouhr, Journal und Ausdrucke werden zurückgesetzt – wie beim ersten Start. Das Gerät selbst (Ein/Aus, Einsätze) bleibt. Eigene Szenarien und gespeicherte Zustände bleiben erhalten. Protokoll vorher sichern (Debriefing → Protokoll).`, 'Abschließen', () => setTimeout(finishAll, 0));
 }
 function finishAll() {
   scen.reset();
@@ -1162,7 +1247,7 @@ function openStart() {
   };
   openModal('Übung beginnen', [
     h('div', { class: 'startChoices' },
-      choice('Szenariotraining', 'Vorbereitetes Szenario wählen → Briefing → Szenario → Debriefing', 'primary', () => { setTab('scen'); scen.openLibrary(); }),
+      choice('Szenariotraining', 'Szenario wählen → Einsatzmeldung → Szenario → Debriefing', 'primary', () => { setTab('scen'); scen.openLibrary(); }),
       choice('Frei steuern', 'Patient ohne Szenario selbst steuern → Debriefing', '', () => setTab('vital'))),
     h('p', { class: 'hint' }, 'Am Ende: Debriefing → „Abschließen“ setzt alles zurück und führt hierher.'),
   ], [], 'startBox');
@@ -1222,7 +1307,7 @@ function openMarker() {
   const custom = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return false; } setMarker(at, v); };
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (custom() !== false) closeModal(); } });
   const groups = MARKER_SUGGESTIONS.map((g) => h('section', { class: 'markGrp' }, h('small', {}, g.group),
-    h('div', { class: 'markList' }, ...g.items.map((it) => btn(it, 'chip markChip', () => { setMarker(at, it); closeModal(); })))));
+    h('div', { class: 'markList' }, ...g.items.map((it) => btn(it, `chip markChip ${markerTone(it)}`, () => { setMarker(at, it); closeModal(); })))));
   openModal(`Marker · ${clock.started ? hms(clock.elapsed(at)) : new Date(at - devOffset).toLocaleTimeString('de-AT')}`, [
     ...groups,
     h('div', { class: 'markOwn' }, inp, btn('Setzen', 'mbtn', () => { if (custom() !== false) closeModal(); })),

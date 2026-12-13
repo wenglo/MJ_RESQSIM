@@ -369,7 +369,7 @@ export class Device {
       defi: { energyIdx: idxOfEnergy(200), phase: 'idle', phaseSince: 0, analysisResult: null, resultAt: null, shocks: 0, lastShockAt: null, cprTimerStart: null, sync: 'auto', syncArmedAt: null, shockLocked: false, reminderAt: null, energyByWheel: true, child: false },
       pacer: { ...PACER.defaults.value, adjust: null, on: false, paused: false, shownPlacement: false, modeMenu: false },
       metronome: { mode: 'Aus', startedAt: 0, lastIdx: -1 },
-      modules: { pbox: 'ir', defi: 'ir', batt: { mon: 99, pbox: 88, defi: 95 }, mains: true, adhoc: false },
+      modules: { pbox: 'ir', defi: 'ir', batt: { mon: 99, pbox: 88, defi: 95 }, mains: false, adhoc: false }, // Akkubetrieb (Einsatz), Netz über den Instruktor
       printer: { running: false, since: 0, paper: true, jobs: [] },
       rekg: { amp: 1, filter: false, state: 'preview', since: 0, frozenAt: 0, nr: 0, field: 0, editing: false, sex: '--', age: null }, lz: { speed: 25, t0: null, active: true }, trendSpanMin: 0,
     };

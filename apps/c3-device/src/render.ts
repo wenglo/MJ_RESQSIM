@@ -366,6 +366,18 @@ export class ScreenRenderer {
     const top = alarms.find((a) => a.active && !a.acknowledged) ?? null;
     this.rect(0, 0, W, 25, pal.statusBg);
     const fg = pal.statusFg;
+    // Alarm AUS (Taste Alarm lang): durchgestrichene Glocke links vor der Uhrzeit mit ablaufender Restzeit
+    const muted = d.alarms.suppressed(tMs / 1000);
+    const left = d.alarms.suppressedUntil - tMs / 1000;
+    const mutedTxt = !muted || !Number.isFinite(left) ? '' : (() => { const r = Math.ceil(left); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`; })();
+    this.ctx.font = F.status;
+    const mutedW = muted ? 20 + (mutedTxt ? this.ctx.measureText(mutedTxt).width + 4 : 0) : 0;
+    /** Glocke + Restzeit, rechtsbündig bis x */
+    const drawMuted = (x: number, c: string) => {
+      if (!muted) return;
+      if (mutedTxt) this.t(mutedTxt, x, 13, c, F.status, 'right');
+      this.bellCrossed(x - mutedW + 9, 13, c);
+    };
     if (top) {
       // Alarmmeldung über die linke Hälfte der Statuszeile, weiße Schrift auf Alarmfarbe (Foto Mattsee)
       this.rect(0, 0, ALARM_W, 25, PRIO_BG[top.priority]);
@@ -375,9 +387,11 @@ export class ScreenRenderer {
       this.t(marks, 19, 13, '#fff', 'bold 16px DV');
       this.ctx.font = 'bold 16px DV';
       const mx = 19 + this.ctx.measureText(marks).width + 7;
-      this.clipText(`${top.text}${n > 1 ? ` (${n})` : ''}`, mx, 13, '#fff', F.status, ALARM_W - mx - 4);
+      this.clipText(`${top.text}${n > 1 ? ` (${n})` : ''}`, mx, 13, '#fff', F.status, ALARM_W - mx - 4 - (muted ? mutedW + 6 : 0));
+      drawMuted(ALARM_W - 6, '#fff');
     } else {
-      this.t(s.patientName || 'Pat.ID n/a', 4, 13, fg, F.status);
+      this.clipText(s.patientName || 'Pat.ID n/a', 4, 13, fg, F.status, 222 - 4 - (muted ? mutedW + 8 : 0));
+      drawMuted(222, fg);
     }
     // Uhrzeit und Einsatzzeit (Sanduhr, m:ss) im 5-s-Wechsel (GAN S. 39, Foto Mattsee)
     const showClock = Math.floor(tMs / 5000) % 2 === 0;
@@ -387,7 +401,6 @@ export class ScreenRenderer {
       if (showClock) this.clockIcon(236, 13, fg, false); else this.hourglass(236, 13, fg);
       this.t(showClock ? nowHms() : runTxt, 249, 13, fg, F.status);
     }
-    if (d.alarms.suppressed(tMs / 1000)) this.bellCrossed(ALARM_W + 14, 13, fg);
     this.commsIcons(d, fg, tMs);
     // Stromversorgung: Netzstecker bzw. Akku mit Restlaufzeit
     if (s.modules.mains) this.plug(452, 13, fg); else this.battery(448, 6, fg, s.modules.batt.mon);
@@ -1245,7 +1258,6 @@ export class ScreenRenderer {
     // 10-s-Vorschau mit 6,25 mm/s: der ganze 10-s-Abschnitt passt in eine Spalte. Nach [Start] steht das gespeicherte EKG.
     const frozen = r.state !== 'preview';
     const end = (frozen ? r.frozenAt : tMs) / 1000;
-    const shown = frozen ? 10 : Math.min(10, (tMs - r.since) / 1000);
     const pxPerS = span / 10;
     const g = this.ctx;
     // Zellen wie Bild 6-10: helle Trennlinien
@@ -1270,12 +1282,15 @@ export class ScreenRenderer {
         return;
       }
       g.strokeStyle = pal.ecg; g.lineWidth = 1; g.lineJoin = 'round'; g.beginPath();
-      const n = Math.floor(shown * pxPerS);
       const yOf = (v: number) => Math.max(top + 2, Math.min(top + rowH - 2, base - v * gain));
       // Ein Bildpunkt umfasst ≈ 10 Abtastwerte (250 Hz bei 26 px/s): Minimum und Maximum je Bildpunkt zeichnen, an einem
       // festen Zeitraster ausgerichtet. Früher ein Wert je Bildpunkt an gleitender Position – schmale R-Zacken wurden
       // je nach Frame getroffen oder verfehlt, die Ableitungen flackerten.
       const endBin = Math.floor(end * pxPerS + 1e-6);
+      // Während die Spalte sich füllt, beginnt die Kurve an einem festen Bildpunkt (Beginn der Vorschau). Früher
+      // Ende minus abgerundete Dauer: je nach Nachkommaanteil sprang die ganze Kurve bis zu 50×/s um einen Bildpunkt.
+      const full = Math.floor(10 * pxPerS);
+      const n = frozen ? full : Math.max(0, Math.min(full, endBin - Math.ceil((r.since / 1000) * pxPerS - 1e-6)));
       const dt = 1 / Device.REKG_RATE;
       let started = false;
       for (let x = 0; x <= n; x++) {

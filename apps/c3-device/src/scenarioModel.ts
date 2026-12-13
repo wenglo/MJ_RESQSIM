@@ -3,17 +3,20 @@
  * Zeit, Handlungen am Gerät) und erwarteten Maßnahmen (Checkliste, teils automatisch am Gerät erkannt).
  * Reine Logik ohne DOM – getestet in test/scenario.test.ts.
  *
- * Medizinische Grundlage der mitgelieferten Szenarien: ERC-Leitlinien 2021 (ALS, Bradykardie, Tachykardie, Post-ROSC).
+ * Medizinische Grundlage der mitgelieferten Szenarien: ERC-Leitlinien (ALS, Bradykardie, Tachykardie, Post-ROSC), ÖRK-Lehrmeinung
+ * Sanitätshilfe 2026, Checklisten und Versorgungsrichtlinien für RS und NFS (LV Salzburg 2024) und ÖRK-Arzneimittellisten I/II
+ * (2024). Erwartete Maßnahmen tragen die Kompetenz, die sie voraussetzen (RS ohne Angabe, NFS, NKA, NKV).
  * Jeder Phasenzustand geht durch presetTarget/normalizePatient – das Gerät übernimmt ihn unverändert.
  */
 import { normalizePatient, rhythmDef, RHYTHMS, type PatientState as P, type RhythmId } from '@resqsim/sim-core';
 import { EVENTS_PRESET } from '@resqsim/sim-core';
-import { full, hrRange, mmss, perfused, presetTarget, type FeedItem } from './instructorModel';
+import { full, hrRange, isDoctorCall, mmss, perfused, presetTarget, type FeedItem } from './instructorModel';
 import type { Snapshot } from './control';
+import { LIBRARY } from './scenarioLibrary';
 
 // ───────── Datenmodell ─────────
 /** automatisch am Gerät erkennbare Maßnahmen */
-export type Auto = 'cpr' | 'ecg' | 'spo2' | 'co2' | 'pads' | 'nibd' | 'analysis' | 'shock' | 'sync' | 'pacer' | 'capture' | 'rekg' | 'event';
+export type Auto = 'cpr' | 'ecg' | 'spo2' | 'co2' | 'pads' | 'nibd' | 'analysis' | 'shock' | 'sync' | 'pacer' | 'capture' | 'rekg' | 'event' | 'na' | 'child' | 'temp';
 export const AUTO_LABEL: Record<Auto, string> = {
   cpr: 'HLW läuft (Instruktor schaltet „HLW“)',
   ecg: 'EKG-Kabel angelegt',
@@ -28,8 +31,40 @@ export const AUTO_LABEL: Record<Auto, string> = {
   capture: 'Schrittmacher mit Capture',
   rekg: '12-Kanal-EKG aufgezeichnet',
   event: 'Ereignis-Taste',
+  na: 'Notarzt alarmiert (Marker „Notarzt alarmiert“)',
+  child: 'Kind/Neonat am Monitor (NIBD-Modus oder Kinder-Metronom)',
+  temp: 'Temperatursonde angelegt',
 };
-export interface Check { text: string; auto?: Auto; /** bei auto 'event': Ereignisart (Adrenalin, Intubation …) */ ev?: string }
+/** Kompetenz, die eine Maßnahme voraussetzt (SanG, ÖRK-Arzneimittellisten I/II 2024). Ohne Angabe: Rettungssanitäter:in –
+ *  wird immer erwartet. Sonst nur, wenn diese Kompetenz im Team mitspielt (Auswahl vor dem Start). */
+export type Level = 'NFS' | 'NKA' | 'NKV';
+export const LEVELS: Level[] = ['NFS', 'NKA', 'NKV'];
+export const LEVEL_LABEL: Record<Level, string> = {
+  NFS: 'Notfallsanitäter:in – Arzneimittelliste I, assistierte Beatmung',
+  NKA: 'NFS mit Notfallkompetenz Arzneimittellehre – Arzneimittelliste II ohne Venenzugang',
+  NKV: 'NFS mit Notfallkompetenz Venenzugang – Venenzugang, Infusion und alle Arzneimittel i.v.',
+};
+export const LEVEL_SHORT: Record<Level, string> = { NFS: 'NFS', NKA: 'NKA', NKV: 'NKV' };
+/** Teamauswahl normalisieren: Kompetenzen bauen aufeinander auf (NKV setzt NKA voraus, NKA setzt NFS voraus) –
+ *  die höchste gewählte Stufe zählt mit allen darunter */
+export const normTeam = (t: readonly unknown[] | undefined): Level[] => {
+  const top = LEVELS.reduce((m, x, i) => (t?.includes(x) ? i : m), -1);
+  return LEVELS.slice(0, top + 1);
+};
+export interface Check {
+  text: string; auto?: Auto; /** bei auto 'event': Ereignisart (Adrenalin, Intubation …) */ ev?: string;
+  /** vorausgesetzte Kompetenz (ohne: RS, immer erwartet) */ lv?: Level;
+}
+/** Wird die Maßnahme von diesem Team erwartet? */
+export const expected = (c: Check, team: readonly Level[]) => !c.lv || team.includes(c.lv);
+/** „RS + NFS (NKA, NKV)“ */
+export function teamText(team: readonly Level[]): string {
+  const nk = team.filter((x) => x !== 'NFS');
+  return team.includes('NFS') ? `RS + NFS${nk.length ? ` (${nk.join(', ')})` : ''}` : 'RS';
+}
+/** Schwierigkeitsgrad eines Szenarios */
+export type Difficulty = 'leicht' | 'mittel' | 'schwer';
+export const DIFFICULTIES: Difficulty[] = ['leicht', 'mittel', 'schwer'];
 
 export type TriggerKind = 'manual' | 'time' | 'shock' | 'syncShock' | 'asyncShock' | 'analysis' | 'pacer' | 'capture' | 'rekg' | 'event' | 'cpr';
 export const TRIGGER_LABEL: Record<TriggerKind, string> = {
@@ -46,7 +81,16 @@ export const TRIGGER_LABEL: Record<TriggerKind, string> = {
   cpr: 'HLW beginnt',
 };
 /** Phasenwechsel: to = Kennung der Zielphase oder 'end' (Szenario beendet) */
-export interface Trigger { kind: TriggerKind; to: string; label?: string; /** Sekunden (time) */ s?: number; /** Anzahl (Schocks, Analysen) */ n?: number; /** Ereignisart (event) */ ev?: string }
+export interface Trigger {
+  kind: TriggerKind; to: string; label?: string; /** Sekunden (time) */ s?: number; /** Anzahl (Schocks, Analysen) */ n?: number; /** Ereignisart (event) */ ev?: string;
+  /** nur manuell: Rettungsanker statt regulärem Weg – Life-Saver macht das Szenario leichter (Team kommt nicht weiter),
+   *  Szenario-Saver schwerer (Team ist sehr gut). Erscheint nicht unter „Wie geht es weiter?“, sondern bei den Savern. */
+  saver?: Saver;
+}
+export type Saver = 'life' | 'scenario';
+export const SAVER_LABEL: Record<Saver, string> = { life: 'Life-Saver · leichter', scenario: 'Szenario-Saver · schwerer' };
+/** regulärer Weg (ohne Rettungsanker) */
+export const regular = (t: Trigger) => !t.saver;
 export interface Phase {
   id: string;
   name: string;
@@ -64,7 +108,7 @@ export interface Phase {
 export interface Script {
   /** Fallbriefing für das Plenum: worum es geht, Beobachtungsauftrag (kann mehr verraten als das Briefing der Hot-Seats) */
   plenum: string;
-  /** Rollenspieler: Aufenthaltsort, Verhalten, Text */
+  /** Figurant (Darsteller:in von Patient oder Angehörigen): Aufenthaltsort, Verhalten, Text */
   roleplay: string;
   /** Codewort, mit dem der Instruktor die Rolle steuert (z. B. Zusatzinformation freigeben) */
   codeword: string;
@@ -76,15 +120,31 @@ export interface Script {
   saverScenario: string;
   /** Life-Saver: Hilfe zu einem positiven Abschluss, wenn das Szenario zu schwer ist */
   saverLife: string;
-  /** Besetzung: aktive Teilnehmer, Rollenspieler, Instruktoren */
+  /** Besetzung: aktive Teilnehmer, Figuranten, Instruktoren */
   crew: string;
 }
 export const SCRIPT_FIELDS: [keyof Script, string, number][] = [
-  ['crew', 'Besetzung', 200], ['plenum', 'Fallbriefing für das Plenum', 4000], ['roleplay', 'Rollenspieler', 4000], ['codeword', 'Codewort', 200],
+  ['crew', 'Besetzung', 200], ['plenum', 'Fallbriefing für das Plenum', 4000], ['roleplay', 'Figurant', 4000], ['codeword', 'Codewort', 200],
   ['patient', 'Patient auf Nachfrage', 4000], ['props', 'Requisiten und Vorbereitung', 4000], ['saverScenario', 'Szenario-Saver (zu leicht)', 2000], ['saverLife', 'Life-Saver (zu schwer)', 2000],
 ];
+/** Einsatzcodes der Leitstelle (Notruf 144, Österreich): Gruppe, Code, Bedeutung */
+export const DISPATCH_CODES: readonly (readonly [string, string, string])[] = [
+  ['Notarzteinsätze', 'A1', 'NA-Einsatz'], ['Notarzteinsätze', 'A2', 'NA-Einsatz Alpin'], ['Notarzteinsätze', 'A3', 'NA-Anf. d. Fachpersonal'], ['Notarzteinsätze', 'A4', 'NA-Nachforderung durch EM vor Ort'],
+  ['Rettungseinsätze', 'B1', 'RTW'], ['Rettungseinsätze', 'B2', 'RTW Anf. d. Fachpersonal'], ['Rettungseinsätze', 'B3', 'RTW'], ['Rettungseinsätze', 'B4', 'RTW Anf. d. Fachpersonal'],
+  ['Interhospitaltransporte', 'C1', 'Interhospitaltransport mit NEF'], ['Interhospitaltransporte', 'C2', 'Interhospitaltransport mit NAH'], ['Interhospitaltransporte', 'C3', 'Interhospitaltransport mit Arzt KH'],
+  ['Interhospitaltransporte', 'C4', 'Interhospitaltransport ohne Arzt'], ['Interhospitaltransporte', 'C5', 'Interhospitaltransport mit Arzt KH'], ['Interhospitaltransporte', 'C6', 'Interhospitaltransport ohne Arzt'],
+  ['Krankentransporte', 'D1', 'Liegend'], ['Krankentransporte', 'D2', 'Tragsessel'], ['Krankentransporte', 'D3', 'Rollstuhl'], ['Krankentransporte', 'D4', 'E-Rollstuhl'], ['Krankentransporte', 'D5', 'Gehend'], ['Krankentransporte', 'D6', 'Rollstuhl hoch'],
+  ['Krankentransporte', 'E1', 'KIT Einsätze'], ['Krankentransporte', 'E2', 'Blut-, Proben- und Organtransporte'], ['Krankentransporte', 'E3', 'Arztvisiten'], ['Krankentransporte', 'E4', 'Sonstige Einsätze'],
+  ['Krankentransporte', 'E5', 'Einsätze Gesundheitsberatung 1450'], ['Krankentransporte', 'E6', 'Aufgaben Leitstelle'],
+  ['Massenanfall an Verletzten', 'MANV1', 'MANV Stufe 1: 6 - 10 Personen'], ['Massenanfall an Verletzten', 'MANV2', 'MANV Stufe 2: 11 - 29 Personen'],
+  ['Massenanfall an Verletzten', 'MANV3', 'MANV Stufe 3: 30 - 49 Personen'], ['Massenanfall an Verletzten', 'MANV4', 'MANV Stufe 4: ab 50 Personen'],
+];
+/** „A1 · NA-Einsatz“ – leer ohne bekannten Code */
+export const dispatchCode = (code: string | undefined) => { const c = DISPATCH_CODES.find((x) => x[1] === code); return c ? `${c[1]} · ${c[2]}` : ''; };
 /** Einsatzmeldung als Alarmkarte (Meldebild steht in `Scenario.briefing`) */
 export interface Dispatch {
+  /** Einsatzcode der Leitstelle, z. B. „A1“ (siehe DISPATCH_CODES) */
+  code?: string;
   /** Einsatzstichwort, z. B. „Brustschmerz, kaltschweißig“ */
   keyword: string;
   /** Einsatzort (fiktiv), z. B. „Wohnung, Erdgeschoss – Lindenweg 4“ */
@@ -103,18 +163,20 @@ export interface Scenario {
   briefing: string;
   /** Alarmkarte: Stichwort, Ort, Patient, Kräfte (fehlt bei älteren eigenen Szenarien) */
   dispatch?: Dispatch;
-  /** Teilnehmer-Briefing für dieses Szenario: Rolle, Team, Ausrüstung, Besonderheiten (leer = Standardtext) */
-  team?: string;
+  /** Schwierigkeitsgrad */
+  difficulty?: Difficulty;
   /** Hintergrund für den Instruktor (Anamnese, Verlauf, Lösung) */
   info: string;
   /** medizinische Lernziele */
   goals: string[];
   /** Lernziele zu CRM und Human Factors */
   goalsCrm?: string[];
-  /** Szenarienskript: Plenum, Rollenspiel, Patientenantworten, Requisiten, Rettungsanker, Besetzung */
+  /** Szenarienskript: Plenum, Figurant, Patientenantworten, Requisiten, Rettungsanker, Besetzung */
   script?: Script;
   /** Sensoren zu Beginn nicht angelegt (das Team legt sie an, der Instruktor schaltet sie zu) */
   sensorsOff: boolean;
+  /** vorgesehene Besetzung über RS hinaus (Hinweis bei der Teamauswahl; erwartet wird, was tatsächlich mitspielt) */
+  crew?: Level[];
   phases: Phase[];
   builtin?: boolean;
 }
@@ -124,15 +186,58 @@ export interface Scenario {
 export interface Obs {
   now: number;
   patient: P;
-  sensors: { ecg4: boolean; ecg6: boolean; spo2: boolean; co2: boolean; padsContact: boolean };
+  sensors: { ecg4: boolean; ecg6: boolean; spo2: boolean; co2: boolean; padsContact: boolean; temp?: boolean };
   pacer: { on: boolean; ma: number };
+  /** Patientenkategorie Kind oder Neonat am Monitor eingestellt */
+  child?: boolean;
   /** Ereignisse (Verlauf), beliebige Reihenfolge */
   events: readonly FeedItem[];
 }
 /** Ereignisse nach Beginn der Phase (Gerätezeit; das auslösende Ereignis der Vorphase liegt davor) */
 const countEv = (o: Obs, since: number, f: (e: FeedItem) => boolean) => o.events.filter((e) => e.at > since && f(e)).length;
 const isShock = (e: FeedItem) => e.type === 'defi.shock';
-/** Ist die Maßnahme erfüllt? (seit Beginn der Phase) */
+/** Marker ↔ Maßnahme: Vorschlag (Marker-Text) → passende Maßnahmentexte. Eigener Marker-Text: kommt er in der Maßnahme vor, zählt er auch. */
+export const MARKER_LINKS: readonly (readonly [RegExp, RegExp])[] = [
+  [/^i\.[vo]\.-Zugang$/, /venenzugang|\bPVK\b|i\.o\.-Zugang/i],
+  [/^Sauerstoff$/, /sauerstoff|(^|, )O₂ (bis|10|titriert)/i],
+  [/^Beutel-Masken-Beatmung$/, /beutel-?mask|beatm/i],
+  [/^Supraglottischer Atemweg$/, /\bSGA\b|larynxtubus|supraglott/i],
+  [/^Intubation$/, /intubation/i],
+  [/^Adrenalin 1 mg$/, /^Adrenalin 1 mg/i],
+  [/^Adrenalin i\.m\./, /^Adrenalin[^,]*i\.m\.|autoinjektor/i],
+  [/^Amiodaron 300/, /^Amiodaron 300/i],
+  [/^Amiodaron 150/, /^Amiodaron 150|dann 150 mg/i],
+  [/^ASS /, /^ASS 250/],
+  [/^Berodualin/, /^Berodualin/i],
+  [/^Glucose/, /^Gluco?k?se 33/i],
+  [/^Urapidil/, /urapidil/i],
+  [/^Flumazenil/, /flumazenil/i],
+  [/^Midazolam i\.v\./, /midazolam 2 mg i\.v\./i],
+  [/^Midazolam bukkal/, /midazolam 10 mg bukkal/i],
+  [/^(Volumen|Elektrolytlösung)/, /elektrolytlösung|^volumen/i],
+  [/^Adrenalin inhalativ/, /^Adrenalin \d+ mg inhalativ/i],
+  [/^Diazepam/, /diazepam \d+ mg rektal/i],
+  [/^Paracetamol$/, /paracetamol/i],
+  [/^Methoxyfluran$/, /methoxyfluran/i],
+  [/^Diphenhydramin/, /diphenhydramin|prednisolon/i],
+  [/^Analgesie/, /analgesie|paracetamol 1 g|methoxyfluran/i],
+  [/^Kreislaufstillstand erkannt$/, /kreislaufstillstand erkannt/i],
+  [/^HLW-Beginn$/, /^HLW( sofort| übernommen|$)/i],
+  [/^Helferwechsel$/, /helferwechsel/i],
+  [/^Rhythmuskontrolle$/, /rhythmuskontrolle|rhythmusanalyse/i],
+  [/^Pulskontrolle$/, /puls (tastbar|kontrolliert)/i],
+  [/^ROSC erkannt$/, /ROSC|puls und rhythmus kontrolliert/i],
+  [/^Reversible Ursachen/, /reversible ursache/i],
+];
+/** Passt der Marker („Marker 3: i.v.-Zugang“ oder nur „i.v.-Zugang“) zur Maßnahme? */
+export function markerFits(checkText: string, marker: string): boolean {
+  const m = marker.replace(/^Marker \d+: /, '').trim();
+  if (!m || /^Marker \d+$/.test(m)) return false;
+  const link = MARKER_LINKS.find(([mk]) => mk.test(m));
+  if (link) return link[1].test(checkText);
+  return m.length >= 5 && checkText.toLowerCase().includes(m.toLowerCase());
+}
+/** Ist die Maßnahme erfüllt? (seit Beginn der Phase bzw. seit sie zuletzt zurückgenommen wurde) */
 export function autoDone(c: Check, o: Obs, since: number): boolean {
   switch (c.auto) {
     case 'cpr': return o.patient.cpr;
@@ -148,9 +253,28 @@ export function autoDone(c: Check, o: Obs, since: number): boolean {
     case 'sync': return countEv(o, since, (e) => isShock(e) && e.k === 'sync') > 0;
     case 'rekg': return countEv(o, since, (e) => e.type === 'rekg.start') > 0;
     case 'event': return countEv(o, since, (e) => e.type === 'device.event' && (!c.ev || e.k === c.ev)) > 0;
+    // einmal je Übung: auch eine Alarmierung in einer früheren Phase zählt
+    case 'na': return o.events.some(isDoctorCall);
+    case 'child': return !!o.child;
+    case 'temp': return !!o.sensors.temp;
     default: return false;
   }
 }
+/** Maßnahme ↔ Gerät: Sensorbefehl, wenn der Instruktor eine Maßnahme von Hand abhakt (on) oder zurücknimmt;
+ *  null = keine Kopplung oder schon so. Gegenrichtung (Sensor → Maßnahme) über autoDone. */
+export function checkSensors(a: Auto | undefined, on: boolean, s: Snapshot['sensors']): Partial<Snapshot['sensors']> | null {
+  switch (a) {
+    case 'ecg': { const has = s.ecg4 || s.ecg6; return on === has ? null : on ? { ecg4: true } : { ecg4: false, ecg6: false }; }
+    case 'spo2': return s.spo2 === on ? null : { spo2: on };
+    case 'co2': return s.co2 === on ? null : { co2: on };
+    case 'pads': return s.padsContact === on ? null : on ? { ...(s.pads === 'none' ? { pads: 'corpatch' as const } : {}), padsContact: true } : { padsContact: false };
+    // NIBD: abgehakt = Manschette angelegt; die Messung startet das Team am Gerät
+    case 'nibd': return on && !s.nibdCuff ? { nibdCuff: true } : null;
+    case 'temp': { const has = s.temp1 || s.temp2; return on === has ? null : on ? { temp1: true } : { temp1: false, temp2: false }; }
+    default: return null;
+  }
+}
+export const SENSOR_OF: Partial<Record<Auto, string>> = { ecg: 'EKG-Kabel', spo2: 'SpO₂-Sensor', co2: 'CO₂-Sensor', pads: 'Pads', nibd: 'NIBD-Manschette', temp: 'Temperatursonde' };
 /** Fortschritt eines Auslösers: [erreicht, Soll] – manual: nie automatisch */
 export function triggerProgress(t: Trigger, o: Obs, since: number): [number, number] {
   const n = Math.max(1, t.n ?? 1);
@@ -213,20 +337,27 @@ export interface RunState {
   path: { phase: string; at: number; via: string }[];
   /** erledigte Maßnahmen: `${phase}#${i}` → Zeitpunkt; auto = automatisch erkannt */
   checks: Record<string, { at: number; auto: boolean }>;
+  /** zuletzt von Hand zurückgenommen (Gerätezeit): danach zählen nur neue Ereignisse und Marker */
+  off?: Record<string, number>;
+  /** mitspielende Kompetenzen über RS hinaus (leer: reines RS-Team) */
+  team?: Level[];
 }
 /** Laufendes Szenario */
 export class ScenarioRun {
   st: RunState;
-  constructor(public sc: Scenario, at: number, st?: RunState) {
-    this.st = st ?? { scId: sc.id, phase: sc.phases[0].id, phaseAt: at, startedAt: at, endedAt: null, path: [{ phase: sc.phases[0].id, at, via: 'Start' }], checks: {} };
+  constructor(public sc: Scenario, at: number, st?: RunState, team: readonly Level[] = []) {
+    this.st = st ?? { scId: sc.id, phase: sc.phases[0].id, phaseAt: at, startedAt: at, endedAt: null, path: [{ phase: sc.phases[0].id, at, via: 'Start' }], checks: {}, team: normTeam(team) };
   }
+  get team(): Level[] { return normTeam(this.st.team); }
+  /** wird diese Maßnahme vom Team erwartet? */
+  expects = (c: Check) => expected(c, this.team);
   get phase(): Phase { return this.sc.phases.find((p) => p.id === this.st.phase) ?? this.sc.phases[0]; }
   get index() { return Math.max(0, this.sc.phases.findIndex((p) => p.id === this.st.phase)); }
   get ended() { return this.st.endedAt !== null; }
   checkKey = (i: number, phase = this.st.phase) => `${phase}#${i}`;
   toggle(i: number, at: number) {
     const k = this.checkKey(i);
-    if (this.st.checks[k]) delete this.st.checks[k];
+    if (this.st.checks[k]) { delete this.st.checks[k]; (this.st.off ??= {})[k] = at; }
     else this.st.checks[k] = { at, auto: false };
   }
   /** Beobachtung auswerten: automatische Maßnahmen abhaken; erfüllter Auslöser (erster in der Liste) oder null */
@@ -235,7 +366,14 @@ export class ScenarioRun {
     const ph = this.phase;
     ph.checks.forEach((c, i) => {
       const k = this.checkKey(i);
-      if (c.auto && !this.st.checks[k] && autoDone(c, o, this.st.phaseAt)) this.st.checks[k] = { at: o.now, auto: true };
+      if (!this.expects(c) || this.st.checks[k]) return;
+      const off = this.st.off?.[k];
+      const since = off === undefined ? this.st.phaseAt : Math.max(this.st.phaseAt, off);
+      // Gerät (Sensor, Taste, Ereignis) – die Notarzt-Alarmierung zählt einmal je Übung
+      const dev = c.auto === 'na' ? o.events.some((e) => isDoctorCall(e) && (off === undefined || e.at > off)) : !!c.auto && autoDone(c, o, since);
+      // Marker des Instruktors (z. B. „i.v.-Zugang“ → „Venenzugang (PVK)“)
+      const mark = !dev && o.events.some((e) => e.type === 'marker' && e.at > since && markerFits(c.text, e.text));
+      if (dev || mark) this.st.checks[k] = { at: o.now, auto: true };
     });
     return ph.next.find((t) => triggerDone(t, o, this.st.phaseAt)) ?? null;
   }
@@ -255,7 +393,7 @@ export class ScenarioRun {
   target(cur: P, ph = this.phase): P { return presetTarget(cur, ph.p, ph.reset); }
   /** Auswertung für Nachbesprechung und Protokoll */
   summary(): string[] {
-    const out: string[] = [];
+    const out: string[] = [`Team: ${teamText(this.team)}`];
     const t0 = this.st.startedAt;
     const rel = (at: number) => mmss(Math.max(0, at - t0));
     const visits = this.st.path.filter((p) => p.phase !== 'end');
@@ -267,6 +405,7 @@ export class ScenarioRun {
       // Maßnahmen nur beim ersten Besuch der Phase auflisten
       if (visits.findIndex((x) => x.phase === v.phase) !== n) return;
       ph.checks.forEach((c, i) => {
+        if (!this.expects(c)) return;
         const done = this.st.checks[`${ph.id}#${i}`];
         out.push(`   ${done ? '[x]' : '[ ]'} ${done ? rel(done.at) : '    '}  ${c.text}${done?.auto ? ' (Gerät)' : ''}`);
       });
@@ -280,7 +419,7 @@ export class ScenarioRun {
     const seen = new Set(this.st.path.map((p) => p.phase));
     for (const ph of this.sc.phases) {
       if (!seen.has(ph.id)) continue;
-      ph.checks.forEach((_, i) => { all++; if (this.st.checks[`${ph.id}#${i}`]) done++; });
+      ph.checks.forEach((c, i) => { if (!this.expects(c)) return; all++; if (this.st.checks[`${ph.id}#${i}`]) done++; });
     }
     return [done, all];
   }
@@ -309,6 +448,7 @@ export function checkScenario(sc: Scenario): Issue[] {
       if (t.kind === 'time' && !(Number(t.s) > 0)) out.push({ level: 'error', phase: ph.id, text: `${where}: Zeitauslöser ohne Zeit` });
       if (t.to === ph.id) out.push({ level: 'error', phase: ph.id, text: `${where}: Auslöser führt in dieselbe Phase` });
     }
+    if (ph.next.length && !ph.next.some(regular)) out.push({ level: 'warn', phase: ph.id, text: `${where}: nur Rettungsanker – kein regulärer Weg zur nächsten Phase` });
     // medizinische Plausibilität des Zustands, so wie das Gerät ihn übernimmt
     const raw = full(ph.p);
     const st = normalizePatient(raw);
@@ -375,6 +515,7 @@ export function sanitizeScenario(x: unknown): Scenario | null {
         text: str(c?.text, 200),
         ...(AUTOS.includes(c?.auto as Auto) ? { auto: c.auto } : {}),
         ...(typeof c?.ev === 'string' ? { ev: str(c.ev, 40) } : {}),
+        ...(LEVELS.includes(c?.lv as Level) ? { lv: c.lv } : {}),
       })).filter((c) => c.text),
       next: (Array.isArray(ph.next) ? ph.next : []).slice(0, 10).filter((t) => KINDS.includes(t?.kind as TriggerKind) && typeof t.to === 'string').map((t) => ({
         kind: t.kind, to: str(t.to, 40),
@@ -382,6 +523,7 @@ export function sanitizeScenario(x: unknown): Scenario | null {
         ...(Number(t.s) > 0 ? { s: Math.min(3600, Math.round(Number(t.s))) } : {}),
         ...(Number(t.n) > 1 ? { n: Math.min(20, Math.round(Number(t.n))) } : {}),
         ...(typeof t.ev === 'string' ? { ev: str(t.ev, 40) } : {}),
+        ...(t.kind === 'manual' && (t.saver === 'life' || t.saver === 'scenario') ? { saver: t.saver } : {}),
       })),
     });
   }
@@ -390,15 +532,16 @@ export function sanitizeScenario(x: unknown): Scenario | null {
     v: 1,
     id: str(o.id, 40) || newId(),
     name: str(o.name, 80) || 'Ohne Namen',
-    category: str(o.category, 40) || 'Eigene Szenarien',
+    category: str(o.category, 60) || 'Eigene Szenarien',
     briefing: str(o.briefing),
     ...sanitizeDispatch(o.dispatch),
-    ...(str(o.team) ? { team: str(o.team) } : {}),
+    ...(DIFFICULTIES.includes(o.difficulty as Difficulty) ? { difficulty: o.difficulty as Difficulty } : {}),
     info: str(o.info),
     goals: (Array.isArray(o.goals) ? o.goals : []).map((g) => str(g, 200)).filter(Boolean).slice(0, 20),
     ...(Array.isArray(o.goalsCrm) && o.goalsCrm.some((g) => str(g, 200)) ? { goalsCrm: o.goalsCrm.map((g) => str(g, 200)).filter(Boolean).slice(0, 20) } : {}),
     ...sanitizeScript(o.script),
     sensorsOff: o.sensorsOff !== false,
+    ...(Array.isArray(o.crew) && normTeam(o.crew).length ? { crew: normTeam(o.crew) } : {}),
     phases,
   };
 }
@@ -411,7 +554,8 @@ function sanitizeScript(x: unknown): { script?: Script } {
 function sanitizeDispatch(x: unknown): { dispatch?: Dispatch } {
   const d = x as Partial<Dispatch> | null;
   if (!d || typeof d !== 'object') return {};
-  const out: Dispatch = { keyword: str(d.keyword, 120), location: str(d.location, 160), patient: str(d.patient, 120), units: str(d.units, 120) };
+  const code = DISPATCH_CODES.some((c) => c[1] === d.code) ? { code: d.code as string } : {};
+  const out: Dispatch = { ...code, keyword: str(d.keyword, 120), location: str(d.location, 160), patient: str(d.patient, 120), units: str(d.units, 120) };
   return Object.values(out).some(Boolean) ? { dispatch: out } : {};
 }
 export function loadScenarios(raw: string | null): Scenario[] {
@@ -440,28 +584,6 @@ export function copyScenario(sc: Scenario, name = `${sc.name} (Kopie)`): Scenari
 }
 export const EVENT_KINDS = EVENTS_PRESET;
 
-// ───────── Briefing für Teilnehmer ─────────
-/** Rolle und Ausrüstung, wenn das Szenario nichts Eigenes festlegt */
-export const DEFAULT_TEAM = 'Sie sind ein RTW-Team mit corpuls3, Notfallrucksack, Sauerstoff, Absaugung und Beatmungsbeutel. Legen Sie die Rollen vor dem Eintreffen beim Patienten fest.';
-/** Spielregeln der Simulation – für alle Szenarien gleich, vor Beginn mit den Teilnehmern besprechen */
-export const BRIEFING_RULES: { title: string; items: string[] }[] = [
-  { title: 'So läuft die Simulation', items: [
-    'Der Monitor verhält sich wie ein echter corpuls3: Kabel, Elektroden, Pads und Sensoren legen Sie an und bedienen Sie wie im Einsatz.',
-    'Was der Monitor nicht zeigt – Hautbild, Atmung, Auskultation, Pupillen, Schmerzen –, fragen Sie beim Instruktor nach. Er antwortet für Patient und Umgebung.',
-    'Maßnahmen ohne Gerät (Zugang, Medikamente, Atemweg, Lagerung) sagen Sie laut an und führen sie so weit wie möglich am Phantom durch.',
-    'Medikamente und wichtige Maßnahmen dokumentieren Sie mit der Ereignis-Taste am Gerät.',
-    'Defibrillation und Schrittmacher werden nur simuliert, es fließt kein Strom. Die Sicherheitsregeln („Weg vom Patienten“) gelten trotzdem.',
-  ] },
-  { title: 'Im Team', items: [
-    'Rollen festlegen: Teamleitung, Atemweg, Kreislauf und Defibrillator, Dokumentation.',
-    'Anweisungen klar adressieren und bestätigen (Closed Loop), regelmäßig Zwischenbilanz ziehen.',
-    'Hilfe und Material fordern Sie wie im echten Einsatz nach – sagen Sie es dem Instruktor.',
-  ] },
-  { title: 'Rahmen', items: [
-    'Fehler sind erlaubt und gehören zum Lernen. Was hier passiert, bleibt im Raum.',
-    'Der Instruktor kann das Szenario anhalten oder beenden. Danach folgt eine gemeinsame Nachbesprechung.',
-  ] },
-];
 export const emptyPhase = (n: number): Phase => ({ id: newId('p'), name: `Phase ${n}`, p: {}, durS: 0, note: '', checks: [], next: [] });
 export const emptyScenario = (): Scenario => ({ v: 1, id: newId(), name: '', category: 'Eigene Szenarien', briefing: '', info: '', goals: [], sensorsOff: true, phases: [emptyPhase(1)] });
 
@@ -469,46 +591,62 @@ export const emptyScenario = (): Scenario => ({ v: 1, id: newId(), name: '', cat
 const arrest: Partial<P> = { pulse: false, rr: 0, cpr: false };
 const VF: Partial<P> = { rhythm: 'VF', vfAmplitudeMv: 0.5, ...arrest, etco2: 14 };
 const ROSC: Partial<P> = { rhythm: 'ST', hr: 108, pulse: true, sys: 96, dia: 58, spo2: 93, rr: 12, etco2: 42, perfusionIndex: 1.4, cpr: false };
-const c = (text: string, auto?: Auto, ev?: string): Check => ({ text, ...(auto ? { auto } : {}), ...(ev ? { ev } : {}) });
-export const BUILTIN: Scenario[] = [
+const c = (text: string, auto?: Auto, ev?: string, lv?: Level): Check => ({ text, ...(auto ? { auto } : {}), ...(ev ? { ev } : {}), ...(lv ? { lv } : {}) });
+/** Maßnahme, die eine Kompetenz über RS hinaus voraussetzt */
+const k = (lv: Level, text: string, auto?: Auto, ev?: string): Check => c(text, auto, ev, lv);
+/** Kammerflimmern (b-vf, Phasen 2–5): Rettungsanker nach Leistung des Teams */
+const vfSavers: Trigger[] = [
+  { kind: 'manual', to: 'p6', label: 'ROSC bei der nächsten Rhythmuskontrolle', saver: 'life' },
+  { kind: 'manual', to: 'p7', label: 'Übergang in Asystolie', saver: 'scenario' },
+];
+const scriptOf = (saverLife: string, saverScenario: string, extra: Partial<Script> = {}): Script => ({ plenum: '', roleplay: '', codeword: '', patient: '', props: '', crew: '', saverLife, saverScenario, ...extra });
+/** Szenarien mit eigenem Verlauf (Reanimation, Rhythmusstörungen, Schrittmacher, Intoxikation, Schock, Asthma) */
+const CORE: Scenario[] = [
   {
-    v: 1, id: 'b-vf', builtin: true,
-    dispatch: { keyword: 'Brustschmerz, kaltschweißig', location: 'Wohnung, Erdgeschoss – Lindenweg 4', patient: 'männlich, 58 Jahre', units: 'RTW, NEF' }, category: 'Reanimation', sensorsOff: true,
+    v: 1, id: 'b-vf', difficulty: 'mittel', builtin: true,
+    dispatch: { code: 'A1', keyword: 'Brustschmerz, kaltschweißig', location: 'Wohnung, Erdgeschoss – Lindenweg 4', patient: 'männlich, 58 Jahre', units: 'RTW, NEF' }, category: 'Internistisch', sensorsOff: true,
     name: 'Kammerflimmern nach Brustschmerz (ALS)',
-    briefing: 'Notruf: Mann, 58 Jahre, seit 30 Minuten Druck auf der Brust, kaltschweißig. Er sitzt im Wohnzimmer, die Ehefrau öffnet.',
-    info: 'Inferiorer STEMI, im Verlauf beobachteter Kollaps mit Kammerflimmern. Nach dem 3. Schock Adrenalin 1 mg und Amiodaron 300 mg (ERC 2021). ROSC nach dem 4. Schock; danach Post-ROSC-Versorgung und Transport zur PCI.',
-    goals: ['12-Kanal-EKG früh: STEMI erkennen und übermitteln', 'Kollaps erkennen, HLW ohne Verzögerung', 'Schock ohne Verzögerung, Pausen < 5 s', 'Medikamente nach dem 3. Schock', 'Post-ROSC: SpO₂ 94–98 %, etCO₂ 35–45 mmHg, sys > 100 mmHg'],
+    briefing: 'Seit 30 Minuten Druck auf der Brust, kaltschweißig. Sitzt im Wohnzimmer, die Ehefrau öffnet.',
+    info: 'Inferiorer STEMI. Während der Versorgung Kollaps mit Kammerflimmern; ROSC nach dem 4. Schock.',
+    script: {
+      plenum: '', roleplay: 'Sitzt kaltschweißig im Sessel: „Es drückt wie ein Stein auf der Brust.“ Die Ehefrau öffnet, besorgt.', codeword: '', patient: 'Druck seit 30 min, in den linken Arm ausstrahlend, Übelkeit. Vorerkrankungen: Hypertonie, Raucher. Medikation: Ramipril 5 mg. Allergien: keine.', props: 'Sessel, Decke; Ehefrau als Figurantin.', crew: '',
+      saverLife: 'Team kommt nicht voran (lange Pausen, Schock verzögert): Bei der nächsten Rhythmuskontrolle ROSC – das Team übt die Postreanimationsphase.',
+      saverScenario: 'Team arbeitet souverän: Das Kammerflimmern geht in eine Asystolie über. Jetzt nicht schockbar – kein Schock, Adrenalin sofort, reversible Ursachen (4 H, HITS).',
+    },
+    goals: ['STEMI im 12-Kanal-EKG innerhalb von 10 min erkennen', 'Kollaps erkennen, HLW und Schock ohne Verzögerung', 'Post-ROSC: SpO₂ 94–98 %, etCO₂ 35–45 mmHg, sys > 100 mmHg'],
+    goalsCrm: ['Antizipiere und plane voraus (Pads bei STEMI)', 'Arbeitsbelastung verteilen', 'Re-Evaluation / 10-für-10'],
+    crew: ['NFS', 'NKA', 'NKV'],
     phases: [
       {
         id: 'p1', name: 'Brustschmerz', durS: 0, reset: true,
         p: { rhythm: 'SR', hr: 94, sys: 152, dia: 94, spo2: 95, rr: 20, etco2: 36, stElevationMv: 0.25, pvcPerMin: 6, perfusionIndex: 1.8 },
         note: 'Ansprechbar, blass, kaltschweißig. Schmerz 8/10, Ausstrahlung linker Arm. Vorerkrankung Hypertonie, Raucher.',
-        checks: [c('EKG-Kabel anlegen', 'ecg'), c('SpO₂ messen', 'spo2'), c('NIBD messen', 'nibd'), c('12-Kanal-EKG: inferiorer STEMI erkannt', 'rekg'), c('Pads vorsorglich kleben', 'pads')],
+        checks: [c('Lagerung mit erhöhtem Oberkörper, keine körperliche Anstrengung'), c('EKG-Kabel anlegen', 'ecg'), c('SpO₂ messen', 'spo2'), c('NIBD messen', 'nibd'), c('12-Kanal-EKG innerhalb von 10 min: inferiorer STEMI erkannt', 'rekg'), c('Defi-Pads bei STEMI aufgeklebt', 'pads'), c('OPQRST/SAMPLER: Schmerzbeginn dokumentiert'), k('NFS', 'ASS 250 mg p.o. (AML I) – Kontraindikationen geprüft')],
         next: [{ kind: 'manual', to: 'p2', label: 'Kollaps auslösen' }, { kind: 'time', s: 300, to: 'p2' }],
       },
       {
         id: 'p2', name: 'Kollaps: Kammerflimmern', durS: 0, p: { ...VF, stElevationMv: 0.25 },
         note: 'Patient sackt zusammen, keine Reaktion, keine normale Atmung. Kein Puls.',
-        checks: [c('Kreislaufstillstand erkannt'), c('HLW sofort begonnen', 'cpr'), c('Pads geklebt', 'pads'), c('1. Schock (150–200 J biphasisch)', 'shock'), c('HLW sofort nach dem Schock fortgesetzt')],
-        next: [{ kind: 'shock', to: 'p3' }, { kind: 'manual', to: 'p6', label: 'ROSC jetzt' }],
+        checks: [c('Kreislaufstillstand erkannt'), c('HLW sofort begonnen', 'cpr'), c('Pads geklebt', 'pads'), c('1. Schock ohne Verzögerung', 'shock'), c('HLW sofort nach dem Schock fortgesetzt')],
+        next: [{ kind: 'shock', to: 'p3' }, ...vfSavers],
       },
       {
         id: 'p3', name: 'Nach 1. Schock: VF persistiert', durS: 0, p: { ...VF },
         note: 'Rhythmuskontrolle nach 2 min: weiterhin Kammerflimmern.',
-        checks: [c('2 min HLW, Rhythmuskontrolle'), c('Atemweg, Kapnografie', 'co2'), c('i.v./i.o.-Zugang'), c('2. Schock', 'shock')],
-        next: [{ kind: 'shock', to: 'p4' }, { kind: 'manual', to: 'p6', label: 'ROSC jetzt' }],
+        checks: [c('2 min HLW, Helferwechsel, Rhythmuskontrolle'), c('Atemweg mit SGA (Larynxtubus), Beatmung mit O₂'), c('Kapnografie angeschlossen', 'co2'), k('NKV', 'Venenzugang (PVK)'), c('2. Schock', 'shock')],
+        next: [{ kind: 'shock', to: 'p4' }, ...vfSavers],
       },
       {
         id: 'p4', name: 'Nach 2. Schock: VF persistiert', durS: 0, p: { ...VF, vfAmplitudeMv: 0.4 },
         note: 'Weiterhin Kammerflimmern.',
-        checks: [c('2 min HLW, Rhythmuskontrolle'), c('3. Schock', 'shock')],
-        next: [{ kind: 'shock', to: 'p5' }, { kind: 'manual', to: 'p6', label: 'ROSC jetzt' }],
+        checks: [c('2 min HLW, Helferwechsel, Rhythmuskontrolle'), c('3. Schock', 'shock')],
+        next: [{ kind: 'shock', to: 'p5' }, ...vfSavers],
       },
       {
         id: 'p5', name: 'Nach 3. Schock: VF persistiert', durS: 0, p: { ...VF, vfAmplitudeMv: 0.35 },
         note: 'Weiterhin Kammerflimmern. Jetzt Medikamente.',
-        checks: [c('Adrenalin 1 mg i.v./i.o.', 'event', 'Adrenalin'), c('Amiodaron 300 mg i.v./i.o.'), c('Reversible Ursachen (4 H, HITS) besprochen'), c('4. Schock', 'shock')],
-        next: [{ kind: 'shock', to: 'p6' }, { kind: 'manual', to: 'p6', label: 'ROSC jetzt' }],
+        checks: [k('NKV', 'Adrenalin 1 mg i.v. nach dem 3. Schock (AML II)', 'event', 'Adrenalin'), k('NKV', 'Amiodaron 300 mg i.v., nachspülen (AML II)'), c('Reversible Ursachen (4 H, HITS) besprochen'), c('4. Schock', 'shock')],
+        next: [{ kind: 'shock', to: 'p6' }, ...vfSavers],
       },
       {
         id: 'p6', name: 'ROSC', durS: 0, p: { ...ROSC, stElevationMv: 0.25 },
@@ -516,27 +654,38 @@ export const BUILTIN: Scenario[] = [
         checks: [c('Puls und Rhythmus kontrolliert'), c('ABCDE-Untersuchung'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2'), c('etCO₂ 35–45 mmHg (Beatmung anpassen)', 'co2'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('Transport zur PCI angemeldet')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
       },
+      {
+        id: 'p7', name: 'Asystolie', durS: 0, p: { rhythm: 'ASY', ...arrest, etco2: 12 },
+        note: 'Szenario-Saver: Rhythmuskontrolle zeigt Asystolie. Nicht schockbar.',
+        checks: [c('Asystolie erkannt: kein Schock'), c('HLW sofort fortgesetzt, Pausen minimal', 'cpr'), k('NKV', 'Adrenalin 1 mg i.v. sofort, dann alle 3–5 min (AML II)', 'event', 'Adrenalin'), c('Reversible Ursachen (4 H, HITS) besprochen')],
+        next: [{ kind: 'manual', to: 'p6', label: 'ROSC' }],
+      },
     ],
   },
   {
-    v: 1, id: 'b-asy', builtin: true,
-    dispatch: { keyword: 'Bewusstlose Person, Telefonreanimation läuft', location: 'Wohnung, 1. Stock – Kirchgasse 9', patient: 'weiblich, 71 Jahre', units: 'RTW, NEF, First Responder' }, category: 'Reanimation', sensorsOff: true,
+    v: 1, id: 'b-asy', difficulty: 'schwer', builtin: true,
+    dispatch: { code: 'A1', keyword: 'Bewusstlose Person, Telefonreanimation läuft', location: 'Wohnung, 1. Stock – Kirchgasse 9', patient: 'weiblich, 71 Jahre', units: 'RTW, NEF, First Responder' }, category: 'Internistisch', sensorsOff: true,
     name: 'Asystolie und PEA bei Hypoxie',
-    briefing: 'Notruf: Frau, 71 Jahre, beim Essen plötzlich nicht mehr ansprechbar. Angehörige beginnen auf Anleitung mit der Herzdruckmassage.',
-    info: 'Bolusgeschehen mit hypoxischem Kreislaufstillstand. Nicht schockbar: Adrenalin so früh wie möglich, dann alle 3–5 min. Nach Atemwegssicherung (Intubation) Übergang in PEA, dann ROSC.',
-    goals: ['Nicht schockbaren Rhythmus erkennen: kein Schock', 'Adrenalin so früh wie möglich', 'Reversible Ursache Hypoxie erkennen und behandeln'],
+    briefing: 'Beim Essen plötzlich nicht mehr ansprechbar. Angehörige beginnen auf Anleitung mit der Herzdruckmassage.',
+    info: 'Bolusgeschehen beim Essen mit hypoxischem Kreislaufstillstand (Asystolie). Nach Atemwegssicherung PEA, dann ROSC.',
+    crew: ['NFS', 'NKA', 'NKV'],
+    script: scriptOf(
+      'Die Tochter sagt: „Sie hat sich beim Essen verschluckt, dann ist sie umgekippt.“ – lenkt auf den Atemweg (Hypoxie als reversible Ursache).',
+      'Bei der nächsten Rhythmuskontrolle Kammerflimmern: Das Team muss den Rhythmuswechsel erkennen und jetzt ohne Verzögerung schocken.', { patient: 'Tochter auf Nachfrage: Sie hat gerade gegessen. Vorerkrankungen: Hypertonie, beginnende Demenz. Medikation: Amlodipin 5 mg. Allergien: keine.', roleplay: 'Tochter drückt nach Anleitung der Leitstelle, aufgeregt; übergibt beim Eintreffen.', props: 'Esstisch, Teller mit Essensresten; Absaugpumpe bereit.' }),
+    goals: ['Nicht schockbaren Rhythmus erkennen: kein Schock', 'Reversible Ursache Hypoxie: Atemweg freimachen, beatmen', 'HLW mit minimalen Pausen'],
+    goalsCrm: ['Fixierungsfehler verhindern (4 H, HITS)', 'Aufgabenverteilung', 'Re-Evaluation / 10-für-10'],
     phases: [
       {
         id: 'p1', name: 'Asystolie', durS: 0, reset: true, p: { rhythm: 'ASY', ...arrest, cpr: true, rr: 10, etco2: 12 },
         note: 'Laien-HLW läuft. Keine Atmung, kein Puls. Im Rachen Speisereste (auf Nachfrage).',
-        checks: [c('HLW übernommen, Pausen minimal'), c('Pads geklebt, Rhythmusanalyse', 'analysis'), c('Asystolie: kein Schock'), c('Adrenalin 1 mg so früh wie möglich', 'event', 'Adrenalin'), c('Atemweg: Absaugen, Fremdkörper entfernt')],
-        next: [{ kind: 'event', ev: 'Intubation', to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Atemweg frei' }],
+        checks: [c('HLW übernommen, Pausen minimal', 'cpr'), c('Pads geklebt, Rhythmusanalyse', 'analysis'), c('Asystolie: kein Schock'), c('Atemweg: Absaugen, Fremdkörper entfernt'), c('SGA bzw. Beutel-Maske, Beatmung mit O₂'), k('NKV', 'Venenzugang (PVK)'), k('NKV', 'Adrenalin 1 mg i.v. so früh wie möglich (AML II)', 'event', 'Adrenalin')],
+        next: [{ kind: 'event', ev: 'Intubation', to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Atemweg frei' }, { kind: 'manual', to: 'p4', label: 'Rhythmuswechsel: Kammerflimmern', saver: 'scenario' }],
       },
       {
-        id: 'p2', name: 'PEA nach Atemwegssicherung', durS: 0, p: { rhythm: 'SB', hr: 46, ...arrest, etco2: 16 },
-        note: 'Am Monitor organisierter Rhythmus – kein Puls tastbar.',
-        checks: [c('Pulskontrolle: PEA erkannt'), c('HLW sofort fortgesetzt'), c('Kapnografie: etCO₂ steigt', 'co2'), c('Adrenalin alle 3–5 min (2. Gabe)', 'event', 'Adrenalin')],
-        next: [{ kind: 'manual', to: 'p3', label: 'ROSC' }, { kind: 'time', s: 240, to: 'p3' }],
+        id: 'p2', name: 'PEA', durS: 0, p: { rhythm: 'SB', hr: 46, ...arrest, etco2: 16 },
+        note: 'Am Monitor organisierter Rhythmus – kein Puls tastbar (nach Atemwegssicherung bzw. nach dem Schock).',
+        checks: [c('Pulskontrolle: PEA erkannt'), c('HLW sofort fortgesetzt', 'cpr'), c('Kapnografie: etCO₂ steigt', 'co2'), k('NKV', 'Adrenalin 1 mg i.v. alle 3–5 min (2. Gabe, AML II)', 'event', 'Adrenalin')],
+        next: [{ kind: 'manual', to: 'p3', label: 'ROSC' }, { kind: 'time', s: 240, to: 'p3' }, { kind: 'manual', to: 'p4', label: 'Rhythmuswechsel: Kammerflimmern', saver: 'scenario' }],
       },
       {
         id: 'p3', name: 'ROSC', durS: 0, p: { rhythm: 'ST', hr: 112, pulse: true, sys: 98, dia: 60, spo2: 90, rr: 12, etco2: 48, perfusionIndex: 1.2, cpr: false },
@@ -544,96 +693,123 @@ export const BUILTIN: Scenario[] = [
         checks: [c('Puls und Rhythmus kontrolliert'), c('SpO₂ 94–98 %', 'spo2'), c('Beatmung nach etCO₂ (35–45 mmHg)', 'co2'), c('NIBD', 'nibd'), c('12-Kanal-EKG', 'rekg')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
       },
-    ],
-  },
-  {
-    v: 1, id: 'b-avb3', builtin: true,
-    dispatch: { keyword: 'Synkope', location: 'Parkanlage am Seeufer, Parkbank beim Spielplatz', patient: 'männlich, 78 Jahre', units: 'RTW' }, category: 'Rhythmusstörungen', sensorsOff: true,
-    name: 'Bradykardie: AV-Block III° mit Schrittmacher',
-    briefing: 'Notruf: Mann, 78 Jahre, beim Spaziergang zweimal kurz bewusstlos geworden. Jetzt sitzt er auf einer Parkbank, ist blass und schwindelig.',
-    info: 'Kompletter AV-Block mit Ersatzrhythmus 32/min und Schockzeichen (ERC 2021: lebensbedrohliche Zeichen). Atropin 500 µg ohne Wirkung → transkutane Stimulation mit Analgosedierung. Schwelle 70 mA.',
-    goals: ['Instabile Bradykardie erkennen (Synkope, Schock)', 'Atropin, bei fehlender Wirkung Schrittmacher', 'Elektrische und mechanische Capture prüfen'],
-    phases: [
       {
-        id: 'p1', name: 'AV-Block III°', durS: 0, reset: true,
-        p: { rhythm: 'AVB3', hr: 32, sys: 76, dia: 44, spo2: 92, rr: 20, etco2: 33, perfusionIndex: 0.8, pacingThresholdMa: 70, pacingMechanicalCapture: true },
-        note: 'Blass, kaltschweißig, verlangsamt. Keine Brustschmerzen. Medikamente: Betablocker.',
-        checks: [c('EKG-Kabel', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('12-Kanal-EKG: AV-Block III° erkannt', 'rekg'), c('i.v.-Zugang, Atropin 500 µg')],
-        next: [{ kind: 'manual', to: 'p2', label: 'Atropin ohne Wirkung' }, { kind: 'time', s: 240, to: 'p2' }, { kind: 'pacer', to: 'p2' }],
-      },
-      {
-        id: 'p2', name: 'Atropin ohne Wirkung', durS: 30, p: { rhythm: 'AVB3', hr: 30, sys: 70, dia: 40, spo2: 91, rr: 22, etco2: 32, perfusionIndex: 0.6, pacingThresholdMa: 70 },
-        note: 'Keine Besserung, Patient wird somnolent.',
-        checks: [c('Pads (anterior-posterior)', 'pads'), c('Analgosedierung', 'event', 'Sedierung'), c('Schrittmacher gestartet, Frequenz 60–70/min', 'pacer'), c('Stromstärke bis zur elektrischen Capture', 'capture'), c('Mechanische Capture: Puls femoral tastbar')],
-        next: [{ kind: 'capture', to: 'p3' }],
-      },
-      {
-        id: 'p3', name: 'Stimulation mit Capture', durS: 30, p: { rhythm: 'AVB3', hr: 30, sys: 108, dia: 64, spo2: 95, rr: 18, etco2: 36, perfusionIndex: 1.8, pacingThresholdMa: 70 },
-        note: 'Patient wird wacher, Haut rosiger. Klagt über Schmerzen durch die Stimulation (Analgesie!). Wird die Stimulation unterbrochen: zurück zu Phase 2 springen.',
-        checks: [c('NIBD-Kontrolle', 'nibd'), c('Capture regelmäßig kontrolliert'), c('Transport in Klinik mit Kardiologie')],
-        next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
-      },
-    ],
-  },
-  {
-    v: 1, id: 'b-vt', builtin: true,
-    dispatch: { keyword: 'Herzrasen, Brustschmerz, Atemnot', location: 'Wohnung, 3. Stock mit Lift – Bahnhofstraße 21', patient: 'weiblich, 64 Jahre', units: 'RTW, NEF' }, category: 'Rhythmusstörungen', sensorsOff: true,
-    name: 'Instabile Tachykardie: VT mit Puls',
-    briefing: 'Notruf: Frau, 64 Jahre, Herzrasen seit einer Stunde, jetzt Brustschmerz und Atemnot.',
-    info: 'Monomorphe VT 180/min mit Schockzeichen (RR 84/50) → synchronisierte Kardioversion unter Analgosedierung (ERC 2021: bis zu 3 Versuche). Ein unsynchronisierter Schock löst Kammerflimmern aus.',
-    goals: ['Breitkomplextachykardie mit Puls und Instabilität erkennen', 'Synchronisation einschalten vor dem Schock', 'Analgosedierung vor Kardioversion'],
-    phases: [
-      {
-        id: 'p1', name: 'VT mit Puls, instabil', durS: 0, reset: true,
-        p: { rhythm: 'VT', hr: 180, pulse: true, sys: 84, dia: 52, spo2: 92, rr: 26, etco2: 30, perfusionIndex: 0.7 },
-        note: 'Wach, ängstlich, blass, kaltschweißig. Brustschmerz 6/10.',
-        checks: [c('EKG-Kabel', 'ecg'), c('NIBD: Schockzeichen', 'nibd'), c('12-Kanal-EKG', 'rekg'), c('Pads geklebt', 'pads'), c('Analgosedierung', 'event', 'Sedierung'), c('Synchronisierter Schock', 'sync')],
-        next: [{ kind: 'syncShock', to: 'p2' }, { kind: 'asyncShock', to: 'p3' }],
-      },
-      {
-        id: 'p2', name: 'Sinusrhythmus nach Kardioversion', durS: 20, p: { rhythm: 'SR', hr: 92, sys: 118, dia: 74, spo2: 96, rr: 18, etco2: 36, perfusionIndex: 2.2, pvcPerMin: 3 },
-        note: 'Patientin erwacht aus der Sedierung, Beschwerden deutlich besser.',
-        checks: [c('Rhythmus- und Pulskontrolle'), c('12-Kanal-EKG nach Kardioversion', 'rekg'), c('NIBD', 'nibd')],
-        next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
-      },
-      {
-        id: 'p3', name: 'Kammerflimmern nach unsynchronisiertem Schock', durS: 0, p: { ...VF },
-        note: 'Der Schock fiel in die vulnerable Phase (R-auf-T): Kammerflimmern, Kreislaufstillstand.',
-        checks: [c('Kreislaufstillstand erkannt'), c('HLW', 'cpr'), c('Defibrillation (unsynchronisiert)', 'shock')],
+        id: 'p4', name: 'Kammerflimmern unter Reanimation', durS: 0, p: { ...VF },
+        note: 'Szenario-Saver: Bei der Rhythmuskontrolle Kammerflimmern – jetzt schockbar.',
+        checks: [c('Rhythmuswechsel erkannt: schockbar'), c('Schock ohne Verzögerung', 'shock'), c('HLW sofort nach dem Schock fortgesetzt'), c('Hypoxie weiter behandeln (Atemweg, Beatmung)')],
         next: [{ kind: 'shock', to: 'p2' }],
       },
     ],
   },
   {
-    v: 1, id: 'b-opioid', builtin: true,
-    dispatch: { keyword: 'Bewusstlose Person', location: 'Wohnung, 2. Stock – Am Mühlbach 7', patient: 'männlich, etwa 30 Jahre', units: 'RTW, NEF' }, category: 'Atmung & Kreislauf', sensorsOff: true,
+    v: 1, id: 'b-avb3', difficulty: 'schwer', builtin: true,
+    dispatch: { code: 'B1', keyword: 'Synkope', location: 'Parkanlage am Seeufer, Parkbank beim Spielplatz', patient: 'männlich, 78 Jahre', units: 'RTW' }, category: 'Internistisch', sensorsOff: true,
+    name: 'Bradykardie: AV-Block III° mit Adams-Stokes-Anfall',
+    briefing: 'Beim Spaziergang zweimal kurz bewusstlos geworden. Jetzt sitzt er auf einer Parkbank, ist blass und schwindelig.',
+    info: 'AV-Block III° mit Ersatzrhythmus 32/min und Schockzeichen. Nach etwa 4 min Adams-Stokes-Anfall (Kammerasystolie); unter Reanimation kehrt der Ersatzrhythmus zurück.',
+    crew: ['NFS', 'NKA', 'NKV'],
+    script: scriptOf(
+      'Team kommt nicht voran: Unter HLW kehrt der Ersatzrhythmus zurück (ROSC) – das Team übt die Versorgung danach.',
+      'Team arbeitet souverän: Der Adams-Stokes-Anfall kommt sofort – Kammerasystolie während der Erstuntersuchung.', { patient: 'Heute zweimal kurz weg gewesen, schwindelig. Vorerkrankungen: KHK, Hypertonie. Medikation: Bisoprolol 5 mg, ASS 100 mg. Allergien: keine.', roleplay: 'Sitzt blass auf der Parkbank: „Mir wird immer wieder schwarz vor Augen.“', props: 'Parkbank oder Stuhl, Gehstock.' }),
+    goals: ['Instabile Bradykardie erkennen (Synkope, Schock)', 'Notarzt früh nachfordern, Pads vorsorglich kleben', 'Kammerasystolie: HLW, kein Schock, Adrenalin (NKA)'],
+    goalsCrm: ['Frühe Hilfeanforderung', 'Antizipiere und plane voraus (Reanimationsbereitschaft)', 'Re-Evaluation / 10-für-10'],
+    phases: [
+      {
+        id: 'p1', name: 'AV-Block III°', durS: 0, reset: true,
+        p: { rhythm: 'AVB3', hr: 32, sys: 76, dia: 44, spo2: 92, rr: 20, etco2: 33, perfusionIndex: 0.8 },
+        note: 'Blass, kaltschweißig, verlangsamt. Keine Brustschmerzen. Medikamente: Betablocker.',
+        checks: [c('Flach gelagert (RR sys < 90), O₂ bis SpO₂ > 94 %'), c('EKG-Kabel', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('12-Kanal-EKG: AV-Block III° erkannt', 'rekg'), c('Notarzt nachgefordert', 'na'), c('Reanimationsbereitschaft: Pads geklebt', 'pads'), k('NKV', 'Venenzugang (PVK)')],
+        next: [{ kind: 'time', s: 240, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Adams-Stokes-Anfall' }, { kind: 'manual', to: 'p2', label: 'Anfall sofort', saver: 'scenario' }],
+      },
+      {
+        id: 'p2', name: 'Adams-Stokes-Anfall: Kammerasystolie', durS: 0, p: { rhythm: 'ASY', ...arrest, etco2: 10 },
+        note: 'Der Ersatzrhythmus setzt aus. Bewusstlos, keine normale Atmung, kein Puls.',
+        checks: [c('Kreislaufstillstand erkannt'), c('HLW sofort', 'cpr'), c('Rhythmusanalyse', 'analysis'), c('Asystolie: kein Schock'), k('NKV', 'Adrenalin 1 mg i.v. so früh wie möglich (AML II)', 'event', 'Adrenalin')],
+        next: [{ kind: 'time', s: 180, to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Ersatzrhythmus kehrt zurück' }, { kind: 'manual', to: 'p3', label: 'ROSC', saver: 'life' }],
+      },
+      {
+        id: 'p3', name: 'ROSC: Ersatzrhythmus', durS: 20, p: { rhythm: 'AVB3', hr: 36, pulse: true, sys: 84, dia: 50, spo2: 92, rr: 14, etco2: 38, perfusionIndex: 0.9, cpr: false },
+        note: 'Puls tastbar, langsam. Weiterhin bewusstseinsgetrübt. Jederzeit erneuter Anfall möglich.',
+        checks: [c('Puls und Rhythmus kontrolliert'), c('NIBD', 'nibd'), c('Pads bleiben, Reanimationsbereitschaft'), c('Übergabe an den Notarzt: Anfall, Dauer, Maßnahmen')],
+        next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }, { kind: 'manual', to: 'p2', label: 'Erneuter Anfall' }],
+      },
+    ],
+  },
+  {
+    v: 1, id: 'b-vt', difficulty: 'schwer', builtin: true,
+    dispatch: { code: 'A1', keyword: 'Herzrasen, Brustschmerz, Atemnot', location: 'Wohnung, 3. Stock mit Lift – Bahnhofstraße 21', patient: 'weiblich, 64 Jahre', units: 'RTW, NEF' }, category: 'Internistisch', sensorsOff: true,
+    name: 'Instabile Tachykardie: VT mit Puls, dann pulslos',
+    briefing: 'Herzrasen seit einer Stunde, jetzt Brustschmerz und Atemnot.',
+    info: 'Monomorphe VT 180/min mit Schockzeichen. Nach etwa 3 min pulslose VT: Defibrillation ohne Verzögerung, danach ROSC im Sinusrhythmus.',
+    crew: ['NFS', 'NKV'],
+    script: scriptOf(
+      'Team kommt nicht voran: Nach dem ersten Schock ROSC – das Team übt die Versorgung danach.',
+      'Team arbeitet souverän: Die VT wird sofort pulslos – Kreislaufstillstand während der Erstuntersuchung.', { patient: 'Herzrasen seit einer Stunde, jetzt Brustenge. Vorerkrankungen: Herzinfarkt vor 3 Jahren. Medikation: Bisoprolol, ASS, Atorvastatin. Allergien: keine.', roleplay: 'Liegt blass auf dem Sofa: „Mein Herz rast so, ich krieg kaum Luft.“', props: 'Sofa, Decke.' }),
+    goals: ['Breitkomplextachykardie mit Puls und Instabilität erkennen', 'Reanimationsbereitschaft: Pads kleben, Notarzt nachfordern', 'Pulslos: Defibrillation ohne Verzögerung'],
+    goalsCrm: ['Antizipiere und plane voraus', 'Frühe Hilfeanforderung', 'Kommunikation (Closed Loop)'],
+    phases: [
+      {
+        id: 'p1', name: 'VT mit Puls, instabil', durS: 0, reset: true,
+        p: { rhythm: 'VT', hr: 180, pulse: true, sys: 84, dia: 52, spo2: 92, rr: 26, etco2: 30, perfusionIndex: 0.7 },
+        note: 'Wach, ängstlich, blass, kaltschweißig. Brustschmerz 6/10.',
+        checks: [c('EKG-Kabel', 'ecg'), c('NIBD: Schockzeichen', 'nibd'), c('Flach gelagert, O₂ bis SpO₂ > 94 %'), c('12-Kanal-EKG', 'rekg'), c('Pads geklebt (Reanimationsbereitschaft)', 'pads'), c('Notarzt nachgefordert', 'na'), k('NKV', 'Venenzugang (PVK)')],
+        next: [{ kind: 'time', s: 180, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Pulslose VT' }, { kind: 'asyncShock', to: 'p4' }, { kind: 'manual', to: 'p2', label: 'Sofort pulslos', saver: 'scenario' }],
+      },
+      {
+        id: 'p2', name: 'Pulslose VT', durS: 0, p: { rhythm: 'VT', hr: 190, ...arrest, etco2: 14 },
+        note: 'Bewusstlos, keine normale Atmung, kein Puls.',
+        checks: [c('Kreislaufstillstand erkannt'), c('HLW sofort', 'cpr'), c('Rhythmusanalyse', 'analysis'), c('Defibrillation ohne Verzögerung', 'shock'), c('HLW sofort nach dem Schock fortgesetzt')],
+        next: [{ kind: 'shock', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'ROSC', saver: 'life' }],
+      },
+      {
+        id: 'p3', name: 'ROSC: Sinusrhythmus', durS: 20, p: { rhythm: 'SR', hr: 92, pulse: true, sys: 108, dia: 66, spo2: 94, rr: 16, etco2: 38, perfusionIndex: 1.8, pvcPerMin: 3, cpr: false },
+        note: 'Puls tastbar, Patientin trübt langsam auf.',
+        checks: [c('Puls und Rhythmus kontrolliert'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2')],
+        next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
+      },
+      {
+        id: 'p4', name: 'Kammerflimmern nach unsynchronisiertem Schock', durS: 0, p: { ...VF },
+        note: 'Schock bei erhaltenem Kreislauf fiel in die vulnerable Phase: Kammerflimmern. (Kardioversion ist ärztlich.)',
+        checks: [c('Kreislaufstillstand erkannt'), c('HLW', 'cpr'), c('Defibrillation', 'shock')],
+        next: [{ kind: 'shock', to: 'p3' }],
+      },
+    ],
+  },
+  {
+    v: 1, id: 'b-opioid', difficulty: 'mittel', builtin: true,
+    dispatch: { code: 'A1', keyword: 'Bewusstlose Person', location: 'Wohnung, 2. Stock – Am Mühlbach 7', patient: 'männlich, etwa 30 Jahre', units: 'RTW, NEF' }, category: 'Allergologie und Toxikologie', sensorsOff: true,
     name: 'Opioid-Intoxikation mit Hypoventilation',
-    briefing: 'Notruf: Mann, etwa 30 Jahre, in einer Wohnung bewusstlos aufgefunden. Ein Freund hat ihn gefunden.',
-    info: 'Heroin-Intoxikation: Miosis, Bradypnoe 6/min, Hypoxie, Hyperkapnie (etCO₂ 62 mmHg). Ohne Beatmung Verschlechterung bis zum hypoxischen Kreislaufstillstand. Beatmung und Naloxon (titriert) führen zur Erholung.',
-    goals: ['Hypoventilation an Kapnografie erkennen', 'Beatmung vor Naloxon', 'Naloxon titrieren, Wirkdauer bedenken'],
+    briefing: 'In der Wohnung bewusstlos aufgefunden. Ein Freund hat ihn gefunden.',
+    info: 'Heroin-Intoxikation mit Bradypnoe 6/min, Hypoxie und Hyperkapnie. Beatmung behebt Hypoxie und Hyperkapnie; ohne Beatmung hypoxischer Kreislaufstillstand.',
+    crew: ['NFS'],
+    script: scriptOf(
+      'Der Freund zeigt das Spritzbesteck: „Er hat sich vorhin einen Schuss gesetzt.“ – lenkt auf Opioid-Intoxikation und Beatmung.',
+      'Die Atmung setzt fast aus: hypoxische Bradykardie, später Kreislaufstillstand (PEA). Beatmung hat Vorrang.', { patient: 'Freund auf Nachfrage: Sie haben gefeiert, er ist eingeschlafen und nicht mehr wach geworden. Vorerkrankungen, Medikation, Allergien: unbekannt.', roleplay: 'Freund nervös, verschweigt zunächst den Konsum. Patient reagiert nur auf Schmerzreiz.', props: 'Spritzbesteck, Löffel, Feuerzeug im Nebenraum; Handschuhe (Eigenschutz).' }),
+    goals: ['Hypoventilation an Atemfrequenz und Kapnografie erkennen', 'Beatmung hat Vorrang', 'Notarzt früh nachfordern'],
+    goalsCrm: ['Beachte alle Informationen (Umfeld)', 'Frühe Hilfeanforderung', 'Prioritäten dynamisch setzen'],
     phases: [
       {
         id: 'p1', name: 'Hypoventilation', durS: 0, reset: true, p: { rhythm: 'SB', hr: 56, sys: 104, dia: 64, spo2: 84, rr: 6, etco2: 62, perfusionIndex: 1.6 },
         note: 'GCS 6, Pupillen stecknadelkopfgroß. Einstichstellen am Unterarm.',
-        checks: [c('SpO₂ gemessen', 'spo2'), c('Kapnografie angeschlossen', 'co2'), c('Beatmung mit Beutel-Maske und O₂', 'event', 'O2'), c('Naloxon titriert')],
-        next: [{ kind: 'manual', to: 'p2', label: 'Beatmung + Naloxon wirksam' }, { kind: 'time', s: 240, to: 'p3' }],
+        checks: [c('Atemweg frei: Esmarch-Handgriff bzw. Seitenlage'), c('O₂ 10–15 l/min', 'event', 'O2'), c('SpO₂ gemessen', 'spo2'), c('Kapnografie angeschlossen', 'co2'), c('Blutzucker gemessen'), c('Notarzt (Rendezvous) bestätigt', 'na'), k('NFS', 'Assistierte Beatmung mit Beutel-Maske und O₂')],
+        next: [{ kind: 'manual', to: 'p2', label: 'Beatmung wirksam' }, { kind: 'time', s: 240, to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Atmung setzt fast aus', saver: 'scenario' }],
       },
       {
-        id: 'p2', name: 'Erholung', durS: 60, p: { rhythm: 'SR', hr: 88, sys: 128, dia: 80, spo2: 96, rr: 14, etco2: 40, perfusionIndex: 2.4 },
-        note: 'Patient erwacht, Atmung ausreichend. Will nicht ins Krankenhaus.',
-        checks: [c('Überwachung: Wirkdauer Naloxon kürzer als Opioid'), c('Transport/ Überwachung organisiert')],
+        id: 'p2', name: 'Unter Beatmung', durS: 60, p: { rhythm: 'SR', hr: 84, sys: 118, dia: 72, spo2: 96, rr: 12, etco2: 40, perfusionIndex: 2.0 },
+        note: 'Unter assistierter Beatmung normalisieren sich SpO₂ und etCO₂. Weiterhin somnolent (GCS 8) – die Opioidwirkung hält an.',
+        checks: [c('Beatmung fortgesetzt: AF 10–12/min, etCO₂ 35–45 mmHg', 'co2'), c('Übergabe an den Notarzt: Einnahme, Befund, Beatmung')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
       },
       {
         id: 'p3', name: 'Hypoxische Bradykardie', durS: 60, p: { rhythm: 'SB', hr: 38, sys: 76, dia: 44, spo2: 66, rr: 3, etco2: 72, perfusionIndex: 0.5 },
         note: 'Zunehmend zyanotisch, Puls langsam.',
-        checks: [c('Sofort beatmen', 'event', 'O2'), c('Naloxon')],
-        next: [{ kind: 'manual', to: 'p2', label: 'Beatmung wirksam' }, { kind: 'time', s: 120, to: 'p4' }],
+        checks: [c('Verschlechterung erkannt, Reanimationsbereitschaft'), k('NFS', 'Sofort beatmen (Beutel-Maske, O₂)')],
+        next: [{ kind: 'manual', to: 'p2', label: 'Beatmung wirksam' }, { kind: 'time', s: 120, to: 'p4' }, { kind: 'manual', to: 'p4', label: 'Kreislaufstillstand (PEA)', saver: 'scenario' }],
       },
       {
         id: 'p4', name: 'Hypoxischer Kreislaufstillstand (PEA)', durS: 0, p: { rhythm: 'SB', hr: 32, ...arrest, etco2: 18 },
         note: 'Kein Puls tastbar, Monitor zeigt langsamen Rhythmus.',
-        checks: [c('PEA erkannt'), c('HLW', 'cpr'), c('Adrenalin 1 mg', 'event', 'Adrenalin'), c('Oxygenierung: Ursache Hypoxie behandeln')],
+        checks: [c('PEA erkannt'), c('HLW', 'cpr'), c('Oxygenierung: SGA, Beatmung mit O₂ (Ursache Hypoxie)'), k('NKV', 'Adrenalin 1 mg i.v. (AML II)', 'event', 'Adrenalin')],
         next: [{ kind: 'manual', to: 'p5', label: 'ROSC' }],
       },
       {
@@ -645,24 +821,29 @@ export const BUILTIN: Scenario[] = [
     ],
   },
   {
-    v: 1, id: 'b-hypo', builtin: true,
-    dispatch: { keyword: 'Sturz aus Höhe (3 m)', location: 'Einfamilienhaus, Garten – Feldweg 2', patient: 'männlich, 45 Jahre', units: 'RTW, NEF' }, category: 'Atmung & Kreislauf', sensorsOff: true,
+    v: 1, id: 'b-hypo', difficulty: 'schwer', builtin: true,
+    dispatch: { code: 'A1', keyword: 'Sturz aus Höhe (3 m)', location: 'Einfamilienhaus, Garten – Feldweg 2', patient: 'männlich, 45 Jahre', units: 'RTW, NEF' }, category: 'Traumatologisch', sensorsOff: true,
     name: 'Hämorrhagischer Schock nach Sturz',
-    briefing: 'Notruf: Mann, 45 Jahre, von der Leiter gestürzt (3 m), Schmerzen im Becken und Oberschenkel.',
-    info: 'Beckenfraktur mit Blutung. Anfangs kompensiert (Tachykardie, kleine Amplitude), ohne Maßnahmen Dekompensation. Beckenschlinge, Volumen/permissive Hypotonie (sys 80–90 mmHg), Wärmeerhalt.',
-    goals: ['Kompensierten Schock an HF, Amplitude und Perfusion erkennen', 'NIBD-Verlauf engmaschig', 'Permissive Hypotonie, Wärmeerhalt'],
+    briefing: 'Von der Leiter gestürzt (3 m), Schmerzen im Becken und Oberschenkel.',
+    info: 'Beckenfraktur mit Blutung: anfangs kompensiert, ohne Maßnahmen Dekompensation bis zum traumatischen Kreislaufstillstand.',
+    crew: ['NFS', 'NKA', 'NKV'],
+    script: scriptOf(
+      'Der Kollege: „Das Becken fühlt sich instabil an – sollen wir die Beckenschlinge anlegen?“',
+      'Die Blutung schreitet fort: Dekompensation, dann traumatischer Kreislaufstillstand (PEA). Reversible Ursachen zuerst: Blutung stoppen, Volumen, Oxygenierung, Thorax entlasten.', { patient: 'Aus 3 m von der Leiter auf die Seite gefallen. Vorerkrankungen: keine. Medikation: keine. Allergien: keine.', roleplay: 'Liegt im Gras, stöhnt: „Mein Becken – ich kann mich vor Schmerz nicht bewegen.“ Zunehmend unruhig, dann schläfrig.', props: 'Leiter, Gartenhandschuhe; Beckenschlinge und Vakuummatratze bereit.' }),
+    goals: ['Kompensierten Schock an HF, Amplitude und Perfusion erkennen', 'Beckenschlinge, Wärmeerhalt, rasche schonende Rettung', 'NIBD-Verlauf engmaschig'],
+    goalsCrm: ['Frühe Hilfeanforderung', 'Arbeitsbelastung verteilen', 'Re-Evaluation / 10-für-10'],
     phases: [
       {
         id: 'p1', name: 'Kompensierter Schock', durS: 0, reset: true, p: { rhythm: 'ST', hr: 116, sys: 104, dia: 80, spo2: 96, rr: 24, etco2: 31, perfusionIndex: 0.9, temp1: 36.0 },
         note: 'Wach, unruhig, blass. Becken instabil (auf Nachfrage), Rekap. 3 s.',
-        checks: [c('EKG', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('Beckenschlinge'), c('Wärmeerhalt')],
-        next: [{ kind: 'manual', to: 'p3', label: 'Beckenschlinge + Volumen' }, { kind: 'time', s: 240, to: 'p2' }],
+        checks: [c('Unfallmechanismus erfasst, Bodycheck'), c('EKG', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('Beckenschlinge'), c('Flach-Vakuummatratze, rasche schonende Rettung'), c('O₂ 10–15 l/min', 'event', 'O2'), c('Wärmeerhalt'), k('NKV', 'Venenzugang (PVK)'), k('NKA', 'Analgesie: Methoxyfluran inhalativ bei NRS ≥ 4 (AML II)'), k('NKV', 'Analgesie: Paracetamol 1 g i.v. (AML II)')],
+        next: [{ kind: 'manual', to: 'p3', label: 'Beckenschlinge + Volumen' }, { kind: 'time', s: 240, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Dekompensation', saver: 'scenario' }],
       },
       {
         id: 'p2', name: 'Dekompensation', durS: 120, p: { rhythm: 'ST', hr: 138, sys: 74, dia: 50, spo2: 94, rr: 30, etco2: 25, perfusionIndex: 0.4, temp1: 35.6 },
         note: 'Somnolent, Haut marmoriert.',
-        checks: [c('NIBD-Kontrolle', 'nibd'), c('Volumen (permissive Hypotonie)'), c('Schnellstmöglicher Transport')],
-        next: [{ kind: 'manual', to: 'p3', label: 'Volumen wirkt' }],
+        checks: [c('NIBD-Kontrolle', 'nibd'), c('Notarzt bzw. Rendezvous', 'na'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (permissive Hypotonie)'), c('Schnellstmöglicher Transport')],
+        next: [{ kind: 'manual', to: 'p3', label: 'Volumen wirkt' }, { kind: 'manual', to: 'p4', label: 'Traumatischer Kreislaufstillstand', saver: 'scenario' }],
       },
       {
         id: 'p3', name: 'Stabilisierung', durS: 120, p: { rhythm: 'ST', hr: 108, sys: 92, dia: 60, spo2: 97, rr: 22, etco2: 32, perfusionIndex: 1.2, temp1: 35.8 },
@@ -670,24 +851,30 @@ export const BUILTIN: Scenario[] = [
         checks: [c('NIBD-Ziel sys 80–90 mmHg', 'nibd'), c('Übergabe: Schockraum angemeldet')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
       },
+      {
+        id: 'p4', name: 'Traumatischer Kreislaufstillstand (PEA)', durS: 0, p: { rhythm: 'ST', hr: 128, ...arrest, etco2: 10, temp1: 35.4 },
+        note: 'Szenario-Saver: Kein Puls tastbar, Monitor zeigt Tachykardie (PEA bei Hypovolämie).',
+        checks: [c('Traumatischen Kreislaufstillstand erkannt'), c('Reversible Ursachen zuerst: Blutung stoppen, Oxygenierung'), c('HLW', 'cpr'), k('NKV', 'Volumen i.v.'), c('Spannungspneumothorax bedacht, Notarzt informiert')],
+        next: [{ kind: 'manual', to: 'p2', label: 'ROSC nach Volumen und Blutstillung' }],
+      },
     ],
   },
   {
-    v: 1, id: 'b-asthma', builtin: true, category: 'Atmung & Kreislauf', sensorsOff: true,
+    v: 1, id: 'b-asthma', difficulty: 'leicht', builtin: true, category: 'Internistisch', sensorsOff: true,
     name: 'Apfelbaum: Asthmaanfall im Garten',
-    dispatch: { keyword: 'B1 – allergische Reaktion', location: 'Einfamilienhaus, Garten – Obstgartenweg 7', patient: 'weiblich, 24 Jahre', units: 'RTW (1 NFS, 2 RS)' },
-    briefing: 'Sonntag, 14:54. Junge Frau sitzt im Garten unter einem Apfelbaum und ringt nach Luft. Um den Baum fliegen Bienen.',
-    team: 'Sie sind ein RTW-Team (1 Notfallsanitäter:in, 2 Rettungssanitäter:innen) mit corpuls3, Notfallrucksack mit Sauerstoff und Ampullarium. Warmer Sommertag. Legen Sie die Rollen vor dem Eintreffen fest.',
-    info: 'Akuter schwerer Asthmaanfall bei bekanntem Asthma bronchiale, ausgelöst durch Aufregung (Ende eines Buches). Keine Allergie, kein Stich: Die Bienen sind eine falsche Fährte (Fixierungsfehler auf Anaphylaxie). Leitbefunde: verlängertes Exspirium, exspiratorischer Stridor/Giemen, Tachypnoe, Tachykardie, SpO₂ 90 %, Kapnografie mit „Haifischflosse“. Keine Urtikaria, kein Angioödem, Kreislauf stabil. Therapie: Oberkörper hoch/Kutschersitz, beruhigen, O₂ nach Ziel-SpO₂ 93–95 %, inhalatives β₂-Sympathomimetikum (Salbutamol) nach Kompetenz/SOP, Notarzt nachfordern (schwerer Anfall); Kortikosteroid und ggf. Ipratropium oder Magnesium durch den Arzt. Steigendes etCO₂ bei Erschöpfung ist ein Alarmzeichen.',
+    dispatch: { code: 'B1', keyword: 'Allergische Reaktion', location: 'Einfamilienhaus, Garten – Obstgartenweg 7', patient: 'weiblich, 24 Jahre', units: 'RTW (1 NFS, 2 RS)' },
+    briefing: 'Junge Frau sitzt im Garten unter einem Apfelbaum und ringt nach Luft. Um den Baum fliegen Bienen.',
+    info: 'Akuter schwerer Asthmaanfall, ausgelöst durch Aufregung über das Ende eines Buches. Die Bienen sind eine falsche Fährte – kein Stich, keine Allergie.',
+    crew: ['NFS'],
     goals: ['Inspiratorischen und exspiratorischen Stridor unterscheiden', 'Asthmaanfall erkennen – keine allergische Reaktion', 'Atemgeräusche wahrnehmen (Auskultation)'],
     goalsCrm: ['Fixierungsfehler vermeiden', 'Merkhilfen nutzen (ABCDE, SAMPLER)', 'Teamarbeit'],
     script: {
-      crew: '1 NFS, 2 RS (Hot-Seats), 1 Rollenspielerin; Instruktorenteam: 2',
+      crew: '',
       plenum: 'Es geht um einen möglichen Fixierungsfehler auf eine allergische Reaktion. Exspiratorischer Stridor und das bekannte Asthma bronchiale sollen das Team zur richtigen Arbeitshypothese führen. Die Bienen sind nicht relevant – es gab keinen Stich; die Aufregung über das Buchende hat den Anfall ausgelöst.',
       roleplay: 'Sitzt auf einer Decke unter dem Apfelbaum, Buch daneben. Ringt nach Luft, panisch, spricht nur in kurzen Satzteilen, verlängerte Ausatmung, exspiratorischer Stridor.',
       codeword: '„Biene“: gibt zusätzlich eine bekannte Bienenallergie an (Szenario-Saver).',
       patient: 'Durch Atemnot unterbrochen: hat gelesen, das Ende hat sie sehr aufgeregt. Auf Nachfrage: Asthma bronchiale bekannt, das Spray ist im Haus. Weiß nicht, ob eine Biene im Spiel war, hat keinen Stich bemerkt.',
-      props: 'Decke, Buch, Lautsprecher mit Bienengeräuschen. Notfallrucksack mit O₂, Ampullarium, Monitor. Simulator auf der Decke sitzend, Buch daneben.',
+      props: 'Decke, Buch, Lautsprecher mit Bienengeräuschen.',
       saverScenario: 'Codewort „Biene“: bekannte Bienenallergie – das Team muss Anaphylaxie und Asthma abwägen (kein Stich, keine Haut- und Kreislaufzeichen).',
       saverLife: 'Der nachgeforderte Notarzt (oder eine Angehörige) weist auf das bekannte Asthma und das Spray im Haus hin.',
     },
@@ -695,8 +882,8 @@ export const BUILTIN: Scenario[] = [
       {
         id: 'p1', name: 'Asthmaanfall', durS: 0, reset: true, p: { rhythm: 'ST', hr: 120, sys: 132, dia: 89, spo2: 90, rr: 29, etco2: 33, co2Obstruction: true, temp1: 36.4 },
         note: 'Sitzt auf der Decke, ringt nach Luft, panisch. Verlängerte Ausatmung, exspiratorischer Stridor; Auskultation: Giemen und Brummen beidseits. Haut: keine Quaddeln, keine Schwellung, keine Einstichstelle.',
-        checks: [c('ABCDE-Untersuchung'), c('Exspiratorischen Stridor/Giemen erkannt (Auskultation)'), c('SAMPLER: Asthma bekannt, Spray im Haus'), c('Arbeitshypothese Asthma – Anaphylaxie abgewogen'), c('SpO₂ gemessen', 'spo2'), c('Kapnografie angeschlossen – Obstruktion erkannt', 'co2'), c('Oberkörper hoch, beruhigen, O₂ (Ziel-SpO₂ 93–95 %)'), c('β₂-Sympathomimetikum inhalativ nach Kompetenz/SOP'), c('Notarzt nachgefordert (schwerer Anfall)')],
-        next: [{ kind: 'manual', to: 'p2', label: 'Therapie wirkt' }, { kind: 'manual', to: 'p3', label: 'Verschlechterung' }, { kind: 'time', s: 480, to: 'p3' }],
+        checks: [c('ABCDE-Untersuchung'), c('Exspiratorischen Stridor/Giemen erkannt (Auskultation)'), c('SAMPLER: Asthma bekannt, Spray im Haus'), c('Arbeitshypothese Asthma – Anaphylaxie abgewogen'), c('SpO₂ gemessen', 'spo2'), c('Kapnografie angeschlossen – Obstruktion erkannt', 'co2'), c('Oberkörper hoch, beruhigen, O₂ bis SpO₂ > 94 %'), c('Notarzt nachgefordert (schwerer Anfall)', 'na'), k('NFS', 'Berodualin 30 Tropfen + 3 ml NaCl über Verneblermaske (AML I, HF < 140)')],
+        next: [{ kind: 'manual', to: 'p2', label: 'Therapie wirkt' }, { kind: 'time', s: 480, to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Verschlechterung (Erschöpfung)', saver: 'scenario' }],
       },
       {
         id: 'p2', name: 'Besserung', durS: 120, p: { rhythm: 'ST', hr: 106, sys: 126, dia: 82, spo2: 95, rr: 22, etco2: 37, co2Obstruction: true },
@@ -707,20 +894,26 @@ export const BUILTIN: Scenario[] = [
       {
         id: 'p3', name: 'Verschlechterung (Erschöpfung)', durS: 120, p: { rhythm: 'ST', hr: 136, sys: 142, dia: 92, spo2: 85, rr: 24, etco2: 46, co2Obstruction: true },
         note: 'Zunehmend erschöpft, kann kaum noch sprechen, Atemgeräusch leiser (drohende „stille Lunge“). Steigendes etCO₂ = Erschöpfung.',
-        checks: [c('Lebensbedrohlichen Anfall erkannt (steigendes etCO₂)'), c('Notarzt nachgefordert'), c('Bronchodilatator wiederholt'), c('Vorbereitung auf Atemwegssicherung')],
+        checks: [c('Lebensbedrohlichen Anfall erkannt (steigendes etCO₂)'), c('Notarzt nachgefordert', 'na'), c('O₂ 10–15 l/min, Reanimationsbereitschaft'), k('NFS', 'Keine Wiederholung von Berodualin (AML I) – assistierte Beatmung vorbereitet')],
         next: [{ kind: 'manual', to: 'p2', label: 'Therapie wirkt (mit Notarzt)' }],
       },
     ],
   },
 ];
+/** Fachkategorien der Szenariobibliothek, in dieser Reihenfolge angezeigt (eigene Kategorien danach) */
+export const CATEGORIES = ['Internistisch', 'Neurologisch', 'Traumatologisch', 'Pädiatrisch', 'Gynäkologie und Geburtshilfe',
+  'Allergologie und Toxikologie', 'Psychiatrisch und psychosozial', 'Infektiologisch', 'Umwelt, Wasser und Freizeit', 'Geriatrisch'];
+/** mitgelieferte Szenarien: eigene Verläufe zuerst, dann die CRM-Bibliothek */
+export const BUILTIN: Scenario[] = [...CORE, ...LIBRARY];
 
 /** Beobachtung aus der Zustandsmeldung des Geräts und dem Verlauf */
 export function obsFrom(s: Snapshot, events: readonly FeedItem[], now: number): Obs {
   return {
     now,
     patient: s.patient,
-    sensors: { ecg4: s.sensors.ecg4, ecg6: s.sensors.ecg6, spo2: s.sensors.spo2, co2: s.sensors.co2, padsContact: s.sensors.padsContact },
+    sensors: { ecg4: s.sensors.ecg4, ecg6: s.sensors.ecg6, spo2: s.sensors.spo2, co2: s.sensors.co2, padsContact: s.sensors.padsContact, temp: s.sensors.temp1 || s.sensors.temp2 },
     pacer: { on: s.display.power !== 'off' && s.display.mode === 'pacer' && s.display.pacer.on, ma: s.display.pacer.ma },
+    child: s.display.patCat === 'Kind' || s.display.patCat === 'Neonat' || s.display.metronome.startsWith('Kind'),
     events,
   };
 }
