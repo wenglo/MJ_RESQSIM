@@ -3,7 +3,7 @@
  * Die Instruktor-Oberfläche kann lokal (gleiche Seite) oder über das Netzwerk (Tablet/Handy) laufen.
  * Teilnehmer sehen nur die Geräteoberfläche; Szenarioparameter bleiben beim Instruktor.
  */
-import { authClosed, authLost } from './av/auth';
+import { authClosed, authLost, clientId } from './av/auth';
 import type { Device, PatientState, RhythmId, Sensors } from '@resqsim/sim-core';
 import { DEFAULT_PATIENT, DEFAULT_SENSORS, RHYTHMS, rhythmDef, validPatientPartial } from '@resqsim/sim-core';
 
@@ -349,7 +349,9 @@ export function connect(role: 'device' | 'instructor' | 'viewer', onMsg: (m: unk
   const go = () => {
     const sock = new WebSocket(url);
     ws = sock;
-    sock.onopen = () => { open = true; lastMsg = Date.now(); sock.send(JSON.stringify({ hello: role })); onState?.(true); };
+    // Instruktor: mit Geräte-Kennung – der Hub lässt nur ein Gerät steuern und erkennt es nach dem Neuladen wieder
+    const hello = role === 'instructor' ? { hello: role, id: clientId() } : { hello: role };
+    sock.onopen = () => { open = true; lastMsg = Date.now(); sock.send(JSON.stringify(hello)); onState?.(true); };
     sock.onmessage = (e) => {
       lastMsg = Date.now();
       let m: unknown;

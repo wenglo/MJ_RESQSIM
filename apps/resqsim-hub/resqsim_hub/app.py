@@ -10,7 +10,7 @@ import os
 import secrets
 import time
 from http.cookies import SimpleCookie
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import parse_qs, urlencode
 
 import httpx
@@ -38,6 +38,8 @@ from .network import NetMonitor
 from .tunnel import Tunnel, post_webhook, share_links
 
 KEY_COOKIE = "resqsim_key"
+#: Geräte-Kennung der Instruktor-Seite (control.ts clientId) – nur das steuernde Gerät darf ändern
+CLIENT_HEADER = "x-resqsim-client"
 
 
 class AccessGuard:
@@ -47,12 +49,16 @@ class AccessGuard:
       einen Sitzungs-Schlüssel (?t=…); im lokalen Netz ist Zuschauen offen.
     - ?key=… bzw. ?t=… setzen ein Cookie; Seitenaufrufe werden danach ohne Schlüssel in der Adresse neu geladen.
     - Die erreichte Stufe steht in scope["resqsim_level"] (Relay und Hub prüfen damit die angemeldete Rolle).
+    - Ändernde Aufrufe der Stufe Instruktor nur vom steuernden Instruktor-Gerät (Kopfzeile X-Resqsim-Client) oder
+      von der Zentrale – es steuert immer nur ein Gerät (relay.py).
     """
 
-    def __init__(self, app: ASGIApp, settings: Settings, sessions: Sessions) -> None:
+    def __init__(self, app: ASGIApp, settings: Settings, sessions: Sessions,
+                 controls: Callable[[str | None], bool] = lambda _: True) -> None:
         self.app = app
         self.settings = settings
         self.sessions = sessions
+        self.controls = controls
         self._own: tuple[float, set[str]] = (0.0, set())
 
     def own_ips(self) -> set[str]:
@@ -85,6 +91,9 @@ class AccessGuard:
         need = required_level(scope.get("method", "GET"), path)
         if level < need:
             return await self.deny(scope, send, remote, level, need)
+        if (need == INSTRUCTOR and level < ADMIN and scope["type"] == "http"
+                and scope.get("method") not in ("GET", "HEAD", "OPTIONS") and not self.controls(headers.get(CLIENT_HEADER))):
+            return await self.deny(scope, send, remote, level, need, "Gesteuert wird von einem anderen Instruktor-Gerät.")
 
         # Schlüssel aus der Adresse als Cookie merken
         set_cookies: list[str] = []
@@ -112,7 +121,7 @@ class AccessGuard:
 
         return await self.app(scope, receive, send_with_cookie)
 
-    async def deny(self, scope: Scope, send: Send, remote: bool, level: int, need: int) -> None:
+    async def deny(self, scope: Scope, send: Send, remote: bool, level: int, need: int, why: str = "") -> None:
         if scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 4401})
             return
@@ -120,8 +129,8 @@ class AccessGuard:
             page = DENIED_PAGE if level == NONE else ADMIN_PAGE if need == ADMIN else login_page(scope.get("path", ""))
             body, status, ctype = page.encode(), 401, b"text/html; charset=utf-8"
         else:
-            msg = ("Zugang über das Internet nur mit Zugangsschlüssel." if level == NONE
-                   else f"Nicht angemeldet – nötig: {LEVEL_NAME[need]}.")
+            msg = why or ("Zugang über das Internet nur mit Zugangsschlüssel." if level == NONE
+                          else f"Nicht angemeldet – nötig: {LEVEL_NAME[need]}.")
             body, status, ctype = json.dumps({"detail": msg}).encode(), 401 if level <= VIEWER else 403, b"application/json"
         await send({"type": "http.response.start", "status": status,
                     "headers": [(b"content-type", ctype), (b"content-length", str(len(body)).encode()), (b"cache-control", b"no-store")]})
@@ -190,7 +199,20 @@ def create_app(settings: Settings) -> FastAPI:
             with contextlib.suppress(Exception):
                 await cleanup_once()
             await asyncio.sleep(3600)
-    relay = SimRelay(on_snapshot=recorder.ingest_snapshot)
+    relay = SimRelay(on_snapshot=recorder.ingest_snapshot, check_pin=lambda who, pin: sessions.check_pin(who, pin) is not None)
+
+    last_ctl: list[str | None] = [None]
+
+    async def push_control() -> None:
+        """Wer steuert? → Zentrale (live über /hub); Wechsel ins Ereignisprotokoll"""
+        info = relay.control_info()
+        if info != hub.status.get("control"):
+            await hub.set_status(control=info)
+        if relay.ctl_id != last_ctl[0]:
+            last_ctl[0] = relay.ctl_id
+            events.add("info", f"Instruktor-Steuerung: {info['device']} · {info['ip']}" if info else "Instruktor-Steuerung frei")
+
+    relay.on_control = push_control
 
     # ───────── Wer ist verbunden? (Zentrale, Kopfzeilen) ─────────
     def presence() -> dict[str, int]:
@@ -381,6 +403,14 @@ def create_app(settings: Settings) -> FastAPI:
             await hub.set_status(tunnel=t)
         events.add("warn", "Neue Sitzung – alle Geräte abgemeldet, neue PIN")
         return {**sessions.public(), "kicked": n}
+
+    @app.post("/api/control/release")
+    async def control_release() -> dict[str, Any]:
+        """Zentrale: Steuerung entziehen – das Gerät sieht nur noch zu; übernehmen geht dann wieder (frei, ohne PIN)."""
+        if not await relay.release():
+            raise HTTPException(409, "Kein Instruktor-Gerät steuert gerade.")
+        events.add("warn", "Instruktor-Steuerung von der Zentrale entzogen")
+        return {"ok": True}
 
     @app.post("/api/stage")
     async def set_stage(patch: dict[str, Any] = Body(...)) -> dict[str, Any]:
@@ -946,4 +976,4 @@ def create_app(settings: Settings) -> FastAPI:
             return HTMLResponse(f"<h2>Weboberfläche fehlt</h2><p>Zuerst bauen: <code>npm run build:web</code> "
                                 f"(erwartet in {html.escape(str(WEB_DIR))})</p>", status_code=503)
 
-    return AccessGuard(app, settings, sessions)  # type: ignore[return-value]
+    return AccessGuard(app, settings, sessions, relay.controls)  # type: ignore[return-value]

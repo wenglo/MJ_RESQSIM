@@ -163,6 +163,17 @@ jedem Medien-Endpunkt und jeder WebSocket-Anmeldung (ein reiner Passwort-Bildsch
   verbunden sind. Gespeichert in `data/session.json` (überlebt einen Neustart des Hubs).
 - PIN: höchstens 5 Fehlversuche je Minute und Gerät.
 - „Am Beamer zeigen“ gibt es nur für das Publikum – die QR-Codes für Monitor und Instruktor melden an und bleiben am Laptop.
+- In der Zentrale ist die PIN verdeckt; das Auge zeigt sie 15 Sekunden lang.
+- **Nur ein Instruktor steuert** (`resqsim_hub/relay.py`): Das erste Instruktor-Gerät übernimmt die Steuerung, jedes weitere
+  sieht nur zu (Fußleiste „Nur ansehen · Es steuert …“). Befehle zuschauender Geräte gibt der Hub nicht weiter. Ändernde
+  Schnittstellen der Stufe Instruktor (Bühne, Aufnahmen, Einstellungen) nimmt er nur vom steuernden Gerät
+  (Kopfzeile `X-Resqsim-Client`) oder von der Zentrale an.
+  - **Übernehmen**: „Steuerung übernehmen“ mit der PIN aus der Zentrale (Fehlversuche wie bei der Anmeldung begrenzt);
+    am Laptop selbst und bei freier Steuerung ohne PIN.
+  - Das Gerät wird an einer zufälligen Kennung im Browser erkannt. Nach dem Neuladen oder einem kurzen WLAN-Aussetzer steuert es
+    weiter: Die Steuerung bleibt nach dem Trennen 30 Sekunden für dieses Gerät reserviert, danach ist sie frei.
+  - Zentrale → *Geräte verbinden* → Instruktor zeigt, welches Gerät steuert. **„Entziehen …“** macht die Steuerung frei
+    (`POST /api/control/release`). Ganz abmelden lässt sich ein Gerät nur über „Neue Sitzung …“.
 - Grenzen: im lokalen Netz läuft alles über HTTP (unverschlüsselt) – das schützt vor neugierigen Zuschauern, nicht vor jemandem,
   der den WLAN-Verkehr mitschneidet. Darum ein eigenes WLAN mit Passwort für das Training verwenden.
 - Schnittstellen: `POST /api/login` (`{pin}`), `POST /api/logout`, `POST /api/access/renew` (nur Zentrale);

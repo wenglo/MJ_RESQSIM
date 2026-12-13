@@ -401,6 +401,18 @@
     #send .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #fff; opacity: .8; transition: width .4s linear; }
     #send .badge { top: 5px; right: 6px; }
     #send span:not(.badge) { white-space: nowrap; }
+    /* Nur ansehen (ein anderes Gerät steuert): statt Übergang, Verwerfen, Senden – wer steuert und „Übernehmen“ */
+    #bottom .watchBox { flex: 1; align-items: flex-start; min-width: 0; }
+    #bottom .watchBox small { color: #aeb4bb; }
+    #bottom .watchBox b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    #take { background: var(--red) !important; min-width: 168px; font-size: 15px !important; font-weight: 600; flex-direction: row !important; gap: 8px !important; }
+    #take span { white-space: nowrap; }
+    #take .short { display: none; }
+    body:not(.watch) #bottom .watchBox, body:not(.watch) #take { display: none; }
+    body.watch #bottom .trans, body.watch #discard, body.watch #send { display: none; }
+    .pinIn { font: 600 26px/1 ui-monospace, Consolas, monospace !important; letter-spacing: 8px; text-align: center; }
+    .pinErr { color: #a3121f; font-size: 14px; min-height: 1.2em; }
+    .pinErr:empty { display: none; }
 
     /* ── Meldung, Dialoge ── */
     #toast { position: fixed; left: 50%; bottom: calc(var(--botH) + 14px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); background: rgba(30,33,37,.94); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 40; max-width: 90vw; text-align: center; }
@@ -798,6 +810,10 @@
     body[data-layout=phone] #bottom .trans b { min-width: 44px; font-size: 13px; flex: none; }
     body[data-layout=phone] #bottom .trans { gap: 6px; padding: 0 4px; }
     body[data-layout=phone] #bottom .trans input { min-width: 44px; }
+    body[data-layout=phone] #take { min-width: 0; }
+    body[data-layout=phone] #take .long { display: none; }
+    body[data-layout=phone] #take .short { display: inline; }
+    body[data-layout=phone] #bottom .watchBox b { font-size: 13px; }
     body[data-layout=phone] #markerBtn span, body[data-layout=phone] #discard span { display: none; }
     body[data-layout=phone] #send { min-width: 96px; }
     body[data-layout=phone] #send span:not(.badge) { font-size: 13px; white-space: normal; line-height: 1.1; }

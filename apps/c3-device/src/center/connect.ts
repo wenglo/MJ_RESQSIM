@@ -6,6 +6,8 @@
  * Zugang: die QR-Codes und Links für Monitor und Instruktor enthalten den Sitzungs-Schlüssel ihrer Stufe (scannen =
  * angemeldet); wer die Adresse von Hand eintippt, gibt die PIN ein. Beides gilt bis „Neue Sitzung“. Bildschirmfüllend
  * („Am Beamer zeigen“) nur für das Publikum – sonst könnte jeder im Raum die Steuerung scannen.
+ * Die PIN ist verdeckt und lässt sich mit dem Auge kurz zeigen (sie berechtigt auch zum Übernehmen der Steuerung).
+ * Instruktor: es steuert immer nur ein Gerät – hier steht, welches, und die Steuerung lässt sich entziehen.
  */
 import { btn, h } from '../av/dom';
 import { api, HubInfo, HubState, SystemInfo } from '../av/hub';
@@ -85,7 +87,23 @@ export function buildConnect() {
   };
   /** Zum Anzeigen ohne Schlüssel – der gehört in den QR-Code, nicht auf den Bildschirm */
   const shown = (u: string) => u.replace(/\?.*$/, '');
-  const pin = () => sys?.access?.pin.replace(/(\d{3})(\d{3})/, '$1 $2') ?? '…';
+  /** PIN verdeckt; das Auge zeigt sie kurz (PIN_SHOW_MS) – wer zuschaut, soll sie nicht nebenbei ablesen */
+  const PIN_SHOW_MS = 15_000;
+  let pinShown = false;
+  let pinTimer = 0;
+  const pin = () => (!sys?.access ? '…' : pinShown ? sys.access.pin.replace(/(\d{3})(\d{3})/, '$1 $2') : '••• •••');
+  function togglePin() {
+    pinShown = !pinShown;
+    clearTimeout(pinTimer);
+    if (pinShown) pinTimer = window.setTimeout(() => { pinShown = false; render(); }, PIN_SHOW_MS);
+    render();
+  }
+  const ctlTime = (ms: number) => new Date(ms).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+  const releaseCtl = () => confirmDo('Steuerung entziehen?',
+    'Das Instruktor-Gerät sieht danach nur noch zu. Jedes Instruktor-Gerät kann die freie Steuerung dann ohne PIN übernehmen. Ganz abmelden: „Neue Sitzung“.',
+    'Entziehen', async () => {
+      try { await api('/api/control/release', 'POST'); toast('Steuerung entzogen'); } catch (e) { toast((e as Error).message); }
+    });
 
   async function copyLink(k: Role) {
     const u = url(k);
@@ -140,7 +158,7 @@ export function buildConnect() {
   function renderStage() {
     if (!state) return;
     const t = state.tunnel;
-    const k = JSON.stringify([scope, sel, lanBase, t.url, t.enabled, t.error, state.tools.cloudflared, sys?.access?.pin]);
+    const k = JSON.stringify([scope, sel, lanBase, t.url, t.enabled, t.error, state.tools.cloudflared, sys?.access?.pin, sel === 'instructor' ? state.control : null]);
     if (k === stageKey) return;
     stageKey = k;
     const r = ROLES.find((x) => x.key === sel)!;
@@ -171,15 +189,21 @@ export function buildConnect() {
     }
     // Monitor/Instruktor: der QR-Code meldet an – nur hier am Laptop zeigen, nicht am Beamer
     qr.classList.add('private');
+    const c = state.control;
+    const ctlRow = sel !== 'instructor' ? null : c
+      ? h('div', { class: 'ctl' }, h('i', { class: `dot ${c.online ? 'ok' : 'wait'}` }),
+        h('span', {}, 'Es steuert ', h('b', {}, c.device), ` · ${c.ip}${c.remote ? ' (öffentlich)' : ''} · seit ${ctlTime(c.since)}${c.online ? '' : ' · getrennt'}`),
+        btn('Entziehen …', releaseCtl, 'btn small', 'Steuerung entziehen – das Gerät sieht danach nur noch zu'))
+      : h('div', { class: 'ctl' }, h('i', { class: 'dot' }), h('span', {}, 'Kein Instruktor-Gerät steuert'));
     stage.replaceChildren(qr, cap, h('span', { class: 'url' }, shown(url(sel))),
-      h('p', { class: 'pinhint' }, 'Adresse von Hand geöffnet? Dann PIN ', h('b', {}, pin()), ' eingeben.'));
+      h('p', { class: 'pinhint' }, 'Adresse von Hand geöffnet? Dann die PIN unten eingeben.'), ...(ctlRow ? [ctlRow] : []));
   }
 
   let footKey = '';
   function renderFoot() {
     if (!state || !info) return;
     const lan = info.lan;
-    const k = JSON.stringify([scope, lan, lanBase, pub(), info.accessKey, sys?.access?.pin, sys?.access?.created_ms]);
+    const k = JSON.stringify([scope, lan, lanBase, pub(), info.accessKey, sys?.access?.pin, sys?.access?.created_ms, pinShown]);
     if (k === footKey) return;
     footKey = k;
     const parts: (Node | string)[] = [];
@@ -201,7 +225,8 @@ export function buildConnect() {
       const since = new Date(a.created_ms).toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
       parts.push(h('div', { class: 'access' },
         h('span', { class: 'lock', 'aria-hidden': 'true' }),
-        h('span', {}, 'PIN für Monitor und Instruktor '), h('b', { class: 'pin' }, pin()),
+        h('span', {}, 'PIN für Monitor und Instruktor '), h('b', { class: `pin${pinShown ? '' : ' hid'}`, 'aria-label': pinShown ? 'PIN' : 'PIN verdeckt' }, pin()),
+        eyeBtn(),
         h('small', {}, `Sitzung seit ${since}`), h('span', { class: 'sp' }),
         btn('Neue Sitzung …', () => confirmDo('Neue Sitzung starten?',
           'Alle Geräte außer diesem Laptop werden abgemeldet – Monitor und Instruktor müssen den QR-Code neu scannen oder die neue PIN eingeben. Am besten zwischen zwei Trainings.',
@@ -231,6 +256,7 @@ export function buildConnect() {
         text = n ? `verbunden${devices ? ` · ${devices}` : ''} · ${pic}` : live ? pic : 'nicht verbunden';
       } else if (n) {
         text = `${n === 1 ? 'verbunden' : `${n} verbunden`}${devices ? ` · ${devices}` : ''}${remote ? ` · ${remote} öffentlich` : ''}`;
+        if (r.key === 'instructor' && n > 1) text += state?.control ? ` · es steuert ${state.control.device}` : ' · niemand steuert';
       } else text = 'nicht verbunden';
       x.row.title = r.hint;
       x.dot.className = `dot ${level}`;
@@ -243,6 +269,16 @@ export function buildConnect() {
       x.copy.disabled = !u;
       if (x.ident) x.ident.hidden = !(sys?.presence[r.key] ?? 0);
     }
+  }
+
+  /** Auge: PIN kurz zeigen bzw. wieder verdecken */
+  function eyeBtn() {
+    const b = btn('', togglePin, `icon eye${pinShown ? ' on' : ''}`, pinShown ? 'PIN verdecken' : `PIN ${PIN_SHOW_MS / 1000} Sekunden zeigen`);
+    b.setAttribute('aria-pressed', String(pinShown));
+    b.innerHTML = pinShown
+      ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-3 3.4M6.5 7.6C4.3 9.2 3 12 3 12s4 6 9 6c1.4 0 2.7-.4 3.9-1M9.9 10a3 3 0 0 0 4.2 4.2"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="3"/></svg>';
+    return b;
   }
 
   function render() {

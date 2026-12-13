@@ -1,5 +1,5 @@
 /** Verbindung zum Hub: Bühnenzustand, Kameras, Streamstatus, Tunnel (WebSocket /hub) + REST-Helfer. */
-import { authClosed, authLost } from './auth';
+import { authClosed, authLost, clientId } from './auth';
 import { showIdentify } from './identify';
 
 export interface CameraInfo {
@@ -26,7 +26,11 @@ export interface HubState {
   exports?: ExportJob[];
   /** Wer gerade verbunden ist: monitor, instructor, audience, center → Anzahl */
   presence?: Record<string, number>;
+  /** welches Instruktor-Gerät steuert (null: niemand); ip nur für die Zentrale */
+  control?: ControlInfo | null;
 }
+/** Steuerndes Instruktor-Gerät (resqsim_hub/relay.py control_info) */
+export interface ControlInfo { device: string; ip: string; remote: boolean; since: number; online: boolean }
 /** Marker einer Aufnahme: „device“ automatisch vom Monitor, „manual“ von Hand gesetzt (POST /api/recording/marker) */
 export interface MarkerInfo { id: string; t: number; label: string; kind: 'manual' | 'device'; level: string }
 /** Eintrag der Aufnahmeliste (GET /api/recordings) */
@@ -67,7 +71,8 @@ export function connectHub(onState: (s: HubState) => void, onConn?: (ok: boolean
 export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const r = await fetch(path, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    // Geräte-Kennung: ändernde Aufrufe der Stufe Instruktor nimmt der Hub nur vom steuernden Gerät an
+    headers: { 'X-Resqsim-Client': clientId(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text();

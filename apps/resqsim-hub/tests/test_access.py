@@ -158,7 +158,9 @@ class TestGuard(unittest.TestCase):
         self.assertEqual(r.headers["location"], "/instructor.html")
         self.assertIn(access.AUTH_COOKIE, r.headers["set-cookie"])
         self.assertEqual(c.get("/instructor.html").status_code, 200)  # Cookie gemerkt
-        self.assertEqual(c.post("/api/stage", json={"banner": ""}).status_code, 200)
+        self.assertEqual(c.get("/api/recordings").status_code, 200)
+        # ändern nur als steuerndes Gerät (test_control.py) – ohne Steuerung: 403
+        self.assertEqual(c.post("/api/stage", json={"banner": ""}).status_code, 403)
         self.assertEqual(c.get("/api/system").status_code, 403)  # Instruktor ist nicht Zentrale
 
     def test_monitor_token(self) -> None:
@@ -187,7 +189,7 @@ class TestGuard(unittest.TestCase):
         c.cookies.set(access.AUTH_COOKIE, self.tokens["instructor"])
         with c.websocket_connect("/sim") as ws:
             ws.send_text(json.dumps({"hello": "instructor"}))
-            self.assertIn("hb", json.loads(ws.receive_text()))  # angenommen: Lebenszeichen kommt
+            self.assertIn("control", json.loads(ws.receive_text()))  # angenommen: Stand der Steuerung kommt
 
     def test_hub_hides_links_from_audience(self) -> None:
         with self.client().websocket_connect("/hub") as ws:

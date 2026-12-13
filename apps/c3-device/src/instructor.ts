@@ -9,6 +9,8 @@
  *  - Rechts: Monitor (Live-Bild), Verlauf (Ereignisse, Marker, Protokoll-PDF), Sensoren, Gerät, Ausdrucke.
  *  - Ausgeschaltetes Gerät: nichts wird gesendet; der Entwurf kann für das Einschalten vorgemerkt werden.
  * Layouts: „wide“ (iPad quer, Patient + Gerät nebeneinander), „tall“ (iPad hoch), „phone“ (eine Ansicht zur Zeit).
+ * Steuerung: es steuert immer nur ein Instruktor-Gerät (Hub). Weitere sehen nur zu; die Fußleiste zeigt, wer steuert,
+ * und bietet „Steuerung übernehmen“ (mit der PIN aus der Zentrale).
  */
 import { Physiology, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { RhythmId, Sensors } from '@resqsim/sim-core';
@@ -131,8 +133,67 @@ function fromDevice(id: unknown, switchOk: boolean): boolean {
   if (typeof id === 'string' && !warnedOther.has(id)) { warnedOther.add(id); toast('Weitere Geräteseite verbunden – gesteuert wird weiter nur das erste Gerät'); }
   return false;
 }
+// ───────────────────────── Steuerung: genau ein Instruktor-Gerät (Hub) ─────────────────────────
+interface CtlBy { device: string; ip: string; remote: boolean; since: number; online: boolean }
+interface CtlMsg { mine: boolean; by: CtlBy | null; taken?: boolean; rejected?: boolean }
+/** null: unbekannt (z. B. Entwicklungs-Relay ohne Steuerung) – dann wird wie bisher gesteuert */
+let ctl: { mine: boolean; by: CtlBy | null } | null = null;
+/** dieses Gerät sieht nur zu (ein anderes steuert oder die Steuerung ist frei) */
+const watching = () => ctl?.mine === false;
+/** am Laptop selbst (Zentrale): übernehmen ohne PIN */
+let atLaptop = false;
+fetch('/api/info').then((r) => (r.ok ? r.json() : null)).then((d: { level?: string } | null) => { atLaptop = d?.level === 'Zentrale'; }).catch(() => {});
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+const ctlWho = (b: CtlBy) => `${b.device === 'unbekannt' ? 'ein anderes Gerät' : b.device}${b.ip ? ` (${b.ip})` : ''}`;
+function watchHint() {
+  toast(ctl?.by ? `Nur ansehen – es steuert ${ctlWho(ctl.by)}` : 'Nur ansehen – zum Ändern „Steuerung übernehmen“');
+}
+function onControl(c: CtlMsg) {
+  const was = ctl?.mine;
+  ctl = { mine: !!c.mine, by: c.by ?? null };
+  if (was === true && !ctl.mine) {
+    toast(ctl.by ? `Steuerung übernommen von ${ctlWho(ctl.by)} – dieses Gerät sieht nur noch zu` : 'Steuerung entzogen – dieses Gerät sieht nur noch zu');
+    draft.clear(); selected = null; armed = false;
+  } else if (was === false && ctl.mine) toast('Dieses Gerät steuert jetzt');
+  else if (c.rejected) watchHint();
+  document.body.classList.toggle('watch', watching());
+  refresh();
+}
+/** Fehlermeldung im offenen „Übernehmen“-Dialog */
+let takeErr: HTMLElement | null = null;
+function onTakeover(r: { ok?: boolean; error?: string }) {
+  if (r.ok) {
+    if (takeErr?.isConnected) closeModal();
+    takeErr = null;
+    return;
+  }
+  if (takeErr?.isConnected) { takeErr.textContent = r.error ?? 'Übernehmen nicht möglich'; (modalBox.querySelector('input') as HTMLInputElement | null)?.select(); } else toast(r.error ?? 'Übernehmen nicht möglich');
+}
+function openTakeover() {
+  // frei oder am Laptop: ohne PIN
+  if (!ctl?.by || atLaptop) { if (!link.send({ takeover: {} })) toast('Keine Verbindung zum Laptop'); return; }
+  const pin = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: '7', placeholder: '······', class: 'pinIn', 'aria-label': 'PIN' }) as HTMLInputElement;
+  const err = h('div', { class: 'pinErr', role: 'alert' });
+  takeErr = err;
+  const go = () => {
+    const v = pin.value.replace(/\D/g, '');
+    if (v.length !== 6) { err.textContent = 'Bitte die 6-stellige PIN eingeben.'; pin.focus(); return false; }
+    err.textContent = '';
+    if (!link.send({ takeover: { pin: v } })) err.textContent = 'Keine Verbindung zum Laptop.';
+    return false; // schließt erst mit der Antwort des Hubs
+  };
+  pin.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  openModal('Steuerung übernehmen', [
+    h('p', {}, `Gerade steuert ${ctlWho(ctl.by)} – seit ${hhmm(ctl.by.since)}${ctl.by.online ? '' : ', zurzeit nicht verbunden'}. Danach sieht jenes Gerät nur noch zu.`),
+    h('label', { class: 'field' }, h('span', {}, 'PIN aus der Zentrale (Geräte verbinden)'), pin), err,
+  ], [['Abbrechen', '', () => {}], ['Übernehmen', 'primary', go]]);
+  setTimeout(() => pin.focus(), 50);
+}
+
 const link = connect('instructor', (m) => {
-  const msg = m as { snapshot?: Snapshot; printout?: unknown; printouts?: unknown; screen?: string; dev?: string };
+  const msg = m as { snapshot?: Snapshot; printout?: unknown; printouts?: unknown; screen?: string; dev?: string; control?: CtlMsg; takeover?: { ok?: boolean; error?: string } };
+  if (msg.control) { onControl(msg.control); return; }
+  if (msg.takeover) { onTakeover(msg.takeover); return; }
   if (msg.snapshot && !fromDevice(msg.snapshot.dev, true)) return;
   if ((msg.screen !== undefined || msg.printout) && !fromDevice(msg.dev, false)) return;
   const incoming = Array.isArray(msg.printouts) ? msg.printouts : msg.printout ? [msg.printout] : [];
@@ -145,7 +206,11 @@ const link = connect('instructor', (m) => {
 }, (ok) => { linkUp = ok; refresh(); });
 const online = () => deviceSeen > 0 && Date.now() - deviceSeen < 3000;
 const powered = () => online() && !!snap && snap.display.power !== 'off';
-const send = (c: Command) => link.send({ cmd: c, ...(follow.id ? { to: follow.id } : {}) });
+/** Befehl ans Gerät – nur als steuerndes Gerät (der Hub prüft das ebenfalls); Bildschirmspiegel darf jeder anfordern */
+const send = (c: Command) => {
+  if (watching() && c.t !== 'mirror') { watchHint(); return false; }
+  return link.send({ cmd: c, ...(follow.id ? { to: follow.id } : {}) });
+};
 
 function onSnapshot(s: Snapshot) {
   if (!s?.patient || !s.display) return;
@@ -170,6 +235,7 @@ function onSnapshot(s: Snapshot) {
 }
 
 function commit() {
+  if (watching()) { watchHint(); return; }
   if (!draft.count() || !online()) return;
   if (!powered()) { armed = !armed; toast(armed ? 'Wird gesendet, sobald das Gerät eingeschaltet wird' : 'Vormerkung aufgehoben'); refresh(); return; }
   const p = draft.payload();
@@ -185,6 +251,7 @@ function commit() {
 }
 /** sofort wirksam (Schnellwahl, HLW); bei ausgeschaltetem Gerät nur als Entwurf */
 function now(p: Partial<P>, name?: string) {
+  if (watching()) { watchHint(); return; }
   if (!powered()) {
     if (name) { const pr = preset(name); draft.load(presetTarget(draft.current(), pr.p, pr.reset)); selected = name; }
     else for (const [k, v] of Object.entries(p)) draft.set(k as keyof P, v as never);
@@ -208,6 +275,7 @@ function loadPreset(pr: Preset) {
 }
 /** Gerätebefehl sofort (Sensoren, Module …) mit Eintrag im Verlauf */
 function act(c: Command, text: string) {
+  if (watching()) { watchHint(); return; }
   if (!online()) { toast('Kein Gerät verbunden'); return; }
   send(c);
   store.instr(tNow(), `Instruktor: ${text}`);
@@ -1158,7 +1226,19 @@ const sendBar = h('div', { class: 'bar' });
 const sendIcon = h('i', {}, '➤');
 const sendLbl = h('span', {}, 'Senden');
 sendBtn.append(sendIcon, sendLbl, sendBadge, sendBar);
-bottom.append(clockBtn, alarmBox, markerBtn, trans, discard, sendBtn);
+/** nur ansehen: wer steuert, „Steuerung übernehmen“ an der Stelle von Übergang, Verwerfen und Senden */
+const watchLbl = h('b', {}, '');
+const watchSub = h('small', {}, 'Nur ansehen');
+const watchBox = h('div', { class: 'watchBox' }, watchSub, watchLbl);
+const takeBtn = btn('', 'btn', openTakeover, 'Steuerung übernehmen (PIN aus der Zentrale)');
+takeBtn.id = 'take';
+takeBtn.append(h('i', {}, '⇄'), h('span', { class: 'long' }, 'Steuerung übernehmen'), h('span', { class: 'short' }, 'Übernehmen'));
+bottom.append(clockBtn, alarmBox, markerBtn, trans, discard, sendBtn, watchBox, takeBtn);
+refreshers.push(() => {
+  const b = ctl?.by;
+  setText(watchLbl, !b ? 'Steuerung frei' : `Es steuert ${b.device === 'unbekannt' ? 'ein anderes Gerät' : b.device}${b.online ? '' : ' (getrennt)'}`);
+  watchBox.title = b ? `${ctlWho(b)} · seit ${hhmm(b.since)}` : 'Niemand steuert – übernehmen ohne PIN';
+});
 refreshers.push(() => {
   setText(clockB, hms(clock.elapsed(tNow())));
   setText(clockLbl, clock.running ? 'Szenariozeit ■' : 'Szenariozeit ▶');
