@@ -11,7 +11,10 @@
     "test": "npm run test -w @resqsim/sim-core && npm run test -w @resqsim/c3-device",
     "typecheck": "tsc -p packages/sim-core && tsc -p apps/c3-device",
     "tunnel": "npx --yes cloudflared tunnel --url http://localhost:5173",
-    "e2e": "npm run e2e -w @resqsim/c3-device"
+    "build:web": "npm run build:web -w @resqsim/c3-device",
+    "e2e": "npm run e2e -w @resqsim/c3-device",
+    "start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-resqsim.ps1",
+    "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-resqsim.ps1"
   },
   "devDependencies": {
     "typescript": "^5.6.0",

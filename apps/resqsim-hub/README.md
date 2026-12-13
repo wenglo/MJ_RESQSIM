@@ -1,0 +1,189 @@
+# resqsim-hub – ein Server für alles (Monitor, Instruktor, Publikum, Zentrale, Kameras)
+
+Läuft auf dem Sim-Laptop im lokalen Netz. Er liefert alle Seiten aus, stellt den Relay `/sim` bereit
+(ersetzt den Vite-Relay), holt die IP-Kameras ab, empfängt die Monitor-Spiegelung und öffnet auf Wunsch
+einen öffentlichen Zugang über einen Cloudflare-Tunnel.
+
+⚠ Ausbildungssimulation, kein Medizinprodukt. Aufnahmen/Übertragungen von Personen nur mit deren Einwilligung.
+
+## Starten
+Doppelklick auf **`RESQSIM_starten.cmd`** im Repo-Ordner (oder `npm start`). Das Skript
+1. prüft Node, Python, ffmpeg, MediaMTX, cloudflared und installiert Fehlendes per `winget`,
+2. richtet `apps/resqsim-hub/.venv` ein (Python-Pakete aus `requirements.txt`),
+3. baut die Weboberfläche (`npm run build:web` → `apps/c3-device/dist-web`),
+4. startet den Hub und öffnet die Zentrale. Der öffentliche Tunnel startet erst per Knopf in der Zentrale (oder mit `-Tunnel`).
+
+Optionen: `RESQSIM_starten.cmd -Tunnel` (Tunnel gleich mit starten), `-NoBrowser`, `-Port 8080`.
+
+## Beenden
+Im Startfenster **Strg+C** – oder Doppelklick auf **`RESQSIM_beenden.cmd`** (bzw. `npm run stop`). Das Skript stoppt eine laufende
+Aufnahme regulär (Dateien werden fertiggestellt) und beendet dann Hub, MediaMTX, Tunnel und die Aufnahme-ffmpeg von RESQSIM.
+Wichtig, wenn das Startfenster einfach geschlossen wurde: dann laufen MediaMTX und Tunnel sonst im Hintergrund weiter.
+
+## Netzwerk / Firewall
+Alle Geräte (Laptop, Monitor-iPad, Instruktor-Handy, Kameras) müssen im **selben lokalen Netz** sein, ohne Client-Isolation
+(kein Gäste-WLAN). Am stabilsten mit eigenem Router, Laptop und Kameras per Kabel; ein Handy-Hotspot geht zum Testen, ruckelt aber.
+Windows blockt eingehende Verbindungen in Netzen vom Typ „Öffentlich“ – einmalig in einer **Administrator-PowerShell** freigeben
+(nur für Geräte im lokalen Netz):
+```powershell
+New-NetFirewallRule -DisplayName "RESQSIM Hub (TCP 8000)" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress LocalSubnet -Action Allow -Profile Any
+New-NetFirewallRule -DisplayName "RESQSIM WebRTC (UDP 8189)" -Direction Inbound -Protocol UDP -LocalPort 8189 -RemoteAddress LocalSubnet -Action Allow -Profile Any
+New-NetFirewallRule -DisplayName "RESQSIM WebRTC (TCP 8189)" -Direction Inbound -Protocol TCP -LocalPort 8189 -RemoteAddress LocalSubnet -Action Allow -Profile Any
+```
+Entfernen: `Remove-NetFirewallRule -DisplayName "RESQSIM*"`.
+Manuell: `cd apps/resqsim-hub && .venv\Scripts\python -m resqsim_hub [--tunnel] [--open] [--port 8000]`.
+
+Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und MediaMTX → **Private Netzwerke** erlauben
+(Port 8000 für die Seiten, 8189 UDP/TCP für die Videoübertragung im WLAN).
+
+## Seiten (Adresse steht beim Start in der Konsole)
+| Seite | Adresse | Wer |
+|---|---|---|
+| Monitor | `http://<IP>:8000/` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) – im lokalen Netz per WebRTC, über die öffentliche Adresse per WebSocket (siehe unten) |
+| Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
+| Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
+| Zentrale | `/center.html` | Aufbau: Geräte verbinden, Kameras/Mikrofone einrichten, Systemstatus |
+
+> **Umbau:** Debriefer (`debrief.html`) und Review-Seite (`review.html`) sind entfernt. Aufnahme, Marker, Aufnahmeliste,
+> Wiederholung, Export, Bibliothek, Löschfrist und die Steuerung der Publikumsansicht wandern in die **Instruktor-Ansicht**.
+> Die Hub-Schnittstellen dafür bestehen weiter (siehe *Schnittstellen für Aufnahme und Publikum*).
+
+### Zentrale (`center.html`)
+Zum **Aufbau und Einrichten** zu Beginn – öffnet sich beim Start automatisch. Danach läuft das Training über die Instruktor-Ansicht.
+Jede Information genau einmal; jeder Bereich so groß wie sein Inhalt, mittig in einer Spalte von max. 1320 px (ab 1180 px Breite
+zweispaltig). Das Logo steht unten in der Mitte (bei kurzem Inhalt am unteren Bildschirmrand). Auf sehr breiten Bildschirmen
+zeigen die Ränder eine EKG-Linie, die hinter dem Inhalt durchläuft und rechts im Herz endet; der Lichtimpuls darauf wird grün, sobald der Startklar-Check vollständig ist.
+- **Startklar-Check** (Leiste oben): hakt Monitor verbunden, Bild vom Monitor, Instruktor verbunden, Kameras live und
+  Mikrofone live selbst ab und nennt den nächsten Schritt. Nicht eingerichtete Kameras/Mikrofone zählen nicht.
+  Ist alles erfüllt, wird „Instruktor-Ansicht öffnen“ zum Hauptknopf und die Leiste zeigt statt der Punkte **Kacheln mit dem
+  Zustand jeder Komponente** (Monitor, Instruktor, Publikum, Kameras, Mikrofone, öffentlicher Zugang) – bis zum Neuladen.
+  Fällt danach etwas aus, wird die Kachel rot und die Überschrift nennt das Problem mit Lösung.
+- **Geräte verbinden**: Monitor, Instruktor, Publikum mit Live-Status (verbunden, auf welchem Gerät, Bild des Monitors live –
+  lokal oder über den öffentlichen Link). Eine Ansicht antippen → großer QR-Code daneben; ⧉ kopiert den Link, ↗ öffnet ihn.
+  - **Am Beamer zeigen** (oder Klick auf den QR-Code): QR-Code bildschirmfüllend mit kurzer Anleitung und WLAN-Name –
+    damit alle im Raum gleichzeitig scannen können. Esc schließt.
+  - **Identifizieren** (Glühbirne, bei verbundenem Monitor/Publikum): das Gerät leuchtet 5 s mit gelbem Rahmen und Namen auf.
+  - Umschalter **Lokal ↔ Öffentlich**: *Lokal* sind Links für Geräte im selben Netz wie der Laptop (WLAN oder Kabel),
+    *Öffentlich* Links, die von überall funktionieren (z. B. Mobilfunk); dort wird der öffentliche Zugang (Tunnel) direkt dort gestartet und beendet.
+- **Kameras**: eine Kachel je Kamera mit **Standbild** (alle 5 s erneuert), Zustand, Auflösung · Datenrate und **Empfang**
+  (Antwortzeit im Netz und Aussetzer der letzten Minute). Sortieren ←→, umbenennen ✎, entfernen ✕. Antwortet eine IP-Kamera
+  nicht, bietet die Kachel **Neue Adresse suchen** an: der Hub sucht sie im Netz (gleiche Seriennummer) und übernimmt die neue
+  IP – sonst lässt sie sich von Hand eintragen. **＋ Kamera** öffnet einen Dialog (max. 5):
+  - *IP-Kamera (ONVIF)*: IP, ONVIF-Port (oft 80, 8000 oder 8080), Benutzer, Passwort → „Prüfen“ zeigt Modell und Profile;
+    der kleinste Stream wird für die Live-Kachel gewählt, der größte für die Aufnahme. „Speichern“.
+  - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery und übernimmt IP/Port.
+  - *RTSP*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
+- **Mikrofone** mit Live-Pegel (siehe unten).
+- **Profil** (Kopfzeile): den eingerichteten Aufbau (Kameras mit Zugangsdaten, Mikrofone) unter einem Namen speichern, z. B.
+  „Übungsraum A“, und später mit einem Klick wieder laden (ersetzt den aktuellen Aufbau; nicht während einer Aufnahme).
+  Gespeichert in `data/profiles/`.
+- **System & Diagnose** (Anzeige rechts oben: „System bereit“ oder das dringendste Problem; Klick öffnet):
+  - *Netzwerk-Check*: Laptop im Netz (WLAN-Name), Kameras erreichbar, Geräte erreichen den Laptop (mit Hinweis auf
+    Client-Isolation in Gäste-WLANs), Internet, öffentlicher Zugang möglich – jeweils mit konkretem Lösungsvorschlag.
+  - *Ereignisse*: was zuletzt passiert ist (Geräte verbunden/getrennt, Kamera antwortet nicht/wieder, Bild weg, Neustarts,
+    Tunnel) – auch „Nur Probleme“.
+  - *System*: Hub, Medienserver (neu starten, nicht während einer Aufnahme), ffmpeg, öffentlicher Zugang (neue Adresse),
+    Speicher-Prognose, Adressen und Zugangsschlüssel.
+  - **Diagnosepaket (ZIP)**: Systemzustand, Ereignisse, Kameras und Logs – Passwörter und Schlüssel entfernt – zum Weitergeben.
+  - **Zugangsschlüssel erneuern**: neuer Schlüssel für den öffentlichen Zugang; alte Links werden ungültig (nur am Laptop,
+    nicht wenn der Schlüssel per Umgebungsvariable gesetzt ist).
+
+Schnittstellen der Zentrale: `GET /api/system` (inkl. `events`, `profile`, `net`), `GET /api/system/netcheck`,
+`GET /api/system/diagnostics.zip`, `POST /api/system/access-key/renew`, `POST /api/identify` (`{role: monitor|audience}`),
+`GET /api/cameras/<id>/snapshot.jpg`, `POST /api/cameras/<id>/relocate`, `POST /api/cameras/<id>/address` (`{ip, port}`),
+`GET`/`POST /api/profiles`, `POST /api/profiles/<id>/load`, `DELETE /api/profiles/<id>`.
+
+## Schnittstellen für Aufnahme und Publikum
+Die Bedienung kommt in die Instruktor-Ansicht; der Hub bietet dafür (Typen in `apps/c3-device/src/av/hub.ts`):
+- Aufnahme: `POST /api/recording/start` (`{title}`), `POST /api/recording/stop`, `GET /api/recording` (laufende Aufnahme + Marker),
+  `POST /api/recording/marker` (`{level, label}`); Status live über den WebSocket `/hub` (`recording`).
+  Geräte-Ereignisse (Schock, Analyse, Alarm, Moduswechsel …) kommen automatisch als Marker dazu.
+- Aufnahmen: `GET /api/recordings` (Liste, freier Speicher, Löschfrist), `PATCH`/`DELETE /api/recordings/<id>`, Szenen, Export
+  (`POST /api/recordings/<id>/export`, Fortschritt über `/hub` → `exports`).
+- Löschfrist: `GET`/`PATCH /api/settings` (`{retention_days}`).
+- Publikum: `POST /api/stage` (`layout` grid/focus, `focus`, `audio` – mehrere Quellen mit Komma, `banner`, `mode` live/replay mit `replay`).
+
+## Monitor-Spiegelung über die öffentliche Adresse
+WebRTC-Medien laufen nicht über den Cloudflare-Tunnel (der überträgt nur HTTP/WebSocket). Ist der Monitor über die öffentliche
+Adresse geöffnet, nimmt er sein Display deshalb mit `MediaRecorder` auf (WebM in Chrome/Android, MP4 auf iPad/Safari) und schickt
+alle 250 ms ein Stück per WebSocket an `/media/ingest/monitor`. Der Hub wandelt es mit ffmpeg in H.264/Opus und stellt es unter
+demselben Pfad `monitor` bereit wie im lokalen Netz – Publikum und Aufnahme merken keinen Unterschied.
+Verzögerung ca. 1–3 s (lokal < 1 s); ffmpeg-Meldungen in `data/ingest.log`. Die Zentrale zeigt beim Monitor unter
+*Geräte verbinden*, welcher Weg gerade genutzt wird.
+
+## Mikrofone / Funkempfänger
+Funkempfänger oder USB-Mikrofon am Laptop anstecken (Windows meldet es als Aufnahmegerät, z. B. „Mikrofon (USBAudio1.0)“),
+dann in der Zentrale **Mikrofone → Mikrofon hinzufügen** → Gerät wählen, Name, Kanal → Speichern. Bis zu 4 Mikrofone.
+- **Kanal:** „Beide“ für ein Mikrofon. Gibt ein Empfänger zwei Sender als Stereo aus (links/rechts), das Gerät zweimal
+  anlegen – einmal „Links“, einmal „Rechts“ → zwei getrennte Spuren.
+- **Bühne:** Mikrofone erscheinen als Chips mit Pegelanzeige unten rechts im Bild (kein leeres Kachelbild); Klick = Ton an/aus.
+- **Ton fürs Publikum:** mehrere Quellen gleichzeitig möglich (z. B. Monitor-Alarme + Funk-Mikro) – über `/api/stage` (`audio`).
+- **Aufnahme:** jedes Mikrofon ist eine eigene Tonspur (AAC 128 kbit/s), synchron zu den Bildern.
+- **Export:** „Ton“ mischt beliebig viele Quellen (Standard: Monitor + alle Mikrofone).
+- Technik: ffmpeg nimmt das Gerät per DirectShow auf → Opus 48 kHz mono → MediaMTX (Pfad `mic1` …), dann wie eine Kamera.
+  Die Pegelanzeige funktioniert im lokalen Netz (WebRTC).
+
+## Aufnahme, Export, Bibliothek, automatisches Löschen (Hub)
+- **Aufnahme**: alles, was gerade Bild hat (Monitor-Spiegel und Kameras; bei Kameras der Hauptstream in voller Qualität), dazu
+  jedes Mikrofon als eigene Tonspur. Je Quelle ein ffmpeg, Video nur kopiert (keine Qualitätsverluste, kaum CPU), Ton nach AAC.
+  Während der Aufnahme fragmentiertes MP4 (bleibt bei Absturz lesbar), danach normales MP4. Bricht ein Stream ab, läuft die Spur
+  in einem neuen Teil weiter (Lücke sichtbar). Nach einem Absturz wird die Aufnahme beim nächsten Start automatisch fertiggestellt.
+  Ablage: `data/recordings/<id>/` (`session.json` + MP4 je Spur). Spuren liegen auf etwa ±0,5 s genau übereinander.
+  Kameras mit H.265 (HEVC) im Hauptstream spielen nicht in jedem Browser – dann in der Kamera H.264 einstellen.
+- **Export als MP4**: Szene oder gesamte Aufnahme; mehrere Spuren ergeben ein **Kachelbild** (1920×1080, oben Titel · Szene · Datum,
+  Spurnamen in den Kacheln), eine Spur ein Einzelbild; Ton gemischt aus beliebig vielen Quellen. Läuft im Hintergrund, neu kodiert
+  (H.264/AAC). Ablage: `data/recordings/<id>/exports/`.
+- **Bibliothek** (Vorzeige-Szenarien): Bibliotheks-Aufnahmen werden nie automatisch gelöscht.
+- **Automatisch löschen** nach X Tagen (Standard 30, 0 = nie; gespeichert in `data/settings.json`). Geprüft beim Start und stündlich.
+  Gelöscht wird alles der Aufnahme (Spuren, Marker, Szenen, Exporte). Aus Datenschutzgründen empfohlen – Simulanten
+  vorher über Aufnahme, Zweck und Löschfrist informieren.
+
+## Öffentlicher Zugang (Tunnel)
+Auf Knopfdruck (Zentrale → *Geräte verbinden* → *Öffentlich* → „Öffentlichen Zugang starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
+öffnet der Hub einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
+`https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Zentrale unter *Geräte verbinden → Internet* (mit QR-Code)
+und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, Teams/Power Automate, Slack).
+- Aufs Handy: in der Zentrale unter *Geräte verbinden* → *Öffentlich* → Ansicht antippen → QR-Code scannen.
+- Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht in den geteilten Links als `?key=…`, danach Cookie für 30 Tage).
+  Im lokalen Netz geht es ohne Schlüssel. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
+- Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).
+- Die neue Adresse wird erst angezeigt bzw. an den Webhook geschickt, wenn sie im DNS auflösbar ist (meist 5–30 s nach dem Verbinden).
+  Wer sie zu früh aufruft, bekommt „Website nicht erreichbar“ (`DNS_PROBE_FINISHED_NXDOMAIN`), und der Browser merkt sich das
+  einige Minuten. Abhilfe: in Chrome `chrome://net-internals/#dns` → *Clear host cache*, unter Windows `ipconfig /flushdns`,
+  am Handy kurz Flugmodus.
+- Der Tunnel braucht ausgehend **Port 7844** (TCP). Manche Firmen-/Uni-WLANs sperren ihn → Hinweis in der Zentrale;
+  dann Handy-Hotspot oder Freigabe in der Firewall.
+- Die Adresse ändert sich bei jedem Start. Feste Adresse: benannter Cloudflare-Tunnel mit eigener Domain (später).
+- Vercel geht für den Hub nicht: dort laufen nur kurzlebige Funktionen, ohne Dauer-WebSockets, ohne ffmpeg/MediaMTX und ohne
+  Zugriff auf die Kameras im lokalen Netz.
+
+## Aufbau
+```
+IP-Kameras ──RTSP──► MediaMTX ──WebRTC (WHEP)──► Browser im WLAN
+                         │    └─HLS──────────────► Browser über Tunnel
+Monitor-Tablet ──WHIP──► │  (Pfad „monitor“: Display 800×600 + Gerätetöne)
+                         ▲ nur 127.0.0.1 (+ UDP/TCP 8189 für WebRTC)
+Hub (FastAPI, Port 8000): Seiten · /sim Relay · /hub Bühne · /api Kameras · /media → MediaMTX · Zugangsschutz
+cloudflared ──► öffentlicher Zugang zum Hub
+```
+- `resqsim_hub/app.py` – Routen, Medien-Proxy, Zugangsschutz für den Tunnel
+- `resqsim_hub/relay.py` – `/sim` (wie `apps/c3-device/relay.ts`, + Rolle `viewer`) und `/hub` (Bühnenzustand, Kamera-/Stream-/Tunnelstatus)
+- `resqsim_hub/cameras.py` – Kameraliste `data/cameras.json`, ONVIF-Abfrage, Suche
+- `resqsim_hub/media.py` – MediaMTX-Konfiguration (`data/mediamtx.json`, wird bei Änderungen automatisch neu geladen) und Prozess
+- `resqsim_hub/tunnel.py` – cloudflared, Adresse auslesen und weitergeben
+- `resqsim_hub/recorder.py` – Aufnahme (ffmpeg je Spur), Marker, Fertigstellen/Wiederherstellen
+- `resqsim_hub/exporter.py` – MP4-Export (Kachelbild/Einzelspur) im Hintergrund
+- Web: `apps/c3-device/audience.html`, `center.html`, `src/av/*`, `src/center/*`
+
+`data/` (Kameras inkl. Passwörter, Schlüssel, Logs) ist lokal und nicht im Repo.
+
+## Entwicklung
+Hub starten (Tunnel ist standardmäßig aus), dann `npm run dev` (Vite, Port 5173) – `/media`, `/api`, `/hub` werden an den Hub
+(`RESQSIM_HUB`, Standard `http://localhost:8000`) weitergereicht. Nach Änderungen an der Weboberfläche für den Hub:
+`npm run build:web`.
+
+## Mögliche nächste Schritte
+- Fester Name für den öffentlichen Zugang (benannter Cloudflare-Tunnel mit eigener Domain)
+- Aufnahme, Marker, Wiederholung und Publikumssteuerung in der Instruktor-Ansicht (in Arbeit)
+- PIN im lokalen Netz; Rollen (nur Zuschauen / Instruktor)
+- Sprechernotizen je Szene, Export als „Debriefing-Paket“ (Szenen + Marker als PDF)

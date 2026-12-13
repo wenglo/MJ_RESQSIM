@@ -55,19 +55,45 @@ export class AudioEngine {
   volume = 0.6;
   enabled = true;
 
+  private comp: DynamicsCompressorNode | null = null;
+
+  private ensure(): boolean {
+    if (this.ctx) return true;
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return false;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.volume;
+    // leichte Kompression gegen Übersteuern bei überlagerten Tönen
+    this.comp = this.ctx.createDynamicsCompressor();
+    this.comp.threshold.value = -10;
+    this.master.connect(this.comp).connect(this.ctx.destination);
+    return true;
+  }
+
   unlock() {
-    if (!this.ctx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.volume;
-      // leichte Kompression gegen Übersteuern bei überlagerten Tönen
-      const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.value = -10;
-      this.master.connect(comp).connect(this.ctx.destination);
-    }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (!this.ensure()) return;
+    if (this.ctx!.state === 'suspended') void this.ctx!.resume();
+  }
+
+  /** Läuft der Ton schon? (Browser geben ihn erst nach einer Benutzergeste frei) */
+  get running(): boolean { return this.ctx?.state === 'running'; }
+
+  /** fn aufrufen, sobald der Ton läuft (sofort, wenn er schon läuft) */
+  onRunning(fn: () => void) {
+    if (!this.ensure()) return;
+    if (this.running) { fn(); return; }
+    const ctx = this.ctx!;
+    const check = () => { if (ctx.state === 'running') { ctx.removeEventListener('statechange', check); fn(); } };
+    ctx.addEventListener('statechange', check);
+  }
+
+  /** Gerätetöne zusätzlich als MediaStream (Monitor-Spiegelung für Publikum und Aufnahme). Klingt erst nach unlock(). */
+  tap(): MediaStream | null {
+    if (!this.ensure()) return null;
+    const dest = this.ctx!.createMediaStreamDestination();
+    this.comp!.connect(dest);
+    return dest.stream;
   }
 
   /** Sinuston: kurzer Anstieg, Halten, exponentielles Nachklingen (gemessen ~50 ms) */
