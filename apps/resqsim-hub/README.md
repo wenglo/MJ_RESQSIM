@@ -145,14 +145,39 @@ dann in der Zentrale **Mikrofone → Mikrofon hinzufügen** → Gerät wählen, 
   Gelöscht wird alles der Aufnahme (Spuren, Marker, Szenen, Exporte). Aus Datenschutzgründen empfohlen – Simulanten
   vorher über Aufnahme, Zweck und Löschfrist informieren.
 
+## Zugang: wer darf was (`resqsim_hub/access.py`)
+Zuschauer sollen nicht in Instruktor oder Zentrale gelangen. Geprüft wird **im Hub** – bei jeder Seite, jeder Schnittstelle,
+jedem Medien-Endpunkt und jeder WebSocket-Anmeldung (ein reiner Passwort-Bildschirm wäre wirkungslos, die Schnittstellen wären offen).
+
+| Ansicht | Wer | Anmeldung |
+|---|---|---|
+| Zentrale | nur der Laptop selbst | keine (der Laptop ist der Vertrauensanker – man kann sich nicht aussperren); von einem anderen Gerät nur mit dem Link aus *System & Diagnose* |
+| Instruktor | Handy/Tablet | QR-Code bzw. Link aus *Geräte verbinden* – oder die **PIN** (6 Ziffern, steht in der Zentrale) |
+| Monitor | iPad am Übungsplatz | QR-Code bzw. Link – oder die PIN |
+| Publikum | alle | im lokalen Netz offen, über den Tunnel mit Zugangsschlüssel |
+
+- Die Links/QR-Codes enthalten einen **Sitzungs-Schlüssel** (`?t=…`). Einmal geöffnet, merkt sich das Gerät ihn als Cookie
+  (HttpOnly) und lädt die Seite ohne Schlüssel in der Adresse neu. Gespeichert wird nie die PIN.
+- Die Sitzung gilt, bis in der Zentrale **„Neue Sitzung …“** gedrückt wird (neue PIN, neue QR-Codes, alle Geräte außer dem Laptop
+  werden sofort getrennt und sehen die Anmeldung) – oder nach 24 h ohne jede Nutzung, aber nie, solange Monitor oder Instruktor
+  verbunden sind. Gespeichert in `data/session.json` (überlebt einen Neustart des Hubs).
+- PIN: höchstens 5 Fehlversuche je Minute und Gerät.
+- „Am Beamer zeigen“ gibt es nur für das Publikum – die QR-Codes für Monitor und Instruktor melden an und bleiben am Laptop.
+- Grenzen: im lokalen Netz läuft alles über HTTP (unverschlüsselt) – das schützt vor neugierigen Zuschauern, nicht vor jemandem,
+  der den WLAN-Verkehr mitschneidet. Darum ein eigenes WLAN mit Passwort für das Training verwenden.
+- Schnittstellen: `POST /api/login` (`{pin}`), `POST /api/logout`, `POST /api/access/renew` (nur Zentrale);
+  PIN und Schlüssel stehen für die Zentrale in `GET /api/system` unter `access` (nie im Diagnosepaket).
+- Tests: `.venv\Scripts\python -m unittest discover -s tests -v`
+
 ## Öffentlicher Zugang (Tunnel)
 Auf Knopfdruck (Zentrale → *Geräte verbinden* → *Öffentlich* → „Öffentlichen Zugang starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
 öffnet der Hub einen **Cloudflare Quick Tunnel** und gibt die zufällige Adresse
 `https://….trycloudflare.com` weiter: in der Konsole, in `data/public-url.txt`, in der Zentrale unter *Geräte verbinden → Internet* (mit QR-Code)
 und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, Teams/Power Automate, Slack).
 - Aufs Handy: in der Zentrale unter *Geräte verbinden* → *Öffentlich* → Ansicht antippen → QR-Code scannen.
-- Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht in den geteilten Links als `?key=…`, danach Cookie für 30 Tage).
-  Im lokalen Netz geht es ohne Schlüssel. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
+- Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht im Publikums-Link als `?key=…`, danach Cookie für 30 Tage)
+  oder einen Sitzungs-Schlüssel (Monitor-/Instruktor-Link, siehe *Zugang*). Im lokalen Netz geht Zuschauen ohne Schlüssel.
+  Die Zentrale ist über den Tunnel nur mit ihrem eigenen Link erreichbar. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
 - Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).
 - Die neue Adresse wird erst angezeigt bzw. an den Webhook geschickt, wenn sie im DNS auflösbar ist (meist 5–30 s nach dem Verbinden).
   Wer sie zu früh aufruft, bekommt „Website nicht erreichbar“ (`DNS_PROBE_FINISHED_NXDOMAIN`), und der Browser merkt sich das
@@ -173,7 +198,8 @@ Monitor-Tablet ──WHIP──► │  (Pfad „monitor“: Display 800×600 + 
 Hub (FastAPI, Port 8000): Seiten · /sim Relay · /hub Bühne · /api Kameras · /media → MediaMTX · Zugangsschutz
 cloudflared ──► öffentlicher Zugang zum Hub
 ```
-- `resqsim_hub/app.py` – Routen, Medien-Proxy, Zugangsschutz für den Tunnel
+- `resqsim_hub/app.py` – Routen, Medien-Proxy, Zugangsprüfung (`AccessGuard`)
+- `resqsim_hub/access.py` – Zugangsstufen, Sitzung (PIN, Schlüssel), welche Adresse welche Stufe braucht
 - `resqsim_hub/relay.py` – `/sim` (wie `apps/c3-device/relay.ts`, + Rolle `viewer`) und `/hub` (Bühnenzustand, Kamera-/Stream-/Tunnelstatus)
 - `resqsim_hub/cameras.py` – Kameraliste `data/cameras.json`, ONVIF-Abfrage, Suche
 - `resqsim_hub/media.py` – MediaMTX-Konfiguration (`data/mediamtx.json`, wird bei Änderungen automatisch neu geladen) und Prozess

@@ -97,7 +97,16 @@ export function openDiagnose(getSys: () => SystemInfo | null, hubUp: () => boole
       'Erneuern', async () => {
         try { await api('/api/system/access-key/renew', 'POST'); toast('Neuer Zugangsschlüssel aktiv'); } catch (e) { toast((e as Error).message); }
       }), 'btn'),
-    h('p', { class: 'note' }, 'Das Diagnosepaket enthält Systemzustand, Ereignisse und Logs – ohne Passwörter. Zum Weitergeben, wenn etwas nicht ging.'));
+    btn('Link für die Zentrale auf einem anderen Gerät kopieren', () => void copyAdmin(), 'btn'),
+    h('p', { class: 'note' }, 'Das Diagnosepaket enthält Systemzustand, Ereignisse und Logs – ohne Passwörter und ohne PIN. Zum Weitergeben, wenn etwas nicht ging. '
+      + 'Der Link für die Zentrale erlaubt alles – nur an Vertrauenspersonen geben; „Neue Sitzung“ macht ihn ungültig.'));
+  async function copyAdmin() {
+    const s = getSys();
+    const base = s?.hub.lan.find((u) => !u.includes('//192.168.56.')) ?? s?.hub.lan[0];
+    if (!s?.access || !base) { toast('Kein Link verfügbar'); return; }
+    const u = `${base}/center.html?t=${s.access.tokens.admin}`;
+    try { await navigator.clipboard.writeText(u); toast('Link kopiert'); } catch { toast(u); }
+  }
 
   const grid = h('div', { class: 'diag' },
     h('section', { class: 'pane' }, h('div', { class: 'ph' }, h('h3', {}, 'Netzwerk-Check'), h('span', { class: 'sp' }), rerun), netList),

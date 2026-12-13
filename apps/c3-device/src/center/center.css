@@ -166,6 +166,16 @@ code { font: 13px ui-monospace, Consolas, monospace; background: var(--col); pad
 #verbinden .foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line);
   color: var(--muted); font-size: 13px; }
 #verbinden .foot select { width: auto; min-height: 34px; padding: 3px 8px; font-size: 14px; }
+/* Zugang: PIN und „Neue Sitzung“ – eigene Zeile unter der Adresse */
+#verbinden .foot .access { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink, #23272b); }
+#verbinden .foot .access small { color: var(--muted); font-size: 12.5px; }
+#verbinden .foot .access .lock { width: 15px; height: 15px; flex: none; background: currentColor; opacity: .7;
+  -webkit-mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>') center / contain no-repeat;
+          mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>') center / contain no-repeat; }
+#verbinden .foot .access .pin { font: 700 16px/1 ui-monospace, Consolas, monospace; letter-spacing: 1.5px; padding: 4px 8px; border-radius: 6px;
+  background: var(--bar, #0f1c2b); color: #fff; }
+.qrStage .pinhint { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); text-align: center; }
+.qrStage .pinhint b { font-family: ui-monospace, Consolas, monospace; color: var(--ink, #23272b); letter-spacing: 1px; }
 
 /* breit: Ansichten links, QR-Code rechts daneben; er wächst mit Breite und Höhe */
 #verbinden .cbody { display: flex; flex-direction: column; }

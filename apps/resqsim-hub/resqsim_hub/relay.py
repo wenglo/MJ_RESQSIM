@@ -8,11 +8,24 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from typing import Any, Awaitable, Callable
 
 from fastapi import WebSocket, WebSocketDisconnect
+
+from .access import ADMIN, INSTRUCTOR, MONITOR, VIEWER
+
+
+def ws_level(ws: WebSocket) -> int:
+    """Zugangsstufe der Verbindung (setzt AccessGuard in app.py); ohne Angabe nur Zuschauen."""
+    return int(ws.scope.get("resqsim_level", VIEWER))
+
+
+def ws_by_token(ws: WebSocket) -> bool:
+    """Angemeldet über einen Sitzungs-Schlüssel (nicht der Laptop selbst) – „Neue Sitzung“ trennt diese Verbindungen."""
+    return not ws.scope.get("resqsim_laptop") and ws_level(ws) >= MONITOR
 
 
 def client_meta(ws: WebSocket, role: str) -> dict[str, Any]:
@@ -29,8 +42,8 @@ def client_meta(ws: WebSocket, role: str) -> dict[str, Any]:
 OnChange = Callable[[], Awaitable[None]] | None
 
 
-#: Rollen am /sim-Relay; 'viewer' (Publikum) liest nur mit
-SIM_ROLES = {"device", "instructor", "viewer"}
+#: Rollen am /sim-Relay und die nötige Zugangsstufe; 'viewer' (Publikum) liest nur mit
+SIM_ROLES = {"device": MONITOR, "instructor": INSTRUCTOR, "viewer": VIEWER}
 #: Lebenszeichen-Takt (s) wie relay.ts (HEARTBEAT_MS): die Seiten trennen nach 12 s ohne Nachricht (LINK_TIMEOUT_MS)
 HEARTBEAT_S = 4.0
 #: so viele Ausdrucke der Sitzung bekommen später verbundene Instruktor-Geräte nachgeliefert
@@ -56,6 +69,20 @@ class SimRelay:
 
     def clients(self) -> list[dict[str, Any]]:
         return list(self.meta.values())
+
+    def busy(self) -> bool:
+        """Sind Monitor oder Instruktor verbunden? (Dann läuft die Sitzung nicht ab.)"""
+        return any(r in ("device", "instructor") for r in self.roles.values())
+
+    async def kick(self) -> int:
+        """„Neue Sitzung“: alle über einen Sitzungs-Schlüssel angemeldeten Verbindungen trennen."""
+        n = 0
+        for ws in list(self.roles):
+            if ws_by_token(ws):
+                n += 1
+                with contextlib.suppress(Exception):
+                    await ws.close(code=4401)
+        return n
 
     async def _send(self, role: str | tuple[str, ...], msg: Any) -> None:
         data = json.dumps(msg)
@@ -104,6 +131,11 @@ class SimRelay:
                     hello = m["hello"]
                     if not isinstance(hello, str) or hello not in SIM_ROLES or ws in self.roles:
                         continue
+                    if ws_level(ws) < SIM_ROLES[hello]:
+                        # nicht angemeldet: die Seite lädt neu und zeigt die Anmeldung
+                        await ws.send_text(json.dumps({"denied": hello}))
+                        await ws.close(code=4403)
+                        return
                     self.roles[ws] = hello
                     self.meta[ws] = client_meta(ws, hello)
                     await self._peers()
@@ -151,6 +183,7 @@ class HubChannel:
 
     def __init__(self) -> None:
         self.clients: set[WebSocket] = set()
+        #: Zentrale (ADMIN) bekommt zusätzlich die Tunnel-Links mit Schlüsseln; alle anderen nicht
         #: angemeldete Seiten (audience, center) – Hallo-Nachricht nach dem Verbinden
         self.meta: dict[WebSocket, dict[str, Any]] = {}
         self.on_change: OnChange = None
@@ -160,18 +193,32 @@ class HubChannel:
         self.status: dict[str, Any] = {}
         self._lock = asyncio.Lock()
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self, level: int = ADMIN) -> dict[str, Any]:
         # server_ms: Uhrabgleich für die synchrone Wiedergabe beim Publikum
-        return {"stage": self.stage, "server_ms": int(time.time() * 1000), **self.status}
+        snap = {"stage": self.stage, "server_ms": int(time.time() * 1000), **self.status}
+        if level < ADMIN and isinstance(snap.get("tunnel"), dict):
+            # Links enthalten Zugangs- und Sitzungs-Schlüssel: nur für die Zentrale
+            snap["tunnel"] = {**snap["tunnel"], "links": None}
+        return snap
 
     async def broadcast(self) -> None:
-        data = json.dumps(self.snapshot())
+        data = {lvl: json.dumps(self.snapshot(lvl)) for lvl in (VIEWER, ADMIN)}
         for ws in list(self.clients):
             try:
-                await ws.send_text(data)
+                await ws.send_text(data[ADMIN if ws_level(ws) >= ADMIN else VIEWER])
             except Exception:
                 self.clients.discard(ws)
                 self.meta.pop(ws, None)
+
+    async def kick(self) -> int:
+        """„Neue Sitzung“: über einen Sitzungs-Schlüssel verbundene Seiten trennen (sie melden sich neu an)."""
+        n = 0
+        for ws in list(self.clients):
+            if ws_by_token(ws):
+                n += 1
+                with contextlib.suppress(Exception):
+                    await ws.close(code=4401)
+        return n
 
     def page_clients(self) -> list[dict[str, Any]]:
         return list(self.meta.values())
@@ -210,7 +257,7 @@ class HubChannel:
         await ws.accept()
         self.clients.add(ws)
         try:
-            await ws.send_text(json.dumps(self.snapshot()))
+            await ws.send_text(json.dumps(self.snapshot(ws_level(ws))))
             while True:
                 raw = await ws.receive_text()  # Keepalive („ping“) oder Anmeldung; Änderungen laufen über die REST-API
                 if raw.startswith("{"):
@@ -219,7 +266,10 @@ class HubChannel:
                     except ValueError:
                         continue
                     if isinstance(m, dict) and isinstance(m.get("hello"), str):
-                        self.meta[ws] = client_meta(ws, m["hello"][:20])
+                        role = m["hello"][:20]
+                        if role == "center" and ws_level(ws) < ADMIN:
+                            continue  # nur die Zentrale zählt als Zentrale
+                        self.meta[ws] = client_meta(ws, role)
                         if self.on_change:
                             await self.on_change()
         except WebSocketDisconnect:

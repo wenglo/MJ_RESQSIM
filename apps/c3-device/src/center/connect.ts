@@ -3,6 +3,9 @@
  * großem QR-Code für das gewählte Gerät (Klick: bildschirmfüllend für den Beamer), Link kopieren/öffnen,
  * „Identifizieren“ lässt Monitor bzw. Publikum kurz aufleuchten. Umschalter Lokal ↔ Öffentlich; der öffentliche Zugang
  * (Cloudflare-Tunnel) wird genau dort gestartet, wo man ihn braucht.
+ * Zugang: die QR-Codes und Links für Monitor und Instruktor enthalten den Sitzungs-Schlüssel ihrer Stufe (scannen =
+ * angemeldet); wer die Adresse von Hand eintippt, gibt die PIN ein. Beides gilt bis „Neue Sitzung“. Bildschirmfüllend
+ * („Am Beamer zeigen“) nur für das Publikum – sonst könnte jeder im Raum die Steuerung scannen.
  */
 import { btn, h } from '../av/dom';
 import { api, HubInfo, HubState, SystemInfo } from '../av/hub';
@@ -73,11 +76,16 @@ export function buildConnect() {
   el.append(h('div', { class: 'cbody' }, list, stage, foot));
 
   const pub = () => !!(state?.tunnel.url && state.tunnel.links);
+  /** Link mit Anmeldung: Monitor und Instruktor bekommen den Sitzungs-Schlüssel ihrer Stufe (?t=…) */
   const url = (k: Role) => {
     const r = ROLES.find((x) => x.key === k)!;
     if (scope === 'public') return state?.tunnel.links?.[k] ?? (state?.tunnel.url ? `${state.tunnel.url}${r.path}` : '');
-    return lanBase ? `${lanBase}${r.path}` : r.path;
+    const t = k === 'audience' ? '' : sys?.access?.tokens[k];
+    return `${lanBase}${r.path}${t ? `?t=${t}` : ''}`;
   };
+  /** Zum Anzeigen ohne Schlüssel – der gehört in den QR-Code, nicht auf den Bildschirm */
+  const shown = (u: string) => u.replace(/\?.*$/, '');
+  const pin = () => sys?.access?.pin.replace(/(\d{3})(\d{3})/, '$1 $2') ?? '…';
 
   async function copyLink(k: Role) {
     const u = url(k);
@@ -99,6 +107,7 @@ export function buildConnect() {
     monitor: ['Monitor verbinden', 'QR-Code mit dem iPad am Übungsplatz scannen.'],
   };
   function beamer() {
+    if (sel !== 'audience') return; // Steuerung nie für alle im Raum sichtbar
     const r = ROLES.find((x) => x.key === sel)!;
     const svg = stage.querySelector('.qr')?.innerHTML ?? '';
     if (!svg) return;
@@ -114,7 +123,7 @@ export function buildConnect() {
         h('div', { class: 'brand' }, `MJ_RESQSIM · ${r.name}`), h('h1', {}, title), h('p', {}, text),
         h('div', { class: 'bchips' },
           ...(scope === 'lan' ? [h('span', {}, ssid ? `WLAN: ${ssid}` : 'im selben WLAN wie der Laptop')] : [h('span', {}, 'öffentlicher Link – kein gemeinsames WLAN nötig')]),
-          h('span', { class: 'mono' }, url(sel).replace(/^https?:\/\//, '').replace(/\?key=.*/, '')))),
+          h('span', { class: 'mono' }, shown(url(sel)).replace(/^https?:\/\//, '')))),
       qr, closeBtn);
     el2.addEventListener('click', (e) => { if (e.target === el2) close(); });
     document.addEventListener('keydown', onKey);
@@ -131,7 +140,7 @@ export function buildConnect() {
   function renderStage() {
     if (!state) return;
     const t = state.tunnel;
-    const k = JSON.stringify([scope, sel, lanBase, t.url, t.enabled, t.error, state.tools.cloudflared]);
+    const k = JSON.stringify([scope, sel, lanBase, t.url, t.enabled, t.error, state.tools.cloudflared, sys?.access?.pin]);
     if (k === stageKey) return;
     stageKey = k;
     const r = ROLES.find((x) => x.key === sel)!;
@@ -150,21 +159,27 @@ export function buildConnect() {
     const qr = h('div', { class: 'qr', role: 'img', 'aria-label': `QR-Code für ${r.name}` });
     const q = scope === 'public' ? `/api/qr/${sel}.svg` : `/api/qr/${sel}.svg?base=${encodeURIComponent(lanBase)}`;
     fetch(q).then((x) => x.text()).then((svg) => { if (svg.startsWith('<svg')) qr.innerHTML = svg; }).catch(() => {});
-    const big = btn('⤢ Am Beamer zeigen', beamer, 'btn small', 'QR-Code bildschirmfüllend – zum Scannen für alle im Raum');
-    qr.tabIndex = 0;
-    qr.title = 'Klicken: bildschirmfüllend zeigen';
-    qr.addEventListener('click', beamer);
-    qr.addEventListener('keydown', (e) => { if (e.key === 'Enter') beamer(); });
-    stage.replaceChildren(qr,
-      h('b', { class: 'cap' }, `${r.name} · mit der Kamera des Geräts scannen`),
-      h('span', { class: 'url' }, url(sel)), big);
+    const cap = h('b', { class: 'cap' }, `${r.name} · mit der Kamera des Geräts scannen`);
+    if (sel === 'audience') {
+      const big = btn('⤢ Am Beamer zeigen', beamer, 'btn small', 'QR-Code bildschirmfüllend – zum Scannen für alle im Raum');
+      qr.tabIndex = 0;
+      qr.title = 'Klicken: bildschirmfüllend zeigen';
+      qr.addEventListener('click', beamer);
+      qr.addEventListener('keydown', (e) => { if (e.key === 'Enter') beamer(); });
+      stage.replaceChildren(qr, cap, h('span', { class: 'url' }, shown(url(sel))), big);
+      return;
+    }
+    // Monitor/Instruktor: der QR-Code meldet an – nur hier am Laptop zeigen, nicht am Beamer
+    qr.classList.add('private');
+    stage.replaceChildren(qr, cap, h('span', { class: 'url' }, shown(url(sel))),
+      h('p', { class: 'pinhint' }, 'Adresse von Hand geöffnet? Dann PIN ', h('b', {}, pin()), ' eingeben.'));
   }
 
   let footKey = '';
   function renderFoot() {
     if (!state || !info) return;
     const lan = info.lan;
-    const k = JSON.stringify([scope, lan, lanBase, pub(), info.accessKey]);
+    const k = JSON.stringify([scope, lan, lanBase, pub(), info.accessKey, sys?.access?.pin, sys?.access?.created_ms]);
     if (k === footKey) return;
     footKey = k;
     const parts: (Node | string)[] = [];
@@ -179,6 +194,20 @@ export function buildConnect() {
       parts.push(h('span', {}, `Schlüssel ${info.accessKey ?? '–'} · neue Adresse bei jedem Start`), h('span', { class: 'sp' }),
         btn('Zugang beenden', () => confirmDo('Öffentlichen Zugang beenden?', 'Alle, die über die öffentliche Adresse verbunden sind, verlieren die Verbindung.',
           'Beenden', () => tunnel('stop')), 'btn small'));
+    }
+    // Zugang: PIN und „Neue Sitzung“ – meldet alle Geräte außer dem Laptop ab
+    const a = sys?.access;
+    if (a) {
+      const since = new Date(a.created_ms).toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+      parts.push(h('div', { class: 'access' },
+        h('span', { class: 'lock', 'aria-hidden': 'true' }),
+        h('span', {}, 'PIN für Monitor und Instruktor '), h('b', { class: 'pin' }, pin()),
+        h('small', {}, `Sitzung seit ${since}`), h('span', { class: 'sp' }),
+        btn('Neue Sitzung …', () => confirmDo('Neue Sitzung starten?',
+          'Alle Geräte außer diesem Laptop werden abgemeldet – Monitor und Instruktor müssen den QR-Code neu scannen oder die neue PIN eingeben. Am besten zwischen zwei Trainings.',
+          'Neue Sitzung', async () => {
+            try { await api('/api/access/renew', 'POST'); toast('Neue Sitzung – neue PIN gilt'); } catch (e) { toast((e as Error).message); }
+          }), 'btn small', 'Neue PIN und neue QR-Codes; alle anderen Geräte werden abgemeldet')));
     }
     foot.replaceChildren(...parts);
     foot.hidden = !parts.length;

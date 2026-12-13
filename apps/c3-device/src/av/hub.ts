@@ -1,4 +1,5 @@
 /** Verbindung zum Hub: Bühnenzustand, Kameras, Streamstatus, Tunnel (WebSocket /hub) + REST-Helfer. */
+import { authClosed, authLost } from './auth';
 import { showIdentify } from './identify';
 
 export interface CameraInfo {
@@ -55,7 +56,7 @@ export function connectHub(onState: (s: HubState) => void, onConn?: (ok: boolean
       if (m && typeof m === 'object' && 'identify' in m) { showIdentify((m as { identify: object }).identify); return; }
       onState(m as HubState);
     };
-    ws.onclose = () => { onConn?.(false); setTimeout(go, 2000); };
+    ws.onclose = (e) => { if (authClosed(e.code)) authLost(); onConn?.(false); setTimeout(go, 2000); };
     ws.onerror = () => ws.close();
     const ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 25000);
     ws.addEventListener('close', () => clearInterval(ping));
@@ -70,6 +71,7 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text();
+  if (r.status === 401) authLost(); // nicht (mehr) angemeldet: neu laden → Anmeldung
   if (!r.ok) throw new Error((data as { detail?: string })?.detail ?? `HTTP ${r.status}`);
   return data as T;
 }
@@ -110,7 +112,10 @@ export interface SystemInfo {
   profile: { id: string | null; name: string | null };
   /** Netzwerk: Router, Verbindung des Laptops, Geräte im Netz (resqsim_hub/network.py) */
   net?: NetInfo;
+  /** Zugang (nur für die Zentrale): PIN und Sitzungs-Schlüssel je Stufe für QR-Codes und Links (resqsim_hub/access.py) */
+  access?: AccessInfo | null;
 }
+export interface AccessInfo { pin: string; tokens: { monitor: string; instructor: string; admin: string }; created_ms: number }
 export interface NetInfo {
   /** WLAN des Laptops (null: Kabel bzw. unbekannt) */
   ssid: string | null;

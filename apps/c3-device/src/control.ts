@@ -3,6 +3,7 @@
  * Die Instruktor-Oberfläche kann lokal (gleiche Seite) oder über das Netzwerk (Tablet/Handy) laufen.
  * Teilnehmer sehen nur die Geräteoberfläche; Szenarioparameter bleiben beim Instruktor.
  */
+import { authClosed, authLost } from './av/auth';
 import type { Device, PatientState, RhythmId, Sensors } from '@resqsim/sim-core';
 import { DEFAULT_PATIENT, DEFAULT_SENSORS, RHYTHMS, rhythmDef, validPatientPartial } from '@resqsim/sim-core';
 
@@ -357,7 +358,8 @@ export function connect(role: 'device' | 'instructor' | 'viewer', onMsg: (m: unk
       // Fehler in der Verarbeitung sind Programmfehler: sichtbar machen statt verschlucken
       try { onMsg(m); } catch (err) { console.error('Nachricht konnte nicht verarbeitet werden', err); }
     };
-    sock.onclose = () => { open = false; onState?.(false); setTimeout(go, 1500); };
+    // 4401/4403: am Hub nicht (mehr) angemeldet (z. B. „Neue Sitzung“ in der Zentrale) → neu laden, Anmeldung zeigen
+    sock.onclose = (e) => { if (authClosed(e.code)) authLost(); open = false; onState?.(false); setTimeout(go, 1500); };
     sock.onerror = () => sock.close();
   };
   // Halboffene Verbindung (WLAN kurz weg, iPad geschlafen): der Browser meldet das Schließen oft erst nach Minuten.

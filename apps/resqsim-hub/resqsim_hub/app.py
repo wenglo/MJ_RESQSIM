@@ -11,7 +11,7 @@ import secrets
 import time
 from http.cookies import SimpleCookie
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 
 import httpx
 import segno
@@ -23,6 +23,8 @@ from starlette.background import BackgroundTask
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import cameras as camlib
+from .access import (ADMIN, ADMIN_PAGE, AUTH_COOKIE, INSTRUCTOR, LEVEL_NAME, MONITOR, NONE, VIEWER, RateLimited, Sessions,
+                     login_page, page_request, required_level)
 from .cameras import Camera, CameraStore
 from .media import MONITOR_PATH, MediaServer, record_path
 from .recorder import SAFE_FILE, Recorder
@@ -38,50 +40,92 @@ from .tunnel import Tunnel, post_webhook, share_links
 KEY_COOKIE = "resqsim_key"
 
 
-class TunnelGuard:
-    """Zugriffe über den Tunnel (Cloudflare setzt cf-connecting-ip) brauchen den Zugangsschlüssel.
+class AccessGuard:
+    """Prüft jede Anfrage (Seiten, API, Medien, WebSockets) gegen die Zugangsstufen aus access.py.
 
-    ?key=… in der Adresse setzt ein Cookie; danach gilt es für Seiten, API, Medien und WebSockets.
-    Das lokale Netz bleibt ohne Schlüssel erreichbar.
+    - Über den Tunnel (Cloudflare setzt cf-connecting-ip) braucht es mindestens den Zugangsschlüssel (?key=…) oder
+      einen Sitzungs-Schlüssel (?t=…); im lokalen Netz ist Zuschauen offen.
+    - ?key=… bzw. ?t=… setzen ein Cookie; Seitenaufrufe werden danach ohne Schlüssel in der Adresse neu geladen.
+    - Die erreichte Stufe steht in scope["resqsim_level"] (Relay und Hub prüfen damit die angemeldete Rolle).
     """
 
-    def __init__(self, app: ASGIApp, settings: Settings) -> None:
+    def __init__(self, app: ASGIApp, settings: Settings, sessions: Sessions) -> None:
         self.app = app
         self.settings = settings
+        self.sessions = sessions
+        self._own: tuple[float, set[str]] = (0.0, set())
 
-    @property
-    def key(self) -> str:
-        # live aus den Einstellungen: der Schlüssel kann in der Zentrale erneuert werden
-        return self.settings.access_key
+    def own_ips(self) -> set[str]:
+        t, ips = self._own
+        if time.time() - t > 30:
+            ips = {"127.0.0.1", "::1", *camlib.local_ipv4()}
+            self._own = (time.time(), ips)
+        return ips
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket"):
             return await self.app(scope, receive, send)
         headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
-        if "cf-connecting-ip" not in headers:
-            return await self.app(scope, receive, send)
+        remote = "cf-connecting-ip" in headers
+        host = (scope.get("client") or ("", 0))[0]
         cookies = SimpleCookie(headers.get("cookie", ""))
-        if KEY_COOKIE in cookies and cookies[KEY_COOKIE].value == self.key:
-            return await self.app(scope, receive, send)
         q = parse_qs(scope.get("query_string", b"").decode())
-        if q.get("key", [""])[0] == self.key:
-            if scope["type"] == "websocket":
-                return await self.app(scope, receive, send)
+        q_key, q_tok = q.get("key", [""])[0], q.get("t", [""])[0]
+        c_key = cookies[KEY_COOKIE].value if KEY_COOKIE in cookies else ""
+        c_tok = cookies[AUTH_COOKIE].value if AUTH_COOKIE in cookies else ""
 
-            async def send_with_cookie(msg: dict) -> None:
-                if msg["type"] == "http.response.start":
-                    msg.setdefault("headers", []).append(
-                        (b"set-cookie", f"{KEY_COOKIE}={self.key}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax".encode()))
-                await send(msg)
+        laptop = not remote and host in self.own_ips()
+        tok_level = max(self.sessions.level_of(q_tok), self.sessions.level_of(c_tok))
+        key_ok = bool(self.settings.access_key) and self.settings.access_key in (q_key, c_key)
+        level = ADMIN if laptop else max(tok_level, VIEWER if (not remote or key_ok) else NONE)
+        scope["resqsim_level"] = level      # Relay und Hub prüfen damit die angemeldete Rolle
+        scope["resqsim_laptop"] = laptop
 
-            return await self.app(scope, receive, send_with_cookie)
+        path = scope.get("path", "")
+        need = required_level(scope.get("method", "GET"), path)
+        if level < need:
+            return await self.deny(scope, send, remote, level, need)
+
+        # Schlüssel aus der Adresse als Cookie merken
+        set_cookies: list[str] = []
+        secure = "; Secure" if remote else ""
+        if q_tok and self.sessions.level_of(q_tok) and q_tok != c_tok and self.sessions.level_of(q_tok) >= self.sessions.level_of(c_tok):
+            set_cookies.append(f"{AUTH_COOKIE}={q_tok}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax{secure}")
+        if q_key and key_ok and q_key != c_key:
+            set_cookies.append(f"{KEY_COOKIE}={q_key}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax{secure}")
+        if scope["type"] == "websocket" or not set_cookies:
+            return await self.app(scope, receive, send)
+        if page_request(scope):
+            # Seite ohne Schlüssel in der Adresse neu laden – er soll nicht im Verlauf oder auf dem Bildschirm stehen
+            rest = {k: v for k, v in q.items() if k not in ("t", "key")}
+            loc = path + ("?" + urlencode(rest, doseq=True) if rest else "")
+            await send({"type": "http.response.start", "status": 303,
+                        "headers": [(b"location", loc.encode()), *[(b"set-cookie", c.encode()) for c in set_cookies],
+                                    (b"content-length", b"0")]})
+            await send({"type": "http.response.body", "body": b""})
+            return
+
+        async def send_with_cookie(msg: dict) -> None:
+            if msg["type"] == "http.response.start":
+                msg.setdefault("headers", []).extend((b"set-cookie", c.encode()) for c in set_cookies)
+            await send(msg)
+
+        return await self.app(scope, receive, send_with_cookie)
+
+    async def deny(self, scope: Scope, send: Send, remote: bool, level: int, need: int) -> None:
         if scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 4401})
             return
-        page = DENIED_PAGE.encode()
-        await send({"type": "http.response.start", "status": 401,
-                    "headers": [(b"content-type", b"text/html; charset=utf-8"), (b"content-length", str(len(page)).encode())]})
-        await send({"type": "http.response.body", "body": page})
+        if page_request(scope):
+            page = DENIED_PAGE if level == NONE else ADMIN_PAGE if need == ADMIN else login_page(scope.get("path", ""))
+            body, status, ctype = page.encode(), 401, b"text/html; charset=utf-8"
+        else:
+            msg = ("Zugang über das Internet nur mit Zugangsschlüssel." if level == NONE
+                   else f"Nicht angemeldet – nötig: {LEVEL_NAME[need]}.")
+            body, status, ctype = json.dumps({"detail": msg}).encode(), 401 if level <= VIEWER else 403, b"application/json"
+        await send({"type": "http.response.start", "status": status,
+                    "headers": [(b"content-type", ctype), (b"content-length", str(len(body)).encode()), (b"cache-control", b"no-store")]})
+        await send({"type": "http.response.body", "body": body})
 
 
 DENIED_PAGE = """<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -97,6 +141,8 @@ def create_app(settings: Settings) -> FastAPI:
     store = CameraStore(DATA_DIR / "cameras.json")
     media = MediaServer(settings, DATA_DIR)
     hub = HubChannel()
+    #: Zugang: PIN und Sitzungs-Schlüssel (access.py); läuft nie ab, solange Monitor oder Instruktor verbunden sind
+    sessions = Sessions(DATA_DIR / "session.json", busy=lambda: relay.busy())
     reach = camlib.Reachability()
     ingest = WsIngest(settings.ffmpeg, settings.rtsp_port, DATA_DIR / "ingest.log")
     started_at = time.time()
@@ -171,7 +217,7 @@ def create_app(settings: Settings) -> FastAPI:
     tasks: list[asyncio.Task] = []
 
     async def on_tunnel_url(url: str | None, error: str | None) -> None:
-        links = share_links(url, settings.access_key) if url else None
+        links = share_links(url, settings.access_key, sessions.public()["tokens"]) if url else None
         await hub.set_status(tunnel={"url": url, "links": links, "enabled": tunnel.active, "error": error})
         if url:
             events.add("ok", "Öffentlicher Zugang läuft")
@@ -293,12 +339,48 @@ def create_app(settings: Settings) -> FastAPI:
     # ───────── Info / Bühne ─────────
     @app.get("/api/info")
     async def info(request: Request) -> dict[str, Any]:
+        level = request.scope.get("resqsim_level", VIEWER)
         return {
             "remote": "cf-connecting-ip" in request.headers,
             "lan": [f"http://{ip}:{settings.port}" for ip in camlib.local_ipv4()],
-            "accessKey": settings.access_key if "cf-connecting-ip" not in request.headers else None,
-            **hub.snapshot(),
+            "accessKey": settings.access_key if level >= ADMIN and "cf-connecting-ip" not in request.headers else None,
+            "level": LEVEL_NAME[level],
+            **hub.snapshot(level),
         }
+
+    # ───────── Zugang: PIN, Sitzung (access.py) ─────────
+    @app.post("/api/login")
+    async def login(request: Request, body: dict[str, Any] = Body(...)) -> Response:
+        who = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "")
+        try:
+            token = sessions.check_pin(who, str(body.get("pin") or ""))
+        except RateLimited as e:
+            raise HTTPException(429, str(e)) from None
+        if not token:
+            raise HTTPException(401, "PIN falsch – sie steht in der Zentrale unter „Geräte verbinden“.")
+        secure = "; Secure" if "cf-connecting-ip" in request.headers else ""
+        r = JSONResponse({"ok": True})
+        r.headers.append("set-cookie", f"{AUTH_COOKIE}={token}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax{secure}")
+        events.add("info", f"Instruktor per PIN angemeldet · {who}")
+        return r
+
+    @app.post("/api/logout")
+    async def logout() -> Response:
+        r = JSONResponse({"ok": True})
+        r.headers.append("set-cookie", f"{AUTH_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+        return r
+
+    @app.post("/api/access/renew")
+    async def access_renew() -> dict[str, Any]:
+        """„Neue Sitzung“: neue PIN und Schlüssel – alle Geräte außer dem Laptop müssen sich neu anmelden."""
+        sessions.renew()
+        n = await relay.kick() + await hub.kick()
+        t = dict(hub.status.get("tunnel") or {})
+        if t.get("url"):
+            t["links"] = share_links(t["url"], settings.access_key, sessions.public()["tokens"])
+            await hub.set_status(tunnel=t)
+        events.add("warn", "Neue Sitzung – alle Geräte abgemeldet, neue PIN")
+        return {**sessions.public(), "kicked": n}
 
     @app.post("/api/stage")
     async def set_stage(patch: dict[str, Any] = Body(...)) -> dict[str, Any]:
@@ -310,7 +392,7 @@ def create_app(settings: Settings) -> FastAPI:
         if base:
             if base not in [f"http://{ip}:{settings.port}" for ip in camlib.local_ipv4()]:
                 raise HTTPException(400, "unbekannte Adresse")
-            links = {k: v.replace(f"?key={settings.access_key}", "") for k, v in share_links(base, settings.access_key).items()}
+            links = share_links(base, None, sessions.public()["tokens"])
         else:
             links = (hub.status.get("tunnel") or {}).get("links") or {}
         if which not in links:
@@ -323,7 +405,7 @@ def create_app(settings: Settings) -> FastAPI:
     async def system(request: Request) -> dict[str, Any]:
         return system_info("cf-connecting-ip" in request.headers)
 
-    def system_info(remote: bool) -> dict[str, Any]:
+    def system_info(remote: bool, with_access: bool = True) -> dict[str, Any]:
         clients = sorted([c for c in [*relay.clients(), *hub.page_clients()] if c["role"] != "viewer"],
                          key=lambda c: c["since"])
         return {
@@ -348,6 +430,7 @@ def create_app(settings: Settings) -> FastAPI:
             "events": events.list(),
             "profile": active_profile,
             "net": netmon.snapshot(store.cameras, clients),
+            "access": sessions.public() if with_access else None,  # PIN und Schlüssel nie ins Diagnosepaket
         }
 
     # ───────── Zentrale: Diagnose ─────────
@@ -361,7 +444,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.get("/api/system/diagnostics.zip")
     async def diagnostics() -> Response:
-        info = system_info(True)  # ohne Zugangsschlüssel
+        info = system_info(True, with_access=False)  # ohne Zugangsschlüssel, PIN und Sitzungs-Schlüssel
         data = await run_in_threadpool(diagnostics_zip, DATA_DIR, info, events.list(200), [c.public() for c in store.cameras])
         name = time.strftime("resqsim-diagnose-%Y%m%d-%H%M.zip")
         return Response(data, media_type="application/zip", headers={"content-disposition": f'attachment; filename="{name}"'})
@@ -376,7 +459,7 @@ def create_app(settings: Settings) -> FastAPI:
         (DATA_DIR / "access_key.txt").write_text(settings.access_key, encoding="utf-8")
         t = dict(hub.status.get("tunnel") or {})
         if t.get("url"):
-            t["links"] = share_links(t["url"], settings.access_key)
+            t["links"] = share_links(t["url"], settings.access_key, sessions.public()["tokens"])
             await hub.set_status(tunnel=t)
         events.add("warn", "Zugangsschlüssel erneuert – alte Links gelten nicht mehr")
         return {"accessKey": settings.access_key}
@@ -863,4 +946,4 @@ def create_app(settings: Settings) -> FastAPI:
             return HTMLResponse(f"<h2>Weboberfläche fehlt</h2><p>Zuerst bauen: <code>npm run build:web</code> "
                                 f"(erwartet in {html.escape(str(WEB_DIR))})</p>", status_code=503)
 
-    return TunnelGuard(app, settings)  # type: ignore[return-value]
+    return AccessGuard(app, settings, sessions)  # type: ignore[return-value]
