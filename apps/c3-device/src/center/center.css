@@ -363,8 +363,8 @@ main#main > #startklar.warn { background: #fdecd0; }
   .rail { display: block; position: fixed; top: 60px; bottom: 0; width: calc(var(--gut) - 12px); z-index: 0; pointer-events: none; }
   .rail.left { left: 0; } .rail.right { right: 0; }
   main#main { position: relative; z-index: 1; }
-  /* Grundlinie auf Höhe der Bereichsköpfe (Kopfzeile 60 + 142 + 23 ≈ Mitte der dunklen Leisten) */
-  .rail .ecg { position: absolute; top: 103px; overflow: visible; }
+  /* Grundlinie auf Höhe der Bereichsköpfe: --ecg-top setzt center.ts nach der tatsächlichen Lage von „Geräte verbinden“ */
+  .rail .ecg { position: absolute; top: var(--ecg-top, 103px); overflow: visible; }
   .rail.left .ecg { right: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 35%); mask-image: linear-gradient(90deg, transparent, #000 35%); }
   .rail.right .ecg { left: 0; }
   .rail .ecg path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
@@ -375,3 +375,47 @@ main#main > #startklar.warn { background: #fdecd0; }
   .rail.ready .heart { stroke: #1f9d55 !important; }
 }
 @media (min-width: 1640px) and (prefers-reduced-motion: reduce) { .rail .pulse { display: none; } }
+
+/* ── Netzwerk: schmales Band über ganze Breite zwischen Startklar-Leiste und den Bereichen – das Netz ist die Grundlage für alles
+   darunter. Links der dunkle Titel (wie die Bereichsköpfe, nur hochkant), rechts drei Felder, darunter Probleme mit Abhilfe. ── */
+main#main > #netzwerk { grid-column: 1 / -1; display: grid; grid-template-columns: 140px minmax(0, 1fr); padding: 0; overflow: hidden; }
+main#main > #netzwerk > h2:first-child { margin: 0; height: auto; border-radius: 0; padding: 0 16px; align-items: center; }
+#netzwerk .cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#netzwerk .nc { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "l x" "v x" "s x"; align-items: center;
+  column-gap: 10px; row-gap: 1px; padding: 10px 16px 11px; border-left: 1px solid var(--line); min-width: 0; }
+#netzwerk .nc:first-child { border-left: 0; }
+#netzwerk .nl { grid-area: l; font-size: 11.5px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+#netzwerk .nv { grid-area: v; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+#netzwerk .nv .ell { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#netzwerk .nv .dot { width: 8px; height: 8px; border-radius: 50%; }
+#netzwerk .nv .reach { font-weight: 400; margin-left: 2px; }
+#netzwerk .nc small { grid-area: s; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#netzwerk .nc > .icon, #netzwerk .nc > .btn { grid-area: x; }
+/* Hinweise unter Titel und Feldern über die ganze Breite */
+#netzwerk > .nethints { grid-column: 1 / -1; }
+#netzwerk > .nethints:not(:empty) { border-top: 1px solid var(--line); padding: 8px 12px 10px; }
+#netzwerk .more { align-self: flex-start; border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 13px; color: var(--blue); cursor: pointer; }
+#netzwerk .more:hover { text-decoration: underline; }
+.nethints { display: flex; flex-direction: column; gap: 6px; }
+.nethints .hint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; border-radius: 8px; padding: 7px 11px; font-size: 13.5px; background: var(--tile); }
+.nethints .hint b { font-weight: 600; }
+.nethints .hint span { color: var(--muted); }
+.nethints .hint.warn { background: #fdf3d8; } .nethints .hint.warn b { color: #7a5a00; }
+.nethints .hint.bad { background: #fbe3e5; } .nethints .hint.bad b { color: #a3121f; }
+@media (max-width: 900px) {
+  main#main > #netzwerk { grid-template-columns: minmax(0, 1fr); }
+  main#main > #netzwerk > h2:first-child { height: 46px; }
+  #netzwerk .cells { grid-template-columns: minmax(0, 1fr); }
+  #netzwerk .nc { border-left: 0; border-top: 1px solid var(--line); }
+  #netzwerk .nc:first-child { border-top: 0; }
+}
+/* Dialog „Netzwerk“: Hinweise, Werte, Geräteliste */
+.netdetails { display: flex; flex-direction: column; gap: 12px; }
+.netdl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 14px; }
+.netdl dt { color: var(--muted); } .netdl dd { margin: 0; }
+.netdetails h3.sub { margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 600; letter-spacing: .5px;
+  text-transform: uppercase; color: var(--muted); }
+.netdetails .item { grid-template-columns: 12px minmax(0, 1fr) auto; }
+.netdetails .kind { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--col); color: var(--muted); white-space: nowrap; }
+.netdetails .kind.k-camera, .netdetails .kind.k-view { background: #e3ecfa; color: #24508f; }
+.netdetails .item.off .dot { background: #c9cdd2; }

@@ -3,6 +3,7 @@
  *  - Startklar-Check: hakt sich selbst ab und nennt den nächsten Schritt
  *  - Geräte verbinden: Monitor, Instruktor, Publikum mit Live-Status und QR-Code (WLAN oder Internet, Beamer-Vollbild)
  *  - Kameras (Standbilder) und Mikrofone (Live-Pegel) einrichten
+ *  - Netzwerk: Router, Verbindung des Laptops, Geräte im Netz, Hinweise
  *  - Kopfzeile: Aufbau-Profile und Systemzustand (Klick: System & Diagnose)
  * Jede Information steht genau einmal da.
  */
@@ -15,6 +16,7 @@ import { connectHub, getInfo, getSystem, HubState, SystemInfo } from '../av/hub'
 import { buildConnect } from './connect';
 import { openDiagnose } from './diagnose';
 import { buildMics } from './mics';
+import { buildNetwork } from './network';
 import { listProfiles, openProfiles } from './profiles';
 import { buildRails } from './rails';
 import { buildReady } from './ready';
@@ -80,11 +82,20 @@ const connect = buildConnect();
 const sources = buildSources(showProfiles);
 sources.setRefresh(refreshSystem);
 const mics = buildMics();
-main.append(ready.el, connect.el, h('div', { class: 'col' }, sources.el, mics.el));
+const net = buildNetwork();
+main.append(ready.el, net.el, connect.el, h('div', { class: 'col' }, sources.el, mics.el));
 const rails = buildRails();
 // Logo als Signatur unten in der Mitte: bei kurzem Inhalt am unteren Bildschirmrand, sonst nach dem letzten Bereich
 const brand = h('footer', { class: 'brand' }, h('img', { src: logoUrl, alt: 'MJ_RESQSIM' }));
 document.body.append(brand, ...rails.els);
+// EKG-Linie der Ränder auf Höhe der dunklen Bereichsköpfe – die Startklar-Leiste und das Netzwerk-Band sind verschieden hoch
+const head = connect.el.querySelector('h2');
+const alignRails = () => {
+  if (!head) return;
+  const y = head.getBoundingClientRect().top + window.scrollY + head.offsetHeight / 2;
+  document.documentElement.style.setProperty('--ecg-top', `${Math.round(y - 60 - 70)}px`); // Rand beginnt unter der Kopfzeile; Grundlinie bei 70
+};
+new ResizeObserver(alignRails).observe(main);
 
 async function refreshProfiles() {
   const list = await listProfiles().catch(() => []);
@@ -97,6 +108,7 @@ async function refreshSystem() {
   } catch { return; }
   sources.update(sys);
   connect.setSystem(sys);
+  net.update(sys);
   ready.update(sys, hubUp);
   rails.setReady(ready.el.classList.contains('ready'));
   renderHeader();

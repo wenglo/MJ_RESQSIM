@@ -74,6 +74,13 @@ zeigen die Ränder eine EKG-Linie, die hinter dem Inhalt durchläuft und rechts 
   - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery und übernimmt IP/Port.
   - *RTSP*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
 - **Mikrofone** mit Live-Pegel (siehe unten).
+- **Netzwerk** (schmales Band über ganze Breite unter der Startklar-Leiste – das Netz ist die Grundlage für alles darunter;
+  funktioniert mit jedem Router, ohne dessen Zugangsdaten – `resqsim_hub/network.py`). Drei Felder: **Router** mit Antwortzeit
+  (Ping alle 5 s) und Link zur Router-Oberfläche, **Laptop** per Kabel (Verbindungstempo) oder WLAN (Name, Band, Kanal, Signal),
+  **Geräte im Netz** als Anzahl. Darunter höchstens zwei **Hinweise mit Abhilfe** (Router antwortet nicht/langsam, Laptop im
+  2,4-GHz-Band, schwaches Signal, Kamera in einem anderen Netz als der Laptop). **Details** öffnet alle Werte, Tipps und die
+  Geräteliste (ARP-Tabelle, zugeordnet zu Kameras und verbundenen Ansichten über die IP-Adresse; Handys/Tablets mit privater
+  WLAN-Adresse als solche erkannt). Im Betrieb zusätzlich eine Kachel „Netzwerk“ in der Startklar-Leiste.
 - **Profil** (Kopfzeile): den eingerichteten Aufbau (Kameras mit Zugangsdaten, Mikrofone) unter einem Namen speichern, z. B.
   „Übungsraum A“, und später mit einem Klick wieder laden (ersetzt den aktuellen Aufbau; nicht während einer Aufnahme).
   Gespeichert in `data/profiles/`.
