@@ -156,8 +156,20 @@ function onControl(c: CtlMsg) {
     draft.clear(); selected = null; armed = false;
   } else if (was === false && ctl.mine) toast('Dieses Gerät steuert jetzt');
   else if (c.rejected) watchHint();
-  document.body.classList.toggle('watch', watching());
+  applyWatch();
   refresh();
+}
+/**
+ * Zuschauen: alles, was etwas ändert, ist passiv (inert: nicht antippbar, nicht fokussierbar) und ausgegraut –
+ * auch rein lokale Dinge wie Entwurf, Szenario, Notizen, Marker und Szenariouhr. Ansehen bleibt: Reiter, Monitorbild,
+ * Verlauf (Filter, Protokoll-PDF), Ausdrucke. Gescrollt wird in #main/#rightBody, das bleibt möglich.
+ */
+function applyWatch() {
+  const w = watching();
+  document.body.classList.toggle('watch', w);
+  for (const el of [...Object.values(pages), rPages.sen, rPages.dev, noteBtn, markerBtn, clockBtn, resetBtn]) if (el) el.inert = w;
+  // „Übung beginnen“ ist für zuschauende Geräte sinnlos
+  if (w && !modal.hidden && modalBox.classList.contains('startBox')) closeModal();
 }
 /** Fehlermeldung im offenen „Übernehmen“-Dialog */
 let takeErr: HTMLElement | null = null;

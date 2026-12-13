@@ -409,6 +409,10 @@
     #take span { white-space: nowrap; }
     #take .short { display: none; }
     body:not(.watch) #bottom .watchBox, body:not(.watch) #take { display: none; }
+    /* zuschauendes Gerät: Bedienelemente passiv (inert) und ausgegraut – Werte bleiben gut lesbar */
+    body.watch [inert] :is(button, input, select, textarea, label, .dial, .card, .chip, .round, .seg),
+    body.watch button[inert], body.watch #bottom [inert] { opacity: .4; }
+    body.watch [inert] { cursor: default; }
     body.watch #bottom .trans, body.watch #discard, body.watch #send { display: none; }
     .pinIn { font: 600 26px/1 ui-monospace, Consolas, monospace !important; letter-spacing: 8px; text-align: center; }
     .pinErr { color: #a3121f; font-size: 14px; min-height: 1.2em; }
