@@ -299,9 +299,6 @@ quickPage.append(
   quickBtns,
   h('div', { class: 'secHead' }, h('b', {}, 'Zustände'), h('small', {}, 'antippen = Entwurf, dann Senden'), editBtn),
   cardsEl, addBtn);
-// Phasen des laufenden Szenarios (Reiter „Szenarien“), antippen = springen
-const phaseCards = h('div', { class: 'cards phaseCards' });
-const phaseWrap = h('div', { class: 'phaseWrap' }, h('div', { class: 'secHead' }, h('b', {}, 'Phasen'), h('small', {}, 'antippen = springen')), phaseCards);
 
 function vitRow(st: P) {
   const pulse = perfused(st);
@@ -342,35 +339,6 @@ function buildCards() {
 }
 refreshers.push(() => {
   for (const c of cardEls) { c.el.classList.toggle('active', c.name === active); c.el.classList.toggle('sel', c.name === selected); }
-});
-let phaseKey = '';
-const phaseEls: { id: string; el: HTMLElement; small: HTMLElement }[] = [];
-refreshers.push(() => {
-  const ph = scen.phases();
-  const key = ph.map((p) => p.id).join('|') + (scen.run?.sc.id ?? '');
-  if (key !== phaseKey) {
-    phaseKey = key;
-    phaseCards.innerHTML = '';
-    phaseEls.length = 0;
-    for (const p of ph) {
-      const small = h('small');
-      const el = h('div', { class: 'card phase', role: 'button', tabindex: '0', title: 'Antippen: zu dieser Phase springen', 'aria-label': `Phase ${p.no}: ${p.name}` },
-        h('h3', {}, h('span', {}, `${p.no} · ${p.name}`), small),
-        h('img', { src: waveImage('ecg', p.st, 240, 34), alt: '' }),
-        vitRow(p.st));
-      el.addEventListener('click', () => scen.jumpTo(p.id));
-      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scen.jumpTo(p.id); } });
-      phaseEls.push({ id: p.id, el, small });
-      phaseCards.appendChild(el);
-    }
-  }
-  for (const p of ph) {
-    const e = phaseEls.find((x) => x.id === p.id);
-    if (!e) continue;
-    e.el.classList.toggle('active', p.cur);
-    e.el.classList.toggle('seen', p.seen && !p.cur);
-    setText(e.small, p.cur ? 'läuft' : p.seen ? '✓' : '');
-  }
 });
 
 // ───────────────────────── Mitte: Vitalparameter ─────────────────────────
@@ -774,13 +742,14 @@ runBox.appendChild(h('div', { class: 'runVitals' },
 const debrief = initDebrief({ refreshers, tNow, data: () => scen.debriefData(), exportPdf: (notes) => exportProtocol(notes), finish: () => askFinish() });
 pages.debrief = debrief.page;
 main.insertBefore(pages.debrief, pages.ext);
-const runWrap = h('div', { class: 'runWrap' }, runBox, h('div', { class: 'runSide' }, phaseWrap, scen.checksPage));
-pages.scen.append(runWrap, scen.libPage);
+const runWrap = h('div', { class: 'runWrap' }, scen.topPage, runBox, h('div', { class: 'runSide' }, scen.checksPage));
+pages.scen.append(runWrap, scen.prepPage, scen.libPage);
 refreshers.push(() => {
   const on = scen.active();
   document.body.classList.toggle('running', on);
   runWrap.hidden = !on;
-  scen.libPage.hidden = on;
+  scen.prepPage.hidden = scen.stage() !== 'prep';
+  scen.libPage.hidden = on || scen.stage() === 'prep';
   const r = scen.run;
   scenLive.classList.toggle('on', on && !r?.ended);
   // Stand des Szenarios am Reiter: Phase oder beendet

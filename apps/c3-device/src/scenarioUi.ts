@@ -54,7 +54,6 @@ const PREP_KEY = 'resqsim.instructor.prep';
 const VITALS_KEY = 'resqsim.instructor.vitals';
 const LAST_KEY = 'resqsim.instructor.lastRun';
 const VITAL_MS = 5000;
-const STEPS = ['Briefing', 'Einsatzmeldung', 'Szenario', 'Auswertung'];
 const SENSORS_OFF: Partial<Sensors> = { ecg4: false, ecg6: false, spo2: false, co2: false, nibdCuff: false, padsContact: false, temp1: false, temp2: false, cprSensor: false, electrodesOff: [], electrodesPoor: [] };
 const SCRIPT_HINT: Record<keyof NonNullable<Scenario['script']>, string> = {
   crew: 'z. B. 1 NFS, 2 RS, 1 Rollenspieler:in',
@@ -260,7 +259,7 @@ export function initScenarios(ctx: ScenarioCtx) {
   /** erwartete Maßnahmen der aktuellen Phase (rechts unter den Phasen) */
   const checksPage = h('div', { class: 'runChecks' });
   let rebuildKey = '';
-  type Live = { phaseTime: HTMLElement; checks: { el: HTMLElement; small: HTMLElement; i: number; c: Check }[]; trigs: { t: Trigger; prog: HTMLElement; bar: HTMLElement }[]; count: HTMLElement };
+  type Live = { phaseTime: HTMLElement; checks: { el: HTMLElement; small: HTMLElement; i: number; c: Check }[]; trigs: { t: Trigger; prog: HTMLElement; bar: HTMLElement }[]; count: HTMLElement; total: HTMLElement; cbar: HTMLElement };
   let live: Live | null = null;
   const phaseName = (id: string) => (id === 'end' ? 'Ende' : run?.sc.phases.find((p) => p.id === id)?.name ?? '?');
 
@@ -286,11 +285,12 @@ export function initScenarios(ctx: ScenarioCtx) {
   }
   function present(sc: Scenario, kind: 'briefing' | 'dispatch' | 'plenum') {
     pres.innerHTML = '';
+    if (prep && prep.sc.id === sc.id && !shown.has(kind)) { shown.add(kind); renderPrep(); }
     const close = btn('Schließen', 'mbtn', closePresent);
     const acts = h('div', { class: 'presActs' }, close);
     if (kind === 'briefing') {
       pres.append(h('h1', { id: 'presTitle' }, 'Briefing'), briefingBody(sc, true));
-      acts.appendChild(btn('Weiter: Einsatzmeldung', 'mbtn primary', () => { if (prep && prep.sc.id === sc.id && prep.step !== 1) { prep.step = 1; persistPrep(); openPrep(); } present(sc, 'dispatch'); }));
+      acts.appendChild(btn('Weiter: Einsatzmeldung', 'mbtn primary', () => present(sc, 'dispatch')));
     } else if (kind === 'plenum') {
       pres.append(h('h1', { id: 'presTitle' }, 'Für das Plenum'),
         sc.script?.plenum ? h('p', { class: 'presLead' }, sc.script.plenum) : '',
@@ -304,14 +304,6 @@ export function initScenarios(ctx: ScenarioCtx) {
     // Fokus auf die Hauptaktion, ohne ans Ende zu scrollen: die Teilnehmer lesen von oben
     (acts.lastElementChild as HTMLElement).focus({ preventScroll: true });
     pres.scrollTop = 0;
-  }
-  /** Schrittleiste: Briefing · Einsatzmeldung · Szenario · Auswertung; in der Vorbereitung sind 1 und 2 wählbar */
-  function stepper(cur: number, pick?: (i: 0 | 1) => void, mini = false) {
-    return h('ol', { class: `scSteps${mini ? ' mini' : ''}` }, ...STEPS.map((t, i) => {
-      const inner = [h('b', {}, i < cur ? '✓' : String(i + 1)), h('span', {}, t)];
-      const el = pick && i <= 1 ? btn(h('span', {}, ...inner), '', () => pick(i as 0 | 1), `Schritt ${i + 1}: ${t}`) : h('span', {}, ...inner);
-      return h('li', { class: i < cur ? 'done' : i === cur ? 'on' : '' }, el);
-    }));
   }
   function instructorInfo(sc: Scenario, open = false) {
     const issues = checkScenario(sc);
@@ -349,107 +341,158 @@ export function initScenarios(ctx: ScenarioCtx) {
   }
   let startBtn: HTMLButtonElement | null = null;
   let startNote: HTMLElement | null = null;
-  /** Vorbereitung im großen Fenster: Briefing → Einsatzmeldung → Start. „Später“ behält die Auswahl (Fußleiste). */
+  // ───────── Start eines Szenarios: eigene Seite im Reiter (kein Fenster) ─────────
+  /** Einsatzmeldung, drei Kacheln zum Zeigen (Briefing, Meldung, Plenum), Sensoren, Start */
+  const prepPage = h('div', { class: 'prepPage' });
+  /** in dieser Vorbereitung schon gezeigt (✓ an der Kachel) */
+  const shown = new Set<string>();
+  let shownFor = '';
   function openPrep() {
+    if (!prep) return;
+    renderPrep();
+    ctx.closeModal();
+    ctx.showScenTab();
+    ctx.refresh();
+  }
+  function renderPrep() {
+    prepPage.innerHTML = '';
+    startBtn = startNote = null;
     if (!prep) return;
     const pr = prep;
     const sc = pr.sc;
-    const pick = (i: 0 | 1) => { pr.step = i; persistPrep(); openPrep(); };
-    const body: (Node | string)[] = [stepper(pr.step, pick), h('p', { class: 'prepSub' }, `${sc.category} · ${sc.phases.length} Phase${sc.phases.length === 1 ? '' : 'n'}`)];
-    if (pr.step === 0) {
-      body.push(
-        h('div', { class: 'prepCard' }, h('div', { class: 'sectionTitle' }, 'Briefing für die Teilnehmer'), briefingBody(sc)),
-        h('div', { class: 'runBtns' },
-          btn('Teilnehmern zeigen', 'mbtn', () => present(sc, 'briefing'), 'Vollbild zum Zeigen oder Vorlesen'),
-          btn('Plenum · Beobachter', 'mbtn', () => present(sc, 'plenum'), 'Fallbriefing und Beobachtungsaufgaben für das Plenum im Vollbild – die Hot-Seats sollten es nicht sehen'),
-          btn('Weiter: Einsatzmeldung', 'mbtn primary nextStep', () => pick(1))));
-    } else {
-      const sw = h('input', { type: 'checkbox' }) as HTMLInputElement;
-      sw.checked = pr.sensorsOff;
-      sw.addEventListener('change', () => { pr.sensorsOff = sw.checked; persistPrep(); });
-      startBtn = btn(h('span', {}, h('b', {}, 'Szenario starten'), h('small', {}, 'Gerät in den Ausgangszustand, Phase 1, Szenariouhr läuft')), 'mbtn primary wide nextBtn startBtn', () => {
-        if (checkScenario(sc).some((i) => i.level === 'error')) { ctx.toast('Szenario hat Fehler – bitte bearbeiten'); return; }
-        start(sc, pr.sensorsOff);
-      });
-      startNote = h('p', { class: 'hint' });
-      body.push(
-        h('div', { class: 'prepCard' }, h('div', { class: 'sectionTitle' }, 'Einsatzmeldung (vorlesen oder zeigen)'), dispatchCard(sc)),
-        h('div', { class: 'runBtns' }, btn('Teilnehmern zeigen', 'mbtn', () => present(sc, 'dispatch'), 'Alarmkarte im Vollbild'), btn('Zurück: Briefing', 'mbtn', () => pick(0))),
-        h('label', { class: 'sw' }, h('span', {}, 'Sensoren zu Beginn abnehmen (das Team legt sie an, Sie schalten sie zu)'), sw),
-        startBtn, startNote);
-    }
-    body.push(instructorInfo(sc));
-    ctx.openModal(sc.name, body, [
-      ['Verwerfen', 'danger', () => { prep = null; persistPrep(); ctx.refresh(); }],
-      ['Anderes Szenario …', '', () => { setTimeout(openLibrary, 0); }],
-      ['Später', '', () => { ctx.refresh(); }],
-    ], 'wideBox tallBox prepBox');
-    ctx.refresh();
+    if (shownFor !== sc.id) { shown.clear(); shownFor = sc.id; }
+    const n = sc.phases.length;
+    const tile = (kind: 'briefing' | 'dispatch' | 'plenum', no: string, title: string, sub: string) => {
+      const done = shown.has(kind);
+      const b = btn(h('span', {}, h('i', {}, done ? '✓' : no), h('b', {}, title), h('small', {}, done ? 'gezeigt · nochmal' : sub)), `prepTile${done ? ' done' : ''}`, () => present(sc, kind), `${title} im Vollbild zeigen`);
+      b.dataset.kind = kind;
+      return b;
+    };
+    const sw = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    sw.checked = pr.sensorsOff;
+    sw.addEventListener('change', () => { pr.sensorsOff = sw.checked; persistPrep(); });
+    startBtn = btn(h('span', {}, h('b', {}, 'Szenario starten')), 'mbtn primary wide startBtn', () => {
+      if (checkScenario(sc).some((i) => i.level === 'error')) { ctx.toast('Szenario hat Fehler – bitte bearbeiten'); return; }
+      start(sc, pr.sensorsOff);
+    });
+    startNote = h('p', { class: 'startNote' });
+    prepPage.append(
+      h('div', { class: 'prepHead' },
+        btn('‹', 'iconBtn backBtn', () => { prep = null; persistPrep(); ctx.refresh(); }, 'Zurück zur Liste'),
+        h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, `${sc.category} · ${n} Phase${n === 1 ? '' : 'n'}`)),
+        btn('Für dich …', 'chip', () => ctx.openModal(sc.name, [instructorInfo(sc, true)], [['Schließen', 'primary', () => {}]], 'wideBox'), 'Hintergrund, Lernziele, Skript, Ablauf – nur für den Instruktor')),
+      dispatchCard(sc),
+      h('div', { class: 'secHead' }, h('b', {}, 'Vor dem Start zeigen'), h('small', {}, 'antippen = Vollbild')),
+      h('div', { class: 'prepTiles' },
+        tile('briefing', '1', 'Briefing', 'Rolle und Spielregeln'),
+        tile('dispatch', '2', 'Einsatzmeldung', 'Alarmkarte'),
+        tile('plenum', '3', 'Plenum', 'Beobachtungsaufträge')),
+      h('div', { class: 'prepStart' },
+        h('label', { class: 'sw' }, h('span', {}, 'Sensoren zu Beginn abnehmen'), sw),
+        startBtn, startNote));
   }
-  function build() {
-    page.innerHTML = '';
-    checksPage.innerHTML = '';
-    live = null;
-    if (!run) return;
-    const r = run;
-    const sc = r.sc;
-    // laufend: kompakt (Phase und nächster Schritt brauchen den Platz); Briefing, Meldung usw. hinter „Infos“
-    if (r.ended) page.appendChild(stepper(3, undefined, true));
-    const infos = () => ctx.openModal(sc.name, [h('div', { class: 'infoBtns' },
+
+  // ───────── Ablauf: Phasenleiste oben, links „Jetzt“ und „Wie geht es weiter?“, rechts die Maßnahmen ─────────
+  /** Kopf und Phasenleiste über die ganze Breite */
+  const top = h('div', { class: 'runTop' });
+  function infos(sc: Scenario) {
+    ctx.openModal(sc.name, [h('div', { class: 'infoBtns' },
       btn(h('span', {}, h('b', {}, 'Briefing'), h('small', {}, 'Teilnehmern im Vollbild zeigen')), 'mbtn', () => { ctx.closeModal(); present(sc, 'briefing'); }),
       btn(h('span', {}, h('b', {}, 'Einsatzmeldung'), h('small', {}, 'Alarmkarte im Vollbild')), 'mbtn', () => { ctx.closeModal(); present(sc, 'dispatch'); }),
       btn(h('span', {}, h('b', {}, 'Rettungsanker · Rollenspiel'), h('small', {}, 'Life-Saver, Szenario-Saver, Codewort, Patient auf Nachfrage')), 'mbtn', () => showScript(sc)),
       btn(h('span', {}, h('b', {}, 'Hintergrund · Lernziele'), h('small', {}, 'nur für den Instruktor')), 'mbtn', () => showInfo(sc)))],
       [['Schließen', '', () => {}]]);
-    page.appendChild(h('div', { class: 'runHead' }, h('b', {}, sc.name), !r.ended && ctx.hlwBtn ? ctx.hlwBtn : '', btn('Infos …', 'chip infoChip', infos, 'Briefing, Einsatzmeldung, Hintergrund')));
+  }
+  const askEnd = () => ctx.confirmDo('Szenario beenden?', 'Der Ablauf endet hier, danach folgt das Debriefing. Der Patientenzustand am Gerät bleibt.', 'Beenden', () => advance('end', 'abgebrochen'));
+  /** Phasenleiste: Stationen mit Verbindungen – erledigt grün, aktuell rot, mögliche nächste gestrichelt */
+  function track(r: ScenarioRun) {
+    const sc = r.sc;
+    const cur = r.ended ? '' : r.st.phase;
+    const nextIds = new Set(r.ended ? [] : r.phase.next.map((t) => t.to));
+    const lastAt = (id: string) => [...r.st.path].reverse().find((x) => x.phase === id)?.at;
+    const nodes = sc.phases.map((p, i) => {
+      const at = lastAt(p.id);
+      const state = p.id === cur ? 'cur' : at !== undefined ? 'done' : nextIds.has(p.id) ? 'next' : '';
+      const el = btn(h('span', {}, h('i', {}, state === 'done' ? '✓' : String(i + 1)), h('b', {}, p.name), h('small', {}, state === 'cur' ? 'jetzt' : at !== undefined ? mmss(Math.max(0, at - r.st.startedAt)) : nextIds.has(p.id) ? 'möglich' : '')),
+        `node ${state}`, () => jumpTo(p.id), state === 'cur' ? `${i + 1} · ${p.name} (aktuell)` : `${i + 1} · ${p.name} – antippen: dorthin springen`);
+      el.dataset.id = p.id;
+      if (r.ended || state === 'cur') el.setAttribute('aria-disabled', 'true');
+      return el;
+    });
+    const endState = r.ended ? 'done' : nextIds.has('end') ? 'next' : '';
+    const endNode = btn(h('span', {}, h('i', {}, '⚑'), h('b', {}, 'Ende'), h('small', {}, r.ended && r.st.endedAt ? mmss(Math.max(0, r.st.endedAt - r.st.startedAt)) : '')), `node end ${endState}`, () => { if (!r.ended) askEnd(); }, 'Szenario beenden');
+    return h('nav', { class: 'track', 'aria-label': 'Phasen des Szenarios' }, ...nodes, endNode);
+  }
+  function build() {
+    page.innerHTML = '';
+    checksPage.innerHTML = '';
+    top.innerHTML = '';
+    live = null;
+    if (!run) return;
+    const r = run;
+    const sc = r.sc;
+    const total = h('time');
+    top.append(
+      h('div', { class: 'runHead' },
+        h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, r.ended ? 'beendet · ' : 'läuft · ', total)),
+        !r.ended && ctx.hlwBtn ? ctx.hlwBtn : '',
+        btn('Infos …', 'chip infoChip', () => infos(sc), 'Briefing, Einsatzmeldung, Rettungsanker, Hintergrund'),
+        !r.ended ? btn('■ Beenden', 'chip endBtn', askEnd, 'Szenario beenden – danach Debriefing') : '',
+        btn('Abschließen …', 'chip', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')),
+      track(r));
     if (r.ended) {
       const [done, n] = r.score();
+      setText(total, mmss(Math.max(0, (r.st.endedAt ?? ctx.tNow()) - r.st.startedAt)));
       page.append(
         h('div', { class: 'runEnd' },
           h('div', { class: 'score' }, h('b', {}, `${done}/${n}`), h('span', {}, 'erwartete Maßnahmen erledigt')),
-          h('div', { class: 'summary' }, ...r.summary().map((l) => {
+          h('p', { class: 'hint' }, 'Details rechts. Alles Weitere – Zeitachse, Vitalverlauf, Gesprächsleitfaden – im Debriefing.')),
+        btn(h('span', {}, h('b', {}, 'Weiter: Debriefing'), h('small', {}, 'Nachbesprechung mit Daten aus dem Szenario')), 'mbtn primary wide nextBtn toDebrief', () => ctx.showDebrief()),
+        h('div', { class: 'runBtns' }, btn('Protokoll (PDF)', 'mbtn', () => ctx.exportProtocol())),
+      );
+      checksPage.append(h('div', { class: 'secHead' }, h('b', {}, 'Auswertung'), h('small', {}, 'Phasen und Maßnahmen')),
+          h('div', { class: 'summary runEnd' }, ...r.summary().map((l) => {
             const m = /^\s+\[(x| )\]\s+(\d+:\d+)?\s*(.*)$/.exec(l);
             if (m) return h('div', { class: `it${m[1] === 'x' ? ' done' : ''}` }, h('i', {}, m[1] === 'x' ? '✓' : '○'), h('time', {}, m[2] ?? ''), h('span', {}, m[3]));
             const p = /^(\S+)\s+(.*)$/.exec(l.trim());
             return h('div', { class: 'ph' }, h('small', {}, p?.[1] ?? ''), p?.[2] ?? l);
-          }))),
-        btn(h('span', {}, h('b', {}, 'Weiter: Debriefing'), h('small', {}, 'Nachbesprechung mit Daten aus dem Szenario')), 'mbtn primary wide nextBtn toDebrief', () => ctx.showDebrief()),
-        h('div', { class: 'runBtns' },
-          btn('Protokoll (PDF)', 'mbtn', () => ctx.exportProtocol()),
-          btn('Abschließen …', 'mbtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')),
-      );
+          })));
       return;
     }
     const ph = r.phase;
-    // aktuelle Phase: Name, Zeit, Hinweis – Werte stehen in den Kacheln, alle Phasen in der Liste darunter
+    // Jetzt: aktuelle Phase mit Zeit und Patientenbeschreibung
     const phaseTime = h('time');
     page.appendChild(h('div', { class: 'phaseBox' },
       h('div', { class: 'phTitle' }, h('small', {}, `Phase ${r.index + 1} von ${sc.phases.length}`), h('span', {}, 'seit ', phaseTime)),
       h('b', { class: 'phName' }, ph.name),
       ph.note ? h('p', { class: 'note' }, ph.note) : ''));
-    // Nächster Schritt: gleich unter der Phase (ohne Scrollen sichtbar) – Auslöser mit Fortschritt oder Weiter-Knopf
+    // Wie geht es weiter? Manuelle Schritte als Knöpfe (bei Verzweigung nebeneinander), Auslöser mit Fortschritt
     const trigs: Live['trigs'] = [];
-    const nx = h('div', { class: 'nexts' });
+    const mans = h('div', { class: 'mans' });
+    const autos = h('div', { class: 'nexts' });
     const phaseNo = (id: string) => { const i = sc.phases.findIndex((p) => p.id === id); return i < 0 ? '' : `${i + 1} · `; };
     for (const t of ph.next) {
-      const target = `${phaseNo(t.to)}${phaseName(t.to)}`;
+      const target = t.to === 'end' ? 'Ende' : `${phaseNo(t.to)}${phaseName(t.to)}`;
       if (t.kind === 'manual') {
-        nx.appendChild(btn(h('span', {}, h('b', {}, t.label || 'Weiter'), h('small', {}, `→ Phase ${target}`)), 'mbtn primary wide nextBtn', () => advance(t.to, t.label || 'Weiter')));
+        mans.appendChild(btn(h('span', {}, h('b', {}, t.label || 'Weiter'), h('small', {}, `→ ${target}`)), 'mbtn primary nextBtn', () => advance(t.to, t.label || 'Weiter')));
         continue;
       }
       const prog = h('small');
       const bar = h('i');
-      nx.appendChild(h('div', { class: 'trig' },
-        h('div', { class: 'tt' }, h('b', {}, triggerText(t)), h('span', {}, `→ Phase ${target}`), h('div', { class: 'tbar' }, bar)),
-        h('div', { class: 'tr' }, prog, btn('jetzt', 'chip', () => advance(t.to, `${triggerText(t)} (Instruktor)`), `Sofort zu Phase ${target}`))));
+      autos.appendChild(h('div', { class: 'trig' },
+        h('span', { class: 'ic', 'aria-hidden': 'true' }, t.kind === 'time' ? '⏱' : '⚡'),
+        h('div', { class: 'tt' }, h('b', {}, triggerText(t)), h('span', {}, `automatisch → ${target}`), h('div', { class: 'tbar' }, bar)),
+        h('div', { class: 'tr' }, prog, btn('jetzt', 'chip', () => advance(t.to, `${triggerText(t)} (Instruktor)`), `Sofort: ${target}`))));
       trigs.push({ t, prog, bar });
     }
-    if (!ph.next.length) nx.appendChild(btn(h('span', {}, h('b', {}, 'Szenario beenden'), h('small', {}, 'letzte Phase · Auswertung anzeigen')), 'mbtn primary wide nextBtn', () => advance('end', 'Instruktor')));
+    if (!ph.next.length) mans.appendChild(btn(h('span', {}, h('b', {}, 'Szenario beenden'), h('small', {}, 'letzte Phase → Debriefing')), 'mbtn primary nextBtn', () => advance('end', 'Instruktor')));
     page.appendChild(h('div', { class: 'nextBox' },
-      h('div', { class: 'sectionTitle' }, ph.next.length ? 'Nächster Schritt' : 'Abschluss'),
-      nx));
+      h('div', { class: 'sectionTitle' }, 'Wie geht es weiter?'),
+      mans.childElementCount ? mans : '', autos.childElementCount ? autos : ''));
     const count = h('small');
+    const cbar = h('i');
     checksPage.appendChild(h('div', { class: 'secHead' }, h('b', {}, 'Erwartete Maßnahmen'), count, h('small', {}, 'antippen = abhaken')));
+    if (ph.checks.length) checksPage.appendChild(h('div', { class: 'cbar' }, cbar));
     const checks: Live['checks'] = [];
     const cl = h('div', { class: 'checks' });
     ph.checks.forEach((c, i) => {
@@ -461,10 +504,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     });
     if (!ph.checks.length) cl.appendChild(h('div', { class: 'empty small' }, 'keine festgelegt'));
     checksPage.appendChild(cl);
-    page.appendChild(h('div', { class: 'runBtns endRow' },
-      btn('Beenden · Auswertung', 'mbtn endBtn', () => ctx.confirmDo('Szenario beenden?', 'Der Ablauf endet hier und zeigt die Auswertung. Der Patientenzustand am Gerät bleibt.', 'Beenden', () => advance('end', 'abgebrochen'))),
-      btn('Abschließen …', 'mbtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')));
-    live = { phaseTime, checks, trigs, count };
+    live = { phaseTime, checks, trigs, count, total, cbar };
   }
   ctx.refreshers.push(() => {
     const key = run ? `${run.sc.id}|${run.st.phase}|${run.st.path.length}|${run.ended}` : 'none';
@@ -479,6 +519,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     if (!run || run.ended || !live) return;
     const now = ctx.tNow();
     setText(live.phaseTime, mmss(Math.max(0, now - run.st.phaseAt)));
+    setText(live.total, mmss(Math.max(0, now - run.st.startedAt)));
     let done = 0;
     for (const c of live.checks) {
       const st = run.st.checks[run.checkKey(c.i)];
@@ -487,6 +528,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       setText(c.small, st ? `✓ ${mmss(Math.max(0, st.at - run.st.startedAt))}${st.auto ? ' · am Gerät erkannt' : ''}` : c.c.auto ? `automatisch: ${c.c.auto === 'event' ? `Ereignis „${c.c.ev}“` : AUTO_LABEL[c.c.auto]}` : '');
     }
     setText(live.count, live.checks.length ? `${done}/${live.checks.length}` : '');
+    live.cbar.style.width = `${live.checks.length ? (done / live.checks.length) * 100 : 0}%`;
     const o: Obs = lastObs ? { ...lastObs, now } : { now, patient: ctx.draft.base, sensors: { ecg4: false, ecg6: false, spo2: false, co2: false, padsContact: false }, pacer: { on: false, ma: 0 }, events: [] };
     for (const x of live.trigs) {
       const [a, b] = triggerProgress(x.t, o, run.st.phaseAt);
@@ -525,11 +567,6 @@ export function initScenarios(ctx: ScenarioCtx) {
       libPage.appendChild(h('div', { class: 'libNow' },
         h('div', { class: 'lt' }, h('small', {}, run.ended ? 'Beendet · Auswertung links' : `Läuft · Phase ${run.index + 1}/${run.sc.phases.length}`), h('b', {}, run.sc.name)),
         btn('Abschließen …', 'mbtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')));
-    } else if (prep) {
-      libPage.appendChild(h('div', { class: 'libNow prep' },
-        h('div', { class: 'lt' }, h('small', {}, 'Ausgewählt · noch nicht gestartet'), h('b', {}, prep.sc.name)),
-        btn('Verwerfen', 'mbtn', () => { prep = null; persistPrep(); ctx.refresh(); }),
-        btn('Weiter', 'mbtn primary', () => openPrep())));
     }
     libPage.appendChild(h('div', { class: 'libTools' },
       h('span', {}, 'Antippen: Briefing, Einsatzmeldung, Start'),
@@ -826,6 +863,10 @@ export function initScenarios(ctx: ScenarioCtx) {
   return {
     page,
     checksPage,
+    /** Kopf und Phasenleiste des Ablaufs (über die ganze Breite) */
+    topPage: top,
+    /** Start eines Szenarios (statt der Liste) */
+    prepPage,
     openLibrary,
     libPage,
     onSnapshot,

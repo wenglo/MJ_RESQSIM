@@ -62,7 +62,6 @@ export default async ({ page, sleep }) => {
   await ins.resize(1180, 740); await sleep(600);
   await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);
   await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(300);
-  await ins.tap(`$[...document.querySelectorAll('.nextStep')].find(b => b.offsetParent)`); await sleep(300);
   await ins.tap(`$[...document.querySelectorAll('.startBtn')].find(b => b.offsetParent)`); await sleep(1500);
   const sb = await ins.eval(`const b = document.querySelector('#main .tabs button[data-tab=scen]'); return b.textContent + ' | ' + b.title`);
   ok(sb.includes('1/6') && sb.includes('Phase 1'), `Reiter zeigt Phase: ${sb}`);
@@ -79,7 +78,7 @@ export default async ({ page, sleep }) => {
   await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);
   ok(await ins.eval(`return __instr.tab === 'scen' && !!document.querySelector('.runWrap').offsetParent`), 'Reiter zeigt Ablauf');
   await ins.tap(`$[...document.querySelectorAll('.nextBtn')].find(b => b.textContent.includes('Kollaps'))`); await sleep(1200);
-  ok(await ins.eval(`return document.querySelector('.phaseCards .card.active h3').textContent.startsWith('2 ·')`), 'Phase 2 markiert');
+  ok(await ins.eval(`return document.querySelector('.track .node.cur i').textContent === '2' && document.querySelector('.track .node i').textContent === '✓'`), 'Phasenleiste: Phase 2 aktuell, 1 erledigt');
   ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent`)).includes('2/6'), 'Reiter: Phase 2');
   for (const [w, hgt] of [[820, 1180], [390, 844]]) {
     await ins.resize(w, hgt); await sleep(600);
@@ -112,7 +111,7 @@ export default async ({ page, sleep }) => {
   ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent`)).includes('✓'), 'Reiter: beendet ✓');
   ok(await ins.eval(`return __instr.tab`) === 'debrief', 'nach dem Ende: Reiter Debriefing');
   await ins.eval(`__instr.setTab('scen')`); await sleep(300);
-  await ins.tap(`$[...document.querySelectorAll('.runBtns .mbtn')].find(b => b.textContent.startsWith('Abschließen') && b.offsetParent)`); await sleep(300);
+  await ins.tap(`$[...document.querySelectorAll('.runHead .chip')].find(b => b.textContent.startsWith('Abschließen') && b.offsetParent)`); await sleep(300);
   await ins.tap(`$[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen')`); await sleep(1200);
   ok(await ins.eval(`return !!document.querySelector('#modal .startChoices')`), 'Abschließen → Start');
   await ins.tap(`$[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))`); await sleep(400);
