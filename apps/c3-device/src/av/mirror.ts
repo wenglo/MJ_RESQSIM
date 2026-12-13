@@ -3,8 +3,8 @@
  * Feste Auflösung 800×600, 15 Bilder/s – unabhängig von der Bildschirmgröße des Tablets. ?mirror=ws erzwingt den Tunnel-Weg.
  *  - Lokales Netz: WHIP/WebRTC (< 1 s Verzögerung).
  *  - Über den Tunnel (öffentliche Adresse): WebRTC kommt von außen nicht zum Laptop durch. Stattdessen nimmt
- *    MediaRecorder das Bild auf und schickt alle 250 ms ein Stück per WebSocket; der Hub wandelt es mit ffmpeg um
- *    (ca. 1–3 s Verzögerung). Für Publikum und Aufnahme ist es derselbe Stream „monitor“.
+ *    MediaRecorder das Bild auf und schickt alle 100 ms ein Stück per WebSocket; der Hub wandelt es mit ffmpeg um
+ *    (ca. 0,5 s bis zum Hub; 250-ms-Stücke kosteten gemessen ca. 0,2 s mehr). Für Publikum und Aufnahme ist es derselbe Stream „monitor“.
  */
 import type { AudioEngine } from '../audio';
 import { publish } from './stream';
@@ -101,7 +101,7 @@ function tunnelMirror(video: MediaStreamTrack[], sound: MediaStreamTrack[], audi
         ws.send(e.data);
       };
       rec.onerror = () => stop();
-      rec.start(250);
+      rec.start(100);
     };
     ws.onclose = () => stop();
     ws.onerror = () => ws.close();

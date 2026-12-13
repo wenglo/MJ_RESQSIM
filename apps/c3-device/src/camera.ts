@@ -57,7 +57,7 @@ function wsSend(stream: MediaStream, path: string, onLive: () => void, onDown: (
         if (first) { first = false; onLive(); }
       };
       rec.onerror = () => stop();
-      rec.start(250);
+      rec.start(100); // kleine Stücke: gemessen ca. 0,2 s weniger Verzögerung als mit 250 ms
     };
     ws.onclose = () => stop();
     ws.onerror = () => ws.close();

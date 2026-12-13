@@ -1,6 +1,6 @@
 /**
  * Video/Audio über den Hub (MediaMTX dahinter):
- *  - Lesen: WebRTC/WHEP (lokales Netz, < 1 s Verzögerung); scheitert das (z. B. über den Tunnel), LL-HLS.
+ *  - Lesen: WebRTC/WHEP (lokales Netz, < 1 s Verzögerung); scheitert das (z. B. über den Tunnel), Low-Latency-HLS.
  *  - Senden: WHIP (Monitor-Spiegelung des Displays).
  * Alle Verbindungen bauen sich selbst wieder auf.
  */
@@ -97,7 +97,9 @@ export function play(video: HTMLVideoElement, path: string, onState: (s: StreamS
     const { default: Hls } = await import('hls.js'); // nur bei Bedarf laden (groß; der Monitor braucht es nie)
     if (closed) return;
     if (Hls.isSupported()) {
-      const h = new Hls({ liveSyncDurationCount: 2, manifestLoadingMaxRetry: 2 });
+      // Low-Latency-HLS (Teilstücke von 200 ms, siehe media.py): kein liveSyncDurationCount – der hält ganze Segmente
+      // Abstand (gemessen 2–3 s statt ca. 1 s über den Tunnel)
+      const h = new Hls({ lowLatencyMode: true, manifestLoadingMaxRetry: 2, backBufferLength: 10 });
       hls = h;
       h.loadSource(src);
       h.attachMedia(video);

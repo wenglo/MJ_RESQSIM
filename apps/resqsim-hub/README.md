@@ -118,7 +118,7 @@ WebRTC-Medien laufen nicht über den Cloudflare-Tunnel (der überträgt nur HTTP
 Adresse geöffnet, nimmt er sein Display deshalb mit `MediaRecorder` auf (WebM in Chrome/Android, MP4 auf iPad/Safari) und schickt
 alle 250 ms ein Stück per WebSocket an `/media/ingest/monitor`. Der Hub wandelt es mit ffmpeg in H.264/Opus und stellt es unter
 demselben Pfad `monitor` bereit wie im lokalen Netz – Publikum und Aufnahme merken keinen Unterschied.
-Verzögerung ca. 1–3 s (lokal < 1 s); ffmpeg-Meldungen in `data/ingest.log`. Die Zentrale zeigt beim Monitor unter
+Verzögerung bis zum Hub ca. 0,5 s (100-ms-Stücke); ffmpeg-Meldungen in `data/ingest.log`. Die Zentrale zeigt beim Monitor unter
 *Geräte verbinden*, welcher Weg gerade genutzt wird.
 
 ## USB-Kameras (Webcam, HDMI-Capture-Stick) (`resqsim_hub/usbcam.py`)
@@ -151,7 +151,7 @@ Kachel). Auf dem Gerät öffnen → Kamera und Ton wählen → **Senden**.
 - **Nur über den öffentlichen Zugang:** Browser geben die Kamera nur über https frei; das gibt es nur über den Tunnel.
 - **Weg:** zuerst WebRTC/WHIP (gleiches WLAN, < 1 s Verzögerung); klappt das nicht binnen 10 s (von außen), nimmt die
   Seite das Bild mit MediaRecorder auf und schickt es per WebSocket, der Hub wandelt es mit ffmpeg um (25 Bilder/s,
-  2,5 Mbit/s, 1–3 s Verzögerung) – wie die Monitor-Spiegelung. Danach ist es eine normale Kamera: Bühne, Aufnahme,
+  2,5 Mbit/s, ca. 0,5 s bis zum Hub) – wie die Monitor-Spiegelung. Danach ist es eine normale Kamera: Bühne, Aufnahme,
   Wiedergabe. `?via=ws` erzwingt den Tunnel-Weg (Test).
 - **Sende-Link** `camera.html?s=<kamera>.<schlüssel>` (danach Cookie `resqsim_send`): erlaubt **nur das Senden auf diese
   eine Kamera** und die Sendeseite – keine anderen Ansichten, nicht den Monitor-Pfad, keine andere Kamera. Der Schlüssel
@@ -234,7 +234,18 @@ und optional an einen **Webhook** (`.env`, siehe `.env.example`; ntfy, Discord, 
 - Zugriffe über den Tunnel brauchen den **Zugangsschlüssel** (steht im Publikums-Link als `?key=…`, danach Cookie für 30 Tage)
   oder einen Sitzungs-Schlüssel (Monitor-/Instruktor-Link, siehe *Zugang*). Im lokalen Netz geht Zuschauen ohne Schlüssel.
   Die Zentrale ist über den Tunnel nur mit ihrem eigenen Link erreichbar. Schlüssel: `data/access_key.txt` bzw. `RESQSIM_ACCESS_KEY` in `.env`.
-- Zuschauer über den Tunnel bekommen die Videos als HLS (ca. 3 s Verzögerung), im lokalen Netz per WebRTC (< 1 s).
+- Zuschauer über den Tunnel bekommen die Videos als **Low-Latency-HLS** (200-ms-Teilstücke), im lokalen Netz per WebRTC.
+  Gemessen (Uhrzeit als Strichcode im Bild, Dezember 2026) – Verzögerung, die der Hub-Weg **zusätzlich** zur Kamera selbst
+  verursacht:
+
+  | Quelle | WLAN (WebRTC) | Öffentlich (HLS) bisher | Öffentlich (LL-HLS) |
+  |---|---|---|---|
+  | ffmpeg-Quelle (USB-Kamera, Testbild; IP-Kamera ähnlich) | ~0,02–0,04 s | 2,9–4,5 s | ~0,7–1,1 s |
+  | Browser per WebRTC (Monitor, Kamera eines Geräts im WLAN) | ~0,04 s | ~5,3 s | ~0,9–1,7 s |
+  | Browser über WebSocket (Monitor/Kamera von außen) | ~0,5 s | ~5,4 s | ~1,1–1,2 s |
+
+  Schlüsselbilder der eigenen Quellen (USB, Testbild, Tunnel-Ingest) jede Sekunde; die Verzögerung **in** einer IP-Kamera
+  (Encoder, oft 0,3–1 s) hängt vom Modell ab.
 - Die neue Adresse wird erst angezeigt bzw. an den Webhook geschickt, wenn sie im DNS auflösbar ist (meist 5–30 s nach dem Verbinden).
   Wer sie zu früh aufruft, bekommt „Website nicht erreichbar“ (`DNS_PROBE_FINISHED_NXDOMAIN`), und der Browser merkt sich das
   einige Minuten. Abhilfe: in Chrome `chrome://net-internals/#dns` → *Clear host cache*, unter Windows `ipconfig /flushdns`,

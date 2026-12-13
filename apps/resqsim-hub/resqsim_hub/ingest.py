@@ -28,7 +28,7 @@ def ffmpeg_cmd(ffmpeg: str, rtsp_url: str, fps: int = 15, kbps: int = 900) -> li
         "-i", "pipe:0",
         "-map", "0:v:0", "-map", "0:a:0?",
         "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-profile:v", "baseline", "-pix_fmt", "yuv420p",
-        "-r", str(fps), "-g", str(fps * 2), "-bf", "0", "-b:v", f"{kbps}k", "-maxrate", f"{kbps * 4 // 3}k", "-bufsize", f"{kbps * 4 // 3}k",
+        "-r", str(fps), "-g", str(fps), "-bf", "0", "-b:v", f"{kbps}k", "-maxrate", f"{kbps * 4 // 3}k", "-bufsize", f"{kbps * 4 // 3}k",
         "-c:a", "libopus", "-b:a", "64k", "-ar", "48000", "-ac", "1",
         "-f", "rtsp", "-rtsp_transport", "tcp", rtsp_url,
     ]

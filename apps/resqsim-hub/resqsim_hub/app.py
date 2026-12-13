@@ -298,6 +298,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     async def apply_cameras() -> None:
         media.write_config(store.cameras)
+        await media.sync_paths()
         await push_cameras()
 
     def source_name(path: str) -> str | None:
