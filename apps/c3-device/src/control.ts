@@ -339,7 +339,7 @@ export function snapshot(dev: Device, tMs = performance.now()): Snapshot {
 /** Ohne Nachricht so lange (ms) gilt die Verbindung als tot; der Relay schickt alle 4 s ein Lebenszeichen */
 export const LINK_TIMEOUT_MS = 12_000;
 
-export function connect(role: 'device' | 'instructor', onMsg: (m: unknown) => void, onState?: (ok: boolean) => void) {
+export function connect(role: 'device' | 'instructor' | 'viewer', onMsg: (m: unknown) => void, onState?: (ok: boolean) => void) {
   if (location.protocol === 'file:') return { send: (_: unknown) => false };
   let ws: WebSocket | null = null;
   let open = false;

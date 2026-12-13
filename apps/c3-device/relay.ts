@@ -3,7 +3,8 @@ import type { IncomingMessage, Server } from 'node:http';
 
 /** Größte Nachricht: Ausdrucke (lange Streifen als JPEG) bis einige MB; Standard von ws wären 100 MiB */
 export const MAX_PAYLOAD = 16 * 1024 * 1024;
-const ROLES = new Set(['device', 'instructor']);
+/** viewer: das Publikum liest den Gerätezustand mit, dürfen aber nichts senden (wie im Hub, relay.py) */
+const ROLES = new Set(['device', 'instructor', 'viewer']);
 
 /**
  * Nur Seiten desselben Servers dürfen sich verbinden. Browser erlauben WebSockets zu fremden Adressen: ohne diese
@@ -77,13 +78,13 @@ export function attachRelay(server: Server | null, opts: { heartbeatMs?: number 
           peers();
           if (m.hello === 'instructor' && printouts.length) ws.send(JSON.stringify({ printouts }));
           // letzter Gerätezustand sofort, nicht erst mit der nächsten Meldung
-          if (m.hello === 'instructor' && lastSnapshot) ws.send(lastSnapshot);
+          if ((m.hello === 'instructor' || m.hello === 'viewer') && lastSnapshot) ws.send(lastSnapshot);
           return;
         }
         // to: Zielgerät (mehrere Geräteseiten offen) – jedes Gerät nimmt nur eigene Befehle an
         if (m.cmd && roles.get(ws) === 'instructor') send('device', { cmd: m.cmd, ...(typeof m.to === 'string' ? { to: m.to } : {}) });
         const dev = typeof m.dev === 'string' ? { dev: m.dev } : {};
-        if (m.snapshot && roles.get(ws) === 'device') { lastSnapshot = JSON.stringify({ snapshot: m.snapshot }); send('instructor', { snapshot: m.snapshot }); }
+        if (m.snapshot && roles.get(ws) === 'device') { lastSnapshot = JSON.stringify({ snapshot: m.snapshot }); send('instructor', { snapshot: m.snapshot }); send('viewer', { snapshot: m.snapshot }); }
         if (typeof m.screen === 'string' && roles.get(ws) === 'device') send('instructor', { screen: m.screen, ...dev });
         if (m.printout && roles.get(ws) === 'device') {
           printouts = [m.printout, ...printouts].slice(0, 30);

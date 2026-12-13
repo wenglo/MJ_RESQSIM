@@ -6,6 +6,9 @@ import { AudioEngine } from './audio';
 import { buildFront, frontGeometryMm, MM_PER_U, PRINTER, setLights, setWheelAngle } from './front';
 import { PrinterView } from './printout';
 import { ScreenRenderer } from './render';
+import { startMirror } from './av/mirror';
+import { IdentifyMsg, showIdentify } from './av/identify';
+import { every } from './ticker';
 
 const sim = new Simulator();
 const dev = sim.device;
@@ -289,7 +292,9 @@ const DEV_ID = (() => {
   } catch { return mk(); }
 })();
 const link = connect('device', (m) => {
-  const msg = m as { cmd?: Command; to?: string; peers?: number };
+  const msg = m as { cmd?: Command; to?: string; peers?: number; identify?: IdentifyMsg };
+  // „Identifizieren“ aus der Zentrale: kurz aufleuchten, damit man das iPad im Raum findet
+  if (msg.identify) showIdentify(msg.identify);
   // Befehle an ein anderes Gerät (mehrere Geräteseiten am selben Server) nicht ausführen
   if (msg.cmd && typeof msg.cmd === 'object' && (!msg.to || msg.to === DEV_ID)) {
     if (msg.cmd.t === 'mirror') mirrorUntil = now() + 5000;
@@ -298,7 +303,8 @@ const link = connect('device', (m) => {
   }
   if (typeof msg.peers === 'number') netStatus(`Verbunden · ${msg.peers} Instruktor-Gerät(e)`);
 }, (ok) => netStatus(ok ? 'Verbunden · warte auf Instruktor' : 'Kein Relay erreichbar (npm run dev?)'));
-setInterval(() => { link.send({ snapshot: { ...snapshot(dev), dev: DEV_ID } }); refreshPanel(); }, 500);
+// every statt setInterval: läuft auch im Hintergrund-Tab im vollen Takt weiter (Instruktor, Publikum)
+every(500, () => { link.send({ snapshot: { ...snapshot(dev), dev: DEV_ID } }); refreshPanel(); });
 /** Spiegelbild für die Monitoransicht des Instruktors: 4 Bilder/s, solange angefordert (Takt über `tick`) */
 let lastMirror = 0;
 function mirrorTick() {
@@ -330,8 +336,10 @@ function frame() {
   requestAnimationFrame(frame);
 }
 /**
- * Hintergrund-Tab / verdecktes Fenster: requestAnimationFrame ruht, die Simulation (Alarme, Töne, Spiegelbild für den
- * Instruktor) muss aber weiterlaufen. Ein Worker-Takt wird – anders als Timer der Seite – nicht auf 1/s gedrosselt.
+ * Hintergrund-Tab / verdecktes Fenster: requestAnimationFrame ruht, die Simulation (Alarme, Töne, Spiegelbild für
+ * Instruktor und Hub) muss aber weiterlaufen. Der Worker-Takt (every) wird – anders als Timer der Seite – nicht
+ * gedrosselt; mit 30 Bildern/s bleibt auch die Monitor-Spiegelung zum Hub flüssig. Solange requestAnimationFrame
+ * läuft, rechnet tick nicht mit.
  */
 let started = false;
 function tick() {
@@ -339,12 +347,7 @@ function tick() {
   if (now() - lastFrame > 250) step();
   mirrorTick();
 }
-try {
-  const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 100)'], { type: 'text/javascript' })));
-  w.onmessage = tick;
-} catch {
-  setInterval(tick, 100);
-}
+every(1000 / 30, tick);
 
 function frameBody() {
   const t = now();
@@ -381,4 +384,5 @@ loadFonts().finally(() => {
   layout();
   started = true;
   requestAnimationFrame(frame);
+  void startMirror(screen, audio); // Display für Publikum und Aufnahme an den Hub senden
 });

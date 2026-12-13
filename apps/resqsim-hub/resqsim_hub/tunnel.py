@@ -1,0 +1,173 @@
+"""Öffentlicher Zugang über einen Cloudflare Quick Tunnel – startet automatisch mit dem Hub.
+
+Die zufällige Adresse (https://….trycloudflare.com) wird ausgelesen und weitergegeben:
+Konsole, data/public-url.txt, Zentrale (mit QR-Code) und optional ein Webhook (RESQSIM_URL_WEBHOOK).
+Zugriffe über den Tunnel brauchen den Zugangsschlüssel (?key=…), das lokale Netz nicht.
+"""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import re
+import shutil
+from pathlib import Path
+from typing import Awaitable, Callable
+
+import httpx
+
+URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+
+def share_links(base: str, key: str) -> dict[str, str]:
+    return {
+        "audience": f"{base}/audience.html?key={key}",
+        "center": f"{base}/center.html?key={key}",
+        "instructor": f"{base}/instructor.html?key={key}",
+        "monitor": f"{base}/?key={key}",
+    }
+
+
+async def wait_resolvable(url: str, max_s: float = 120) -> bool:
+    """Warten, bis die neue trycloudflare-Adresse im DNS steht.
+
+    Wer die Adresse zu früh aufruft, bekommt „gibt es nicht“ (NXDOMAIN) – und Browser, Handy und Router merken sich
+    das für einige Minuten, auch wenn der Tunnel längst läuft. Geprüft wird per DNS-over-HTTPS bei Cloudflare,
+    damit der Laptop selbst kein „gibt es nicht“ zwischenspeichert.
+    """
+    host = url.split("//", 1)[-1].split("/", 1)[0]
+    loop = asyncio.get_running_loop()
+    end = loop.time() + max_s
+    async with httpx.AsyncClient(timeout=5) as cl:
+        while loop.time() < end:
+            try:
+                r = await cl.get("https://cloudflare-dns.com/dns-query", params={"name": host, "type": "A"},
+                                 headers={"accept": "application/dns-json"})
+                if r.status_code == 200 and r.json().get("Answer"):
+                    await asyncio.sleep(3)  # andere DNS-Server fragen beim ersten Aufruf direkt bei Cloudflare nach
+                    return True
+            except Exception:
+                pass
+            await asyncio.sleep(2)
+    return False
+
+
+async def post_webhook(url: str, text: str) -> None:
+    """ntfy (Klartext), Discord ({content}), Teams/Power Automate/Slack ({text})."""
+    if "discord.com" in url:
+        kw = {"json": {"content": text}}
+    elif any(h in url for h in ("office.com", "logic.azure", "powerplatform", "hooks.slack.com")):
+        kw = {"json": {"text": text}}
+    else:
+        kw = {"content": text.encode("utf-8"), "headers": {"Title": "MJ_RESQSIM online", "Tags": "ambulance"}}
+    try:
+        async with httpx.AsyncClient(timeout=10) as cl:
+            await cl.post(url, **kw)
+    except Exception as e:
+        print(f"[tunnel] Webhook fehlgeschlagen: {e}")
+
+
+class Tunnel:
+    def __init__(self, cloudflared: str | None, port: int, data_dir: Path,
+                 on_url: Callable[[str | None, str | None], Awaitable[None]]) -> None:
+        self.cloudflared = cloudflared
+        self.port = port
+        self.url_file = data_dir / "public-url.txt"
+        self.on_url = on_url
+        self.url: str | None = None
+        self.proc: asyncio.subprocess.Process | None = None
+        self._stop = False
+        self._manual = False
+        self.restarts = 0
+        self._task: asyncio.Task | None = None
+
+    def _cmd(self) -> list[str] | None:
+        # http2 (TCP) statt QUIC: viele WLANs/Firmennetze sperren UDP – dann käme der Tunnel nie zustande
+        args = ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://localhost:{self.port}"]
+        if self.cloudflared:
+            return [self.cloudflared, *args]
+        npx = shutil.which("npx")
+        return [npx, "--yes", "cloudflared", *args] if npx else None
+
+    async def run(self) -> None:
+        cmd = self._cmd()
+        if not cmd:
+            print("[tunnel] cloudflared nicht gefunden – kein öffentlicher Zugang (winget install Cloudflare.cloudflared)")
+            return
+        while not self._stop:
+            self.proc = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+            assert self.proc.stderr
+            pending: str | None = None
+            announcing: str | None = None
+            async for raw in self.proc.stderr:
+                line = raw.decode("utf-8", "replace")
+                m = URL_RE.search(line)
+                if m:
+                    pending = m.group(0)
+                if "port 7844" in line and not self.url:
+                    await self.on_url(None, "Das Netzwerk sperrt ausgehend Port 7844 (nötig für den Cloudflare-Tunnel). "
+                                            "Anderes Netz/Hotspot verwenden oder Port in der Firewall freigeben.")
+                # erst weitergeben, wenn Cloudflare die Verbindung bestätigt hat (vorher: Fehler 530)
+                if pending and "Registered tunnel connection" in line and pending != self.url and pending != announcing:
+                    announcing = pending
+                    asyncio.create_task(self._announce(pending, self.proc))
+            await self.proc.wait()
+            self.url = None
+            if self._stop:  # von Hand gestoppt
+                await self.on_url(None, None)
+                break
+            self.restarts += 1
+            await self.on_url(None, "Tunnel wird neu gestartet …" if self._manual else "Tunnel beendet – Neustart …")
+            if not self._stop:
+                if self._manual:  # von Hand neu gestartet: gleich wieder hoch
+                    self._manual = False
+                    continue
+                print("[tunnel] beendet – Neustart in 10 s")
+                await asyncio.sleep(10)
+
+    async def _announce(self, url: str, proc: asyncio.subprocess.Process) -> None:
+        """Adresse erst weitergeben (Seiten, Handy-Push, Webhook), wenn sie im DNS auflösbar ist."""
+        print(f"[tunnel] verbunden: {url} – warte, bis die Adresse im DNS steht …")
+        ok = await wait_resolvable(url)
+        if self.proc is not proc or proc.returncode is not None or self.url == url:  # inzwischen neu gestartet
+            return
+        if not ok:
+            print("[tunnel] DNS-Prüfung ohne Ergebnis – Adresse wird trotzdem weitergegeben")
+        self.url = url
+        self.url_file.write_text(url, encoding="utf-8")
+        await self.on_url(url, None)
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.returncode is None
+
+    def restart(self) -> bool:
+        """Neue Tunnel-Verbindung (neue Adresse!) – z. B. wenn der Tunnel hängt."""
+        if not self.running:
+            return False
+        self._manual = True
+        self.proc.terminate()  # type: ignore[union-attr]
+        return True
+
+    @property
+    def active(self) -> bool:
+        """Soll der Tunnel laufen (gestartet und nicht gestoppt)?"""
+        return self._task is not None and not self._task.done() and not self._stop
+
+    async def start(self) -> bool:
+        """Tunnel öffnen (Zentrale). False, wenn er schon läuft."""
+        if self.active:
+            return False
+        if self._task and not self._task.done():  # gerade gestoppt: alte Schleife erst zu Ende laufen lassen
+            self.stop()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(asyncio.shield(self._task), 10)
+        self._stop = False
+        self._manual = False
+        self._task = asyncio.create_task(self.run())
+        return True
+
+    def stop(self) -> None:
+        self._stop = True
+        if self.proc and self.proc.returncode is None:
+            self.proc.terminate()
