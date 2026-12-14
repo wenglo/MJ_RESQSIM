@@ -1,0 +1,46 @@
+// Alle mitgelieferten Szenarien passen ohne Scrollen auf das Tablet: Startseite und jede Phase des Ablaufs
+// (Team NKV, damit alle Maßnahmen erwartet werden), iPad quer und hoch. FIT_SIZES überschreibt die Größen.
+let fails = 0, passes = 0;
+const ok = (c, msg) => { if (c) passes++; else { fails++; console.log('  ✗', msg); } };
+export default async ({ page, sleep }) => {
+  const dev = await page('/monitor', { w: 1180, h: 820 });
+  await dev.eval(`__sim.feed({kind:'down',control:'POWER',t:performance.now(),source:'mouse'})`); await sleep(150);
+  await dev.eval(`__sim.feed({kind:'up',control:'POWER',t:performance.now(),source:'mouse'})`);
+  await sleep(7000);
+  const sizes = (process.env.FIT_SIZES ?? '1180x820,820x1180').split(',').map((s) => s.split('x').map(Number));
+  for (const [w, hgt] of sizes) {
+    const ins = await page('/instructor.html?start=frei', { w, h: hgt, touch: true });
+    await ins.eval(`localStorage.clear(); location.reload()`); await sleep(2500);
+    await ins.eval(`__instr.setTab('scen')`); await sleep(300);
+    const names = await ins.eval(`return [...document.querySelectorAll('.libRow b')].map(b => b.textContent)`);
+    console.log(`${w}x${hgt}: ${names.length} Szenarien`);
+    // Überlauf: #main und jede sichtbare scrollbare oder abgeschnittene Fläche darin
+    const over = () => ins.eval(`const M = document.querySelector('#main'); const out = [];
+      if (M.scrollHeight > M.clientHeight + 1) out.push('Seite ' + (M.scrollHeight - M.clientHeight) + ' px');
+      for (const e of M.querySelectorAll('*')) { if (!e.offsetParent || e.clientHeight < 20) continue; const cs = getComputedStyle(e);
+        if (!/auto|scroll|hidden/.test(cs.overflowY) || e.closest('.dial,.libPage,select')) continue;
+        if (e.scrollHeight > e.clientHeight + 2) out.push((e.className || e.tagName) + ' ' + (e.scrollHeight - e.clientHeight) + ' px'); }
+      return out.join(', ')`);
+    for (const name of names) {
+      await ins.eval(`__instr.scen.reset(); __instr.setTab('scen')`); await sleep(150);
+      await ins.eval(`[...document.querySelectorAll('.libRow')].find(r => r.querySelector('b').textContent === ${JSON.stringify(name)}).click()`); await sleep(250);
+      const o0 = await over();
+      ok(!o0, `${w}x${hgt} ${name} · Startseite: ${o0}`);
+      await ins.eval(`document.querySelector('.teamPick button[data-lv=NKV]').click()`); await sleep(100);
+      await ins.eval(`document.querySelector('.startBtn').click()`); await sleep(700);
+      if (await ins.eval(`return __instr.scen.stage()`) !== 'run') { ok(false, `${name}: Start fehlgeschlagen`); continue; }
+      const ids = await ins.eval(`return __instr.scen.run.sc.phases.map(p => p.id)`);
+      for (let i = 0; i < ids.length; i++) {
+        if (i) {
+          await ins.eval(`__instr.scen.jumpTo(${JSON.stringify(ids[i])})`); await sleep(150);
+          await ins.eval(`[...document.querySelectorAll('#modal button')].find(b => b.textContent.trim() === 'Springen').click()`); await sleep(450);
+        }
+        const o = await over();
+        ok(!o, `${w}x${hgt} ${name} · Phase ${i + 1}/${ids.length}: ${o}`);
+      }
+    }
+    await ins.close?.();
+  }
+  console.log(`${passes} bestanden, ${fails} fehlgeschlagen`);
+  if (fails) { console.log(`FEHLER ${fails} Prüfungen fehlgeschlagen`); process.exitCode = 1; }
+};

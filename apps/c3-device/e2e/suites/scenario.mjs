@@ -35,7 +35,7 @@ export default async ({ page, sleep }) => {
   ok(heads[0] === 'Internistisch' && heads.includes('Pädiatrisch') && heads.includes('Geriatrisch') && heads[heads.length - 1] === 'Eigene Szenarien', `Kategorien geordnet (${heads.join(' | ')})`);
   await ins.eval(`const s = document.querySelectorAll('.libFilter select')[0]; s.value = 'Pädiatrisch'; s.dispatchEvent(new Event('change'))`); await sleep(300);
   let rows = await visRows();
-  ok(rows.length === 6 && rows.includes('Bellender Husten in der Nacht') && !rows.some((r) => /^[A-ZÄ]{3}-\d/.test(r)), `Filter Kategorie: ${rows.length} Kinder-Szenarien, Titel ohne Kennung`);
+  ok(rows.length === 11 && rows.includes('Bellender Husten in der Nacht') && !rows.some((r) => /^[A-ZÄ]{3}-\d/.test(r)), `Filter Kategorie: ${rows.length} Kinder-Szenarien, Titel ohne Kennung`);
   await ins.eval(`const s = document.querySelectorAll('.libFilter select')[1]; s.value = 'B3'; s.dispatchEvent(new Event('change'))`); await sleep(300);
   rows = await visRows();
   ok(rows.length === 1 && rows[0] === 'Seit gestern nichts behalten', `Filter Kategorie + Code B3: ${rows.join()}`);
@@ -122,8 +122,8 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`const R = (e) => e.getBoundingClientRect(); const t = R(document.querySelector('.track')), m = R(document.querySelector('#main .page.scenPage')); return t.width > m.width * 0.9`), 'Phasenleiste über die ganze Breite');
   ok(await ins.eval(`const R = (e) => e.getBoundingClientRect(); return R(document.querySelector('.runChecks')).left > R(document.querySelector('.nextBox')).right - 1`), 'Maßnahmen neben dem nächsten Schritt');
   await ins.tap('.runHead .infoChip'); await sleep(300);
-  ok(await has('#modal .infoBtns', 'Einsatzmeldung') && !(await has('#modal .infoBtns', 'Briefing')), 'Infos: Einsatzmeldung jederzeit, kein Briefing');
-  await tapText('#modal .mbtn', 'Schließen'); await sleep(200);
+  ok(await has('.present .infoBtns', 'Einsatzmeldung') && !(await has('.present .infoBtns', 'Briefing')) && await ins.eval(`return document.querySelector('#modal').hidden && !!document.querySelector('.present .presHead .backBtn')`), 'Infos: in derselben Ansicht mit Zurück, Einsatzmeldung jederzeit, kein Briefing');
+  await ins.tap('.present .presHead .backBtn'); await sleep(200);
   const pc = await ins.eval(`return [...document.querySelectorAll('.track .node')].map(c => c.className)`);
   ok(pc.length === 8 && pc[0].includes('cur') && pc[1].includes('next') && pc[7].includes('end'), `Phasenleiste: 7 Phasen + Ende, 1 aktuell, 2 möglich (${pc.join(' | ')})`);
   ok(await ins.eval(`return !!document.querySelector('#main .tabs .live.on')`), 'Punkt am Reiter: Szenario läuft');
@@ -263,7 +263,7 @@ export default async ({ page, sleep }) => {
   }
   ok(await I(`!!I.scen.run.st.checks['p1#5']?.auto`), 'Marker i.v.-Zugang → Venenzugang abgehakt');
   ok(await I(`!!I.scen.run.st.checks['p1#4']?.auto`), 'Marker SGA → Atemweg-Maßnahme abgehakt');
-  ok(await ins.eval(`return [...document.querySelectorAll('.runChecks .chk.done')].some(c => c.textContent.includes('Venenzugang') && c.textContent.includes('am Gerät erkannt'))`), 'Häkchen sichtbar mit Hinweis');
+  ok(await ins.eval(`return [...document.querySelectorAll('.runChecks .chk.done')].some(c => c.textContent.includes('Venenzugang') && c.title.includes('am Gerät erkannt'))`), 'Häkchen sichtbar mit Hinweis');
   ok(!(await I(`!!I.scen.run.st.checks['p1#6']`)), 'Adrenalin noch offen');
   // Ereignistaste am Monitor: lang drücken → Liste → Adrenalin → bestätigen
   await key('EVENT', 3500); await sleep(300); // Langdruck 3 s (GAN S. 37–38)
