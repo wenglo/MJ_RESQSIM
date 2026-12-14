@@ -204,24 +204,24 @@ export function initDebrief(ctx: DebriefCtx) {
   ctx.refreshers.push(() => { if (page.hidden && dataKey !== '') return; refreshData(); refreshClock(); });
 
   // ── Teilnehmeransicht ──
-  const pres = h('div', { class: 'present dbPresent', hidden: '', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dbPresTitle' });
-  document.body.appendChild(pres);
+  // im Debriefing-Reiter (kein eigenes Fenster), Kopf mit Zurück-Knopf wie im Szenarien-Reiter
+  const pres = h('div', { class: 'present dbPresent inTab', hidden: '', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dbPresTitle' });
+  page.appendChild(pres);
   const closePresent = () => { pres.hidden = true; };
-  pres.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePresent(); } }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pres.hidden) { e.stopPropagation(); closePresent(); } }, true);
   function present() {
     const d = ctx.data();
     if (!d) return;
     const now = ctx.tNow();
     pres.innerHTML = '';
     pres.append(
-      h('h1', { id: 'dbPresTitle' }, d.title),
-      h('p', { class: 'dbPresSub' }, `Dauer ${mmss(durationMs(d, now))}`),
+      h('div', { class: 'prepHead presHead' }, btn('‹', 'backBtn', closePresent, 'Zurück'),
+        h('div', { class: 'lt' }, h('b', { id: 'dbPresTitle' }, d.title), h('small', {}, `Für die Teilnehmer · Dauer ${mmss(durationMs(d, now))}`))),
       d.phases.length ? h('ol', { class: 'dbPresPhases' }, ...d.phases.map((p) => h('li', {}, h('time', {}, mmss(Math.max(0, p.at - d.startedAt))), h('b', {}, p.name)))) : '',
       h('ol', { class: 'dbTimeline big' }, ...timeline(d).filter((m) => m.kind !== 'phase').map((m) => h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), h('i', {}, KIND_LABEL[m.kind]), h('span', {}, m.text)))),
-      h('div', { class: 'presActs' }, btn('Schließen', 'mbtn primary', closePresent)),
     );
+    page.closest('#main')?.scrollTo({ top: 0 });
     pres.hidden = false;
-    (pres.querySelector('.presActs .mbtn') as HTMLElement).focus({ preventScroll: true });
     pres.scrollTop = 0;
   }
 

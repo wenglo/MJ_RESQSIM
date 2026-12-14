@@ -32,17 +32,17 @@ export default async ({ page, sleep }) => {
   const p = await dev.eval(`return __sim.device.physio.state`);
   ok(p.hr === 120 && p.spo2 === 90 && p.rr === 29 && p.co2Obstruction === true, `Phase 1 am Gerät: HF ${p.hr}, SpO₂ ${p.spo2}, AF ${p.rr}`);
   await tapText('.runHead .chip', 'Infos'); await sleep(300);
-  ok(await ins.eval(`return [...document.querySelectorAll('#modal .mbtn')].some(b => b.textContent.includes('Rettungsanker'))`), 'Infos: Rettungsanker · Figurant');
-  await tapText('#modal .mbtn', 'Rettungsanker'); await sleep(300);
-  ok(await ins.eval(`return document.querySelector('#modal').textContent.includes('Life-Saver')`), 'Skript: Life-Saver');
-  await ins.eval(`document.querySelector('#modal .mbtn.primary')?.click()`); await sleep(200);
+  ok(await ins.eval(`return [...document.querySelectorAll('.present .prepTile')].some(b => b.textContent.includes('Rettungsanker'))`), 'Infos: Rettungsanker');
+  await tapText('.present .prepTile', 'Rettungsanker'); await sleep(300);
+  ok(await ins.eval(`return document.querySelector('#modal').hidden && document.querySelector('.present').textContent.includes('Life-Saver')`), 'Skript: Life-Saver (ohne Fenster)');
+  await ins.eval(`document.querySelector('.present .presHead .backBtn').click()`); await sleep(200);
   await sleep(11000);
   await ins.tap(`$document.querySelector('.runChecks .chk')`); await sleep(200);
   // „Verschlechterung“ ist ein Szenario-Saver: nicht unter „Wie geht es weiter?“, sondern bei den Rettungsankern
   ok(!(await ins.eval(`return [...document.querySelectorAll('.nextBox .trig.man')].some(b => b.textContent.includes('Verschlechterung'))`)), 'Saver nicht als regulärer Weg');
   await ins.tap('.nextBox .saver.scenario'); await sleep(300);
-  ok((await ins.eval(`return document.querySelector('#modal .saverTxt')?.textContent ?? ''`)).includes('Biene'), 'Szenario-Saver: Skripttext');
-  await tapText('#modal .saverGo', 'Verschlechterung'); await sleep(11000);
+  ok((await ins.eval(`return document.querySelector('.present .saverTxt')?.textContent ?? ''`)).includes('Biene'), 'Szenario-Saver: Skripttext (ohne Fenster)');
+  await tapText('.present .saverGo', 'Verschlechterung'); await sleep(11000);
   ok((await txt('.phaseBox .phName')).includes('Verschlechterung'), 'Szenario-Saver führt in die Verschlechterung');
   await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Therapie wirkt')).querySelector('.goBtn')`); await sleep(6000);
   await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('beenden')).querySelector('.goBtn')`); await sleep(800);

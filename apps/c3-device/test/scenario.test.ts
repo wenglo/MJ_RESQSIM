@@ -663,3 +663,15 @@ describe('Monitor → Szenario: jede Gerätehandlung hakt die passende Maßnahme
     expect(r.st.checks).toEqual({});
   });
 });
+
+describe('Patientengruppe Erwachsen/Kind', () => {
+  it('Kinder (unter 14 J., Säuglinge, Pädiatrie) werden erkannt, Jugendliche zählen als Erwachsene', async () => {
+    const { isChildScenario } = await import('../src/scenarioModel');
+    const kids = BUILTIN.filter(isChildScenario).map((s) => s.id);
+    expect(kids).toEqual(expect.arrayContaining(['c-head', 'c-allergy', 'c-scald', 'c-asthma', 'c-ingest', 'k-paed-01', 'k-paed-03', 'k-paed-06']));
+    expect(kids).not.toContain('k-umw-01'); // 17 Jahre
+    expect(kids).not.toContain('e-syn');
+    expect(BUILTIN.filter(isChildScenario).length).toBe(11);
+    for (const sc of BUILTIN.filter(isChildScenario)) expect(sc.phases[0].checks.some((c) => c.auto === 'child'), sc.name).toBe(true);
+  });
+});
