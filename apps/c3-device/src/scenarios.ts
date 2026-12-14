@@ -438,7 +438,7 @@ const EASY: Scenario[] = [
           { text: 'Ruhigstellung (Vakuumschiene), Gelenke ober- und unterhalb einbezogen' },
           { text: 'pDMS nach der Ruhigstellung kontrolliert' },
           { text: 'NIBD gemessen', auto: 'nibd' },
-          { text: 'Methoxyfluran 3 ml inhalativ (AML II) – Kontraindikationen geprüft', lv: 'NKA' },
+          { text: 'Methoxyfluran 1 Einheit inhalativ (AML II, ab 18. LJ) – Kontraindikationen geprüft', lv: 'NKA' },
         ],
         next: [good, late],
       },
@@ -780,7 +780,7 @@ const CHILD: Scenario[] = [
       codeword: '„Hals“: die Stimme wird heiser, sie hustet und bekommt Bauchweh (Szenario-Saver).',
       patient: 'Hat vor 15 min ein Stück Kuchen gegessen; die Gastgeber wussten nicht, dass Erdnüsse darin sind. Vorerkrankungen: Erdnussallergie (vor zwei Jahren Anaphylaxie mit Atemnot), leichtes allergisches Asthma. Medikation: Notfallset mit Adrenalin-Autoinjektor 0,15 mg, Cetirizin-Tropfen und Prednisolon-Zäpfchen; Salbutamol bei Bedarf. Allergien: Erdnüsse, Birkenpollen. Gewicht etwa 26 kg.',
       props: 'Gartenbank, Geburtstagskuchen, Luftballons; Quaddeln an Armen und Hals (Schminke); Notfalltasche mit Trainings-Autoinjektor.',
-      saverScenario: 'Heiserkeit, Husten, Giemen und Bauchschmerz: Anaphylaxie – Adrenalin-Autoinjektor 0,15 mg i.m. in den Oberschenkel, O₂, Lagerung nach Atmung und Kreislauf.',
+      saverScenario: 'Heiserkeit, Husten, Giemen und Bauchschmerz: Anaphylaxie – Adrenalin-Autoinjektor 0,15 mg i.m. in den Oberschenkel, O₂, Lagerung nach Atmung und Kreislauf, Notarzt nachfordern.',
       saverLife: 'Der Vater bringt die Notfalltasche und sagt: „Die Ärztin hat gesagt, wenn sie schlecht Luft bekommt, sofort den Pen.“',
     },
     phases: [
@@ -809,7 +809,7 @@ const CHILD: Scenario[] = [
           { text: 'Adrenalin-Autoinjektor 0,15 mg i.m. in den Oberschenkel (AML I)', auto: 'event', ev: 'Adrenalin', lv: 'NFS' },
           { text: 'O₂ über Maske, Lagerung nach Atmung (sitzend) bzw. Kreislauf (flach)' },
           { text: 'Notarzt nachgefordert, Zeit der Adrenalingabe dokumentiert', auto: 'na' },
-          { text: 'Berodualin 20 Tropfen + 3 ml NaCl über Verneblermaske 6–8 l bei anhaltendem Giemen (AML I, Kinderdosis)', lv: 'NFS' },
+          { text: 'Keine Wiederholung über Autoinjektor; Re-Evaluation, Reanimationsbereitschaft' },
         ],
         next: [{ kind: 'manual', to: 'p3', label: 'Problem erkannt, versorgt' }],
       },
@@ -892,7 +892,7 @@ const CHILD: Scenario[] = [
     briefing: 'Schulkind mit Asthma bekommt seit einer Stunde immer schlechter Luft.',
     dispatch: { code: 'B2', keyword: 'Atemnot, Kind, Asthma bekannt', location: 'Reihenhaus, Kinderzimmer – Ahornweg 15', patient: 'weiblich, 9 Jahre', units: 'RTW' },
     info: 'Mittelschwerer bis schwerer Asthmaanfall bei Atemwegsinfekt, eigenes Bedarfsspray hat kaum geholfen. Aufgabe: Schweregrad erkennen, beruhigen, sitzende Haltung, O₂, Vernebelung nach Kompetenz, Erschöpfung als Warnzeichen erkennen.',
-    goals: ['Schweregrad einschätzen (Sprechen, Atemarbeit, SpO₂, Erschöpfung)', 'Sitzende Haltung, O₂ bis SpO₂ 94–98 %, Bronchodilatator verneblen (AML I)', 'Erschöpfung und steigendes etCO₂ als Alarmzeichen erkennen'],
+    goals: ['Schweregrad einschätzen (Sprechen, Atemarbeit, SpO₂, Erschöpfung)', 'Sitzende Haltung, O₂ bis SpO₂ 94–98 %, Berodualin in Kinderdosis verneblen (AML I)', 'Erschöpfung und steigendes etCO₂ als Alarmzeichen erkennen'],
     goalsCrm: ['Kommunikation (kindgerecht, Eltern einbinden)', 'Ressourcen nutzen', 'Re-Evaluation / 10-für-10'],
     crew: ['NFS'],
     script: {
@@ -902,7 +902,7 @@ const CHILD: Scenario[] = [
       codeword: '„Müde“: wird still und erschöpft, atmet flacher (Szenario-Saver).',
       patient: 'Seit drei Tagen Schnupfen und Husten, heute Abend zunehmend Atemnot. Vor 40 min und vor 20 min je zwei Hübe Salbutamol mit Vorschaltkammer, kaum Besserung. Vorerkrankungen: Asthma bronchiale seit dem 4. Lebensjahr, einmal stationär. Medikation: Budesonid 200 µg inhalativ morgens und abends, Salbutamol bei Bedarf. Allergien: Hausstaubmilbe, Katzenhaare. Gewicht 30 kg.',
       props: 'Kinderbett, Kuscheltiere, Dosieraerosol mit Vorschaltkammer; Vater als Figurant; Taschentücher.',
-      saverScenario: 'Das Kind wird still, atmet flacher, das Atemgeräusch wird leiser, etCO₂ steigt: lebensbedrohlicher Anfall – Notarzt nachfordern, O₂, Vernebelung fortsetzen, rascher Transport.',
+      saverScenario: 'Das Kind wird still, atmet flacher, das Atemgeräusch wird leiser, etCO₂ steigt: lebensbedrohlicher Anfall – Notarzt nachfordern, O₂ hochdosiert, rascher Transport (keine zweite Berodualingabe).',
       saverLife: 'Der Vater sagt: „Letztes Mal hat das Inhalieren mit der Maske im Krankenhaus gut geholfen.“',
     },
     phases: [
@@ -917,7 +917,7 @@ const CHILD: Scenario[] = [
           { text: 'Kapnografie: obstruktive Kurve erkannt', auto: 'co2' },
           monitorKid,
           { text: 'SAMPLER: Vormedikation (Anzahl Hübe), frühere Anfälle, Infekt erfragt' },
-          { text: 'Berodualin 20 Tropfen + 3 ml NaCl über Verneblermaske 6–8 l (AML I, Kinderdosis)', lv: 'NFS' },
+          { text: 'Berodualin 10 Tropfen + 3 ml NaCl über Verneblermaske 6–8 l (AML I, 6.–14. vLJ, KI HF > 180)', lv: 'NFS' },
           { text: 'Re-Evaluation nach Vernebelung (Sprechen, Einziehungen, SpO₂, etCO₂)' },
         ],
         next: [good, late],
@@ -929,7 +929,7 @@ const CHILD: Scenario[] = [
         checks: [
           { text: 'Erschöpfung und steigendes etCO₂ als Alarmzeichen erkannt' },
           { text: 'Notarzt nachgefordert, rascher Transport mit Voranmeldung', auto: 'na' },
-          { text: 'O₂ hochdosiert, Vernebelung fortgesetzt' },
+          { text: 'O₂ hochdosiert – Vernebelung nicht wiederholen' },
           { text: 'Beutel-Masken-Beatmung vorbereitet' },
         ],
         next: [{ kind: 'manual', to: 'p3', label: 'Problem erkannt, versorgt' }],
@@ -937,7 +937,7 @@ const CHILD: Scenario[] = [
       {
         id: 'p3', name: 'Angemessene Versorgung · Übergabe', durS: 240,
         p: { rhythm: 'ST', hr: 128, pulse: true, spo2: 95, rr: 28, sys: 110, dia: 68, temp1: 37.9, etco2: 37, co2Obstruction: true },
-        note: 'Nach Vernebelung: spricht wieder in ganzen Sätzen, weniger Einziehungen, noch leises Giemen. GCS 15 · BZ 128 mg/dl. Erwartung: Transport in eine Kinderklinik, Vernebelung bei Bedarf wiederholen, Übergabe.',
+        note: 'Nach Vernebelung: spricht wieder in ganzen Sätzen, weniger Einziehungen, noch leises Giemen. GCS 15 · BZ 128 mg/dl. Erwartung: Transport in eine Kinderklinik, Überwachung (Berodualin nicht wiederholen), Übergabe.',
         checks: [
           { text: 'Re-Evaluation: SpO₂ und etCO₂ im Verlauf', auto: 'co2' },
           { text: 'Transport in eine Kinderklinik, Vater fährt mit' },
@@ -954,7 +954,6 @@ const CHILD: Scenario[] = [
     info: 'Ingestion von bis zu drei Tabletten Amlodipin 5 mg (≈ 1,2 mg/kg) vor 30 min. Kalziumantagonisten sind für Kleinkinder schon in kleiner Menge gefährlich, Symptome setzen verzögert ein. Aufgabe: Menge und Zeitpunkt klären, Packung sichern, Vergiftungsinformationszentrale einbeziehen, nicht zu Hause lassen, Verschlechterung (Blutdruckabfall) erkennen.',
     goals: ['Substanz, Menge, Zeitpunkt und Gewicht klären, Packung mitnehmen', 'Gefährlichkeit trotz fehlender Symptome erkennen, Vergiftungsinformationszentrale einbeziehen', 'Kein Erbrechen auslösen; Kreislauf überwachen und Schock erkennen'],
     goalsCrm: ['Beachte alle Informationen', 'Fixierungsfehler vermeiden („geht ihr ja gut“)', 'Hilfe anfordern'],
-    crew: ['NFS', 'NKV'],
     script: {
       crew: '1 Figurantin (Großmutter), Kinderpuppe oder Kind als Figurant',
       plenum: 'Medikamentenvergiftung beim Kleinkind ohne Symptome. Beobachten: strukturierte Vergiftungsanamnese, Einbeziehen der Vergiftungsinformationszentrale, keine Verharmlosung, Kreislaufüberwachung und Reaktion auf den Blutdruckabfall.',
@@ -962,7 +961,7 @@ const CHILD: Scenario[] = [
       codeword: '„Schlapp“: das Kind wird blass und schlapp, will nicht mehr spielen (Szenario-Saver).',
       patient: 'Vor etwa 30 min unbeaufsichtigt in Großmutters Handtasche: Blister Amlodipin 5 mg, drei Tabletten fehlen, Kauspuren. Keine weiteren Medikamente offen. Vorerkrankungen: keine. Medikation: keine. Allergien: keine bekannten. Gewicht 12 kg. Großmutter: Bluthochdruck, nimmt Amlodipin 5 mg und Ramipril 5 mg.',
       props: 'Handtasche, leerer Blister Amlodipin 5 mg (Attrappe), Spielzeug; Telefonnummer der Vergiftungsinformationszentrale auf einer Karte.',
-      saverScenario: 'Das Kind wird blass und schlapp, der Puls rast, der Blutdruck fällt: Schock bei Kalziumantagonisten-Vergiftung – flach lagern, O₂, Wärmeerhalt, Notarzt nachfordern, Venenzugang und Volumen nach Kompetenz.',
+      saverScenario: 'Das Kind wird blass und schlapp, der Puls rast, der Blutdruck fällt: Schock bei Kalziumantagonisten-Vergiftung – flach lagern, O₂, Wärmeerhalt, Notarzt nachfordern (Venenzugang und Volumen beim Kleinkind ärztlich).',
       saverLife: 'Die Vergiftungsinformationszentrale sagt am Telefon: „Bei Kleinkindern ist schon eine Tablette gefährlich – bitte sofort in die Klinik.“',
     },
     phases: [
@@ -990,8 +989,7 @@ const CHILD: Scenario[] = [
           { text: 'Schock erkannt (Tachykardie, Hypotonie, Rekapillarisierung)' },
           { text: 'Flach gelagert, O₂, Wärmeerhalt' },
           { text: 'Notarzt nachgefordert, Transport mit Voranmeldung in eine Kinderklinik', auto: 'na' },
-          { text: 'Venenzugang (PVK)', lv: 'NKV' },
-          { text: 'Elektrolytlösung 10 ml/kg i.v. (AML II), 12 kg ≈ 120 ml', lv: 'NKV' },
+          { text: 'Zugang und Volumen beim Kleinkind durch den Notarzt (AML erst ab 6 Jahren)' },
         ],
         next: [{ kind: 'manual', to: 'p3', label: 'Problem erkannt, versorgt' }],
       },
