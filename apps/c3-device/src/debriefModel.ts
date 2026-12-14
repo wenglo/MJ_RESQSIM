@@ -4,7 +4,7 @@
  * Reine Funktionen ohne DOM – testbar.
  */
 import type { FeedItem } from './instructorModel';
-import { isDoctorCall, mmss } from './instructorModel';
+import { isDoctorCall, markerTone, mmss } from './instructorModel';
 import type { ScenarioRun } from './scenarioModel';
 
 /** Vitalwerte im Abstand weniger Sekunden während des Szenarios (Patientenzustand der Simulation) */
@@ -162,6 +162,90 @@ export function timeline(d: DebriefData, opts: { instr?: boolean; info?: boolean
   }
   const order: Record<Moment['kind'], number> = { phase: 0, instr: 1, info: 2, alarm: 3, therapy: 4, check: 5, marker: 6 };
   return out.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]);
+}
+
+/**
+ * Gesprächsthemen fürs Debriefing: höchstens drei, aus dem tatsächlichen Verlauf abgeleitet und nach Gewicht geordnet.
+ * Zuerst, was verbesserbar war (Marker „verbesserbar“ des Instruktors, Reanimationsqualität nach ERC 2021, ausgelassene
+ * erwartete Maßnahmen, Hypoxie, Hypotonie), dazu – wenn vorhanden – eines, das gut gelaufen ist (Plus/Delta).
+ * Jedes Thema mit Beleg (Zeiten, Werte) und einer offenen Einstiegsfrage.
+ */
+export interface Topic { tone: 'neg' | 'pos'; title: string; why: string; ask: string }
+const SHOCKABLE = (s: VitalSample) => s.rhythm === 'VF' || (s.rhythm === 'VT' && !s.pulse);
+const ARREST = (s: VitalSample) => !s.pulse || s.rhythm === 'VF' || s.rhythm === 'ASY';
+const NEG_ASK: Record<string, string> = {
+  'HLW-Pause zu lang': 'Was hat zu der Pause geführt – und wie halten wir Unterbrechungen unter 10 Sekunden (Laden während der Kompression)?',
+  'Unklare Kommunikation': 'Wie wurden Aufgaben verteilt und Anordnungen bestätigt? Was hätte geholfen (Ansprache mit Namen, Closed Loop)?',
+  Nachbesprechen: 'Was ging euch in diesem Moment durch den Kopf?',
+};
+export function topics(d: DebriefData, now: number): Topic[] {
+  const rel = (at: number) => mmss(Math.max(0, at - d.startedAt));
+  const v = d.vitals;
+  const neg: (Topic & { w: number })[] = [];
+  const pos: (Topic & { w: number })[] = [];
+  // 1) Beobachtungen des Instruktors (Marker „verbesserbar“ / „gut gelaufen“) – wiegen am meisten
+  const marks = d.events.filter((e) => e.level === 'marker');
+  const byText = new Map<string, number[]>();
+  for (const e of marks) {
+    const t = e.text.replace(/^Marker \d+: /, '');
+    if (markerTone(e.text)) byText.set(t, [...(byText.get(t) ?? []), e.at]);
+  }
+  for (const [t, ats] of byText) {
+    const when = `Marker bei ${ats.slice(0, 3).map(rel).join(', ')}${ats.length > 3 ? ' …' : ''}`;
+    if (markerTone(t) === 'neg') neg.push({ tone: 'neg', title: t, why: when, ask: NEG_ASK[t] ?? 'Was ist hier passiert, und was würdet ihr beim nächsten Mal anders machen?', w: 100 + ats.length });
+    else pos.push({ tone: 'pos', title: t, why: when, ask: 'Was genau hat hier gut funktioniert – und wie sichert ihr das fürs nächste Mal?', w: 60 + ats.length });
+  }
+  // 2) Reanimation: Beginn der HLW, No-Flow-Anteil, Zeit bis zum ersten Schock
+  const arrestMs = timeBelow(v, ARREST);
+  if (arrestMs >= 20_000) {
+    const onset = v.find(ARREST)!;
+    const firstCpr = v.find((s) => s.t >= onset.t && s.cpr);
+    const delay = (firstCpr?.t ?? v[v.length - 1].t) - onset.t;
+    const noFlow = timeBelow(v, (s) => ARREST(s) && !s.cpr);
+    const share = noFlow / arrestMs;
+    if (!firstCpr) neg.push({ tone: 'neg', title: 'Keine Thoraxkompressionen', why: `Kreislaufstillstand ab ${rel(onset.t)}, ${mmss(arrestMs)} ohne Kompressionen`, ask: 'Woran habt ihr den Kreislaufstillstand erkannt – und was hat den Beginn der HLW verhindert?', w: 98 });
+    else if (delay >= 30_000) neg.push({ tone: 'neg', title: 'Später Beginn der HLW', why: `Kreislaufstillstand ab ${rel(onset.t)}, Kompressionen erst ab ${rel(firstCpr.t)} (${mmss(delay)})`, ask: 'Was hat zwischen Erkennen und erster Kompression Zeit gekostet?', w: 92 });
+    const later = noFlow - (firstCpr ? Math.max(0, delay) : noFlow);
+    if (firstCpr && (later >= 20_000 || (share > 0.2 && later > 0))) {
+      neg.push({ tone: 'neg', title: 'Unterbrechungen der Kompressionen', why: `nach HLW-Beginn ${mmss(later)} ohne Kompressionen · Kompressionsanteil ${Math.round((1 - share) * 100)} % (Ziel > 80 %)`, ask: 'Wann und warum wurden die Kompressionen unterbrochen – und wie lassen sich die Pausen kürzer halten?', w: 90 });
+    } else if (firstCpr && delay < 30_000 && arrestMs >= 60_000 && share <= 0.1) {
+      pos.push({ tone: 'pos', title: 'Hochwertige Thoraxkompressionen', why: `Kompressionsanteil ${Math.round((1 - share) * 100)} %, Beginn nach ${mmss(Math.max(0, delay))}`, ask: 'Wie habt ihr Wechsel und Pausen organisiert, damit die Kompressionen kaum unterbrochen wurden?', w: 50 });
+    }
+    const sOn = v.find(SHOCKABLE);
+    if (sOn) {
+      const shock = d.events.find((e) => e.type === 'defi.shock' && e.at >= sOn.t - 2000);
+      const shockableMs = timeBelow(v, SHOCKABLE);
+      if (!shock && shockableMs >= 60_000) neg.push({ tone: 'neg', title: 'Kein Schock bei schockbarem Rhythmus', why: `${sOn.rhythm === 'VF' ? 'Kammerflimmern' : 'pulslose VT'} ab ${rel(sOn.t)}, ${mmss(shockableMs)} ohne Defibrillation`, ask: 'Wie habt ihr den Rhythmus beurteilt – und was hat die Defibrillation verzögert?', w: 97 });
+      else if (shock && shock.at - sOn.t > 120_000) neg.push({ tone: 'neg', title: 'Zeit bis zum ersten Schock', why: `schockbarer Rhythmus ab ${rel(sOn.t)}, erster Schock bei ${rel(shock.at)} (${mmss(shock.at - sOn.t)})`, ask: 'Welche Schritte lagen zwischen Erkennen und erstem Schock – was davon lässt sich parallel erledigen?', w: 88 });
+      else if (shock && shock.at - sOn.t <= 60_000) pos.push({ tone: 'pos', title: 'Rasche Defibrillation', why: `erster Schock ${mmss(Math.max(0, shock.at - sOn.t))} nach Beginn des schockbaren Rhythmus`, ask: 'Was hat euch so schnell zum ersten Schock gebracht?', w: 55 });
+    }
+  }
+  // 3) erwartete Maßnahmen, die nicht erledigt wurden
+  const open = openChecks(d);
+  if (open.length) {
+    const first = open.slice(0, 2).map((c) => `${c.text} (${c.phase})`).join(' · ');
+    neg.push({ tone: 'neg', title: open.length === 1 ? `Nicht erledigt: ${open[0].text}` : `${open.length} erwartete Maßnahmen nicht erledigt`, why: open.length === 1 ? `Phase „${open[0].phase}“` : `${first}${open.length > 2 ? ' …' : ''}`, ask: 'Woran hättet ihr hier gedacht, wenn ihr mehr Zeit gehabt hättet – und was hat das verhindert?', w: 70 + Math.min(open.length, 10) });
+  } else if (d.checks.length >= 3) {
+    pos.push({ tone: 'pos', title: 'Alle erwarteten Maßnahmen erledigt', why: `${d.checks.length} von ${d.checks.length}`, ask: 'Wie habt ihr den Überblick behalten und die Aufgaben verteilt?', w: 45 });
+  }
+  // 4) Oxygenierung und Kreislauf (nur mit Puls – sonst gelten die Werte nicht)
+  const hypox = timeBelow(v, (s) => !ARREST(s) && s.spo2 < 90);
+  if (hypox >= 60_000) {
+    const min = Math.min(...v.filter((s) => !ARREST(s)).map((s) => s.spo2));
+    neg.push({ tone: 'neg', title: 'Hypoxie', why: `SpO₂ unter 90 % für ${mmss(hypox)} (min. ${min} %)`, ask: 'Wann habt ihr die Hypoxie bemerkt, und welche Maßnahmen habt ihr in welcher Reihenfolge ergriffen?', w: 65 + Math.min(20, hypox / 30_000) });
+  }
+  const hypot = timeBelow(v, (s) => !ARREST(s) && s.sys < 90);
+  if (hypot >= 120_000) {
+    const min = Math.min(...v.filter((s) => !ARREST(s)).map((s) => s.sys));
+    neg.push({ tone: 'neg', title: 'Hypotonie', why: `RR sys unter 90 mmHg für ${mmss(hypot)} (min. ${min} mmHg)`, ask: 'Welche Ursache habt ihr vermutet, und wie habt ihr den Kreislauf überwacht und gestützt?', w: 60 + Math.min(20, hypot / 60_000) });
+  }
+  // zwei Verbesserungen + eines, das gut lief; fehlt eines davon, füllt die andere Seite auf
+  neg.sort((a, b) => b.w - a.w);
+  pos.sort((a, b) => b.w - a.w);
+  const out = [...neg.slice(0, pos.length ? 2 : 3), ...pos.slice(0, 1)];
+  for (const x of [...neg.slice(out.filter((o) => o.tone === 'neg').length), ...pos.slice(1)]) if (out.length < 3) out.push(x);
+  void now;
+  return out.slice(0, 3).map(({ w: _w, ...t }) => t);
 }
 
 /** offene (nicht erledigte) Maßnahmen besuchter Phasen */

@@ -384,3 +384,51 @@ export function connect(role: 'device' | 'instructor' | 'viewer', onMsg: (m: unk
     buffered: () => (open && ws ? ws.bufferedAmount : 0),
   };
 }
+
+/**
+ * Wirkung eines Befehls auf den Gerätestand, wie das Gerät sie gleich melden wird – für die sofortige Anzeige beim
+ * Instruktor (Schalter springen sonst bis zur nächsten Meldung kurz zurück). `null`: Befehl ändert keinen Schalterstand.
+ */
+export function commandEffect(s: Snapshot, c: Command): Snapshot | null {
+  switch (c.t) {
+    case 'sensors': return { ...s, sensors: { ...s.sensors, ...c.p } };
+    case 'modules': return { ...s, modules: { ...s.modules, ...Object.fromEntries(Object.entries(c.p).filter(([, v]) => v !== undefined)) } };
+    case 'paper': return { ...s, paper: c.v };
+    case 'shockOutcome': return { ...s, shockOutcome: c.v };
+    case 'interp': return { ...s, interp: c.v };
+    case 'links': return { ...s, comms: { ...s.comms, ...Object.fromEntries(Object.entries(c.p).filter(([, v]) => v !== undefined)) } };
+    default: return null;
+  }
+}
+/** Hat das Gerät den Befehl schon übernommen (gemeldeter Stand = erwarteter Stand)? */
+export function commandConfirmed(s: Snapshot, c: Command): boolean {
+  const a = commandEffect(s, c);
+  if (!a) return true;
+  const part = (x: Snapshot) => JSON.stringify([x.sensors, x.modules, x.paper, x.shockOutcome, x.interp, x.comms?.network, x.comms?.btRange]);
+  return part(a) === part(s);
+}
+
+/**
+ * Gesendete, vom Gerät noch nicht bestätigte Befehle: gelten in der Anzeige so lange, bis eine Meldung sie bestätigt
+ * (höchstens `holdMs`, falls das Gerät sie nicht übernimmt).
+ */
+export class Optimistic {
+  private list: { c: Command; at: number }[] = [];
+  constructor(private holdMs = 3000) {}
+  /** Befehl gesendet: Anzeige sofort mit seiner Wirkung */
+  add(s: Snapshot | null, c: Command, now: number): Snapshot | null {
+    if (!s || !commandEffect(s, c)) return s;
+    this.list.push({ c, at: now });
+    return commandEffect(s, c);
+  }
+  /** neue Meldung des Geräts: bestätigte und zu alte Befehle fallen weg, die übrigen gelten weiter */
+  merge(s: Snapshot, now: number): Snapshot {
+    this.list = this.list.filter((x) => now - x.at < this.holdMs);
+    // der Reihe nach: erst wenn ein Befehl bestätigt ist, zählt die Bestätigung des nächsten (an–aus–an schnell
+    // hintereinander: eine ältere Meldung gleicht sonst zufällig einem späteren Befehl)
+    while (this.list.length && commandConfirmed(s, this.list[0].c)) this.list.shift();
+    return this.list.reduce((acc, x) => commandEffect(acc, x.c) ?? acc, s);
+  }
+  clear() { this.list = []; }
+  get size() { return this.list.length; }
+}

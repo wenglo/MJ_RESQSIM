@@ -19,3 +19,11 @@ export const btn = (label: string | Node, cls: string, on: () => void, title = '
 export const setText = (el: Element, s: string) => { if (el.textContent !== s) el.textContent = s; };
 export const setCls = (el: Element, cls: string) => { if (el.getAttribute('class') !== cls) el.setAttribute('class', cls); };
 export const show = (el: HTMLElement, on: boolean) => { if (el.hidden === on) el.hidden = !on; };
+/** Beschriftung mit fester Breite: alle möglichen Texte liegen übereinander, nur der aktuelle ist sichtbar – die
+ *  Breite ist die des längsten. Ein Wechsel (z. B. „Puls tastbar“ → „ohne Puls (PEA)“) verschiebt so nichts daneben. */
+export const altLabel = (texts: string[]) => {
+  const el = h('span', { class: 'alt' }, ...texts.map((t) => h('span', {}, t)));
+  const set = (t: string) => { for (const s of Array.from(el.children)) s.classList.toggle('on', s.textContent === t); };
+  set(texts[0]);
+  return { el, set };
+};

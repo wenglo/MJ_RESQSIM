@@ -14,7 +14,7 @@
  */
 import { Physiology, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { RhythmId, Sensors } from '@resqsim/sim-core';
-import { Command, connect, Snapshot } from './control';
+import { Command, connect, Optimistic, Snapshot } from './control';
 import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
 import {
@@ -22,7 +22,7 @@ import {
   cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
 } from './instructorModel';
 import { paperPdf } from './pdf';
-import { btn, h, setCls, setText, show, svgEl } from './dom';
+import { altLabel, btn, h, setCls, setText, show, svgEl } from './dom';
 import { initScenarios } from './scenarioUi';
 import { checkSensors, SENSOR_OF } from './scenarioModel';
 
@@ -65,6 +65,8 @@ function waveImage(kind: Wave, st: P, w = 300, hgt = 110): string {
 
 // ───────────────────────── Zustand ─────────────────────────
 let snap: Snapshot | null = null;
+/** gesendete Schalter-Befehle gelten in der Anzeige sofort, bis das Gerät sie meldet (kein kurzes Zurückspringen) */
+const optimistic = new Optimistic();
 let deviceSeen = 0;
 const draft = new Draft();
 let transitionS = 0;
@@ -230,7 +232,7 @@ const send = (c: Command) => {
 
 function onSnapshot(s: Snapshot) {
   if (!s?.patient || !s.display) return;
-  snap = s;
+  snap = optimistic.merge(s, Date.now());
   deviceSeen = Date.now();
   if (typeof s.now === 'number' && Number.isFinite(s.now)) devOffset = s.now - deviceSeen;
   draft.setBase(s.patient, s.trend?.to ?? {}, tNow());
@@ -294,7 +296,7 @@ function loadPreset(pr: Preset) {
 function act(c: Command, text: string) {
   if (watching()) { watchHint(); return; }
   if (!online()) { toast('Kein Gerät verbunden'); return; }
-  send(c);
+  if (send(c) !== false) { snap = optimistic.add(snap, c, Date.now()); refresh(); }
   store.instr(tNow(), `Instruktor: ${text}`);
   saveSession();
 }
@@ -671,12 +673,13 @@ const perfusedNow = () => perfused(current());
 const rhythmLabel = h('span');
 const rhythmBtn = btn(rhythmLabel, 'rhythmBtn', () => openRhythms(), 'Rhythmus wählen');
 rhythmBtn.prepend(h('i', {}, '♥'));
-const pulseChip = btn('', 'chip', () => setDraft('pulse', !val('pulse')), 'Puls tastbar / PEA');
+const pulseLbl = altLabel(['kein Puls', 'Puls tastbar', 'ohne Puls (PEA)']);
+const pulseChip = btn(pulseLbl.el, 'chip', () => setDraft('pulse', !val('pulse')), 'Puls tastbar / PEA');
 refreshers.push(() => {
   setText(rhythmLabel, rhythmDef(val('rhythm')).label);
   rhythmBtn.classList.toggle('pend', pending('rhythm'));
   const org = rhythmDef(val('rhythm')).organized;
-  setText(pulseChip, !org ? 'kein Puls' : val('pulse') ? 'Puls tastbar' : 'ohne Puls (PEA)');
+  pulseLbl.set(!org ? 'kein Puls' : val('pulse') ? 'Puls tastbar' : 'ohne Puls (PEA)');
   setCls(pulseChip, `chip ${!org ? '' : val('pulse') ? 'on' : 'warn'}${pending('pulse') ? ' pend' : ''}`);
   pulseChip.disabled = !org;
 });
@@ -961,7 +964,8 @@ const quickMarks = h('div', { class: 'quickMarks', role: 'group', 'aria-label': 
   ...MARKER_QUICK.map((m) => btn(m, `chip qMark ${markerTone(m)}`, () => setMarker(tNow(), m), `Marker „${m}“ setzen`)),
   btn('Mehr …', 'chip qMark more', () => openMarker(), 'Alle Vorschläge, eigener Text'));
 rPages.mon = h('div', { class: 'mon' }, h('div', { class: 'screen' }, monCanvas, monNote),
-  h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Alarme am Gerät'), monAlarms, h('div', { class: 'sectionTitle' }, 'Marker'), quickMarks));
+  // Marker (feste Knöpfe) vor den Alarmen: deren Liste wächst und schrumpft – darunter verschiebt sich so nichts
+  h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Marker'), quickMarks, h('div', { class: 'sectionTitle' }, 'Alarme am Gerät'), monAlarms));
 const mv: Record<string, HTMLElement> = {};
 for (const [k, label] of [['hf', 'HF'], ['spo2', 'SpO₂'], ['nibd', 'NIBD'], ['co2', 'etCO₂ · AF'], ['temp', 'Temperatur'], ['defi', 'Defi · Schocks']] as const) {
   mv[k] = h('b');
@@ -1163,7 +1167,7 @@ seg(gLic, 'R-EKG-Interpretation', [['glasgow', 'Glasgow Full Scale'], ['hes', 'H
 const gTel = group(devp, 'Telemetrie · Bluetooth');
 sw(gTel, 'Funknetz verfügbar (Mobilfunk/WLAN)', (s) => s.comms?.network ?? true, (v) => ({ t: 'links', p: { network: v } }), (v) => `Funknetz ${v ? 'verfügbar' : 'ausgefallen'}`);
 sw(gTel, 'Bluetooth-Geräte in Reichweite', (s) => s.comms?.btRange ?? true, (v) => ({ t: 'links', p: { btRange: v } }), (v) => `Bluetooth-Geräte ${v ? 'in Reichweite' : 'außer Reichweite'}`);
-const telState = h('p', { class: 'hint' });
+const telState = h('p', { class: 'hint keep' });
 gTel.appendChild(telState);
 const TM: Record<string, string> = { none: 'nicht verbunden', connecting: 'Verbindungsaufbau …', connected: 'verbunden', failed: 'fehlgeschlagen', disconnected: 'vom Anwender getrennt' };
 refreshers.push(() => {
@@ -1197,7 +1201,7 @@ const webSend = btn('webMessage senden', 'mbtn primary', () => {
   toast('webMessage gesendet');
   refresh();
 });
-const webWhy = h('p', { class: 'hint warnText' });
+const webWhy = h('p', { class: 'hint keep warnText' });
 const webList = h('div', { class: 'webList' });
 gWeb.append(webText, tplBox, h('div', { class: 'feedBar' }, webSend), webWhy, webList);
 webText.addEventListener('input', () => refresh());
@@ -1213,6 +1217,7 @@ refreshers.push(() => {
 const gEx = group(devp, 'Übung');
 /** neue Übung: Gerät (Patient, Sensoren, Module, Umgebung) zurück, Entwurf, Verlauf und Szenariouhr leer */
 function newExercise() {
+  optimistic.clear();
   if (online()) { send({ t: 'reset' }); draft.clear(); draft.sent(full({}), tNow()); resetPending = false; }
   // Gerät gerade nicht erreichbar: Zurücksetzen beim nächsten Kontakt nachholen
   else resetPending = true;

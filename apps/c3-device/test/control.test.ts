@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Simulator } from '@resqsim/sim-core';
-import { applyCommand, snapshot, tickTrend, type Command } from '../src/control';
+import { applyCommand, Optimistic, snapshot, tickTrend, type Command } from '../src/control';
 
 /** Befehle kommen unauthentisiert über das LAN: ungültige Befehle dürfen den Gerätezustand nie beschädigen */
 describe('Steuerbefehle: Prüfung auf der Geräteseite', () => {
@@ -87,5 +87,43 @@ describe('Verbindung zum Relay', () => {
       vi.advanceTimersByTime(2000);
       expect(socks).toHaveLength(2);
     } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+  });
+});
+
+/** Instruktor: ein Schalter zeigt den neuen Stand sofort und springt nicht zurück, bis das Gerät ihn meldet */
+describe('Schalter ohne Zurückspringen (Befehl gilt bis zur Bestätigung)', () => {
+  const boot = () => { const sim = new Simulator(); sim.feed({ kind: 'down', control: 'POWER', t: 0, source: 'test' }); sim.feed({ kind: 'up', control: 'POWER', t: 150, source: 'test' }); for (let t = 0; t < 8000; t += 100) sim.tick(t); return sim; };
+  it('ältere Meldung überschreibt den Schalter nicht; nach Bestätigung gilt wieder nur das Gerät', () => {
+    const d = boot().device;
+    applyCommand(d, { t: 'sensors', p: { ecg4: true } }, 8000);
+    const before = snapshot(d, 8000);
+    const o = new Optimistic(3000);
+    const off: Command = { t: 'sensors', p: { ecg4: false } };
+    expect(o.add(before, off, 0)!.sensors.ecg4).toBe(false);
+    // Meldung, bevor das Gerät den Befehl verarbeitet hat: Anzeige bleibt „aus“
+    expect(o.merge(before, 400).sensors.ecg4).toBe(false);
+    applyCommand(d, off, 8500);
+    expect(o.merge(snapshot(d, 8500), 600).sensors.ecg4).toBe(false);
+    expect(o.size).toBe(0);
+    // Gerät übernimmt einen Befehl nicht: nach der Haltezeit gilt wieder der Gerätestand
+    o.add(snapshot(d, 8600), { t: 'paper', v: false }, 1000);
+    expect(o.merge(snapshot(d, 8700), 2000).paper).toBe(false);
+    expect(o.merge(snapshot(d, 8800), 4100).paper).toBe(true);
+  });
+  it('an – aus schnell hintereinander: kein Flackern über den Zwischenstand', () => {
+    const d = boot().device;
+    const s0 = snapshot(d, 8000);
+    const was = s0.sensors.spo2;
+    const o = new Optimistic(3000);
+    o.add(s0, { t: 'sensors', p: { spo2: !was } }, 0);
+    o.add(s0, { t: 'sensors', p: { spo2: was } }, 100);
+    // alte Meldung (= Endstand) bestätigt den zweiten Befehl nicht vor dem ersten
+    expect(o.merge(s0, 200).sensors.spo2).toBe(was);
+    expect(o.size).toBe(2);
+    applyCommand(d, { t: 'sensors', p: { spo2: !was } }, 8100);
+    expect(o.merge(snapshot(d, 8100), 300).sensors.spo2).toBe(was);
+    applyCommand(d, { t: 'sensors', p: { spo2: was } }, 8200);
+    expect(o.merge(snapshot(d, 8200), 400).sensors.spo2).toBe(was);
+    expect(o.size).toBe(0);
   });
 });

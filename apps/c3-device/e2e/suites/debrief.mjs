@@ -55,7 +55,9 @@ export default async ({ page, sleep }) => {
   const facts = await txt('.fact');
   ok(/Maßnahmen\s*1\/\d+/.test(facts), `Kennzahl Maßnahmen: ${facts}`);
   ok(/SpO₂ min\.\s*\d+ %/.test(facts), 'Kennzahl SpO₂ min.');
-  ok(await ins.eval(`return document.querySelectorAll('.dbChart .vitChart path.ln').length`) === 4, 'Vitalverlauf: vier Kurven');
+  ok(!(await ins.eval(`return !!document.querySelector('.vitChart')`)), 'kein Vitalverlauf im Debriefing');
+  const tps = await ins.eval(`return [...document.querySelectorAll('.dbTopics li')].map(l => l.className + ':' + l.querySelector('b').textContent)`);
+  ok(tps.length >= 1 && tps.length <= 3 && tps.some((t) => t.startsWith('neg:')), `Gesprächsthemen aus dem Verlauf (${tps.join(' | ')})`);
   ok(await ins.eval(`return document.querySelectorAll('.dbTimeline li.phase').length`) === 3, 'Zeitachse: drei Phasen');
   ok(!(await txt('.dbTimeline')).includes('Übergang'), 'Zeitachse: ohne Instruktor-Eingriffe');
   ok(await ins.eval(`return document.querySelectorAll('.dbOpen li').length`) > 3, 'offene Maßnahmen');
@@ -97,7 +99,7 @@ export default async ({ page, sleep }) => {
   const pres = await ins.eval(`return document.querySelector('.dbPresent').hidden ? '' : document.querySelector('.dbPresent').textContent`);
   ok(pres.includes('Apfelbaum') && pres.includes('Besserung'), 'Vollbild: Titel und Phasen');
   ok(!pres.includes('Auflösung') && !pres.includes('Fixierungsfehler') && !pres.includes('Szenario gestartet'), 'Vollbild: keine Auflösung, keine Instruktor-Eingriffe');
-  ok(await ins.eval(`return !!document.querySelector('.dbPresent .vitChart')`), 'Vollbild: Vitalverlauf');
+  ok(!(await ins.eval(`return !!document.querySelector('.dbPresent .vitChart')`)), 'Vollbild: ohne Vitalverlauf');
   await ins.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`); await sleep(200);
   ok(await ins.eval(`return document.querySelector('.dbPresent').hidden`), 'Vollbild: Escape schließt');
 
@@ -130,7 +132,7 @@ export default async ({ page, sleep }) => {
   await I(`I.store.marker(I.tNow(), 'frei')`); await sleep(11500);
   const fr = await I(`(() => { const d = I.scen.debriefData(); return d ? { t: d.title, v: d.vitals.length } : null; })()`);
   ok(fr && fr.t === 'Freie Übung' && fr.v >= 2, `freie Übung: Debriefing mit Vitalverlauf (${JSON.stringify(fr)})`);
-  ok(await ins.eval(`return !!document.querySelector('.dbChart .vitChart')`), 'freie Übung: Vitalverlauf im Debriefing');
+  ok(await ins.eval(`return !!document.querySelector('.dbTopics')`), 'freie Übung: Gesprächsthemen im Debriefing');
   // Neustart der Seite: ebenfalls Ausgangszustand
   await ins.eval(`const t = document.querySelector('.dbNote textarea'); t.value = 'frei'; t.dispatchEvent(new Event('input'))`);
   await ins.eval(`location.reload()`); await sleep(2500);
