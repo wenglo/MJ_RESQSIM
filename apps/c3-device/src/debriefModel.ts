@@ -168,84 +168,229 @@ export function timeline(d: DebriefData, opts: { instr?: boolean; info?: boolean
  * Gesprächsthemen fürs Debriefing: höchstens drei, aus dem tatsächlichen Verlauf abgeleitet und nach Gewicht geordnet.
  * Zuerst, was verbesserbar war (Marker „verbesserbar“ des Instruktors, Reanimationsqualität nach ERC 2021, ausgelassene
  * erwartete Maßnahmen, Hypoxie, Hypotonie), dazu – wenn vorhanden – eines, das gut gelaufen ist (Plus/Delta).
- * Jedes Thema mit Beleg (Zeiten, Werte) und einer offenen Einstiegsfrage.
+ * Jedes Thema in 3B-Form (Beobachtung mit Zeiten/Werten, Beurteilung, Befragung) mit möglicher Take-Home-Message;
+ * Formulierungen wechseln je Durchlauf.
  */
-export interface Topic { tone: 'neg' | 'pos'; title: string; why: string; ask: string }
+export interface Topic {
+  tone: 'neg' | 'pos';
+  /** kurz: worum es geht */
+  title: string;
+  /** Beobachtung (3B): was zu sehen war – mit Zeiten und Werten */
+  see: string;
+  /** Beurteilung (3B): warum es wichtig ist */
+  judge: string;
+  /** Befragung (3B): offene Einstiegsfrage */
+  ask: string;
+  /** mögliche Take-Home-Message */
+  take: string;
+}
+type Cand = Topic & { w: number; cat: string };
 const SHOCKABLE = (s: VitalSample) => s.rhythm === 'VF' || (s.rhythm === 'VT' && !s.pulse);
 const ARREST = (s: VitalSample) => !s.pulse || s.rhythm === 'VF' || s.rhythm === 'ASY';
-const NEG_ASK: Record<string, string> = {
-  'HLW-Pause zu lang': 'Was hat zu der Pause geführt – und wie halten wir Unterbrechungen unter 10 Sekunden (Laden während der Kompression)?',
-  'Unklare Kommunikation': 'Wie wurden Aufgaben verteilt und Anordnungen bestätigt? Was hätte geholfen (Ansprache mit Namen, Closed Loop)?',
-  Nachbesprechen: 'Was ging euch in diesem Moment durch den Kopf?',
+
+/** reproduzierbarer Zufall je Durchlauf: dasselbe Debriefing bleibt stabil, ein neuer Durchlauf klingt anders */
+function seeded(key: string) {
+  let x = 2166136261;
+  for (let i = 0; i < key.length; i++) x = Math.imul(x ^ key.charCodeAt(i), 16777619);
+  return <T,>(arr: readonly T[], salt = ''): T => {
+    let y = x;
+    for (let i = 0; i < salt.length; i++) y = Math.imul(y ^ salt.charCodeAt(i), 16777619);
+    y ^= y >>> 15; y = Math.imul(y, 2246822507); y ^= y >>> 13;
+    return arr[(y >>> 0) % arr.length];
+  };
+}
+
+/**
+ * Themenbereiche erwarteter Maßnahmen: woran man sie erkennt, wie wichtig sie sind, warum sie zählen (Beurteilung),
+ * Einstiegsfragen und eine mögliche Take-Home-Message. Reihenfolge = Vorrang beim Zuordnen.
+ */
+const CATS: { id: string; re: RegExp; w: number; label: string; judge: string[]; ask: string[]; take: string; good: string }[] = [
+  { id: 'cpr', re: /hlw|kompression|thoraxkompr/i, w: 95, label: 'Thoraxkompressionen',
+    judge: ['Ohne Kompressionen fließt kein Blut zu Gehirn und Herz – jede Minute ohne HLW senkt die Überlebenschance deutlich (ERC 2021).', 'Die Kompressionen sind die Maßnahme mit dem größten Einfluss auf das Überleben; Unterbrechungen kurz halten (< 10 s).'],
+    ask: ['Was hat den Beginn bzw. die Fortsetzung der Kompressionen verzögert?', 'Wer war für die Kompressionen zuständig – und wann war das allen klar?'],
+    take: 'Stillstand erkannt → sofort drücken; Unterbrechungen unter 10 s, Wechsel alle 2 min.', good: 'Kompressionen' },
+  { id: 'shock', re: /\baed\b|schock|rhythmusanalyse|defi|pads/i, w: 92, label: 'Defibrillation',
+    judge: ['Bei schockbarem Rhythmus entscheidet die Zeit bis zum ersten Schock – früh geklebte Pads sparen sie.', 'Die Rhythmusanalyse gibt den Takt der Reanimation vor; Verzögerungen kosten Perfusion und Schockerfolg.'],
+    ask: ['Wann habt ihr an die Pads gedacht – und was kam dazwischen?', 'Wie habt ihr Analyse und Schock im Team angekündigt und abgesichert?'],
+    take: 'Pads kleben, sobald ein Stillstand droht; Analyse und Schock ohne Verzögerung, HLW sofort weiter.', good: 'Defibrillation' },
+  { id: 'recog', re: /puls.*kontroll|bewusstsein|atmung.*(kontroll|geprüft)|kreislaufstillstand erkannt|ansprech/i, w: 86, label: 'Erkennen und Beurteilen',
+    judge: ['Das Erkennen (keine normale Atmung, kein Puls in ≤ 10 s) ist der Startpunkt für alles Weitere.', 'Eine strukturierte Erstbeurteilung verhindert, dass Wichtiges übersehen wird.'],
+    ask: ['Woran habt ihr festgemacht, wie es dem Patienten geht?', 'Was habt ihr in den ersten Sekunden am Patienten wahrgenommen?'],
+    take: 'Erst beurteilen (ABCDE), dann handeln – und nach jeder Maßnahme neu beurteilen.', good: 'Beurteilung' },
+  { id: 'diag', re: /arbeitshypothese|abgewogen|verdacht|erkannt|auskultation|beurteilt/i, w: 84, label: 'Erkennen und Arbeitshypothese',
+    judge: ['Eine früh ausgesprochene Arbeitshypothese gibt dem Team die Richtung – und lässt sich mit jedem Befund bewusst überprüfen (Fixierungsfehler vermeiden).', 'Wer das Leitsymptom richtig einordnet, wählt die passende Therapie und erkennt die Bedrohung rechtzeitig.'],
+    ask: ['Was war eure Arbeitshypothese – und wann habt ihr sie im Team ausgesprochen?', 'Welche Befunde haben euch geleitet, und welche hättet ihr noch gebraucht?'],
+    take: 'Arbeitshypothese laut aussprechen und mit jedem neuen Befund überprüfen.', good: 'Einschätzung' },
+  { id: 'airway', re: /atemweg|absaug|fremdkörper|beutel|beatmung|\bsga\b|larynx|maske/i, w: 88, label: 'Atemweg und Beatmung',
+    judge: ['Ohne freien Atemweg und ausreichende Beatmung bleibt jede weitere Maßnahme wirkungslos – A vor B vor C.', 'Bei hypoxischer Ursache ist die Oxygenierung die eigentliche Therapie.'],
+    ask: ['Wie habt ihr den Atemweg beurteilt – und was hat euch an einer Sicherung gehindert?', 'Wer hat sich um Atemweg und Beatmung gekümmert, und wie habt ihr das abgesprochen?'],
+    take: 'Atemweg frei? Beatmung mit O₂ ausreichend? – vor allem anderen prüfen.', good: 'Atemwegsmanagement' },
+  { id: 'help', re: /notarzt|nachgefordert|nachforder|hilfe anf/i, w: 82, label: 'Nachforderung',
+    judge: ['Früh nachfordern verkürzt die Zeit bis zur erweiterten Versorgung – lieber früh als spät (CRM-Leitsatz 3).', 'Was über die eigene Kompetenz hinausgeht, braucht rechtzeitig Unterstützung.'],
+    ask: ['Wann war euch klar, dass ihr Unterstützung braucht – und was hat die Nachforderung verzögert?', 'Wer entscheidet bei euch über eine Nachforderung, und wann?'],
+    take: 'Nachforderungskriterium erkannt → sofort nachfordern, nicht erst nach der nächsten Maßnahme.', good: 'Nachforderung' },
+  { id: 'ecg12', re: /12-kanal|stemi/i, w: 78, label: '12-Kanal-EKG',
+    judge: ['Beim ACS soll das 12-Kanal-EKG innerhalb von 10 min abgeleitet und übermittelt sein – es bestimmt das Zielkrankenhaus.', 'Ohne 12-Kanal-EKG bleibt ein Infarkt oft unerkannt; die Übermittlung spart Zeit bis zur Katheterintervention.'],
+    ask: ['Wann habt ihr an das 12-Kanal-EKG gedacht?', 'Wie passt das 12-Kanal-EKG in euren Ablauf beim Brustschmerz?'],
+    take: 'Brustschmerz → 12-Kanal-EKG in 10 min ableiten und übermitteln.', good: '12-Kanal-EKG' },
+  { id: 'meds', re: /zugang|i\.v\.|i\.o\.|adrenalin|amiodaron|medikament|glukose|volumen|infusion|ass\b|nitro/i, w: 70, label: 'Zugang und Medikamente',
+    judge: ['Medikamente im Rahmen der Kompetenz (AML) rechtzeitig vorbereiten – ohne die Basismaßnahmen zu unterbrechen.', 'Die richtige Dosis zur richtigen Zeit braucht Vorbereitung und ein Double check.'],
+    ask: ['Wie habt ihr Zugang und Medikamente vorbereitet und verteilt?', 'Was hat die Medikamentengabe verzögert – und wer hat die Dosis gegengecheckt?'],
+    take: 'Zugang und Medikamente parallel vorbereiten, Dosis laut ansagen und bestätigen (Closed Loop).', good: 'Medikamentengabe' },
+  { id: 'oxy', re: /sauerstoff|(?<!sp)o₂|(?<!sp)o2\b/i, w: 74, label: 'Sauerstoff',
+    judge: ['Sauerstoff nach Ziel-SpO₂ dosieren (94–98 %, bei COPD 88–92 %) – zu wenig wie zu viel schadet.'],
+    ask: ['Woran habt ihr festgemacht, ob und wie viel Sauerstoff nötig ist?'],
+    take: 'O₂ nach Ziel-SpO₂ titrieren und die Wirkung kontrollieren.', good: 'Sauerstoffgabe' },
+  { id: 'bz', re: /blutzucker|\bbz\b/i, w: 66, label: 'Blutzucker',
+    judge: ['Eine Hypoglykämie ist eine häufige und leicht behebbare Ursache von Bewusstseinsstörungen.'],
+    ask: ['Wann gehört der Blutzucker für euch in die Erstuntersuchung?'],
+    take: 'Bewusstseinsstörung → Blutzucker immer messen.', good: 'Blutzucker' },
+  { id: 'monitor', re: /spo₂|spo2|nibd|blutdruck|ekg-kabel|monitor|etco₂|kapnograf/i, w: 60, label: 'Monitoring',
+    judge: ['Ohne Basismonitoring fehlen die Werte für Einschätzung, Verlauf und Übergabe.', 'Messwerte zeigen, ob eine Maßnahme wirkt – nur gemessen lässt sich nachsteuern.'],
+    ask: ['In welcher Reihenfolge habt ihr das Monitoring angelegt – und was war euch dabei wichtiger?', 'Welche Werte hättet ihr gebraucht, um sicherer zu entscheiden?'],
+    take: 'Basismonitoring früh und vollständig (EKG, SpO₂, NIBD) – und die Werte laut ansagen.', good: 'Monitoring' },
+  { id: 'position', re: /lagerung|oberkörper|schocklage|seitenlage|immobil|vakuum|schaufel|becken/i, w: 56, label: 'Lagerung',
+    judge: ['Die richtige Lagerung entlastet Herz und Atmung oder schützt vor Folgeschäden – eine einfache, wirksame Maßnahme.'],
+    ask: ['Welche Lagerung war für diesen Patienten sinnvoll – und warum?'],
+    take: 'Lagerung nach Leitsymptom bewusst wählen und ansagen.', good: 'Lagerung' },
+  { id: 'history', re: /sampler|opqrst|anamnese|schmerzbeginn|vorerkrank/i, w: 50, label: 'Anamnese',
+    judge: ['Die Anamnese liefert oft die Ursache – und gehört vollständig in die Übergabe.'],
+    ask: ['Welche Informationen hattet ihr – und welche hätten euch noch geholfen?'],
+    take: 'SAMPLER/OPQRST strukturiert erheben, auch unter Zeitdruck.', good: 'Anamnese' },
+  { id: 'handover', re: /übergabe|re-?evalu|kontrolle|wiederholt|dokument/i, w: 45, label: 'Verlaufskontrolle und Übergabe',
+    judge: ['Re-Evaluieren zeigt, ob die Therapie wirkt; eine strukturierte Übergabe verhindert Informationsverlust.'],
+    ask: ['Wie habt ihr den Verlauf im Blick behalten?'],
+    take: 'Nach jeder Maßnahme neu beurteilen; Übergabe strukturiert (z. B. SINNHAFT).', good: 'Verlaufskontrolle' },
+];
+const OTHER = { id: 'other', w: 40, label: 'Weitere Maßnahmen', judge: ['Diese Maßnahme gehört nach Leitlinie zur Versorgung in dieser Situation.'], ask: ['Woran hättet ihr hier gedacht, wenn ihr mehr Zeit gehabt hättet – und was hat das verhindert?'], take: 'Erwartete Maßnahmen strukturiert abarbeiten – Merkhilfen nutzen.', good: 'Versorgung' };
+const catOf = (text: string) => CATS.find((c) => c.re.test(text)) ?? OTHER;
+
+const NEG_ASK: Record<string, string[]> = {
+  'HLW-Pause zu lang': ['Was hat zu der Pause geführt – und wie halten wir Unterbrechungen unter 10 Sekunden?', 'Wie ließe sich das Laden während der Kompressionen organisieren?'],
+  'Unklare Kommunikation': ['Wie wurden Aufgaben verteilt und Anordnungen bestätigt?', 'Was hätte geholfen, dass alle dasselbe Bild haben – Ansprache mit Namen, Closed Loop?'],
 };
+const SEE_OPEN = [
+  (items: string, ph: string) => `In „${ph}“ habe ich nicht gesehen: ${items}.`,
+  (items: string, ph: string) => `Mir ist aufgefallen, dass in „${ph}“ ${items} gefehlt hat.`,
+  (items: string, ph: string) => `Bis zum Ende von „${ph}“ blieb offen: ${items}.`,
+];
+/** Maßnahme knapp für die Beobachtung: bis zur ersten Erläuterung („ – “, „(“, „:“ nach dem Stichwort bleibt) */
+const short = (t: string) => { const x = t.split(/ – | \(|, (?=[a-zäöü])/)[0].trim(); return x.length > 48 ? `${x.slice(0, 46).trimEnd()} …` : x; };
+const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} und ${xs[xs.length - 1]}`);
+
 export function topics(d: DebriefData, now: number): Topic[] {
+  const pick = seeded(`${d.scId}|${d.startedAt}`);
   const rel = (at: number) => mmss(Math.max(0, at - d.startedAt));
   const v = d.vitals;
-  const neg: (Topic & { w: number })[] = [];
-  const pos: (Topic & { w: number })[] = [];
-  // 1) Beobachtungen des Instruktors (Marker „verbesserbar“ / „gut gelaufen“) – wiegen am meisten
-  const marks = d.events.filter((e) => e.level === 'marker');
+  const neg: Cand[] = [];
+  const pos: Cand[] = [];
+  // 1) Beobachtungen des Instruktors (Marker „Nachbesprechen“ / „Gut gemacht“ und Freitext) – wiegen am meisten
   const byText = new Map<string, number[]>();
-  for (const e of marks) {
+  for (const e of d.events) {
+    if (e.level !== 'marker' || !markerTone(e.text)) continue;
     const t = e.text.replace(/^Marker \d+: /, '');
-    if (markerTone(e.text)) byText.set(t, [...(byText.get(t) ?? []), e.at]);
+    byText.set(t, [...(byText.get(t) ?? []), e.at]);
   }
   for (const [t, ats] of byText) {
-    const when = `Marker bei ${ats.slice(0, 3).map(rel).join(', ')}${ats.length > 3 ? ' …' : ''}`;
-    if (markerTone(t) === 'neg') neg.push({ tone: 'neg', title: t, why: when, ask: NEG_ASK[t] ?? 'Was ist hier passiert, und was würdet ihr beim nächsten Mal anders machen?', w: 100 + ats.length });
-    else pos.push({ tone: 'pos', title: t, why: when, ask: 'Was genau hat hier gut funktioniert – und wie sichert ihr das fürs nächste Mal?', w: 60 + ats.length });
+    const when = ats.slice(0, 3).map(rel).join(', ') + (ats.length > 3 ? ' …' : '');
+    if (markerTone(t) === 'neg') {
+      neg.push({ tone: 'neg', cat: `m:${t}`, w: 100 + ats.length, title: t,
+        see: pick([`Ich habe bei ${when} „${t}“ markiert.`, `Bei ${when} habe ich mir „${t}“ notiert.`], t),
+        judge: 'Das war mir während des Szenarios wichtig genug, um es festzuhalten.',
+        ask: pick(NEG_ASK[t] ?? ['Was ist in diesem Moment passiert – wie habt ihr das erlebt?', 'Was ging euch da durch den Kopf?'], t),
+        take: 'Gemeinsam mit dem Team formulieren: was beim nächsten Mal anders läuft.' });
+    } else {
+      pos.push({ tone: 'pos', cat: `m:${t}`, w: 60 + ats.length, title: t,
+        see: pick([`Bei ${when} habe ich „${t}“ markiert.`, `Mir ist bei ${when} positiv aufgefallen: ${t}.`], t),
+        judge: 'Das ist genau das, was in dieser Situation zählt.',
+        ask: pick(['Was genau hat hier gut funktioniert?', 'Wie habt ihr das hinbekommen – und wie sichert ihr das fürs nächste Mal?'], t),
+        take: 'Beibehalten, was gut funktioniert hat.' });
+    }
   }
-  // 2) Reanimation: Beginn der HLW, No-Flow-Anteil, Zeit bis zum ersten Schock
+  // 2) Reanimation nach ERC 2021: Beginn der HLW, No-Flow-Anteil, Zeit bis zum ersten Schock
   const arrestMs = timeBelow(v, ARREST);
+  const cpr = CATS[0], shockC = CATS[1];
   if (arrestMs >= 20_000) {
     const onset = v.find(ARREST)!;
     const firstCpr = v.find((s) => s.t >= onset.t && s.cpr);
     const delay = (firstCpr?.t ?? v[v.length - 1].t) - onset.t;
     const noFlow = timeBelow(v, (s) => ARREST(s) && !s.cpr);
     const share = noFlow / arrestMs;
-    if (!firstCpr) neg.push({ tone: 'neg', title: 'Keine Thoraxkompressionen', why: `Kreislaufstillstand ab ${rel(onset.t)}, ${mmss(arrestMs)} ohne Kompressionen`, ask: 'Woran habt ihr den Kreislaufstillstand erkannt – und was hat den Beginn der HLW verhindert?', w: 98 });
-    else if (delay >= 30_000) neg.push({ tone: 'neg', title: 'Später Beginn der HLW', why: `Kreislaufstillstand ab ${rel(onset.t)}, Kompressionen erst ab ${rel(firstCpr.t)} (${mmss(delay)})`, ask: 'Was hat zwischen Erkennen und erster Kompression Zeit gekostet?', w: 92 });
     const later = noFlow - (firstCpr ? Math.max(0, delay) : noFlow);
-    if (firstCpr && (later >= 20_000 || (share > 0.2 && later > 0))) {
-      neg.push({ tone: 'neg', title: 'Unterbrechungen der Kompressionen', why: `nach HLW-Beginn ${mmss(later)} ohne Kompressionen · Kompressionsanteil ${Math.round((1 - share) * 100)} % (Ziel > 80 %)`, ask: 'Wann und warum wurden die Kompressionen unterbrochen – und wie lassen sich die Pausen kürzer halten?', w: 90 });
-    } else if (firstCpr && delay < 30_000 && arrestMs >= 60_000 && share <= 0.1) {
-      pos.push({ tone: 'pos', title: 'Hochwertige Thoraxkompressionen', why: `Kompressionsanteil ${Math.round((1 - share) * 100)} %, Beginn nach ${mmss(Math.max(0, delay))}`, ask: 'Wie habt ihr Wechsel und Pausen organisiert, damit die Kompressionen kaum unterbrochen wurden?', w: 50 });
-    }
+    if (!firstCpr) neg.push({ tone: 'neg', cat: 'cpr', w: 98, title: 'Keine Thoraxkompressionen',
+      see: `Ab ${rel(onset.t)} war der Patient im Kreislaufstillstand – ${mmss(arrestMs)} lang ohne Kompressionen.`, judge: pick(cpr.judge, 'j'), ask: 'Woran habt ihr den Kreislaufstillstand erkannt – und was hat den Beginn der HLW verhindert?', take: cpr.take });
+    else if (delay >= 30_000) neg.push({ tone: 'neg', cat: 'cpr', w: 92, title: 'Später Beginn der HLW',
+      see: `Kreislaufstillstand ab ${rel(onset.t)}, die erste Kompression kam bei ${rel(firstCpr.t)} – ${mmss(delay)} später.`, judge: pick(cpr.judge, 'j'), ask: pick(['Was hat zwischen Erkennen und erster Kompression Zeit gekostet?', 'Was habt ihr in dieser Zeit gemacht – und was davon hätte warten können?'], 'a'), take: cpr.take });
+    if (firstCpr && (later >= 20_000 || (share > 0.2 && later > 0))) neg.push({ tone: 'neg', cat: 'cpr-pause', w: 90, title: 'Unterbrechungen der Kompressionen',
+      see: `Nach Beginn der HLW insgesamt ${mmss(later)} ohne Kompressionen – Kompressionsanteil ${Math.round((1 - share) * 100)} % (Ziel > 80 %).`, judge: cpr.judge[1], ask: pick(['Wann und warum wurden die Kompressionen unterbrochen?', 'Wie lassen sich Analyse, Laden und Wechsel ohne lange Pausen organisieren?'], 'p'), take: cpr.take });
+    else if (firstCpr && delay < 30_000 && arrestMs >= 60_000 && share <= 0.1) pos.push({ tone: 'pos', cat: 'cpr', w: 50, title: 'Hochwertige Thoraxkompressionen',
+      see: `Kompressionen ${mmss(Math.max(0, delay))} nach dem Stillstand, Kompressionsanteil ${Math.round((1 - share) * 100)} %.`, judge: 'Ein hoher Kompressionsanteil ist der wichtigste Faktor für eine gute Reanimation.', ask: 'Wie habt ihr Wechsel und Pausen organisiert, damit kaum unterbrochen wurde?', take: 'Kompressionsanteil hoch halten – Wechsel und Analyse vorher ansagen.' });
     const sOn = v.find(SHOCKABLE);
     if (sOn) {
       const shock = d.events.find((e) => e.type === 'defi.shock' && e.at >= sOn.t - 2000);
       const shockableMs = timeBelow(v, SHOCKABLE);
-      if (!shock && shockableMs >= 60_000) neg.push({ tone: 'neg', title: 'Kein Schock bei schockbarem Rhythmus', why: `${sOn.rhythm === 'VF' ? 'Kammerflimmern' : 'pulslose VT'} ab ${rel(sOn.t)}, ${mmss(shockableMs)} ohne Defibrillation`, ask: 'Wie habt ihr den Rhythmus beurteilt – und was hat die Defibrillation verzögert?', w: 97 });
-      else if (shock && shock.at - sOn.t > 120_000) neg.push({ tone: 'neg', title: 'Zeit bis zum ersten Schock', why: `schockbarer Rhythmus ab ${rel(sOn.t)}, erster Schock bei ${rel(shock.at)} (${mmss(shock.at - sOn.t)})`, ask: 'Welche Schritte lagen zwischen Erkennen und erstem Schock – was davon lässt sich parallel erledigen?', w: 88 });
-      else if (shock && shock.at - sOn.t <= 60_000) pos.push({ tone: 'pos', title: 'Rasche Defibrillation', why: `erster Schock ${mmss(Math.max(0, shock.at - sOn.t))} nach Beginn des schockbaren Rhythmus`, ask: 'Was hat euch so schnell zum ersten Schock gebracht?', w: 55 });
+      const rh = sOn.rhythm === 'VF' ? 'Kammerflimmern' : 'pulslose VT';
+      if (!shock && shockableMs >= 60_000) neg.push({ tone: 'neg', cat: 'shock', w: 97, title: 'Kein Schock bei schockbarem Rhythmus',
+        see: `${rh} ab ${rel(sOn.t)}, ${mmss(shockableMs)} ohne Defibrillation.`, judge: pick(shockC.judge, 'j'), ask: 'Wie habt ihr den Rhythmus beurteilt – und was hat die Defibrillation verzögert?', take: shockC.take });
+      else if (shock && shock.at - sOn.t > 120_000) neg.push({ tone: 'neg', cat: 'shock', w: 88, title: 'Zeit bis zum ersten Schock',
+        see: `${rh} ab ${rel(sOn.t)}, der erste Schock kam bei ${rel(shock.at)} (nach ${mmss(shock.at - sOn.t)}).`, judge: pick(shockC.judge, 'j'), ask: pick(shockC.ask, 'a'), take: shockC.take });
+      else if (shock && shock.at - sOn.t <= 60_000) pos.push({ tone: 'pos', cat: 'shock', w: 55, title: 'Rasche Defibrillation',
+        see: `Erster Schock ${mmss(Math.max(0, shock.at - sOn.t))} nach Beginn des ${sOn.rhythm === 'VF' ? 'Kammerflimmerns' : 'schockbaren Rhythmus'}.`, judge: 'Jede Minute bis zum ersten Schock senkt die Erfolgschance – das war schnell.', ask: 'Was hat euch so schnell zum ersten Schock gebracht?', take: 'Pads früh, Analyse ohne Zögern – so wie hier.' });
     }
   }
-  // 3) erwartete Maßnahmen, die nicht erledigt wurden
+  // 3) erwartete Maßnahmen: je Themenbereich die konkreten offenen Punkte, mit fachlicher Begründung
   const open = openChecks(d);
-  if (open.length) {
-    const first = open.slice(0, 2).map((c) => `${c.text} (${c.phase})`).join(' · ');
-    neg.push({ tone: 'neg', title: open.length === 1 ? `Nicht erledigt: ${open[0].text}` : `${open.length} erwartete Maßnahmen nicht erledigt`, why: open.length === 1 ? `Phase „${open[0].phase}“` : `${first}${open.length > 2 ? ' …' : ''}`, ask: 'Woran hättet ihr hier gedacht, wenn ihr mehr Zeit gehabt hättet – und was hat das verhindert?', w: 70 + Math.min(open.length, 10) });
-  } else if (d.checks.length >= 3) {
-    pos.push({ tone: 'pos', title: 'Alle erwarteten Maßnahmen erledigt', why: `${d.checks.length} von ${d.checks.length}`, ask: 'Wie habt ihr den Überblick behalten und die Aufgaben verteilt?', w: 45 });
+  const groups = new Map<string, { cat: (typeof CATS)[number] | typeof OTHER; items: typeof open }>();
+  for (const c of open) {
+    const cat = catOf(c.text);
+    const g = groups.get(cat.id) ?? { cat, items: [] };
+    g.items.push(c);
+    groups.set(cat.id, g);
   }
+  for (const { cat, items } of groups.values()) {
+    const phases = [...new Set(items.map((c) => c.phase))];
+    const uniqNames = [...new Set(items.map((c) => short(c.text)))];
+    const names = uniqNames.slice(0, 3).concat(uniqNames.length > 3 ? [`${uniqNames.length - 3} weitere`] : []);
+    neg.push({ tone: 'neg', cat: cat.id, w: cat.w * 0.85 + Math.min(items.length, 4), title: `${cat.label}: ${uniqNames.length === 1 ? uniqNames[0] : `${items.length} Maßnahmen offen`}`,
+      see: pick(SEE_OPEN, cat.id)(list(names), phases.length === 1 ? phases[0] : list(phases)),
+      judge: pick(cat.judge, cat.id), ask: pick(cat.ask, `${cat.id}a`), take: cat.take });
+  }
+  // was gut lief: wichtige Maßnahmen, die früh in ihrer Phase erledigt wurden
+  const phaseStart = new Map(d.phases.map((p) => [p.name, p.at]));
+  const doneEarly = d.checks.filter((c) => c.at !== null).map((c) => ({ c, cat: catOf(c.text), dt: c.at! - (phaseStart.get(c.phase) ?? d.startedAt) }))
+    .filter((x) => x.cat.id !== 'other' && x.dt <= 90_000);
+  for (const x of doneEarly) {
+    if (groups.has(x.cat.id)) continue; // derselbe Bereich hatte offene Punkte
+    pos.push({ tone: 'pos', cat: x.cat.id, w: 30 + x.cat.w / 4, title: `${x.cat.good}: ${x.c.text}`,
+      see: pick([`„${x.c.text}“ war ${mmss(Math.max(0, x.dt))} nach Beginn von „${x.c.phase}“ erledigt.`, `Bei ${rel(x.c.at!)} war „${x.c.text}“ schon erledigt.`], x.c.text),
+      judge: pick(x.cat.judge, 'j'), ask: pick(['Was hat euch geholfen, daran so früh zu denken?', 'Wie habt ihr das im Team verteilt?', 'Woran habt ihr erkannt, dass das jetzt dran ist?'], x.c.text), take: x.cat.take });
+  }
+  if (!open.length && d.checks.length >= 3) pos.push({ tone: 'pos', cat: 'all', w: 45, title: 'Alle erwarteten Maßnahmen erledigt',
+    see: `Alle ${d.checks.length} erwarteten Maßnahmen wurden erledigt.`, judge: 'Vollständigkeit unter Zeitdruck gelingt nur mit Struktur und guter Aufgabenverteilung.', ask: 'Wie habt ihr den Überblick behalten und die Aufgaben verteilt?', take: 'Struktur (ABCDE) und klare Rollen tragen auch unter Druck.' });
   // 4) Oxygenierung und Kreislauf (nur mit Puls – sonst gelten die Werte nicht)
   const hypox = timeBelow(v, (s) => !ARREST(s) && s.spo2 < 90);
   if (hypox >= 60_000) {
     const min = Math.min(...v.filter((s) => !ARREST(s)).map((s) => s.spo2));
-    neg.push({ tone: 'neg', title: 'Hypoxie', why: `SpO₂ unter 90 % für ${mmss(hypox)} (min. ${min} %)`, ask: 'Wann habt ihr die Hypoxie bemerkt, und welche Maßnahmen habt ihr in welcher Reihenfolge ergriffen?', w: 65 + Math.min(20, hypox / 30_000) });
+    const at = v.find((s) => !ARREST(s) && s.spo2 < 90)!;
+    neg.push({ tone: 'neg', cat: 'hypox', w: 65 + Math.min(20, hypox / 30_000), title: 'Hypoxie',
+      see: `Die SpO₂ lag ab ${rel(at.t)} insgesamt ${mmss(hypox)} unter 90 % (niedrigster Wert ${min} %).`, judge: 'Anhaltende Hypoxie schädigt Gehirn und Herz und kann in einen Kreislaufstillstand münden.',
+      ask: pick(['Wann habt ihr die Hypoxie bemerkt – und welche Maßnahmen habt ihr in welcher Reihenfolge ergriffen?', 'Welche Ursachen der Hypoxie habt ihr in Betracht gezogen?'], 'h'), take: 'SpO₂ < 90 %: Atemweg, Sauerstoff, Beatmung – und die Ursache suchen.' });
   }
   const hypot = timeBelow(v, (s) => !ARREST(s) && s.sys < 90);
   if (hypot >= 120_000) {
     const min = Math.min(...v.filter((s) => !ARREST(s)).map((s) => s.sys));
-    neg.push({ tone: 'neg', title: 'Hypotonie', why: `RR sys unter 90 mmHg für ${mmss(hypot)} (min. ${min} mmHg)`, ask: 'Welche Ursache habt ihr vermutet, und wie habt ihr den Kreislauf überwacht und gestützt?', w: 60 + Math.min(20, hypot / 60_000) });
+    neg.push({ tone: 'neg', cat: 'hypot', w: 60 + Math.min(20, hypot / 60_000), title: 'Hypotonie',
+      see: `Der systolische Blutdruck lag ${mmss(hypot)} unter 90 mmHg (niedrigster Wert ${min} mmHg).`, judge: 'Ein niedriger Blutdruck gefährdet die Durchblutung der Organe – Ursache und Verlauf entscheiden über die Therapie.',
+      ask: pick(['Welche Ursache habt ihr vermutet – und wie habt ihr den Kreislauf überwacht?', 'Wie oft habt ihr den Blutdruck kontrolliert, und was hat sich daraus ergeben?'], 'b'), take: 'Hypotonie: Ursache suchen, engmaschig messen, Lagerung und Nachforderung prüfen.' });
   }
-  // zwei Verbesserungen + eines, das gut lief; fehlt eines davon, füllt die andere Seite auf
-  neg.sort((a, b) => b.w - a.w);
-  pos.sort((a, b) => b.w - a.w);
-  const out = [...neg.slice(0, pos.length ? 2 : 3), ...pos.slice(0, 1)];
-  for (const x of [...neg.slice(out.filter((o) => o.tone === 'neg').length), ...pos.slice(1)]) if (out.length < 3) out.push(x);
+  // je Bereich nur ein Thema; zwei zum Verbessern und eines, das gut lief (sonst auffüllen); bei gleichem Gewicht wechselt die Wahl
+  const order = (a: Cand, b: Cand) => b.w - a.w || (pick([1, -1], a.title + b.title));
+  const uniq = (xs: Cand[]) => { const seen = new Set<string>(); return xs.sort(order).filter((x) => (seen.has(x.cat) ? false : (seen.add(x.cat), true))); };
+  const n = uniq(neg), p = uniq(pos.filter((x) => !n.some((y) => y.cat === x.cat)));
+  const out = [...n.slice(0, p.length ? 2 : 3), ...p.slice(0, 1)];
+  for (const x of [...n.slice(out.filter((o) => o.tone === 'neg').length), ...p.slice(1)]) if (out.length < 3) out.push(x);
   void now;
-  return out.slice(0, 3).map(({ w: _w, ...t }) => t);
+  return out.slice(0, 3).map(({ w: _w, cat: _c, ...t }) => t);
 }
 
 /** offene (nicht erledigte) Maßnahmen besuchter Phasen */

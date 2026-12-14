@@ -19,8 +19,8 @@ export default async ({ page, sleep }) => {
   await I(`I.setTab('scen')`); await sleep(300);
   await tapText('.libRow', 'Apfelbaum'); await sleep(400);
   await ins.tap('.prepTile[data-kind=info]'); await sleep(300);
-  ok(await ins.eval(`return document.querySelector('#modal').textContent.includes('Biene')`), 'Startseite → „Instruktor-Infos“: Skript mit Codewort');
-  await tapText('#modal .mbtn', 'Schließen'); await sleep(200);
+  ok(await ins.eval(`return document.querySelector('.present:not([hidden])').textContent.includes('Biene')`), 'Startseite → „Instruktor-Infos“: Skript mit Codewort');
+  await ins.tap('.present .presHead .backBtn'); await sleep(200);
   await ins.tap('.prepTile[data-kind=plenum]'); await sleep(300);
   ok(await ins.eval(`return document.querySelectorAll('.present:not([hidden]) .obs').length`) === 3, 'Plenum: drei Beobachterrollen');
   ok((await txt('.present:not([hidden]) .presLead')).includes('Fixierungsfehler'), 'Plenum: Fallbriefing');
@@ -56,8 +56,7 @@ export default async ({ page, sleep }) => {
   ok(/Maßnahmen\s*1\/\d+/.test(facts), `Kennzahl Maßnahmen: ${facts}`);
   ok(/SpO₂ min\.\s*\d+ %/.test(facts), 'Kennzahl SpO₂ min.');
   ok(!(await ins.eval(`return !!document.querySelector('.vitChart')`)), 'kein Vitalverlauf im Debriefing');
-  const tps = await ins.eval(`return [...document.querySelectorAll('.dbTopics li')].map(l => l.className + ':' + l.querySelector('b').textContent)`);
-  ok(tps.length >= 1 && tps.length <= 3 && tps.some((t) => t.startsWith('neg:')), `Gesprächsthemen aus dem Verlauf (${tps.join(' | ')})`);
+  ok(!(await ins.eval(`return !!document.querySelector('.dbRight .dbTopics')`)), 'Gesprächsthemen nicht in der Datenspalte');
   ok(await ins.eval(`return document.querySelectorAll('.dbTimeline li.phase').length`) === 3, 'Zeitachse: drei Phasen');
   ok(!(await txt('.dbTimeline')).includes('Übergang'), 'Zeitachse: ohne Instruktor-Eingriffe');
   ok(await ins.eval(`return document.querySelectorAll('.dbOpen li').length`) > 3, 'offene Maßnahmen');
@@ -67,13 +66,13 @@ export default async ({ page, sleep }) => {
   console.log('3) Gesprächsstruktur, Notizen, Uhr');
   ok(await ins.eval(`return document.querySelectorAll('.dbStepper li').length`) === 5, 'fünf Schritte');
   ok((await txt('.dbStepHead b')).includes('Auffangen'), 'beginnt mit Auffangen');
-  await ins.tap(`$document.querySelector('.dbStep .chk')`); await sleep(150);
+  ok(await ins.eval(`return document.querySelectorAll('.dbStep .dbGuide li').length === 5 && !document.querySelector('.dbStep .chk, .dbGuide button')`), 'Leitfragen als Hinweisliste, nicht abzuhaken');
   await ins.eval(`const t = document.querySelector('.dbNote textarea'); t.value = 'Team war nervös'; t.dispatchEvent(new Event('input'))`);
   await ins.tap('.dbClock'); await sleep(1200);
   ok(await ins.eval(`return document.querySelector('.dbClock').classList.contains('on')`), 'Debriefing-Uhr läuft');
   ok((await txt('.dbClock b')).includes('/ 10 min'), 'Richtwert 10 min');
-  ok(await ins.eval(`return document.querySelector('.dbNav').getBoundingClientRect().bottom <= document.querySelector('.dbStep .chk').getBoundingClientRect().top`), 'Zurück/Weiter oben über den Fragen');
-  const navPos = () => ins.eval(`return [...document.querySelectorAll('.dbNav .mbtn')].map(b => { const r = b.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width) }).join(' ') + ' ' + Math.round(document.querySelector('.dbStep .checks').getBoundingClientRect().top - document.querySelector('.dbStepHead').getBoundingClientRect().top)`);
+  ok(await ins.eval(`return document.querySelector('.dbNav').getBoundingClientRect().bottom <= document.querySelector('.dbStep .dbGuide').getBoundingClientRect().top`), 'Zurück/Weiter oben über den Fragen');
+  const navPos = () => ins.eval(`return [...document.querySelectorAll('.dbNav .mbtn')].map(b => { const r = b.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width) }).join(' ') + ' ' + Math.round(document.querySelector('.dbStep .dbStepHead').getBoundingClientRect().bottom - document.querySelector('.dbStepHead').getBoundingClientRect().top)`);
   await ins.eval(`document.querySelector('#main').scrollTop = 0`); await sleep(100);
   const pos0 = await navPos();
   ok(await ins.eval(`return document.querySelector('.dbNav .mbtn').disabled`), 'erster Schritt: Zurück ausgegraut, aber an seinem Platz');
@@ -87,7 +86,11 @@ export default async ({ page, sleep }) => {
   await tapText('.dbStepper button', 'Hauptproblem'); await sleep(200);
   ok(await ins.eval(`const d = document.querySelector('.dbStep details.instrInfo'); return !!d && !d.open && d.textContent.includes('Asthma')`), 'Hauptproblem: Auflösung zugeklappt');
   await tapText('.dbStepper button', 'Analyse'); await sleep(200);
-  ok(await ins.eval(`return document.querySelectorAll('.threeB dt').length`) === 3, 'Analyse: 3B');
+  const tps = await ins.eval(`return [...document.querySelectorAll('.dbStep .dbTopics li')].map(l => l.className + ':' + l.querySelector('b').textContent + ' / ' + l.querySelector('dd').textContent)`);
+  ok(tps.length >= 1 && tps.length <= 3 && tps.some((t) => t.startsWith('neg:')), `Analyse: Gesprächsthemen aus dem Verlauf (${tps.join(' | ')})`);
+  ok(await ins.eval(`return [...document.querySelectorAll('.dbStep .dbTopics li')].every(l => l.querySelectorAll('dt').length === 3)`), 'Analyse: Themen in 3B-Form');
+  await ins.shot('db_analysis.png');
+  ok(await ins.eval(`return document.querySelector('.dbStep .dbTopics').getBoundingClientRect().bottom <= document.querySelector('.dbStep .dbGuide').getBoundingClientRect().top`), 'Analyse: Themen vor den Leitfragen');
   ok(await ins.eval(`return document.querySelectorAll('.crmChips .chip').length`) === 15, 'Analyse: 15 CRM-Leitsätze');
   ok(await ins.eval(`return [...document.querySelectorAll('.crmChips .chip.focus')].map(c => c.textContent).join('|')`) === '9. Verhindere und erkenne Fixierungsfehler.|11. Verwende Merkhilfen und schlage nach.|13. Achte auf gute Teamarbeit – andere unterstützen und sich koordinieren.', 'Analyse: CRM-Lernziele hervorgehoben');
   await ins.tap(`$[...document.querySelectorAll('.crmChips .chip')][8]`); await sleep(100);
@@ -112,6 +115,8 @@ export default async ({ page, sleep }) => {
 
   console.log('6) Übung abschließen: alles zurück, dann Start');
   await tapText('.dbStepper button', 'Take-Home'); await sleep(200);
+  ok(await ins.eval(`return document.querySelectorAll('.dbStep .dbTake li').length`) >= 1, 'Take-Home: Vorschläge aus den Gesprächsthemen');
+  await ins.shot('db_take.png');
   await ins.eval(`document.querySelector('#main').scrollTop = 0`);
   const posN = await navPos();
   ok(await has('.dbNav .mbtn', 'Abschließen') && posN === pos0, `letzter Schritt: Abschließen, gleiche Stelle (${pos0} → ${posN})`);
@@ -132,7 +137,9 @@ export default async ({ page, sleep }) => {
   await I(`I.store.marker(I.tNow(), 'frei')`); await sleep(11500);
   const fr = await I(`(() => { const d = I.scen.debriefData(); return d ? { t: d.title, v: d.vitals.length } : null; })()`);
   ok(fr && fr.t === 'Freie Übung' && fr.v >= 2, `freie Übung: Debriefing mit Vitalverlauf (${JSON.stringify(fr)})`);
-  ok(await ins.eval(`return !!document.querySelector('.dbTopics')`), 'freie Übung: Gesprächsthemen im Debriefing');
+  await tapText('.dbStepper button', 'Analyse'); await sleep(300);
+  ok(await ins.eval(`return !!document.querySelector('.dbStep .dbTopics')`), 'freie Übung: Gesprächsthemen im Debriefing');
+  await tapText('.dbStepper button', 'Auffangen'); await sleep(200);
   // Neustart der Seite: ebenfalls Ausgangszustand
   await ins.eval(`const t = document.querySelector('.dbNote textarea'); t.value = 'frei'; t.dispatchEvent(new Event('input'))`);
   await ins.eval(`location.reload()`); await sleep(2500);
