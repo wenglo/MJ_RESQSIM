@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PATIENT, type PatientState as P } from '@resqsim/sim-core';
-import { drugOf, drugResponse } from '../src/drugModel';
+import { bzOf, drugOf, drugResponse } from '../src/drugModel';
 import { MARKER_SUGGESTIONS } from '../src/instructorModel';
 
 const pt = (p: Partial<P>): P => ({ ...DEFAULT_PATIENT, ...p });
@@ -53,6 +53,7 @@ describe('Wirkung medizinisch', () => {
     const b = drugResponse('bikarbonat', pt({ rhythm: 'VF', pulse: false, etco2: 14 }));
     expect(b.steps.map((s) => s.p.etco2)).toEqual([24, 14]);
     expect(drugResponse('glukose', pt({})).steps).toEqual([]);
+    expect(drugResponse('glukose', pt({}), { bz: 113 }).steps).toEqual([]);
   });
   it('Werte bleiben in physiologischen Grenzen', () => {
     const r = drugResponse('adrenalin', pt({ rhythm: 'ST', hr: 160, sys: 210, dia: 120 }));
@@ -97,6 +98,26 @@ describe('Arzneimittellisten I/II: weitere Wirkungen', () => {
     expect(r.steps[0].atS).toBeLessThanOrEqual(60);
     expect(r.steps[0].p.hr).toBe(118);
     expect(drugResponse('methoxyfluran', { ...base, hr: 80, sys: 120, rr: 16 }).steps[0].p).toMatchObject({ hr: 80, sys: 120, rr: 16 });
-    expect(drugResponse('antihistamin', base).steps).toEqual([]);
+    // Diphenhydramin: nur leichte anticholinerge Tachykardie, kein Blutdruck-/Atemeffekt
+    expect(drugResponse('antihistamin', base).steps[0].p).toEqual({ hr: 134, rhythm: 'ST' });
+  });
+});
+
+describe('Glukose: Wirkung nur bei Hypoglykämie (BZ aus der Phase)', () => {
+  const hypo = { ...DEFAULT_PATIENT, rhythm: 'ST' as const, hr: 116, sys: 136, dia: 78, pulse: true };
+  it('BZ aus dem Phasentext', () => {
+    expect(bzOf('Bewusstsein getrübt · GCS 13 · BZ 43 mg/dl · Schmerz 0/10')).toBe(43);
+    expect(bzOf('keine Angabe')).toBeNull();
+  });
+  it('Hypoglykämie: Gegenregulation klingt ab – Frequenz sinkt in den Sinusrhythmus, verzögert', () => {
+    const r = drugResponse('glukose', hypo, { bz: 43 });
+    expect(r.steps[0].atS).toBeGreaterThanOrEqual(60);
+    expect(r.steps[0].p).toMatchObject({ hr: 91, rhythm: 'SR', sys: 130 });
+    expect(r.note).toContain('BZ 43');
+  });
+  it('ohne Hypoglykämie oder ohne BZ-Angabe keine Änderung; im Stillstand keine Wirkung', () => {
+    expect(drugResponse('glukose', hypo, { bz: 455 }).steps).toEqual([]);
+    expect(drugResponse('glukose', hypo).steps).toEqual([]);
+    expect(drugResponse('glukose', { ...hypo, pulse: false }, { bz: 30 }).steps).toEqual([]);
   });
 });

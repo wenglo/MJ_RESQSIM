@@ -609,7 +609,7 @@ const CORE: Scenario[] = [
     briefing: 'Seit 30 Minuten Druck auf der Brust, kaltschweißig. Sitzt im Wohnzimmer, die Ehefrau öffnet.',
     info: 'Inferiorer STEMI. Während der Versorgung Kollaps mit Kammerflimmern; ROSC nach dem 4. Schock.',
     script: {
-      plenum: '', roleplay: 'Sitzt kaltschweißig im Sessel: „Es drückt wie ein Stein auf der Brust.“ Die Ehefrau öffnet, besorgt.', codeword: '', patient: 'Druck seit 30 min, in den linken Arm ausstrahlend, Übelkeit. Vorerkrankungen: Hypertonie, Raucher. Medikation: Ramipril 5 mg. Allergien: keine.', props: 'Sessel, Decke; Ehefrau als Figurantin.', crew: '',
+      plenum: '', roleplay: 'Sitzt kaltschweißig im Sessel: „Es drückt wie ein Stein auf der Brust.“ Die Ehefrau öffnet, besorgt.', codeword: '', patient: 'Druck seit 30 min, in den linken Arm ausstrahlend, Übelkeit. Vorerkrankungen: arterielle Hypertonie, Hypercholesterinämie, Raucher (etwa 30 Packungsjahre); Vater mit 55 Jahren Herzinfarkt. Medikation: Ramipril 5 mg morgens, Atorvastatin 20 mg abends (nimmt er „nicht immer“). Allergien: keine bekannten.', props: 'Sessel, Decke; Ehefrau als Figurantin.', crew: '',
       saverLife: 'Team kommt nicht voran (lange Pausen, Schock verzögert): Bei der nächsten Rhythmuskontrolle ROSC – das Team übt die Postreanimationsphase.',
       saverScenario: 'Team arbeitet souverän: Das Kammerflimmern geht in eine Asystolie über. Jetzt nicht schockbar – kein Schock, Adrenalin sofort, reversible Ursachen (4 H, HITS).',
     },
@@ -671,7 +671,7 @@ const CORE: Scenario[] = [
     crew: ['NFS', 'NKA', 'NKV'],
     script: scriptOf(
       'Die Tochter sagt: „Sie hat sich beim Essen verschluckt, dann ist sie umgekippt.“ – lenkt auf den Atemweg (Hypoxie als reversible Ursache).',
-      'Bei der nächsten Rhythmuskontrolle Kammerflimmern: Die AED-Analyse empfiehlt jetzt einen Schock – ohne Verzögerung schocken.', { patient: 'Tochter auf Nachfrage: Sie hat gerade gegessen. Vorerkrankungen: Hypertonie, beginnende Demenz. Medikation: Amlodipin 5 mg. Allergien: keine.', roleplay: 'Tochter drückt nach Anleitung der Leitstelle, aufgeregt; übergibt beim Eintreffen.', props: 'Esstisch, Teller mit Essensresten; Absaugpumpe bereit.' }),
+      'Bei der nächsten Rhythmuskontrolle Kammerflimmern: Die AED-Analyse empfiehlt jetzt einen Schock – ohne Verzögerung schocken.', { patient: 'Tochter auf Nachfrage: Sie hat gerade gegessen, ein Stück Fleisch. Vorerkrankungen: Hypertonie, beginnende Alzheimer-Demenz, Schluckstörung seit einem leichten Schlaganfall vor zwei Jahren (soll klein geschnittene Kost essen). Medikation: Amlodipin 5 mg morgens, ASS 100 mg morgens, Donepezil 5 mg abends. Allergien: Penicillin (Hautausschlag).', roleplay: 'Tochter drückt nach Anleitung der Leitstelle, aufgeregt; übergibt beim Eintreffen.', props: 'Esstisch, Teller mit Essensresten; Absaugpumpe bereit.' }),
     goals: ['AED: kein Schock empfohlen – HLW ohne Pause fortsetzen', 'Reversible Ursache Hypoxie: Atemweg freimachen, beatmen', 'HLW mit minimalen Pausen'],
     goalsCrm: ['Fixierungsfehler verhindern (4 H, HITS)', 'Aufgabenverteilung', 'Re-Evaluation / 10-für-10'],
     phases: [
@@ -710,7 +710,7 @@ const CORE: Scenario[] = [
     crew: ['NFS', 'NKA', 'NKV'],
     script: scriptOf(
       'Team kommt nicht voran: Unter HLW kehrt der Ersatzrhythmus zurück (ROSC) – das Team übt die Versorgung danach.',
-      'Team arbeitet souverän: Der Adams-Stokes-Anfall kommt sofort – Kammerasystolie während der Erstuntersuchung.', { patient: 'Heute zweimal kurz weg gewesen, schwindelig. Vorerkrankungen: KHK, Hypertonie. Medikation: Bisoprolol 5 mg, ASS 100 mg. Allergien: keine.', roleplay: 'Sitzt blass auf der Parkbank: „Mir wird immer wieder schwarz vor Augen.“', props: 'Parkbank oder Stuhl, Gehstock.' }),
+      'Team arbeitet souverän: Der Adams-Stokes-Anfall kommt sofort – Kammerasystolie während der Erstuntersuchung.', { patient: 'Heute zweimal kurz weg gewesen, schwindelig. Vorerkrankungen: KHK mit Stent vor sechs Jahren, Hypertonie, Diabetes mellitus Typ 2. Medikation: Bisoprolol 5 mg morgens (vor zwei Wochen von 2,5 mg erhöht), ASS 100 mg morgens, Atorvastatin 40 mg abends, Metformin 1000 mg morgens und abends. Allergien: keine bekannten.', roleplay: 'Sitzt blass auf der Parkbank: „Mir wird immer wieder schwarz vor Augen.“', props: 'Parkbank oder Stuhl, Gehstock.' }),
     goals: ['Instabile Bradykardie erkennen (Synkope, Schock)', 'Notarzt früh nachfordern, Pads vorsorglich kleben', 'Kreislaufstillstand: HLW, AED-Analyse (kein Schock), Adrenalin (NKV)'],
     goalsCrm: ['Frühe Hilfeanforderung', 'Antizipiere und plane voraus (Reanimationsbereitschaft)', 'Re-Evaluation / 10-für-10'],
     phases: [
@@ -744,7 +744,7 @@ const CORE: Scenario[] = [
     crew: ['NFS', 'NKV'],
     script: scriptOf(
       'Team kommt nicht voran: Nach dem ersten Schock ROSC – das Team übt die Versorgung danach.',
-      'Team arbeitet souverän: Die VT wird sofort pulslos – Kreislaufstillstand während der Erstuntersuchung.', { patient: 'Herzrasen seit einer Stunde, jetzt Brustenge. Vorerkrankungen: Herzinfarkt vor 3 Jahren. Medikation: Bisoprolol, ASS, Atorvastatin. Allergien: keine.', roleplay: 'Liegt blass auf dem Sofa: „Mein Herz rast so, ich krieg kaum Luft.“', props: 'Sofa, Decke.' }),
+      'Team arbeitet souverän: Die VT wird sofort pulslos – Kreislaufstillstand während der Erstuntersuchung.', { patient: 'Herzrasen seit einer Stunde, jetzt Brustenge. Vorerkrankungen: Vorderwandinfarkt vor drei Jahren mit Stent, seither eingeschränkte Pumpfunktion (Herzinsuffizienz), Hypertonie. Medikation: Bisoprolol 5 mg morgens, ASS 100 mg morgens, Atorvastatin 40 mg abends, Sacubitril/Valsartan 49/51 mg morgens und abends, Spironolacton 25 mg morgens. Allergien: jodhaltiges Kontrastmittel (Nesselausschlag).', roleplay: 'Liegt blass auf dem Sofa: „Mein Herz rast so, ich krieg kaum Luft.“', props: 'Sofa, Decke.' }),
     goals: ['Instabile Tachykardie erkennen (rasender Puls, Schockzeichen, Brustschmerz)', 'Reanimationsbereitschaft: Pads kleben, Notarzt nachfordern', 'Pulslos: Defibrillation ohne Verzögerung'],
     goalsCrm: ['Antizipiere und plane voraus', 'Frühe Hilfeanforderung', 'Kommunikation (Closed Loop)'],
     phases: [
@@ -784,7 +784,7 @@ const CORE: Scenario[] = [
     crew: ['NFS'],
     script: scriptOf(
       'Der Freund zeigt das Spritzbesteck: „Er hat sich vorhin einen Schuss gesetzt.“ – lenkt auf Opioid-Intoxikation und Beatmung.',
-      'Die Atmung setzt fast aus: hypoxische Bradykardie, später Kreislaufstillstand (PEA). Beatmung hat Vorrang.', { patient: 'Freund auf Nachfrage: Sie haben gefeiert, er ist eingeschlafen und nicht mehr wach geworden. Vorerkrankungen, Medikation, Allergien: unbekannt.', roleplay: 'Freund nervös, verschweigt zunächst den Konsum. Patient reagiert nur auf Schmerzreiz.', props: 'Spritzbesteck, Löffel, Feuerzeug im Nebenraum; Handschuhe (Eigenschutz).' }),
+      'Die Atmung setzt fast aus: hypoxische Bradykardie, später Kreislaufstillstand (PEA). Beatmung hat Vorrang.', { patient: 'Freund auf Nachfrage: Sie haben gefeiert, er ist eingeschlafen und nicht mehr wach geworden. Erst auf gezielte Frage, zögernd: Hepatitis C bekannt, war früher in einem Substitutionsprogramm. Medikation: keine regelmäßige. Allergien: nicht bekannt.', roleplay: 'Freund nervös, verschweigt zunächst den Konsum. Patient reagiert nur auf Schmerzreiz.', props: 'Spritzbesteck, Löffel, Feuerzeug im Nebenraum; Handschuhe (Eigenschutz).' }),
     goals: ['Hypoventilation an Atemfrequenz und Kapnografie erkennen', 'Beatmung hat Vorrang', 'Notarzt früh nachfordern'],
     goalsCrm: ['Beachte alle Informationen (Umfeld)', 'Frühe Hilfeanforderung', 'Prioritäten dynamisch setzen'],
     phases: [
@@ -829,7 +829,7 @@ const CORE: Scenario[] = [
     crew: ['NFS', 'NKA', 'NKV'],
     script: scriptOf(
       'Der Kollege: „Das Becken fühlt sich instabil an – Notarzt nachfordern und ihn ohne Umlagern direkt auf die Vakuummatratze?“',
-      'Die Blutung schreitet fort: Dekompensation, dann traumatischer Kreislaufstillstand (PEA). Reversible Ursachen zuerst: Blutung stoppen, Volumen, Oxygenierung, Thorax entlasten.', { patient: 'Aus 3 m von der Leiter auf die Seite gefallen. Vorerkrankungen: keine. Medikation: keine. Allergien: keine.', roleplay: 'Liegt im Gras, stöhnt: „Mein Becken – ich kann mich vor Schmerz nicht bewegen.“ Zunehmend unruhig, dann schläfrig.', props: 'Leiter, Gartenhandschuhe; Schaufeltrage und Vakuummatratze bereit.' }),
+      'Die Blutung schreitet fort: Dekompensation, dann traumatischer Kreislaufstillstand (PEA). Reversible Ursachen zuerst: Blutung stoppen, Volumen, Oxygenierung, Thorax entlasten.', { patient: 'Aus 3 m von der Leiter auf die Seite gefallen. Vorerkrankungen: Bandscheibenvorfall vor einem Jahr, sonst gesund. Medikation: keine Dauermedikation, keine Blutverdünner; gelegentlich Ibuprofen gegen Rückenschmerzen. Allergien: keine bekannten. Letzte Mahlzeit: Mittagessen vor zwei Stunden.', roleplay: 'Liegt im Gras, stöhnt: „Mein Becken – ich kann mich vor Schmerz nicht bewegen.“ Zunehmend unruhig, dann schläfrig.', props: 'Leiter, Gartenhandschuhe; Schaufeltrage und Vakuummatratze bereit.' }),
     goals: ['Kompensierten Schock an HF, Amplitude und Perfusion erkennen', 'Becken schonen (nicht wiederholt prüfen, nicht bewegen), Vakuummatratze, Wärmeerhalt, rasche Rettung', 'NIBD-Verlauf engmaschig'],
     goalsCrm: ['Frühe Hilfeanforderung', 'Arbeitsbelastung verteilen', 'Re-Evaluation / 10-für-10'],
     phases: [
@@ -873,7 +873,7 @@ const CORE: Scenario[] = [
       plenum: 'Es geht um einen möglichen Fixierungsfehler auf eine allergische Reaktion. Exspiratorischer Stridor und das bekannte Asthma bronchiale sollen das Team zur richtigen Arbeitshypothese führen. Die Bienen sind nicht relevant – es gab keinen Stich; die Aufregung über das Buchende hat den Anfall ausgelöst.',
       roleplay: 'Sitzt auf einer Decke unter dem Apfelbaum, Buch daneben. Ringt nach Luft, panisch, spricht nur in kurzen Satzteilen, verlängerte Ausatmung, exspiratorischer Stridor.',
       codeword: '„Biene“: gibt zusätzlich eine bekannte Bienenallergie an (Szenario-Saver).',
-      patient: 'Durch Atemnot unterbrochen: hat gelesen, das Ende hat sie sehr aufgeregt. Auf Nachfrage: Asthma bronchiale bekannt, das Spray ist im Haus. Weiß nicht, ob eine Biene im Spiel war, hat keinen Stich bemerkt.',
+      patient: 'Durch Atemnot unterbrochen: hat gelesen, das Ende hat sie sehr aufgeregt. Auf Nachfrage: Asthma bronchiale seit der Kindheit, Heuschnupfen; das Spray ist im Haus. Medikation: Budesonid/Formoterol 160/4,5 µg morgens und abends (zuletzt oft vergessen), Salbutamol-Spray bei Bedarf. Allergien: Birkenpollen, Hausstaubmilbe; gegen Insektengift nicht bekannt. Weiß nicht, ob eine Biene im Spiel war, hat keinen Stich bemerkt.',
       props: 'Decke, Buch, Lautsprecher mit Bienengeräuschen.',
       saverScenario: 'Codewort „Biene“: bekannte Bienenallergie – das Team muss Anaphylaxie und Asthma abwägen (kein Stich, keine Haut- und Kreislaufzeichen).',
       saverLife: 'Der nachgeforderte Notarzt (oder eine Angehörige) weist auf das bekannte Asthma und das Spray im Haus hin.',

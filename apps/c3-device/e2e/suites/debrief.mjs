@@ -19,8 +19,8 @@ export default async ({ page, sleep }) => {
   await I(`I.setTab('scen')`); await sleep(300);
   await tapText('.libRow', 'Apfelbaum'); await sleep(400);
   await ins.tap('.prepTile[data-kind=info]'); await sleep(300);
-  ok(await ins.eval(`return document.querySelector('#modal').textContent.includes('Biene')`), 'Startseite → „Instruktor-Infos“: Skript mit Codewort');
-  await tapText('#modal .mbtn', 'Schließen'); await sleep(200);
+  ok(await ins.eval(`return document.querySelector('.present:not([hidden])').textContent.includes('Biene')`), 'Startseite → „Instruktor-Infos“: Skript mit Codewort');
+  await ins.tap('.present .presHead .backBtn'); await sleep(200);
   await ins.tap('.prepTile[data-kind=plenum]'); await sleep(300);
   ok(await ins.eval(`return document.querySelectorAll('.present:not([hidden]) .obs').length`) === 3, 'Plenum: drei Beobachterrollen');
   ok((await txt('.present:not([hidden]) .presLead')).includes('Fixierungsfehler'), 'Plenum: Fallbriefing');

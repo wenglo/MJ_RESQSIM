@@ -5,7 +5,8 @@
  *
  * Bewusst ohne Wirkung, wo die Medizin keine zeigt: Adrenalin/Amiodaron im Kreislaufstillstand (Rhythmus und Werte
  * ändern sich nicht – Wirkung auf die ROSC-Chance steuert das Szenario), Atropin beim infranodalen Block (AV-Block
- * II° Mobitz, III°, Kammerersatzrhythmus), Naloxon ohne Opioid-Atemdepression, Glukose (Blutzucker nicht simuliert).
+ * II° Mobitz, III°, Kammerersatzrhythmus), Naloxon ohne Opioid-Atemdepression, Glukose ohne Hypoglykämie (der Blutzucker
+ * kommt aus der Phase des Szenarios, „BZ … mg/dl“), ASS.
  * Rhythmuswechsel (Terminierung einer VT, ROSC …) bleiben den Phasen des Szenarios überlassen.
  */
 import type { PatientState as P, RhythmId } from '@resqsim/sim-core';
@@ -56,7 +57,16 @@ const sinusFor = (r: RhythmId, hr: number): RhythmId => (r === 'SR' || r === 'SB
 const NODAL: readonly RhythmId[] = ['SR', 'SB', 'ST', 'AF', 'AFL', 'AVB1', 'AVB2W'];
 const INFRANODAL: readonly RhythmId[] = ['AVB2M', 'AVB3', 'IVR'];
 
-export function drugResponse(drug: Drug, s: P): DrugResponse {
+/** Blutzucker aus einem Szenariotext („BZ 43 mg/dl“), sonst null */
+export function bzOf(text: string | undefined): number | null {
+  const m = /\bBZ\s*(\d{2,3})\s*mg/i.exec(text ?? '');
+  return m ? Number(m[1]) : null;
+}
+
+/** Umstände der Gabe, die der Patientenzustand nicht enthält (Blutzucker der aktuellen Phase) */
+export interface DrugContext { bz?: number | null }
+
+export function drugResponse(drug: Drug, s: P, ctx: DrugContext = {}): DrugResponse {
   const arrest = !s.pulse || s.rhythm === 'VF' || s.rhythm === 'ASY';
   const none = (note: string): DrugResponse => ({ drug, steps: [], note });
   switch (drug) {
@@ -142,8 +152,18 @@ export function drugResponse(drug: Drug, s: P): DrugResponse {
       // Puffer setzt CO₂ frei: etCO₂ steigt vorübergehend, auch unter HLW
       return { drug, steps: [{ atS: 15, durS: 30, p: { etco2: clamp(s.etco2 + 10, 0, 99) } }, { atS: 120, durS: 90, p: { etco2: s.etco2 } }],
         note: 'etCO₂ steigt für 1–2 min um ~10 mmHg (CO₂ aus dem Puffer).' };
-    case 'glukose':
-      return none('Blutzucker wird nicht simuliert – keine Änderung der Vitalwerte.');
+    case 'glukose': {
+      if (arrest) return none('Kreislaufstillstand: keine sichtbare Änderung.');
+      const bz = ctx.bz ?? null;
+      if (bz === null) return none('Blutzucker in dieser Phase nicht angegeben: keine Änderung der Vitalwerte.');
+      if (bz >= 70) return none(`BZ ${bz} mg/dl – keine Hypoglykämie: keine Änderung der Vitalwerte.`);
+      // Hypoglykämie: 20 g Glukose i.v. heben den BZ binnen 1–2 min; die adrenerge Gegenregulation (Tachykardie,
+      // Schwitzen, leichte Hypertonie) klingt über ~5–10 min ab, das Bewusstsein klart nach 1–3 min auf
+      const hr = Math.max(s.hr - 25, Math.min(s.hr, 90));
+      const sys = s.sys > 130 ? clamp(s.sys - 6, 40, 230) : s.sys;
+      return { drug, steps: [{ atS: 60, durS: 420, p: { hr, rhythm: sinusFor(s.rhythm, hr), sys } }],
+        note: `Hypoglykämie (BZ ${bz} mg/dl): nach 1–3 min klart das Bewusstsein auf; über 5–10 min lässt die Gegenregulation nach – Herzfrequenz sinkt${hr < s.hr ? ` auf ~${hr}/min` : ''}, Schwitzen hört auf. BZ nach 10–15 min kontrollieren.` };
+    }
     case 'beta2': {
       if (arrest) return none('Kreislaufstillstand: keine Wirkung.');
       // inhalativ: Bronchodilatation nach 5 min, Tachykardie; Auflösen der Obstruktion steuert das Szenario
@@ -174,8 +194,13 @@ export function drugResponse(drug: Drug, s: P): DrugResponse {
     }
     case 'ass':
       return none('Thrombozytenaggregationshemmung: keine akute Änderung der Vitalwerte.');
-    case 'antihistamin':
-      // Diphenhydramin/Prednisolon: Zusatztherapie der Anaphylaxie – kein rascher hämodynamischer Effekt
-      return none('Zusatztherapie: keine rasche Änderung der Vitalwerte – Adrenalin bleibt die entscheidende Maßnahme.');
+    case 'antihistamin': {
+      // Diphenhydramin i.v.: anticholinerg – leichte Tachykardie, Sedierung; Prednisolon wirkt erst nach Stunden.
+      // Zusatztherapie der Anaphylaxie: bessert weder Blutdruck noch Atemweg rasch
+      if (arrest) return none('Kreislaufstillstand: keine Wirkung.');
+      const hr = clamp(s.hr + 6, 30, 200);
+      return { drug, steps: [{ atS: 120, durS: 240, p: { hr, rhythm: sinusFor(s.rhythm, hr) } }],
+        note: 'Diphenhydramin: nach einigen Minuten müde, Herzfrequenz etwas höher (anticholinerg); Prednisolon wirkt erst nach Stunden – Blutdruck und Atemweg bessern sich dadurch nicht, Adrenalin bleibt entscheidend.' };
+    }
   }
 }

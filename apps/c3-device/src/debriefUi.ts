@@ -46,7 +46,7 @@ export function initDebrief(ctx: DebriefCtx) {
   }, 'Debriefing-Uhr starten/anhalten');
   const showBtn = btn('Teilnehmern zeigen', 'mbtn', () => present(), 'Ablauf und Zeitachse im Vollbild – ohne Instruktor-Informationen');
   const pdfBtn = btn('Protokoll (PDF)', 'mbtn', () => ctx.exportPdf(noteSections()), 'Übungsprotokoll mit Debriefing-Notizen');
-  const finBtn = btn('Abschließen …', 'mbtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start');
+  const finBtn = btn('Abschließen …', 'mbtn finBtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start');
   page.appendChild(h('div', { class: 'dbHead' }, h('div', { class: 'lt' }, title, sub), clockBtn, showBtn, pdfBtn, finBtn));
 
   // ── links: Gesprächsstruktur ──
@@ -122,7 +122,7 @@ export function initDebrief(ctx: DebriefCtx) {
     back.disabled = step === 0;
     nav.appendChild(back);
     if (step < STEPS.length - 1) nav.appendChild(btn('Weiter ›', 'mbtn primary', () => { notes.ticks[`step:${s.id}`] = true; persist(); go(step + 1); }, `Weiter: ${STEPS[step + 1].title}`));
-    else nav.appendChild(btn('Abschließen …', 'mbtn primary', () => { notes.ticks[`step:${s.id}`] = true; persist(); renderStepper(); ctx.finish(); }, 'Protokoll vorher sichern – danach ist alles im Ausgangszustand'));
+    else nav.appendChild(btn('Abschließen …', 'mbtn finBtn', () => { notes.ticks[`step:${s.id}`] = true; persist(); renderStepper(); ctx.finish(); }, 'Protokoll vorher sichern – danach ist alles im Ausgangszustand'));
     stepBox.append(h('div', { class: 'dbStepHead' }, h('div', { class: 'lt' }, h('b', {}, `${step + 1}. ${s.title}`), h('small', {}, s.sub)), nav));
     // Analyse: zuerst die konkreten Themen aus dem Verlauf, darunter die Leitfragen als Hilfe
     if (s.id === 'analysis') stepBox.appendChild(topicHost);
