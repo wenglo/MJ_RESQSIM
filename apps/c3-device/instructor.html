@@ -165,7 +165,7 @@
     .prepPage .prepTile > span > b, .prepPage .prepTile > span > small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .prepPage > .prepStart { margin-top: auto; }
     /* Ablauf: eine Zeile je Phase (Name · Zustand · weiter), Zeilen in natürlicher Höhe; reicht der Platz nicht, scrollt nur die Liste */
-    .prepFlow { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+    .prepFlow { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
     .prepFlow .secHead { margin: 2px 2px 0; }
     .prepFlow > ol { min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; align-content: start; }
     .prepFlow > ol > li { background: var(--tile2); border-radius: 6px; padding: 7px 12px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 1.1fr); gap: 4px 14px; align-items: center; font-size: 14px; }

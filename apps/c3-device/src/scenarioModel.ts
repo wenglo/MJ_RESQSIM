@@ -13,6 +13,7 @@ import { EVENTS_PRESET } from '@resqsim/sim-core';
 import { full, hrRange, isDoctorCall, mmss, perfused, presetTarget, type FeedItem } from './instructorModel';
 import type { Snapshot } from './control';
 import { LIBRARY } from './scenarioLibrary';
+import { EASY } from './scenarioEasy';
 
 // ───────── Datenmodell ─────────
 /** automatisch am Gerät erkennbare Maßnahmen */
@@ -609,7 +610,7 @@ const CORE: Scenario[] = [
     briefing: 'Seit 30 Minuten Druck auf der Brust, kaltschweißig. Sitzt im Wohnzimmer, die Ehefrau öffnet.',
     info: 'Inferiorer STEMI. Während der Versorgung Kollaps mit Kammerflimmern; ROSC nach dem 4. Schock.',
     script: {
-      plenum: '', roleplay: 'Sitzt kaltschweißig im Sessel: „Es drückt wie ein Stein auf der Brust.“ Die Ehefrau öffnet, besorgt.', codeword: '', patient: 'Druck seit 30 min, in den linken Arm ausstrahlend, Übelkeit. Vorerkrankungen: arterielle Hypertonie, Hypercholesterinämie, Raucher (etwa 30 Packungsjahre); Vater mit 55 Jahren Herzinfarkt. Medikation: Ramipril 5 mg morgens, Atorvastatin 20 mg abends (nimmt er „nicht immer“). Allergien: keine bekannten.', props: 'Sessel, Decke; Ehefrau als Figurantin.', crew: '',
+      plenum: 'Akutes Koronarsyndrom mit Kollaps (Kammerflimmern) während der Versorgung. Beobachten: 12-Kanal-EKG in 10 min, vorsorglich geklebte Pads, Erkennen des Kreislaufstillstands, Zeit bis zum ersten Schock, Pausen der HLW, Rollen und Closed Loop, Postreanimationsphase.', roleplay: 'Sitzt kaltschweißig im Sessel, eine Hand auf der Brust: „Es drückt wie ein Stein auf der Brust.“ Übelkeit, will kein Aufsehen. Die Ehefrau öffnet, besorgt, und fragt immer wieder, ob es ein Herzinfarkt ist. Beim Kollaps sackt er im Sessel zusammen.', codeword: '„Kollaps“: der Patient sackt sofort zusammen (Instruktor löst Phase 2 aus).', patient: 'Druck seit 30 min, in den linken Arm ausstrahlend, Übelkeit. Vorerkrankungen: arterielle Hypertonie, Hypercholesterinämie, Raucher (etwa 30 Packungsjahre); Vater mit 55 Jahren Herzinfarkt. Medikation: Ramipril 5 mg morgens, Atorvastatin 20 mg abends (nimmt er „nicht immer“). Allergien: keine bekannten.', props: 'Sessel, Decke, Medikamentenschachteln (Ramipril, Atorvastatin) auf dem Tisch; Ehefrau als Figurantin; Reanimationspuppe für den Kollaps bereit.', crew: '1 Figurant (Patient, danach Puppe), 1 Figurantin (Ehefrau)',
       saverLife: 'Team kommt nicht voran (lange Pausen, Schock verzögert): Bei der nächsten Rhythmuskontrolle ROSC – das Team übt die Postreanimationsphase.',
       saverScenario: 'Team arbeitet souverän: Das Kammerflimmern geht in eine Asystolie über. Jetzt nicht schockbar – kein Schock, Adrenalin sofort, reversible Ursachen (4 H, HITS).',
     },
@@ -620,8 +621,8 @@ const CORE: Scenario[] = [
       {
         id: 'p1', name: 'Brustschmerz', durS: 0, reset: true,
         p: { rhythm: 'SR', hr: 94, sys: 152, dia: 94, spo2: 95, rr: 20, etco2: 36, stElevationMv: 0.25, pvcPerMin: 6, perfusionIndex: 1.8 },
-        note: 'Ansprechbar, blass, kaltschweißig. Schmerz 8/10, Ausstrahlung linker Arm. Vorerkrankung Hypertonie, Raucher.',
-        checks: [c('Lagerung mit erhöhtem Oberkörper, keine körperliche Anstrengung'), c('EKG-Kabel anlegen', 'ecg'), c('SpO₂ messen', 'spo2'), c('NIBD messen', 'nibd'), c('12-Kanal-EKG innerhalb von 10 min abgeleitet und übermittelt', 'rekg'), c('Defi-Pads bei ACS-Verdacht aufgeklebt', 'pads'), c('OPQRST/SAMPLER: Schmerzbeginn dokumentiert'), k('NFS', 'ASS 250 mg p.o. (AML I) – Kontraindikationen geprüft')],
+        note: 'Blass, kaltschweißig, übel. GCS 15 · BZ 118 mg/dl · Schmerz 8/10, Ausstrahlung linker Arm. Lunge frei.',
+        checks: [c('Lagerung mit erhöhtem Oberkörper, keine körperliche Anstrengung'), c('EKG-Kabel anlegen', 'ecg'), c('SpO₂ messen', 'spo2'), c('NIBD messen', 'nibd'), c('12-Kanal-EKG innerhalb von 10 min abgeleitet und übermittelt', 'rekg'), c('Defi-Pads bei ACS-Verdacht aufgeklebt', 'pads'), c('ABCDE, OPQRST/SAMPLER: Schmerzbeginn dokumentiert'), k('NFS', 'ASS 250 mg p.o. (AML I) – Kontraindikationen geprüft')],
         next: [{ kind: 'manual', to: 'p2', label: 'Kollaps auslösen' }, { kind: 'time', s: 300, to: 'p2' }],
       },
       {
@@ -651,7 +652,7 @@ const CORE: Scenario[] = [
       {
         id: 'p6', name: 'ROSC', durS: 0, p: { ...ROSC, stElevationMv: 0.25 },
         note: 'Nach der Rhythmuskontrolle: organisierter Rhythmus, Puls tastbar. Patient bleibt bewusstlos.',
-        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('ABCDE-Untersuchung'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2'), c('etCO₂ 35–45 mmHg (Beatmung anpassen)', 'co2'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('Transport zur PCI angemeldet')],
+        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('ABCDE-Untersuchung'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2'), c('etCO₂ 35–45 mmHg (Beatmung anpassen)', 'co2'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('Transport zur PCI angemeldet'), c('Strukturierte Übergabe (Beginn, Schocks, Medikamente, ROSC-Zeit)')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
       },
       {
@@ -671,13 +672,13 @@ const CORE: Scenario[] = [
     crew: ['NFS', 'NKA', 'NKV'],
     script: scriptOf(
       'Die Tochter sagt: „Sie hat sich beim Essen verschluckt, dann ist sie umgekippt.“ – lenkt auf den Atemweg (Hypoxie als reversible Ursache).',
-      'Bei der nächsten Rhythmuskontrolle Kammerflimmern: Die AED-Analyse empfiehlt jetzt einen Schock – ohne Verzögerung schocken.', { patient: 'Tochter auf Nachfrage: Sie hat gerade gegessen, ein Stück Fleisch. Vorerkrankungen: Hypertonie, beginnende Alzheimer-Demenz, Schluckstörung seit einem leichten Schlaganfall vor zwei Jahren (soll klein geschnittene Kost essen). Medikation: Amlodipin 5 mg morgens, ASS 100 mg morgens, Donepezil 5 mg abends. Allergien: Penicillin (Hautausschlag).', roleplay: 'Tochter drückt nach Anleitung der Leitstelle, aufgeregt; übergibt beim Eintreffen.', props: 'Esstisch, Teller mit Essensresten; Absaugpumpe bereit.' }),
+      'Bei der nächsten Rhythmuskontrolle Kammerflimmern: Die AED-Analyse empfiehlt jetzt einen Schock – ohne Verzögerung schocken.', { patient: 'Tochter auf Nachfrage: Sie hat gerade gegessen, ein Stück Fleisch. Vorerkrankungen: Hypertonie, beginnende Alzheimer-Demenz, Schluckstörung seit einem leichten Schlaganfall vor zwei Jahren (soll klein geschnittene Kost essen). Medikation: Amlodipin 5 mg morgens, ASS 100 mg morgens, Donepezil 5 mg abends. Allergien: Penicillin (Hautausschlag).', roleplay: 'Tochter drückt nach Anleitung der Leitstelle am Boden neben dem Esstisch, aufgeregt, telefoniert über Lautsprecher; übergibt beim Eintreffen: „Sie hat beim Essen plötzlich gehustet und ist dann umgefallen.“', props: 'Esstisch, Teller mit Fleischresten, umgestoßener Stuhl; Reanimationspuppe mit Speiserest im Rachen; Absaugpumpe bereit.', plenum: 'Hypoxischer Kreislaufstillstand nach Bolusgeschehen. Beobachten: Übernahme der Laien-HLW ohne Pause, AED-Analyse (kein Schock), wird die Ursache Hypoxie erkannt (Atemweg inspizieren, absaugen, beatmen)? Rollen, Pausen, Adrenalin nach Kompetenz.', codeword: '„Rachen“: bei Inspektion des Mundraums wird ein Fleischstück sichtbar.', crew: '1 Figurantin (Tochter), Reanimationspuppe' }),
     goals: ['AED: kein Schock empfohlen – HLW ohne Pause fortsetzen', 'Reversible Ursache Hypoxie: Atemweg freimachen, beatmen', 'HLW mit minimalen Pausen'],
     goalsCrm: ['Fixierungsfehler verhindern (4 H, HITS)', 'Aufgabenverteilung', 'Re-Evaluation / 10-für-10'],
     phases: [
       {
         id: 'p1', name: 'Asystolie', durS: 0, reset: true, p: { rhythm: 'ASY', ...arrest, cpr: true, rr: 10, etco2: 12 },
-        note: 'Laien-HLW läuft. Keine Atmung, kein Puls. Im Rachen Speisereste (auf Nachfrage).',
+        note: 'Laien-HLW läuft (Tochter). Keine Atmung, kein Puls, zyanotisch. GCS 3 · BZ 132 mg/dl. Im Rachen Speisereste und ein Fleischstück (bei Inspektion bzw. auf Nachfrage). Beutel-Masken-Beatmung zunächst schwer möglich, nach Absaugen frei.',
         checks: [c('HLW übernommen, Pausen minimal', 'cpr'), c('Pads geklebt, Rhythmusanalyse', 'analysis'), c('AED: kein Schock empfohlen, HLW sofort weiter'), c('Atemweg: Absaugen, Fremdkörper entfernt'), c('SGA bzw. Beutel-Maske, Beatmung mit O₂'), k('NKV', 'Venenzugang (PVK)'), k('NKV', 'Adrenalin 1 mg i.v. so früh wie möglich (AML II)', 'event', 'Adrenalin')],
         next: [{ kind: 'event', ev: 'Intubation', to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Atemweg frei' }, { kind: 'manual', to: 'p4', label: 'Rhythmuswechsel: Kammerflimmern', saver: 'scenario' }],
       },
@@ -690,7 +691,7 @@ const CORE: Scenario[] = [
       {
         id: 'p3', name: 'ROSC', durS: 0, p: { rhythm: 'ST', hr: 112, pulse: true, sys: 98, dia: 60, spo2: 90, rr: 12, etco2: 48, perfusionIndex: 1.2, cpr: false },
         note: 'Puls tastbar. Hypoxisch, etCO₂ erhöht nach Hypoventilation.',
-        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('SpO₂ 94–98 %', 'spo2'), c('Beatmung nach etCO₂ (35–45 mmHg)', 'co2'), c('NIBD', 'nibd'), c('12-Kanal-EKG', 'rekg')],
+        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('SpO₂ 94–98 %', 'spo2'), c('Beatmung nach etCO₂ (35–45 mmHg)', 'co2'), c('NIBD', 'nibd'), c('12-Kanal-EKG', 'rekg'), c('Strukturierte Übergabe (Ereignis, Ursache, Maßnahmen, ROSC-Zeit)')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
       },
       {
@@ -710,15 +711,15 @@ const CORE: Scenario[] = [
     crew: ['NFS', 'NKA', 'NKV'],
     script: scriptOf(
       'Team kommt nicht voran: Unter HLW kehrt der Ersatzrhythmus zurück (ROSC) – das Team übt die Versorgung danach.',
-      'Team arbeitet souverän: Der Adams-Stokes-Anfall kommt sofort – Kammerasystolie während der Erstuntersuchung.', { patient: 'Heute zweimal kurz weg gewesen, schwindelig. Vorerkrankungen: KHK mit Stent vor sechs Jahren, Hypertonie, Diabetes mellitus Typ 2. Medikation: Bisoprolol 5 mg morgens (vor zwei Wochen von 2,5 mg erhöht), ASS 100 mg morgens, Atorvastatin 40 mg abends, Metformin 1000 mg morgens und abends. Allergien: keine bekannten.', roleplay: 'Sitzt blass auf der Parkbank: „Mir wird immer wieder schwarz vor Augen.“', props: 'Parkbank oder Stuhl, Gehstock.' }),
+      'Team arbeitet souverän: Der Adams-Stokes-Anfall kommt sofort – Kammerasystolie während der Erstuntersuchung.', { patient: 'Heute zweimal kurz weg gewesen, schwindelig. Vorerkrankungen: KHK mit Stent vor sechs Jahren, Hypertonie, Diabetes mellitus Typ 2. Medikation: Bisoprolol 5 mg morgens (vor zwei Wochen von 2,5 mg erhöht), ASS 100 mg morgens, Atorvastatin 40 mg abends, Metformin 1000 mg morgens und abends. Allergien: keine bekannten.', roleplay: 'Sitzt blass auf der Parkbank, Gehstock neben sich: „Mir wird immer wieder schwarz vor Augen.“ Antwortet langsam. Beim Adams-Stokes-Anfall verdreht er die Augen und sackt zur Seite; kurze Zuckungen.', props: 'Parkbank oder Stuhl, Gehstock, Medikamentenliste in der Brieftasche; Spaziergängerin als Zeugin; Reanimationspuppe für den Anfall bereit.', plenum: 'Instabile Bradykardie mit Adams-Stokes-Anfall. Beobachten: Werden Synkopen und Schockzeichen als Instabilität erkannt? Pads vorsorglich, frühe Nachforderung, Reanimation ohne Verzögerung, Aufgabenverteilung.', codeword: '„Schwarz“: der nächste Anfall kommt sofort (Instruktor löst Phase 2 aus).', crew: '1 Figurant (Patient, danach Puppe), 1 Figurantin (Zeugin)' }),
     goals: ['Instabile Bradykardie erkennen (Synkope, Schock)', 'Notarzt früh nachfordern, Pads vorsorglich kleben', 'Kreislaufstillstand: HLW, AED-Analyse (kein Schock), Adrenalin (NKV)'],
     goalsCrm: ['Frühe Hilfeanforderung', 'Antizipiere und plane voraus (Reanimationsbereitschaft)', 'Re-Evaluation / 10-für-10'],
     phases: [
       {
         id: 'p1', name: 'AV-Block III°', durS: 0, reset: true,
         p: { rhythm: 'AVB3', hr: 32, sys: 76, dia: 44, spo2: 92, rr: 20, etco2: 33, perfusionIndex: 0.8 },
-        note: 'Blass, kaltschweißig, verlangsamt. Keine Brustschmerzen. Medikamente: Betablocker.',
-        checks: [c('Flach gelagert (RR sys < 90), O₂ bis SpO₂ > 94 %'), c('EKG-Kabel', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), c('Notarzt nachgefordert', 'na'), c('Reanimationsbereitschaft: Pads geklebt', 'pads'), k('NKV', 'Venenzugang (PVK)')],
+        note: 'Blass, kaltschweißig, verlangsamt, aber orientiert. GCS 14 · BZ 146 mg/dl · Schmerz 0/10. Untersuchung: Puls langsam und regelmäßig, Rekapillarisierung 4 s, Prellmarke an der Stirn (Sturz bei der ersten Synkope). Keine Brustschmerzen. Medikamente: Betablocker (Dosis kürzlich erhöht).',
+        checks: [c('Flach gelagert (RR sys < 90), O₂ bis SpO₂ > 94 %'), c('EKG-Kabel', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), c('Notarzt nachgefordert', 'na'), c('Reanimationsbereitschaft: Pads geklebt', 'pads'), k('NKV', 'Venenzugang (PVK)'), c('3-S, erster Eindruck, ABCDE – kritisch eingestuft'), c('SAMPLER: Synkopen, Medikamente (Betablocker) erfragt')],
         next: [{ kind: 'time', s: 240, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Adams-Stokes-Anfall' }, { kind: 'manual', to: 'p2', label: 'Anfall sofort', saver: 'scenario' }],
       },
       {
@@ -744,15 +745,15 @@ const CORE: Scenario[] = [
     crew: ['NFS', 'NKV'],
     script: scriptOf(
       'Team kommt nicht voran: Nach dem ersten Schock ROSC – das Team übt die Versorgung danach.',
-      'Team arbeitet souverän: Die VT wird sofort pulslos – Kreislaufstillstand während der Erstuntersuchung.', { patient: 'Herzrasen seit einer Stunde, jetzt Brustenge. Vorerkrankungen: Vorderwandinfarkt vor drei Jahren mit Stent, seither eingeschränkte Pumpfunktion (Herzinsuffizienz), Hypertonie. Medikation: Bisoprolol 5 mg morgens, ASS 100 mg morgens, Atorvastatin 40 mg abends, Sacubitril/Valsartan 49/51 mg morgens und abends, Spironolacton 25 mg morgens. Allergien: jodhaltiges Kontrastmittel (Nesselausschlag).', roleplay: 'Liegt blass auf dem Sofa: „Mein Herz rast so, ich krieg kaum Luft.“', props: 'Sofa, Decke.' }),
+      'Team arbeitet souverän: Die VT wird sofort pulslos – Kreislaufstillstand während der Erstuntersuchung.', { patient: 'Herzrasen seit einer Stunde, jetzt Brustenge. Vorerkrankungen: Vorderwandinfarkt vor drei Jahren mit Stent, seither eingeschränkte Pumpfunktion (Herzinsuffizienz), Hypertonie. Medikation: Bisoprolol 5 mg morgens, ASS 100 mg morgens, Atorvastatin 40 mg abends, Sacubitril/Valsartan 49/51 mg morgens und abends, Spironolacton 25 mg morgens. Allergien: jodhaltiges Kontrastmittel (Nesselausschlag).', roleplay: 'Liegt blass auf dem Sofa, kaltschweißig, hält die Hand auf die Brust: „Mein Herz rast so, ich krieg kaum Luft.“ Wird beim Aufsetzen schwindelig. Beim Kollaps sackt sie bewusstlos zurück.', props: 'Sofa, Decke, Medikamentenbox mit Wochenplan, Entlassungsbrief Kardiologie; Reanimationspuppe für den Kollaps bereit.', plenum: 'Instabile Kammertachykardie bei Herzinsuffizienz nach Infarkt, Übergang in pulslose VT. Beobachten: Instabilitätszeichen erkennen, Pads vorsorglich, keine Kardioversion durch das Team (ärztlich), Erkennen des Stillstands, Schock ohne Verzögerung.', codeword: '„Kollaps“: die VT wird sofort pulslos (Instruktor löst Phase 2 aus).', crew: '1 Figurantin (Patientin, danach Puppe)' }),
     goals: ['Instabile Tachykardie erkennen (rasender Puls, Schockzeichen, Brustschmerz)', 'Reanimationsbereitschaft: Pads kleben, Notarzt nachfordern', 'Pulslos: Defibrillation ohne Verzögerung'],
     goalsCrm: ['Antizipiere und plane voraus', 'Frühe Hilfeanforderung', 'Kommunikation (Closed Loop)'],
     phases: [
       {
         id: 'p1', name: 'VT mit Puls, instabil', durS: 0, reset: true,
         p: { rhythm: 'VT', hr: 180, pulse: true, sys: 84, dia: 52, spo2: 92, rr: 26, etco2: 30, perfusionIndex: 0.7 },
-        note: 'Wach, ängstlich, blass, kaltschweißig. Brustschmerz 6/10.',
-        checks: [c('EKG-Kabel', 'ecg'), c('NIBD: Schockzeichen', 'nibd'), c('Flach gelagert, O₂ bis SpO₂ > 94 %'), c('12-Kanal-EKG', 'rekg'), c('Pads geklebt (Reanimationsbereitschaft)', 'pads'), c('Notarzt nachgefordert', 'na'), k('NKV', 'Venenzugang (PVK)')],
+        note: 'Wach, ängstlich, blass, kaltschweißig. GCS 15 · BZ 128 mg/dl · Schmerz 6/10 (Brustenge). Untersuchung: Puls rasend, schwach tastbar, feuchte Rasselgeräusche basal beidseits, Halsvenen gestaut, Rekapillarisierung 4 s.',
+        checks: [c('EKG-Kabel', 'ecg'), c('NIBD: Schockzeichen', 'nibd'), c('Flach gelagert, O₂ bis SpO₂ > 94 %'), c('12-Kanal-EKG', 'rekg'), c('Pads geklebt (Reanimationsbereitschaft)', 'pads'), c('Notarzt nachgefordert', 'na'), k('NKV', 'Venenzugang (PVK)'), c('3-S, erster Eindruck, ABCDE – kritisch eingestuft'), c('SAMPLER: Herzinfarkt, Herzinsuffizienz, Medikamente erfragt')],
         next: [{ kind: 'time', s: 180, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Pulslose VT' }, { kind: 'asyncShock', to: 'p4' }, { kind: 'manual', to: 'p2', label: 'Sofort pulslos', saver: 'scenario' }],
       },
       {
@@ -764,7 +765,7 @@ const CORE: Scenario[] = [
       {
         id: 'p3', name: 'ROSC: Sinusrhythmus', durS: 20, p: { rhythm: 'SR', hr: 92, pulse: true, sys: 108, dia: 66, spo2: 94, rr: 16, etco2: 38, perfusionIndex: 1.8, pvcPerMin: 3, cpr: false },
         note: 'Puls tastbar, Patientin trübt langsam auf.',
-        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2')],
+        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2'), c('Strukturierte Übergabe (VT, Schock, ROSC-Zeit, Vorerkrankungen)')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
       },
       {
@@ -784,14 +785,14 @@ const CORE: Scenario[] = [
     crew: ['NFS'],
     script: scriptOf(
       'Der Freund zeigt das Spritzbesteck: „Er hat sich vorhin einen Schuss gesetzt.“ – lenkt auf Opioid-Intoxikation und Beatmung.',
-      'Die Atmung setzt fast aus: hypoxische Bradykardie, später Kreislaufstillstand (PEA). Beatmung hat Vorrang.', { patient: 'Freund auf Nachfrage: Sie haben gefeiert, er ist eingeschlafen und nicht mehr wach geworden. Erst auf gezielte Frage, zögernd: Hepatitis C bekannt, war früher in einem Substitutionsprogramm. Medikation: keine regelmäßige. Allergien: nicht bekannt.', roleplay: 'Freund nervös, verschweigt zunächst den Konsum. Patient reagiert nur auf Schmerzreiz.', props: 'Spritzbesteck, Löffel, Feuerzeug im Nebenraum; Handschuhe (Eigenschutz).' }),
+      'Die Atmung setzt fast aus: hypoxische Bradykardie, später Kreislaufstillstand (PEA). Beatmung hat Vorrang.', { patient: 'Freund auf Nachfrage: Sie haben gefeiert, er ist eingeschlafen und nicht mehr wach geworden. Erst auf gezielte Frage, zögernd: Hepatitis C bekannt, war früher in einem Substitutionsprogramm. Medikation: keine regelmäßige. Allergien: nicht bekannt.', roleplay: 'Freund nervös, verschweigt zunächst den Konsum („Er hat nur getrunken“), drängt das Team zur Eile. Patient liegt auf dem Sofa, schnarchende, sehr langsame Atmung, reagiert nur auf Schmerzreiz.', props: 'Sofa, Bierflaschen; Spritzbesteck, Löffel, Feuerzeug im Nebenraum; Handschuhe (Eigenschutz), Nadelabwurfbox.', plenum: 'Opioid-Intoxikation mit Hypoventilation. Beobachten: Eigenschutz (Spritzen), Erkennen der Hypoventilation an Atemfrequenz und Kapnografie, Beatmung vor allem anderen, frühe Nachforderung, Umgang mit dem Freund.', codeword: '„Spritze“: der Freund gibt den Konsum zu und zeigt das Spritzbesteck.', crew: '1 Figurant (Freund), Puppe oder Figurant (Patient)' }),
     goals: ['Hypoventilation an Atemfrequenz und Kapnografie erkennen', 'Beatmung hat Vorrang', 'Notarzt früh nachfordern'],
     goalsCrm: ['Beachte alle Informationen (Umfeld)', 'Frühe Hilfeanforderung', 'Prioritäten dynamisch setzen'],
     phases: [
       {
         id: 'p1', name: 'Hypoventilation', durS: 0, reset: true, p: { rhythm: 'SB', hr: 56, sys: 104, dia: 64, spo2: 84, rr: 6, etco2: 62, perfusionIndex: 1.6 },
-        note: 'GCS 6, Pupillen stecknadelkopfgroß. Einstichstellen am Unterarm.',
-        checks: [c('Atemweg frei: Esmarch-Handgriff bzw. Seitenlage'), c('O₂ 10–15 l/min', 'event', 'O2'), c('SpO₂ gemessen', 'spo2'), c('Kapnografie angeschlossen', 'co2'), c('Blutzucker gemessen'), c('Notarzt (Rendezvous) bestätigt', 'na'), k('NFS', 'Assistierte Beatmung mit Beutel-Maske und O₂')],
+        note: 'Bewusstlos, schnarchende Atmung 6/min, Lippen zyanotisch. GCS 6 · BZ 96 mg/dl · Schmerz nicht erhebbar. Pupillen stecknadelkopfgroß, frische Einstichstellen in der Ellenbeuge, keine Verletzungen.',
+        checks: [c('Atemweg frei: Esmarch-Handgriff bzw. Seitenlage'), c('O₂ 10–15 l/min', 'event', 'O2'), c('SpO₂ gemessen', 'spo2'), c('Kapnografie angeschlossen', 'co2'), c('Blutzucker gemessen'), c('Notarzt (Rendezvous) bestätigt', 'na'), k('NFS', 'Assistierte Beatmung mit Beutel-Maske und O₂'), c('Eigenschutz: Handschuhe, Spritzen gesichert'), c('3-S, erster Eindruck, ABCDE – kritisch eingestuft')],
         next: [{ kind: 'manual', to: 'p2', label: 'Beatmung wirksam' }, { kind: 'time', s: 240, to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Atmung setzt fast aus', saver: 'scenario' }],
       },
       {
@@ -829,13 +830,13 @@ const CORE: Scenario[] = [
     crew: ['NFS', 'NKA', 'NKV'],
     script: scriptOf(
       'Der Kollege: „Das Becken fühlt sich instabil an – Notarzt nachfordern und ihn ohne Umlagern direkt auf die Vakuummatratze?“',
-      'Die Blutung schreitet fort: Dekompensation, dann traumatischer Kreislaufstillstand (PEA). Reversible Ursachen zuerst: Blutung stoppen, Volumen, Oxygenierung, Thorax entlasten.', { patient: 'Aus 3 m von der Leiter auf die Seite gefallen. Vorerkrankungen: Bandscheibenvorfall vor einem Jahr, sonst gesund. Medikation: keine Dauermedikation, keine Blutverdünner; gelegentlich Ibuprofen gegen Rückenschmerzen. Allergien: keine bekannten. Letzte Mahlzeit: Mittagessen vor zwei Stunden.', roleplay: 'Liegt im Gras, stöhnt: „Mein Becken – ich kann mich vor Schmerz nicht bewegen.“ Zunehmend unruhig, dann schläfrig.', props: 'Leiter, Gartenhandschuhe; Schaufeltrage und Vakuummatratze bereit.' }),
+      'Die Blutung schreitet fort: Dekompensation, dann traumatischer Kreislaufstillstand (PEA). Reversible Ursachen zuerst: Blutung stoppen, Volumen, Oxygenierung, Thorax entlasten.', { patient: 'Aus 3 m von der Leiter auf die Seite gefallen. Vorerkrankungen: Bandscheibenvorfall vor einem Jahr, sonst gesund. Medikation: keine Dauermedikation, keine Blutverdünner; gelegentlich Ibuprofen gegen Rückenschmerzen. Allergien: keine bekannten. Letzte Mahlzeit: Mittagessen vor zwei Stunden.', roleplay: 'Liegt im Gras, stöhnt: „Mein Becken – ich kann mich vor Schmerz nicht bewegen.“ Zunehmend unruhig, dann schläfrig.', props: 'Leiter, Gartenhandschuhe; Prellmarke und Hämatom an der rechten Hüfte (Schminke); Schaufeltrage, Vakuummatratze und Wärmedecke bereit; Ehefrau als Figurantin.', plenum: 'Beckenverletzung mit innerer Blutung nach Sturz aus 3 m. Beobachten: Erkennen des kompensierten Schocks (Tachykardie, kleine Amplitude, Rekapillarisierung), Becken schonen, Wärmeerhalt, frühe Nachforderung, rasche schonende Rettung.', codeword: '„Kalt“: der Patient wird zunehmend schläfrig und kalt (Dekompensation).', crew: '1 Figurant (Patient), 1 Figurantin (Ehefrau)' }),
     goals: ['Kompensierten Schock an HF, Amplitude und Perfusion erkennen', 'Becken schonen (nicht wiederholt prüfen, nicht bewegen), Vakuummatratze, Wärmeerhalt, rasche Rettung', 'NIBD-Verlauf engmaschig'],
     goalsCrm: ['Frühe Hilfeanforderung', 'Arbeitsbelastung verteilen', 'Re-Evaluation / 10-für-10'],
     phases: [
       {
         id: 'p1', name: 'Kompensierter Schock', durS: 0, reset: true, p: { rhythm: 'ST', hr: 116, sys: 104, dia: 80, spo2: 96, rr: 24, etco2: 31, perfusionIndex: 0.9, temp1: 36.0 },
-        note: 'Wach, unruhig, blass. Becken instabil (auf Nachfrage), Rekap. 3 s.',
+        note: 'Wach, unruhig, blass, kaltschweißig, friert. GCS 14 · BZ 128 mg/dl · Schmerz 9/10 (Becken, rechte Leiste). Untersuchung: Becken schmerzhaft, Instabilität nicht wiederholt prüfen; Beine gleich lang, Fußpulse tastbar; Thorax und Abdomen ohne Befund; Rekapillarisierung 3 s.',
         checks: [c('Unfallmechanismus erfasst, Bodycheck'), c('EKG', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('Becken nicht bewegen: Schaufeltrage, Vakuummatratze'), c('Notarzt nachgefordert (Beckenverletzung)', 'na'), c('Flach-Vakuummatratze, rasche schonende Rettung'), c('O₂ 10–15 l/min', 'event', 'O2'), c('Wärmeerhalt'), k('NKV', 'Venenzugang (PVK)'), k('NKA', 'Analgesie: Methoxyfluran inhalativ bei NRS ≥ 4 (AML II)'), k('NKV', 'Analgesie: Paracetamol 1 g i.v. (AML II)')],
         next: [{ kind: 'manual', to: 'p3', label: 'Schonende Rettung + Volumen' }, { kind: 'time', s: 240, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Dekompensation', saver: 'scenario' }],
       },
@@ -881,7 +882,7 @@ const CORE: Scenario[] = [
     phases: [
       {
         id: 'p1', name: 'Asthmaanfall', durS: 0, reset: true, p: { rhythm: 'ST', hr: 120, sys: 132, dia: 89, spo2: 90, rr: 29, etco2: 33, co2Obstruction: true, temp1: 36.4 },
-        note: 'Sitzt auf der Decke, ringt nach Luft, panisch. Verlängerte Ausatmung, exspiratorischer Stridor; Auskultation: Giemen und Brummen beidseits. Haut: keine Quaddeln, keine Schwellung, keine Einstichstelle.',
+        note: 'Sitzt auf der Decke, ringt nach Luft, panisch. GCS 15 · BZ 104 mg/dl · Schmerz 0/10. Verlängerte Ausatmung, exspiratorischer Stridor; Auskultation: Giemen und Brummen beidseits. Haut: keine Quaddeln, keine Schwellung, keine Einstichstelle.',
         checks: [c('ABCDE-Untersuchung'), c('Exspiratorischen Stridor/Giemen erkannt (Auskultation)'), c('SAMPLER: Asthma bekannt, Spray im Haus'), c('Arbeitshypothese Asthma – Anaphylaxie abgewogen'), c('SpO₂ gemessen', 'spo2'), c('Kapnografie angeschlossen – Obstruktion erkannt', 'co2'), c('Oberkörper hoch, beruhigen, O₂ bis SpO₂ > 94 %'), c('Notarzt nachgefordert (schwerer Anfall)', 'na'), k('NFS', 'Berodualin 30 Tropfen + 3 ml NaCl über Verneblermaske (AML I, HF < 140)')],
         next: [{ kind: 'manual', to: 'p2', label: 'Therapie wirkt' }, { kind: 'time', s: 480, to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Verschlechterung (Erschöpfung)', saver: 'scenario' }],
       },
@@ -904,7 +905,7 @@ const CORE: Scenario[] = [
 export const CATEGORIES = ['Internistisch', 'Neurologisch', 'Traumatologisch', 'Pädiatrisch', 'Gynäkologie und Geburtshilfe',
   'Allergologie und Toxikologie', 'Psychiatrisch und psychosozial', 'Infektiologisch', 'Umwelt, Wasser und Freizeit', 'Geriatrisch'];
 /** mitgelieferte Szenarien: eigene Verläufe zuerst, dann die CRM-Bibliothek */
-export const BUILTIN: Scenario[] = [...CORE, ...LIBRARY];
+export const BUILTIN: Scenario[] = [...CORE, ...LIBRARY, ...EASY];
 
 /** Beobachtung aus der Zustandsmeldung des Geräts und dem Verlauf */
 export function obsFrom(s: Snapshot, events: readonly FeedItem[], now: number): Obs {
