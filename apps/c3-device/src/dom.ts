@@ -27,3 +27,16 @@ export const altLabel = (texts: string[]) => {
   set(texts[0]);
   return { el, set };
 };
+/** Schlichte einfarbige Strich-Symbole (folgen der Textfarbe) – im Instruktor keine Emojis */
+const ICONS: Record<string, string> = {
+  flag: 'M6 21V4M6 4h11l-2.5 4.5L17 13H6',
+  send: 'M4 12h14M13 6l6 6-6 6',
+  power: 'M12 3v8M6.6 6.6a8 8 0 1 0 10.8 0',
+  swap: 'M4 8h14l-4-4M20 16H6l4 4',
+};
+export const icon = (name: keyof typeof ICONS | string) => {
+  const s = svgEl('svg', { viewBox: '0 0 24 24', width: '1em', height: '1em', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'ico', 'aria-hidden': 'true' });
+  const set = (n: string) => { s.replaceChildren(svgEl('path', { d: ICONS[n] ?? '' })); };
+  set(name);
+  return Object.assign(s, { set });
+};

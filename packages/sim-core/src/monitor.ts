@@ -162,6 +162,8 @@ export class Monitor {
   measured: Measured = { hf: null, hfSource: null, spo2: null, pp: null, pi: null, etco2: null, af: null, t1: null, t2: null, spo2Quality: 0, ibp: [null, null, null, null] };
   trend: TrendSample[] = [];
   private spo2Avg: number | null = null;
+  /** geglättete Pulsfrequenz der Pulsoximetrie (eigene Mittelung, unabhängig von der EKG-HF) */
+  private ppAvg: number | null = null;
   private lastTick = 0;
   private lastTrend = -Infinity;
   private sensorSince: Partial<Record<'spo2' | 'co2', number>> = {};
@@ -198,6 +200,7 @@ export class Monitor {
     this.measured = { hf: null, hfSource: null, spo2: null, pp: null, pi: null, etco2: null, af: null, t1: null, t2: null, spo2Quality: 0, ibp: [null, null, null, null] };
     this.trend = [];
     this.spo2Avg = null;
+    this.ppAvg = null;
     this.lastTrend = -Infinity;
     this.lastNibdT = null;
     const s = this.sensors;
@@ -367,7 +370,13 @@ export class Monitor {
     // ROSC liefert die Pulsoximetrie keinen verlässlichen Wert (ERC 2021) – die Plethkurve zeigt dann nur die Kompressionen
     const perfused = this.physio.circulation();
     const oxiOk = s.spo2 && !s.spo2Light;
-    const ppRate = oxiOk && perfused ? inRange(this.physio.detectedRate(t, 8, true), DISPLAY_RANGE.pp) : null;
+    // PP aus der Pulswelle mit eigener Glättung (≈ 1 s): nahe an der HF, aber nicht identisch (siehe physio.pulseRate)
+    const ppRaw = oxiOk && perfused ? this.physio.pulseRate(t) : null;
+    const dtPp = Math.max(0, Math.min(1, t - this.lastTick));
+    if (ppRaw === null || ppRaw === 0) this.ppAvg = ppRaw === 0 ? 0 : this.ppAvg;
+    else this.ppAvg = this.ppAvg === null || this.ppAvg === 0 || Math.abs(ppRaw - this.ppAvg) > 40 ? ppRaw : this.ppAvg + (ppRaw - this.ppAvg) * Math.min(1, dtPp / 0.8);
+    const ppRate = oxiOk && perfused ? inRange(this.ppAvg === null ? null : Math.round(this.ppAvg), DISPLAY_RANGE.pp) : null;
+    if (!oxiOk || !perfused) this.ppAvg = null;
     if (ecgOk) {
       // Asystolie ohne Schläge ergibt 0; stimulierte Schläge mit Capture werden mitgezählt
       // Anzeigebereich 18–300/min; Asystolie (keine Schläge) zeigt 0

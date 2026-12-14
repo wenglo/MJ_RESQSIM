@@ -82,7 +82,8 @@
     .page.quickPage, .page.scenPage { background: var(--tile); border-radius: 0 8px 8px 8px; padding: 10px 12px; }
     /* Punkt und Stand (◔, 2/7, ✓) haben immer ihren Platz: der Reiter ändert seine Breite nicht */
     .tabs .live { display: inline-block; visibility: hidden; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-left: 6px; vertical-align: middle; }
-    .tabs .live.on { visibility: visible; }
+    .tabs .live.on, .tabs .live.prep { visibility: visible; }
+    .tabs .live.prep:not(.on) { background: var(--amber); }
     .tabs .liveNo { display: inline-block; min-width: 3.4ch; margin-left: 4px; font-size: 12px; font-variant-numeric: tabular-nums; color: inherit; opacity: .8; text-align: left; }
     .groupHead { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 8px 2px 0; }
     .card { background: var(--tile2); border-radius: 6px; padding: 8px 10px; border: 2px solid transparent; position: relative; cursor: pointer; }
@@ -135,7 +136,13 @@
     @container main (max-width: 560px) { .track .node { min-width: 0; } .track .node b { display: none; } }
     /* Wie geht es weiter? */
     .runWrap .trig { grid-template-columns: auto minmax(0, 1fr) auto; }
-    .trig .ic { font-size: 20px; line-height: 1; }
+    .trig .to { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: var(--red); border: 2px dashed var(--red); box-sizing: border-box; }
+    .trig .to.end { font-size: 11px; }
+    .trig .tt em { font-style: normal; font-weight: 600; color: #1e7a3c; }
+    .trig:not(.man) .tt em { color: #5a6168; }
+    .trig .tt span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .trig.man .goBtn { background: var(--green); color: #fff; min-width: 116px; font-weight: 600; }
+    .trig:not(.man) .tr .chip { min-width: 76px; }
     .cbar { height: 5px; border-radius: 3px; background: #e3e6ea; overflow: hidden; margin: -2px 0 6px; }
     .cbar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .3s; }
     .runWrap .phaseBox { background: #fff; }
@@ -191,7 +198,8 @@
     dl.script.big dt { font-size: 15px; } dl.script.big dd { font-size: 20px; line-height: 1.45; }
     .prepStart .startBtn { min-height: clamp(64px, 8cqw, 88px); }
     .prepStart .startBtn b { font-size: clamp(20px, 2.2cqw, 28px); }
-    .prepStart .startBtn b::before { content: '▶'; margin-right: 10px; font-size: .85em; }
+    /* Dreieck als Form, kein Zeichen (iOS zeigt ▶ sonst als Emoji) */
+    .prepStart .startBtn b::before { content: ''; display: inline-block; border-left: .62em solid currentColor; border-top: .38em solid transparent; border-bottom: .38em solid transparent; margin-right: 12px; vertical-align: -.02em; }
     .startNote { margin: 0; text-align: center; color: var(--muted); font-size: 13px; }
     body[data-layout=phone] .prepTiles { grid-template-columns: 1fr; }
     body[data-layout=phone] .prepTile { min-height: 0; padding: 10px 12px; }
@@ -213,7 +221,7 @@
     .runWrap .nextBox .sectionTitle { font-size: 12px; margin-top: 5px; }
     /* Rettungsanker: klein rechts in der Titelzeile von „Wie geht es weiter?“ (kein Abkürzen verleiten, kein Scrollen) */
     .runWrap .nextHead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .runWrap .nextHead > span:first-child { flex: 1; }
+    .runWrap .nextHead > span:first-child { flex: 1; white-space: nowrap; }
     .savers { display: flex; gap: 6px; flex-wrap: wrap; }
     .chip.saver { min-height: 28px; padding: 2px 10px; border: 2px solid; background: #fff; text-transform: none; letter-spacing: 0; font-size: 13px; }
     .chip.saver small { color: var(--muted); font-weight: 400; }
@@ -325,8 +333,7 @@
     .chip.sensor.off { color: #8a9096; text-decoration: line-through; }
     .chip.tpl { font-weight: 400; background: #e3e6ea; }
     .rhythmBtn { border: 0; background: var(--tile2); border-radius: 6px; padding: 8px 10px; font-size: 14px; font-weight: 600; text-align: left; display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
-    .rhythmBtn i { font-style: normal; color: var(--red); }
-    .rhythmBtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rhythmBtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .rhythmBtn::after { content: "▾"; margin-left: auto; color: var(--muted); }
     .rhythmBtn.pend { box-shadow: inset 0 0 0 2px var(--amber); background: var(--amber2); }
     .steps { display: flex; align-items: center; justify-content: center; gap: 10px; }
@@ -406,7 +413,7 @@
     .ev time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; display: flex; flex-direction: column; }
     .ev time b { color: var(--ink); font-size: 14px; }
     .ev time b:empty { display: none; }
-    .ev > i { font-style: normal; color: var(--muted); text-align: center; }
+    .ev > i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; color: #b8bdc2; justify-self: center; margin-top: 6px; }
     .ev.therapy { border-left-color: var(--red); } .ev.therapy > i { color: var(--red); }
     .ev.alarm { border-left-color: var(--amber); } .ev.alarm > i { color: #b8860b; }
     .ev.marker { border-left-color: var(--blue); background: #e9f0fd; font-weight: 600; } .ev.marker > i { color: var(--blue); }
@@ -448,7 +455,8 @@
     #bottom .alarmBox b.none { color: #8d949b; font-weight: 500; }
     #bottom .alarmBox b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; color: #c9ced4; }
     #bottom .alarmBox b.high { color: #ff9a9a; } #bottom .alarmBox b.medium { color: #ffd37a; } #bottom .alarmBox b.low { color: #9fd0ff; }
-    #bottom .btn i { font-style: normal; font-size: 20px; }
+    #bottom .btn i { font-style: normal; font-size: 20px; display: inline-flex; }
+    .ico { display: block; }
     #bottom .btn:active:not(:disabled) { background: rgba(255,255,255,.08); }
     #bottom .trans { flex: 1; flex-direction: row; gap: 10px; }
     #bottom .trans input { flex: 1; min-width: 70px; }
@@ -597,6 +605,14 @@
     /* Teilnehmeransicht: Vollbild, groß und gut lesbar aus Abstand */
     .present { position: fixed; inset: 0; z-index: 60; background: #f6f7f8; overflow: auto; padding: max(24px, env(safe-area-inset-top)) clamp(18px, 5vw, 64px) calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; }
     .present[hidden] { display: none; }
+    /* Einsatzmeldung, Figurant, Plenum: nur über dem Szenarien-Reiter (Größe des Reiters), nicht über dem ganzen Bildschirm */
+    .page.scenPage { position: relative; }
+    .present.inTab { position: absolute; z-index: 6; border-radius: 0 8px 8px 8px; padding: 18px clamp(14px, 3cqw, 40px) 18px; gap: 14px; }
+    .present.inTab h1 { font-size: clamp(24px, 3cqw, 36px); }
+    .present.inTab .alarm.big .kw { font-size: clamp(26px, 4cqw, 46px); }
+    .present.inTab .alarm.big dl { font-size: clamp(17px, 2.2cqw, 26px); }
+    .present.inTab .brief.big, .present.inTab .presLead { font-size: clamp(16px, 1.9cqw, 21px); }
+    .present.inTab .obsGrid.big .obs { font-size: clamp(14px, 1.6cqw, 18px); }
     .present h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); }
     .present .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     .present .brief.big { font-size: clamp(17px, 2.2vw, 22px); gap: 16px; max-width: 980px; }
@@ -788,7 +804,7 @@
     .libRow small { color: var(--muted); font-size: 13px; line-height: 1.3; padding-right: 6px; }
     .libRow .kw { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .libRow .pt { font-size: 12px; color: #7a8188; }
-    .libRow .edit { color: #4b5259; min-width: 40px; min-height: 32px; margin: -4px 0; }
+    .libRow .edit { background: transparent; color: var(--blue); font-size: 13px; min-height: 32px; padding: 4px 6px; margin: -4px 0; }
     .libList .empty { grid-column: 1 / -1; padding: 14px; color: var(--muted); font-size: 14px; background: var(--tile2); border-radius: 6px; }
     .libNone { padding: 20px 4px; color: var(--muted); }
     .libFoot { margin-top: 14px; }

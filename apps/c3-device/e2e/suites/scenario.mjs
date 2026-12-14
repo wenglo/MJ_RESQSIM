@@ -84,10 +84,13 @@ export default async ({ page, sleep }) => {
   ok(await has('#modal .instrInfo .flow li', 'Kollaps: Kammerflimmern') && await ins.eval(`return document.querySelector('.present').hidden`), '„Instruktor-Infos“: Ablauf für den Instruktor, kein Vollbild');
   await tapText('#modal .mbtn', 'Schließen'); await sleep(200);
   await ins.tap('.prepTile[data-kind=dispatch]'); await sleep(300);
-  ok(await has('.present .alarm.big .kw', 'Brustschmerz, kaltschweißig'), 'Alarmkarte im Vollbild');
+  ok(await has('.present .alarm.big .kw', 'Brustschmerz, kaltschweißig'), 'Alarmkarte gezeigt');
+  ok(await ins.eval(`const p = document.querySelector('.present:not([hidden])'), r = p.getBoundingClientRect(), s = document.querySelector('.scenPage').getBoundingClientRect(), rt = document.querySelector('#right').getBoundingClientRect();
+    return !!p.closest('.scenPage') && r.right <= rt.left + 1 && Math.abs(r.left - s.left) < 2 && Math.abs(r.top - s.top) < 2 && !!document.querySelector('#bottom').offsetParent`), 'Alarmkarte nur im Szenarien-Reiter (rechte Spalte und Fußleiste frei)');
+  await ins.shot('sc_present_tab.png');
   await ins.shot('sc_alarm.png');
   await ins.s('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await ins.s('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' }); await sleep(200);
-  ok(await ins.eval(`return document.querySelector('.present').hidden && !!document.querySelector('.prepPage').offsetParent`), 'Escape schließt das Vollbild, Startseite bleibt');
+  ok(await ins.eval(`return document.querySelector('.present').hidden && !!document.querySelector('.prepPage').offsetParent`), 'Escape schließt die Ansicht, Startseite bleibt');
   ok(await ins.eval(`return [...document.querySelectorAll('.prepTile.done')].map(b => b.dataset.kind).join()`) === 'dispatch', 'gezeigt: Einsatzmeldung mit ✓');
   ok(await has('.prepPage .alarm dd', 'Lindenweg 4') && await has('.alarm dd', 'männlich, 58 Jahre') && await has('.alarm dd', 'RTW, NEF'), 'Alarmkarte: Ort, Patient, Kräfte');
   await ins.eval(`location.reload()`); await sleep(2500);
@@ -164,7 +167,7 @@ export default async ({ page, sleep }) => {
   console.log('3) Kollaps (Weiter)');
   await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Kollaps auslösen')).querySelector('.goBtn')`); await sleep(1500);
   // Kammerflimmern: regulär „nach Schock“, Abkürzungen nur als Rettungsanker (nicht groß, nicht „möglich“ in der Leiste)
-  ok(await ins.eval(`return !document.querySelector('.nextBox .trig.man') && document.querySelector('.nextBox .trig .tt b').textContent === 'nach Schock'`), 'Wie geht es weiter: nur der reguläre Weg');
+  ok(await ins.eval(`return !document.querySelector('.nextBox .trig.man') && document.querySelector('.nextBox .trig .tt b').textContent === 'Nach Schock'`), 'Wie geht es weiter: nur der reguläre Weg');
   ok(await ins.eval(`return [...document.querySelectorAll('.track .node.next b')].map(e => e.textContent).join() === 'Nach 1. Schock: VF persistiert'`), 'Phasenleiste: nur reguläres Ziel „möglich“');
   ok(await ins.eval(`const b = [...document.querySelectorAll('.nextBox .saver')]; return b.length === 2 && b[0].title.includes('ROSC') && b[1].title.includes('Asystolie') && b.every(x => !x.disabled)`), 'Rettungsanker: Life-Saver ROSC, Szenario-Saver Asystolie');
   ok(await ins.eval(`const m = document.querySelector('#main').getBoundingClientRect(); return [...document.querySelectorAll('.nextBox .savers *')].every(e => !e.offsetParent || e.getBoundingClientRect().right <= m.right + 1)`), 'Rettungsanker passen in die Spalte');

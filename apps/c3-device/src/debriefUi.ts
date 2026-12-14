@@ -191,7 +191,7 @@ export function initDebrief(ctx: DebriefCtx) {
     const run = notes.clockAt !== null;
     const ms = notes.clockAcc + (run ? now - notes.clockAt! : 0);
     const target = d ? debriefTargetMs(d, now) : 0;
-    setText(clockS, run ? 'Debriefing läuft ■' : ms ? 'Debriefing ▶ (pausiert)' : 'Debriefing starten ▶');
+    setText(clockS, run ? 'Debriefing läuft · anhalten' : ms ? 'Debriefing pausiert · weiter' : 'Debriefing starten');
     setText(clockT, `${mmss(ms)}${target ? ` / ${Math.round(target / 60_000)} min` : ''}`);
     setCls(clockBtn, `dbClock${run ? ' on' : ''}${target && ms > target ? ' over' : ''}`);
     clockBtn.title = `Richtwert: mindestens doppelte Szenariodauer${target ? ` (${Math.round(target / 60_000)} min)` : ''}`;

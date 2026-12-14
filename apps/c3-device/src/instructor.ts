@@ -22,7 +22,7 @@ import {
   cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
 } from './instructorModel';
 import { paperPdf } from './pdf';
-import { altLabel, btn, h, setCls, setText, show, svgEl } from './dom';
+import { altLabel, btn, h, icon, setCls, setText, show, svgEl } from './dom';
 import { initScenarios } from './scenarioUi';
 import { checkSensors, SENSOR_OF } from './scenarioModel';
 
@@ -672,7 +672,6 @@ const perfusedNow = () => perfused(current());
 // HF / Rhythmus
 const rhythmLabel = h('span');
 const rhythmBtn = btn(rhythmLabel, 'rhythmBtn', () => openRhythms(), 'Rhythmus wählen');
-rhythmBtn.prepend(h('i', {}, '♥'));
 const pulseLbl = altLabel(['kein Puls', 'Puls tastbar', 'ohne Puls (PEA)']);
 const pulseChip = btn(pulseLbl.el, 'chip', () => setDraft('pulse', !val('pulse')), 'Puls tastbar / PEA');
 refreshers.push(() => {
@@ -865,7 +864,6 @@ runBox.appendChild(scen.page);
 // unter dem Ablauf: Vitalwerte frei ändern, auch während des Szenarios (Entwurf → unten „Senden“ mit Übergangszeit)
 const runRhythmLbl = h('b');
 const runRhythm = btn(runRhythmLbl, 'rhythmBtn', () => openRhythms(), 'Rhythmus wählen');
-runRhythm.prepend(h('i', {}, '♥'));
 refreshers.push(() => { setText(runRhythmLbl, rhythmDef(val('rhythm')).label); runRhythm.classList.toggle('pend', pending('rhythm')); });
 const runMini = (k: NumKey, title: string, on?: () => boolean) => {
   // HF ohne Frequenz (VF, Asystolie) nicht verstellbar – wie im Reiter Vitalparameter
@@ -894,8 +892,10 @@ refreshers.push(() => {
   scen.libPage.hidden = on || scen.stage() === 'prep';
   const r = scen.run;
   scenLive.classList.toggle('on', on && !r?.ended);
+  // vorbereitet: Punkt gelb statt eines Symbols
+  scenLive.classList.toggle('prep', scen.stage() === 'prep');
   // Stand des Szenarios am Reiter: Phase oder beendet
-  setText(scenPhNo, r ? (r.ended ? '✓' : `${r.index + 1}/${r.sc.phases.length}`) : scen.stage() === 'prep' ? '◔' : '');
+  setText(scenPhNo, r ? (r.ended ? '✓' : `${r.index + 1}/${r.sc.phases.length}`) : '');
   tabBtns.scen.title = r ? `${r.sc.name}: ${r.ended ? 'beendet' : `Phase ${r.index + 1} – ${r.phase.name}`}` : scen.stage() === 'prep' ? `${scen.prepared()?.name ?? ''}: vorbereitet` : 'Szenarien';
 });
 
@@ -960,7 +960,7 @@ const monVals = h('div', { class: 'monVals' });
 const monAlarms = h('div', { class: 'monAlarms' });
 // Marker direkt in der Übersicht: ein Tippen setzt ihn (Zeitpunkt des Tippens); „Mehr …“ = alle Vorschläge, eigener Text
 const quickMarks = h('div', { class: 'quickMarks', role: 'group', 'aria-label': 'Marker setzen' },
-  btn('⚑ Zeitmarke', 'chip qMark time', () => setMarker(tNow()), 'Nur Zeitmarke setzen'),
+  btn('Zeitmarke', 'chip qMark time', () => setMarker(tNow()), 'Nur Zeitmarke setzen'),
   ...MARKER_QUICK.map((m) => btn(m, `chip qMark ${markerTone(m)}`, () => setMarker(tNow(), m), `Marker „${m}“ setzen`)),
   btn('Mehr …', 'chip qMark more', () => openMarker(), 'Alle Vorschläge, eigener Text'));
 rPages.mon = h('div', { class: 'mon' }, h('div', { class: 'screen' }, monCanvas, monNote),
@@ -1013,7 +1013,8 @@ const pdfBtn = btn('Protokoll (PDF)', 'chip', () => exportProtocol(), 'Übungspr
 rPages.ev = h('div', { class: 'evPage' }, h('div', { class: 'feedBar' }, feedSeg), h('div', { class: 'feedBar' }, noteBtn, pdfBtn), feed);
 let feedVer = -1;
 const feedCache = new Map<string, HTMLElement>();
-const LEVEL_ICON: Record<string, string> = { therapy: '⚡', alarm: '⚠', info: '•', marker: '⚑', instr: '✎' };
+/** Art des Eintrags: farbiger Punkt (Farbe per CSS je Art), kein Symbol */
+const LEVEL_ICON: Record<string, string> = { therapy: '', alarm: '', info: '', marker: '', instr: '' };
 let lastScen = '';
 refreshers.push(() => {
   for (const [f, b] of feedBtns) b.classList.toggle('on', f === filter);
@@ -1285,7 +1286,8 @@ right.append(rTabs, rBody);
 // ───────────────────────── Fußleiste ─────────────────────────
 const bottom = h('footer', { id: 'bottom' });
 const clockB = h('b', {}, '00:00:00');
-const clockLbl = h('small', {}, 'Szenariozeit');
+const clockLblAlt = altLabel(['Szenariozeit · steht', 'Szenariozeit · läuft']);
+const clockLbl = h('small', {}, clockLblAlt.el);
 const clockBtn = h('button', { class: 'clock btn', type: 'button', title: 'Szenariozeit starten/stoppen (gedrückt halten: zurücksetzen)' }, clockLbl, clockB) as HTMLButtonElement;
 let clockHold = 0, clockHeld = false;
 clockBtn.addEventListener('pointerdown', () => {
@@ -1320,7 +1322,7 @@ function openMarker() {
 }
 const markerBtn = btn('', 'btn', openMarker, 'Marker setzen (mit Vorschlägen)');
 markerBtn.id = 'markerBtn';
-markerBtn.append(h('i', {}, '⚑'), h('span', {}, 'Marker'));
+markerBtn.append(h('i', {}, icon('flag')), h('span', {}, 'Marker'));
 const STEPS = [0, 5, 10, 20, 30, 60, 90, 120];
 const transIn = h('input', { type: 'range', min: '0', max: String(STEPS.length - 1), step: '1', value: '0', 'aria-label': 'Übergangszeit' }) as HTMLInputElement;
 const transLbl = h('b', {}, 'Sofort');
@@ -1334,7 +1336,8 @@ const sendBtn = btn('', 'btn', commit, 'Entwurf an das Gerät senden');
 sendBtn.id = 'send';
 const sendBadge = h('span', { class: 'badge' });
 const sendBar = h('div', { class: 'bar' });
-const sendIcon = h('i', {}, '➤');
+const sendIco = icon('send');
+const sendIcon = h('i', {}, sendIco);
 const sendLbl = h('span', {}, 'Senden');
 sendBtn.append(sendIcon, sendLbl, sendBadge, sendBar);
 /** nur ansehen: wer steuert, „Steuerung übernehmen“ an der Stelle von Übergang, Verwerfen und Senden */
@@ -1343,7 +1346,7 @@ const watchSub = h('small', {}, 'Nur ansehen');
 const watchBox = h('div', { class: 'watchBox' }, watchSub, watchLbl);
 const takeBtn = btn('', 'btn', openTakeover, 'Steuerung übernehmen (PIN aus der Zentrale)');
 takeBtn.id = 'take';
-takeBtn.append(h('i', {}, '⇄'), h('span', { class: 'long' }, 'Steuerung übernehmen'), h('span', { class: 'short' }, 'Übernehmen'));
+takeBtn.append(h('i', {}, icon('swap')), h('span', { class: 'long' }, 'Steuerung übernehmen'), h('span', { class: 'short' }, 'Übernehmen'));
 bottom.append(clockBtn, alarmBox, markerBtn, trans, discard, sendBtn, watchBox, takeBtn);
 refreshers.push(() => {
   const b = ctl?.by;
@@ -1352,7 +1355,7 @@ refreshers.push(() => {
 });
 refreshers.push(() => {
   setText(clockB, hms(clock.elapsed(tNow())));
-  setText(clockLbl, clock.running ? 'Szenariozeit ■' : 'Szenariozeit ▶');
+  clockLblAlt.set(clock.running ? 'Szenariozeit · läuft' : 'Szenariozeit · steht');
   clockBtn.classList.toggle('running', clock.running);
   const d = snap?.display;
   const ok0 = online();
@@ -1371,7 +1374,7 @@ refreshers.push(() => {
   sendBtn.classList.toggle('offDev', ok && !on);
   const tr = snap?.trend;
   sendBar.style.width = tr && on ? `${100 * (1 - tr.remainingS / Math.max(0.1, tr.durS))}%` : '0';
-  setText(sendIcon, ok && !on ? '⏻' : '➤');
+  sendIco.set(ok && !on ? 'power' : 'send');
   setText(sendLbl, !ok ? 'Kein Gerät' : !on ? (armed ? 'Beim Einschalten ✓' : n ? 'Beim Einschalten senden' : 'Gerät aus') : tr && !n ? `Übergang ${Math.ceil(tr.remainingS)} s` : 'Senden');
   sendBtn.title = !ok ? 'Kein Gerät verbunden' : !on ? 'Das Gerät ist ausgeschaltet: der Entwurf wird erst beim Einschalten gesendet (antippen zum Vormerken)' : 'Entwurf an das Gerät senden';
 });

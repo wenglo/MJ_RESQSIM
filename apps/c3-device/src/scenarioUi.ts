@@ -315,8 +315,9 @@ export function initScenarios(ctx: ScenarioCtx) {
   let live: Live | null = null;
   const phaseName = (id: string) => (id === 'end' ? 'Ende' : run?.sc.phases.find((p) => p.id === id)?.name ?? '?');
 
-  // ───────── Teilnehmeransicht (Vollbild: iPad den Teilnehmern zeigen) ─────────
-  const pres = h('div', { class: 'present', hidden: '', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'presTitle' });
+  // ───────── Teilnehmeransicht: Einsatzmeldung, Figurant, Plenum – groß, aber nur über dem Szenarien-Reiter (rechte Spalte
+  // und Fußleiste bleiben sichtbar) ─────────
+  const pres = h('div', { class: 'present inTab', hidden: '', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'presTitle' });
   document.body.appendChild(pres);
   const closePresent = () => { pres.hidden = true; pres.innerHTML = ''; };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pres.hidden) { e.stopPropagation(); closePresent(); } }, true);
@@ -354,7 +355,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const s = sc.script;
     const rows = ([['roleplay', 'Rolle und Verhalten'], ['patient', 'Antworten auf Nachfrage'], ['codeword', 'Codewort des Instruktors']] as const).filter(([k]) => s?.[k]);
     return rows.length ? h('dl', { class: 'script big' }, ...rows.flatMap(([k, l]) => [h('dt', {}, l), h('dd', {}, s![k])]))
-      : h('p', { class: 'presLead' }, 'Für dieses Szenario ist kein Figurantenbriefing hinterlegt (✎ Bearbeiten → Durchführung).');
+      : h('p', { class: 'presLead' }, 'Für dieses Szenario ist kein Figurantenbriefing hinterlegt (Bearbeiten → Durchführung).');
   }
   function present(sc: Scenario, kind: 'dispatch' | 'plenum' | 'figurant') {
     pres.innerHTML = '';
@@ -374,6 +375,11 @@ export function initScenarios(ctx: ScenarioCtx) {
       pres.append(h('h1', { id: 'presTitle', class: 'sr' }, 'Einsatzmeldung'), dispatchCard(sc, true));
     }
     pres.appendChild(acts);
+    // im Szenarien-Reiter einhängen (dort, wo auch Startseite und Ablauf liegen); ohne ihn wie bisher über allem
+    const host = prepPage.parentElement;
+    if (host && pres.parentElement !== host) host.appendChild(pres);
+    pres.classList.toggle('inTab', !!host);
+    host?.closest('#main')?.scrollTo({ top: 0 });
     pres.hidden = false;
     // Fokus auf die Hauptaktion, ohne ans Ende zu scrollen: die Teilnehmer lesen von oben
     (acts.lastElementChild as HTMLElement).focus({ preventScroll: true });
@@ -410,7 +416,7 @@ export function initScenarios(ctx: ScenarioCtx) {
   }
   function showScript(sc: Scenario) {
     ctx.openModal(`${sc.name} · Skript`, [
-      scriptList(sc, ['saverLife', 'saverScenario', 'codeword', 'patient', 'roleplay', 'crew', 'props']) || h('p', {}, 'Für dieses Szenario ist kein Skript hinterlegt (✎ Bearbeiten → Durchführung).'),
+      scriptList(sc, ['saverLife', 'saverScenario', 'codeword', 'patient', 'roleplay', 'crew', 'props']) || h('p', {}, 'Für dieses Szenario ist kein Skript hinterlegt (Bearbeiten → Durchführung).'),
     ], [['Schließen', 'primary', () => {}]], 'wideBox');
   }
   function showInfo(sc: Scenario) {
@@ -441,7 +447,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const n = sc.phases.length;
     const tile = (kind: 'dispatch' | 'plenum' | 'figurant', no: string, title: string, sub: string) => {
       const done = shown.has(kind);
-      const b = btn(h('span', {}, h('i', {}, done ? '✓' : no), h('b', {}, title), h('small', {}, done ? 'gezeigt · nochmal' : sub)), `prepTile${done ? ' done' : ''}`, () => present(sc, kind), `${title} im Vollbild zeigen`);
+      const b = btn(h('span', {}, h('i', {}, done ? '✓' : no), h('b', {}, title), h('small', {}, done ? 'gezeigt · nochmal' : sub)), `prepTile${done ? ' done' : ''}`, () => present(sc, kind), `${title} zeigen`);
       b.dataset.kind = kind;
       return b;
     };
@@ -468,7 +474,7 @@ export function initScenarios(ctx: ScenarioCtx) {
         btn('‹', 'backBtn', () => { prep = null; persistPrep(); ctx.refresh(); }, 'Zurück zur Liste'),
         h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, [sc.category, sc.difficulty, `${n} Phase${n === 1 ? '' : 'n'}`].filter(Boolean).join(' · ')))),
       dispatchCard(sc),
-      h('div', { class: 'secHead' }, h('b', {}, 'Vor dem Start'), h('small', {}, 'Infos nur für Sie · Kacheln 1–3 im Vollbild zeigen')),
+      h('div', { class: 'secHead' }, h('b', {}, 'Vor dem Start'), h('small', {}, 'Infos nur für Sie · Kacheln 1–3 zum Zeigen öffnen')),
       h('div', { class: 'prepTiles' },
         infoTile,
         tile('dispatch', '1', 'Einsatzmeldung', 'Alarmkarte'),
@@ -485,8 +491,8 @@ export function initScenarios(ctx: ScenarioCtx) {
   const top = h('div', { class: 'runTop' });
   function infos(sc: Scenario) {
     ctx.openModal(sc.name, [h('div', { class: 'infoBtns' },
-      btn(h('span', {}, h('b', {}, 'Einsatzmeldung'), h('small', {}, 'Alarmkarte im Vollbild')), 'mbtn', () => { ctx.closeModal(); present(sc, 'dispatch'); }),
-      btn(h('span', {}, h('b', {}, 'Figurant'), h('small', {}, 'Rolle, Antworten, Codewort im Vollbild')), 'mbtn', () => { ctx.closeModal(); present(sc, 'figurant'); }),
+      btn(h('span', {}, h('b', {}, 'Einsatzmeldung'), h('small', {}, 'Alarmkarte zeigen')), 'mbtn', () => { ctx.closeModal(); present(sc, 'dispatch'); }),
+      btn(h('span', {}, h('b', {}, 'Figurant'), h('small', {}, 'Rolle, Antworten, Codewort zeigen')), 'mbtn', () => { ctx.closeModal(); present(sc, 'figurant'); }),
       btn(h('span', {}, h('b', {}, 'Rettungsanker · Figurant'), h('small', {}, 'Life-Saver, Szenario-Saver, Codewort, Patient auf Nachfrage')), 'mbtn', () => showScript(sc)),
       btn(h('span', {}, h('b', {}, 'Instruktor-Infos'), h('small', {}, 'Lage, Patient, Lernziele, Ablauf')), 'mbtn', () => showInfo(sc)))],
       [['Schließen', '', () => {}]]);
@@ -528,7 +534,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       return el;
     });
     const endState = r.ended ? 'done' : nextIds.has('end') ? 'next' : '';
-    const endNode = btn(h('span', {}, h('i', {}, '⚑'), h('b', {}, 'Ende'), h('small', {}, r.ended && r.st.endedAt ? mmss(Math.max(0, r.st.endedAt - r.st.startedAt)) : '')), `node end ${endState}`, () => { if (!r.ended) askEnd(); }, 'Szenario beenden');
+    const endNode = btn(h('span', {}, h('i', {}, '■'), h('b', {}, 'Ende'), h('small', {}, r.ended && r.st.endedAt ? mmss(Math.max(0, r.st.endedAt - r.st.startedAt)) : '')), `node end ${endState}`, () => { if (!r.ended) askEnd(); }, 'Szenario beenden');
     const nav = h('nav', { class: 'track', 'aria-label': 'Phasen des Szenarios' }, ...nodes, endNode);
     // viele Phasen: Leiste scrollt waagrecht – aktuelle Phase in die Mitte (nur die Leiste, nicht die Seite)
     requestAnimationFrame(() => {
@@ -552,28 +558,30 @@ export function initScenarios(ctx: ScenarioCtx) {
     const autos = h('div', { class: 'nexts' });
     const phaseNo = (id: string) => { const i = sc.phases.findIndex((p) => p.id === id); return i < 0 ? '' : `${i + 1} · `; };
     const targetOf = (to: string) => (to === 'end' ? 'Ende' : `${phaseNo(to)}${phaseName(to)}`);
+    // Ziel ausgeschrieben („Phase 3: Name“) und als Nummer wie in der Phasenleiste – Phasennamen enthalten selbst „·“
+    const noOf = (to: string) => (to === 'end' ? '' : String(sc.phases.findIndex((p) => p.id === to) + 1));
+    const goalOf = (to: string) => (to === 'end' ? 'Ende des Szenarios, dann Debriefing' : `Phase ${noOf(to)}: ${phaseName(to)}`);
+    const badge = (to: string) => h('span', { class: `to${to === 'end' ? ' end' : ''}`, 'aria-hidden': 'true' }, to === 'end' ? '■' : noOf(to));
+    const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
     for (const t of ph.next.filter(regular)) {
       const target = targetOf(t.to);
-      // alle Übergänge gleich als Zeile (kein großer roter Knopf): manuell = Instruktor löst aus, sonst automatisch
+      // eine Zeile je Möglichkeit: links das Ziel (Nummer), Mitte Bedingung und Ziel, rechts der Knopf
       if (t.kind === 'manual') {
-        mans.appendChild(h('div', { class: 'trig man' },
-          h('span', { class: 'ic', 'aria-hidden': 'true' }, '☝'),
-          h('div', { class: 'tt' }, h('b', {}, t.label || 'Weiter'), h('span', {}, `Instruktor → ${target}`)),
-          h('div', { class: 'tr' }, btn('auslösen', 'chip goBtn', () => advance(t.to, t.label || 'Weiter'), `${t.label || 'Weiter'} → ${target}`))));
+        mans.appendChild(h('div', { class: 'trig man' }, badge(t.to),
+          h('div', { class: 'tt' }, h('b', {}, t.label || 'Weiter'), h('span', {}, h('em', {}, 'Sie entscheiden'), ` → ${goalOf(t.to)}`)),
+          h('div', { class: 'tr' }, btn(t.to === 'end' ? 'Beenden' : `Weiter zu ${noOf(t.to)}`, 'chip goBtn', () => advance(t.to, t.label || 'Weiter'), `${t.label || 'Weiter'} → ${target}`))));
         continue;
       }
       const prog = h('small');
       const bar = h('i');
-      autos.appendChild(h('div', { class: 'trig' },
-        h('span', { class: 'ic', 'aria-hidden': 'true' }, t.kind === 'time' ? '⏱' : '⚡'),
-        h('div', { class: 'tt' }, h('b', {}, triggerText(t)), h('span', {}, `automatisch → ${target}`), h('div', { class: 'tbar' }, bar)),
-        h('div', { class: 'tr' }, prog, btn('jetzt', 'chip', () => advance(t.to, `${triggerText(t)} (Instruktor)`), `Sofort: ${target}`))));
+      autos.appendChild(h('div', { class: 'trig' }, badge(t.to),
+        h('div', { class: 'tt' }, h('b', {}, cap(triggerText(t))), h('span', {}, h('em', {}, 'Automatisch'), ` → ${goalOf(t.to)}`), h('div', { class: 'tbar' }, bar)),
+        h('div', { class: 'tr' }, prog, btn('Sofort', 'chip', () => advance(t.to, `${triggerText(t)} (Instruktor)`), `Nicht abwarten – sofort: ${target}`))));
       trigs.push({ t, prog, bar });
     }
-    if (!ph.next.length) mans.appendChild(h('div', { class: 'trig man' },
-      h('span', { class: 'ic', 'aria-hidden': 'true' }, '⚑'),
-      h('div', { class: 'tt' }, h('b', {}, 'Szenario beenden'), h('span', {}, 'letzte Phase → Debriefing')),
-      h('div', { class: 'tr' }, btn('beenden', 'chip goBtn', () => advance('end', 'Instruktor'), 'Szenario beenden → Debriefing'))));
+    if (!ph.next.length) mans.appendChild(h('div', { class: 'trig man' }, badge('end'),
+      h('div', { class: 'tt' }, h('b', {}, 'Letzte Phase'), h('span', {}, h('em', {}, 'Sie entscheiden'), ` → ${goalOf('end')}`)),
+      h('div', { class: 'tr' }, btn('Beenden', 'chip goBtn', () => advance('end', 'Instruktor'), 'Szenario beenden → Debriefing'))));
     // Rettungsanker (rechts in der Titelzeile, kein eigener Platz): Szenario leichter oder schwerer machen – je nachdem,
     // wie das Team arbeitet. Abkürzungen stehen bewusst nicht als großer Knopf beim regulären Weg.
     const saverBtn = (kind: Saver) => {
@@ -788,7 +796,7 @@ export function initScenarios(ctx: ScenarioCtx) {
           code ? h('span', { class: `code ${codeTone(code)}`, title: dispatchCode(code) }, code) : '',
           sc.difficulty ? h('span', { class: 'diff', title: `Schwierigkeit: ${sc.difficulty}` }, sc.difficulty) : '',
           h('span', { class: 'sp' }),
-          btn('✎', 'iconBtn edit', () => openEditor(sc.builtin ? copyScenario(sc, sc.name) : sc, !!sc.builtin), sc.builtin ? 'Als eigene Kopie bearbeiten' : 'Bearbeiten')),
+          btn('Bearbeiten', 'textBtn edit', () => openEditor(sc.builtin ? copyScenario(sc, sc.name) : sc, !!sc.builtin), sc.builtin ? 'Als eigene Kopie bearbeiten' : 'Bearbeiten')),
         h('b', {}, sc.name),
         h('small', { class: 'kw' }, sc.dispatch?.keyword || sc.briefing || 'ohne Einsatzmeldung'),
         sc.dispatch?.patient ? h('small', { class: 'pt' }, sc.dispatch.patient) : '');
@@ -812,7 +820,7 @@ export function initScenarios(ctx: ScenarioCtx) {
         const ownEmpty = cat === 'Eigene Szenarien' && !filtered;
         if (!l.length && !ownEmpty) continue;
         const grid = h('div', { class: 'libList' }, ...l.map(card));
-        if (!l.length) grid.appendChild(h('div', { class: 'empty' }, 'Noch keine eigenen. „＋ Neu“ oder ✎ bei einem mitgelieferten Szenario.'));
+        if (!l.length) grid.appendChild(h('div', { class: 'empty' }, 'Noch keine eigenen. „＋ Neu“ oder „Bearbeiten“ bei einem mitgelieferten Szenario.'));
         body.append(h('div', { class: 'libCat' }, h('b', {}, cat), h('small', {}, `${l.length}`)), grid);
       }
       if (!shown.length) body.appendChild(h('div', { class: 'empty libNone' }, 'Kein Szenario passt zum Filter.'));
