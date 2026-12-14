@@ -6,7 +6,7 @@
 import { btn, h, setCls, setText } from './dom';
 import { markerTone, mmss } from './instructorModel';
 import {
-  CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, OBSERVERS, openChecks, STEPS, THREE_B, timeline, topics,
+  CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, OBSERVERS, openChecks, STEPS, timeline, topics, type Topic,
   type DebriefData, type DebriefNotes, type Moment,
 } from './debriefModel';
 
@@ -55,7 +55,6 @@ export function initDebrief(ctx: DebriefCtx) {
   const left = h('div', { class: 'dbLeft' }, stepper, stepBox);
   // ── rechts: Daten ──
   const factBox = h('div', { class: 'dbFacts' });
-  const topicBox = h('div', { class: 'dbTopics' });
   const openBox = h('div', { class: 'dbOpen' });
   const tlBox = h('ol', { class: 'dbTimeline' });
   const instrSw = h('input', { type: 'checkbox' }) as HTMLInputElement;
@@ -63,22 +62,21 @@ export function initDebrief(ctx: DebriefCtx) {
   const empty = h('p', { class: 'dbEmpty' }, 'Noch keine Daten. Nach einem Szenario – oder einer freien Übung – stehen hier Phasen, Maßnahmen, Ereignisse des Geräts und der Vitalverlauf.');
   const right = h('div', { class: 'dbRight' },
     h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Gerät und Ablauf')),
-    empty, topicBox, factBox, openBox,
+    empty, factBox, openBox,
     h('div', { class: 'secHead' }, h('b', {}, 'Zeitachse'), h('small', {}),
       h('label', { class: 'mini' }, instrSw, h('span', {}, 'Instruktor-Eingriffe'))),
     tlBox);
   page.appendChild(h('div', { class: 'dbWrap' }, left, right));
 
-  const tick = (id: string, text: string, hint?: string) => {
-    const el = btn(h('span', { class: 'box' }), `chk${notes.ticks[id] ? ' done' : ''}`, () => {
-      notes.ticks[id] = !notes.ticks[id];
-      el.classList.toggle('done', !!notes.ticks[id]);
-      persist();
-      renderStepper();
-    });
-    el.append(h('span', { class: 'txt' }, text), hint ? h('small', {}, hint) : '');
-    return el;
-  };
+  /** Leitfragen des Schritts: nur als Hinweis und Hilfe, nichts zum Abhaken */
+  const guide = (ps: { text: string; hint?: string }[]) => h('ul', { class: 'dbGuide' }, ...ps.map((p) => h('li', {}, h('span', {}, p.text), p.hint ? h('small', {}, p.hint) : '')));
+  /** Gesprächsthemen aus dem Verlauf, in 3B-Form */
+  const topicCards = (tp: Topic[]) => h('div', { class: 'dbTopics' },
+    h('div', { class: 'sectionTitle' }, 'Gesprächsthemen', h('small', {}, 'aus diesem Verlauf · Beobachtung, Beurteilung, Befragung')),
+    tp.length ? h('ol', {}, ...tp.map((t) => h('li', { class: t.tone },
+      h('div', { class: 'tpHead' }, h('b', {}, t.title), h('small', {}, t.tone === 'neg' ? 'verbesserbar' : 'gut gelaufen')),
+      h('dl', {}, h('dt', {}, 'Beobachtung'), h('dd', {}, t.see), h('dt', {}, 'Beurteilung'), h('dd', {}, t.judge), h('dt', {}, 'Befragung'), h('dd', { class: 'ask' }, t.ask)))))
+      : h('p', { class: 'dbEmpty' }, 'Im Verlauf ist nichts Auffälliges – Marker („Gut gemacht“ / „Nachbesprechen“) während des Szenarios ergeben hier Themen.'));
   const noteField = (id: string, label: string, placeholder: string, rows = 4) => {
     const ta = h('textarea', { rows: String(rows), placeholder, maxlength: '4000', 'aria-label': label }) as HTMLTextAreaElement;
     ta.value = notes.text[id] ?? '';
@@ -86,11 +84,20 @@ export function initDebrief(ctx: DebriefCtx) {
     return h('label', { class: 'field dbNote' }, h('span', {}, label), ta);
   };
 
+  // Themen und Take-Home-Vorschläge: eigene Behälter, beim neuen Verlauf nur deren Inhalt tauschen (Notizfelder bleiben)
+  const topicHost = h('div');
+  const takeHost = h('div');
+  function fillTopics(d: DebriefData | null) {
+    const tp = d ? topics(d, ctx.tNow()) : [];
+    topicHost.replaceChildren(d ? topicCards(tp) : '');
+    takeHost.replaceChildren(tp.length ? h('div', { class: 'dbBox dbTake' }, h('div', { class: 'sectionTitle' }, 'Mögliche Take-Home-Messages', h('small', {}, 'aus den Gesprächsthemen – falls das Team ins Stocken kommt')),
+      h('ul', {}, ...tp.map((t) => h('li', { class: t.tone }, t.take)))) : '');
+  }
   function renderStepper() {
     stepper.innerHTML = '';
     STEPS.forEach((s, i) => {
-      // erledigt: mit „Weiter“ abgeschlossen oder alle Punkte abgehakt
-      const done = !!notes.ticks[`step:${s.id}`] || s.prompts.every((p) => notes.ticks[`${s.id}:${p.id}`]);
+      // erledigt: mit „Weiter“ abgeschlossen
+      const done = !!notes.ticks[`step:${s.id}`];
       const b = btn(h('span', {}, h('b', {}, done ? '✓' : String(i + 1)), h('span', {}, s.title)), '', () => { step = i; renderStep(); renderStepper(); }, `${i + 1}. ${s.title}`);
       stepper.appendChild(h('li', { class: `${i === step ? 'on' : ''}${done ? ' done' : ''}` }, b));
     });
@@ -117,7 +124,11 @@ export function initDebrief(ctx: DebriefCtx) {
     if (step < STEPS.length - 1) nav.appendChild(btn('Weiter ›', 'mbtn primary', () => { notes.ticks[`step:${s.id}`] = true; persist(); go(step + 1); }, `Weiter: ${STEPS[step + 1].title}`));
     else nav.appendChild(btn('Abschließen …', 'mbtn primary', () => { notes.ticks[`step:${s.id}`] = true; persist(); renderStepper(); ctx.finish(); }, 'Protokoll vorher sichern – danach ist alles im Ausgangszustand'));
     stepBox.append(h('div', { class: 'dbStepHead' }, h('div', { class: 'lt' }, h('b', {}, `${step + 1}. ${s.title}`), h('small', {}, s.sub)), nav));
-    stepBox.appendChild(h('div', { class: 'checks' }, ...s.prompts.map((p) => tick(`${s.id}:${p.id}`, p.text, p.hint))));
+    // Analyse: zuerst die konkreten Themen aus dem Verlauf, darunter die Leitfragen als Hilfe
+    if (s.id === 'analysis') stepBox.appendChild(topicHost);
+    stepBox.appendChild(guide(s.prompts));
+    if (s.id === 'home') stepBox.appendChild(takeHost);
+    fillTopics(d);
     if (s.id === 'problem' && d && (d.problem || d.goalsMed.length)) {
       const det = h('details', { class: 'instrInfo' }, h('summary', {}, 'Auflösung (nur Instruktor)'),
         d.problem ? h('p', {}, d.problem) : '',
@@ -126,9 +137,6 @@ export function initDebrief(ctx: DebriefCtx) {
       stepBox.appendChild(det);
     }
     if (s.id === 'analysis') {
-      stepBox.appendChild(h('div', { class: 'dbBox' },
-        h('div', { class: 'sectionTitle' }, '3B-Fragetechnik'),
-        h('dl', { class: 'threeB' }, ...THREE_B.flatMap((x) => [h('dt', {}, h('b', {}, x.b), h('small', {}, x.what)), h('dd', {}, x.say)]))));
       const goalsCrm = d?.goalsCrm ?? [];
       const fokus = crmFocus(goalsCrm);
       stepBox.appendChild(h('div', { class: 'dbBox' },
@@ -171,15 +179,11 @@ export function initDebrief(ctx: DebriefCtx) {
     if (dk === dataKey) return;
     dataKey = dk;
     factBox.innerHTML = '';
-    topicBox.innerHTML = '';
     openBox.innerHTML = '';
     tlBox.innerHTML = '';
     if (!d) return;
     for (const f of facts(d, now)) factBox.appendChild(h('div', { class: 'fact' }, h('small', {}, f.label), h('b', {}, f.value), f.hint ? h('span', {}, f.hint) : ''));
-    const tp = topics(d, now);
-    topicBox.append(h('div', { class: 'sectionTitle' }, 'Gesprächsthemen', h('small', {}, 'aus dem Verlauf abgeleitet · höchstens drei')),
-      tp.length ? h('ol', {}, ...tp.map((t) => h('li', { class: t.tone }, h('b', {}, t.title), h('small', {}, t.why), h('span', {}, t.ask))))
-        : h('p', { class: 'dbEmpty' }, 'Noch nichts Auffälliges im Verlauf – Marker („gut gelaufen“ / „verbesserbar“) während des Szenarios ergeben hier Themen.'));
+    fillTopics(d);
     const open = openChecks(d);
     if (open.length) openBox.append(h('div', { class: 'sectionTitle' }, 'Nicht erledigt', h('small', {}, `${open.length}`)), h('ul', {}, ...open.map((c) => h('li', {}, h('span', {}, c.text), h('small', {}, c.phase)))));
     for (const m of timeline(d, { instr: showInstr })) tlBox.appendChild(h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), h('i', {}, KIND_LABEL[m.kind]), h('span', {}, m.text)));
@@ -225,7 +229,6 @@ export function initDebrief(ctx: DebriefCtx) {
   function noteSections() {
     const out: { title: string; lines: string[] }[] = [];
     for (const s of STEPS) {
-      const ticked = s.prompts.filter((p) => notes.ticks[`${s.id}:${p.id}`]).map((p) => `✓ ${p.text}`);
       const text = (s.note ? notes.text[s.note.id] ?? '' : '').split('\n').map((l) => l.trim()).filter(Boolean);
       const extra: string[] = [];
       if (s.id === 'analysis') {
@@ -233,7 +236,7 @@ export function initDebrief(ctx: DebriefCtx) {
         if (crm.length) extra.push(`CRM besprochen: ${crm.join(' ')}`);
         for (const o of OBSERVERS) { const t = (notes.text[`obs:${o.id}`] ?? '').trim(); if (t) extra.push(`${o.role}: ${t.replace(/\s*\n\s*/g, ' · ')}`); }
       }
-      if (ticked.length || text.length || extra.length) out.push({ title: s.title, lines: [...text, ...extra, ...ticked] });
+      if (text.length || extra.length) out.push({ title: s.title, lines: [...text, ...extra] });
     }
     return out;
   }

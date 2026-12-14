@@ -147,20 +147,17 @@
     .cbar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .3s; }
     .runWrap .phaseBox { background: #fff; }
     /* Start eines Szenarios: eigene Seite statt Fenster */
-    /* Start eines Szenarios: ganze Fläche – Alarmkarte und Kacheln wachsen mit, „Szenario starten“ unten */
+    /* Start eines Szenarios: volle Breite und Höhe, „Szenario starten“ unten */
     .page.scenPage:has(> .prepPage:not([hidden])) { display: flex; flex-direction: column; }
     .prepPage { display: flex; flex-direction: column; gap: 12px; width: 100%; flex: 1 0 auto; }
-    .prepPage > .alarm { flex: 3 1 auto; display: flex; flex-direction: column; }
-    .prepPage > .alarm .kw { font-size: clamp(24px, 3.4cqw, 44px); padding: 14px 16px 6px; }
-    .prepPage > .alarm dl { font-size: clamp(15px, 1.9cqw, 24px); gap: 10px 18px; padding: 8px 16px 16px; margin-bottom: auto; }
-    .prepPage > .alarm .kw { margin-top: auto; }
-    .prepPage > .alarm dt { font-size: clamp(12px, 1.2cqw, 15px); padding-top: .35em; }
-    .prepPage > .alarm .alarmTop { font-size: clamp(13px, 1.4cqw, 17px); padding: 8px 16px; }
-    .prepPage > .prepTiles { flex: 2 1 auto; }
-    .prepPage .prepTile { height: 100%; display: flex; flex-direction: column; justify-content: center; }
-    .prepPage .prepTile b { font-size: clamp(16px, 1.8cqw, 22px); }
-    .prepPage .prepTile small { font-size: clamp(13px, 1.3cqw, 16px); }
-    .prepPage .prepTile i { width: clamp(28px, 3cqw, 40px); height: clamp(28px, 3cqw, 40px); font-size: clamp(14px, 1.5cqw, 19px); }
+    /* Inhalte in natürlicher Größe (nicht gestreckt, Schrift wie im übrigen Instruktor) – volle Breite, Start unten */
+    .prepPage > .alarm .kw { font-size: 22px; padding: 10px 14px 4px; }
+    .prepPage > .alarm dl { font-size: 15px; padding: 4px 14px 12px; }
+    .prepPage .prepTile { min-height: 0; padding: 12px 14px; }
+    .prepPage .prepTile > span { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
+    .prepPage .prepTile > span > i { grid-row: span 2; margin: 0; }
+    /* Untertitel wechselt („gezeigt · nochmal“): einzeilig, damit die Kachel nie höher wird */
+    .prepPage .prepTile > span > b, .prepPage .prepTile > span > small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .prepPage > .prepStart { margin-top: auto; }
     /* wenig Höhe (iPad quer, iPad hoch): Kacheln einzeilig – alles samt „Szenario starten“ ohne Scrollen */
     @media (max-height: 900px) { body[data-layout=wide] .prepTile { min-height: 0; padding: 10px 12px; } body[data-layout=wide] .prepTile > span { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; } body[data-layout=wide] .prepTile i { grid-row: span 2; margin: 0; } body[data-layout=wide] .prepPage { gap: 10px; } body[data-layout=wide] .prepPage .secHead { margin: 2px 2px 0; } }
@@ -196,8 +193,8 @@
     .teamNotes { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; flex: 1 1 200px; }
     .chk .txt em.lv { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: #e8eefb; color: #1a4fa0; vertical-align: 2px; }
     dl.script.big dt { font-size: 15px; } dl.script.big dd { font-size: 20px; line-height: 1.45; }
-    .prepStart .startBtn { min-height: clamp(64px, 8cqw, 88px); }
-    .prepStart .startBtn b { font-size: clamp(20px, 2.2cqw, 28px); }
+    .prepStart .startBtn { min-height: 60px; }
+    .prepStart .startBtn b { font-size: 20px; }
     /* Dreieck als Form, kein Zeichen (iOS zeigt ▶ sonst als Emoji) */
     .prepStart .startBtn b::before { content: ''; display: inline-block; border-left: .62em solid currentColor; border-top: .38em solid transparent; border-bottom: .38em solid transparent; margin-right: 12px; vertical-align: -.02em; }
     .startNote { margin: 0; text-align: center; color: var(--muted); font-size: 13px; }
@@ -730,12 +727,26 @@
     .fact b { font-size: 20px; font-variant-numeric: tabular-nums; }
     .fact span { font-size: 12px; color: #3b4248; }
     /* Gesprächsthemen aus dem Verlauf: rot = verbesserbar, grün = gut gelaufen */
-    .dbTopics ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-    .dbTopics li { background: var(--tile2); border-radius: 8px; border-left: 5px solid #c5221f; padding: 7px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+    /* Gesprächsthemen (Analyse): je Thema eine Karte in 3B-Form */
+    .dbTopics { display: flex; flex-direction: column; gap: 6px; }
+    .dbTopics ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+    .dbTopics li { background: #fff; border-radius: 8px; border-left: 5px solid #c5221f; padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
     .dbTopics li.pos { border-left-color: #1e8e3e; }
-    .dbTopics li b { font-size: 15px; }
-    .dbTopics li small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-    .dbTopics li span { font-style: italic; color: #3b4248; }
+    .dbTopics .tpHead { display: flex; align-items: baseline; gap: 10px; }
+    .dbTopics .tpHead b { font-size: 16px; flex: 1; min-width: 0; }
+    .dbTopics .tpHead small { font-size: 12px; color: #a3121f; white-space: nowrap; }
+    .dbTopics li.pos .tpHead small { color: #1e7a3c; }
+    .dbTopics dl { margin: 0; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 3px 10px; line-height: 1.35; }
+    .dbTopics dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; padding-top: 2px; }
+    .dbTopics dd { margin: 0; color: #2b3136; }
+    .dbTopics dd.ask { font-style: italic; }
+    /* Leitfragen eines Schritts: Hinweis und Hilfe, nicht abzuhaken */
+    .dbGuide { margin: 0; padding: 10px 14px 10px 30px; background: var(--tile2); border-radius: 8px; display: grid; gap: 6px; font-size: 15px; }
+    .dbGuide li::marker { color: var(--muted); }
+    .dbGuide small { display: block; color: var(--muted); font-size: 12px; }
+    .dbTake ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 15px; }
+    .dbTake li.pos::marker { color: #1e8e3e; }
+    .dbTake li.neg::marker { color: #c5221f; }
     .dbOpen ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
     .dbOpen li { background: #fdf3d6; border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; font-size: 14px; }
     .dbOpen li small { color: var(--muted); font-size: 12px; }
