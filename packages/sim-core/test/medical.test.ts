@@ -134,6 +134,22 @@ describe('Patientenzustand bleibt medizinisch widerspruchsfrei', () => {
     expect(m.spo2).not.toBeNull();
     expect(m.etco2!).toBeGreaterThan(30);
   });
+  it('PP aus der Pulswelle: nahe an der HF, aber nicht dauerhaft deckungsgleich', () => {
+    for (const hr of [52, 72, 96, 128]) {
+      const sim = new Simulator();
+      press(sim, 'POWER', 0); run(sim, 200, 6200, 100);
+      const d = sim.device, m = d.monitor.measured;
+      d.physio.set({ rhythm: 'SR', hr, pulse: true, rr: 16 }, 6.3);
+      run(sim, 6400, 30000, 100);
+      const pairs: [number, number][] = [];
+      for (let t = 30000; t < 90000; t += 1000) { run(sim, t, t + 1000, 100); pairs.push([m.hf!, m.pp!]); }
+      const diff = pairs.map(([a, b]) => b - a);
+      expect(Math.max(...diff.map(Math.abs))).toBeLessThanOrEqual(4);
+      // in mindestens einem Viertel der Sekunden unterscheiden sich die Werte, beide Richtungen kommen vor
+      expect(diff.filter((x) => x !== 0).length).toBeGreaterThanOrEqual(pairs.length / 4);
+      expect(diff.some((x) => x > 0) && diff.some((x) => x < 0)).toBe(true);
+    }
+  });
   it('etCO2 folgt dem Kreislauf: Stillstand → gegen 0, Reanimation ≤ 20 mmHg, ROSC → Anstieg; SpO2 unter CPR ohne Wert', () => {
     const sim = new Simulator();
     press(sim, 'POWER', 0); run(sim, 200, 6200, 100);

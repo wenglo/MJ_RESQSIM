@@ -177,7 +177,7 @@ export function initDebrief(ctx: DebriefCtx) {
     if (!d) return;
     for (const f of facts(d, now)) factBox.appendChild(h('div', { class: 'fact' }, h('small', {}, f.label), h('b', {}, f.value), f.hint ? h('span', {}, f.hint) : ''));
     const tp = topics(d, now);
-    topicBox.append(h('div', { class: 'sectionTitle' }, 'Ansprechen', h('small', {}, 'aus dem Verlauf, höchstens drei')),
+    topicBox.append(h('div', { class: 'sectionTitle' }, 'Gesprächsthemen', h('small', {}, 'aus dem Verlauf abgeleitet · höchstens drei')),
       tp.length ? h('ol', {}, ...tp.map((t) => h('li', { class: t.tone }, h('b', {}, t.title), h('small', {}, t.why), h('span', {}, t.ask))))
         : h('p', { class: 'dbEmpty' }, 'Noch nichts Auffälliges im Verlauf – Marker („gut gelaufen“ / „verbesserbar“) während des Szenarios ergeben hier Themen.'));
     const open = openChecks(d);
@@ -191,7 +191,7 @@ export function initDebrief(ctx: DebriefCtx) {
     const run = notes.clockAt !== null;
     const ms = notes.clockAcc + (run ? now - notes.clockAt! : 0);
     const target = d ? debriefTargetMs(d, now) : 0;
-    setText(clockS, run ? 'Debriefing läuft ■' : ms ? 'Debriefing ▶ (pausiert)' : 'Debriefing starten ▶');
+    setText(clockS, run ? 'Debriefing läuft · anhalten' : ms ? 'Debriefing pausiert · weiter' : 'Debriefing starten');
     setText(clockT, `${mmss(ms)}${target ? ` / ${Math.round(target / 60_000)} min` : ''}`);
     setCls(clockBtn, `dbClock${run ? ' on' : ''}${target && ms > target ? ' over' : ''}`);
     clockBtn.title = `Richtwert: mindestens doppelte Szenariodauer${target ? ` (${Math.round(target / 60_000)} min)` : ''}`;

@@ -742,6 +742,35 @@ export class Physiology {
     return Math.round(60 / mean);
   }
 
+  /**
+   * Pulsfrequenz der Pulsoximetrie (PP): aus den Ankunftszeiten der Pulswelle am Finger, nicht aus den R-Zacken.
+   * Die Pulswellenlaufzeit (PTT, ~0,2 s) schwankt von Schlag zu Schlag und mit der Atmung (intrathorakaler Druck);
+   * dazu kommt die Ungenauigkeit beim Erkennen der flachen Pulsspitze (±40 ms). Das Oximeter mittelt nur die letzten
+   * 3 Puls-Intervalle (reagiert schneller als die EKG-HF über 8 Schläge). Ergebnis: PP liegt nahe an der HF,
+   * ist aber nicht deckungsgleich. Ungerundet (die Anzeige glättet und rundet).
+   */
+  pulseRate(t: number): number | null {
+    if (!this.circulation()) return 0;
+    const s = this.state;
+    const bs = this.beatsBetween(t - 30, t).filter((b) => b.kind !== 'Pblocked' && b.perfusing).slice(-8);
+    if (bs.length < 2) return bs.length ? null : 0;
+    // feste Pseudo-Zufallsfolge je Schlag (reproduzierbar), Atemmodulation mit der eingestellten AF
+    const jit = (x: number) => { const v = Math.sin(Math.round(x * 1000) * 12.9898) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
+    const resp = Math.max(4, s.rr || 12);
+    // Schwankung mit dem Quadrat des Schlagabstands skaliert (Frequenzfehler ≈ HF² · Zeitfehler),
+    // so bleibt die Abweichung über alle Frequenzen bei etwa ±1–3/min
+    const span = (bs[bs.length - 1].t - bs[0].t) / (bs.length - 1);
+    const f = Math.min(1.3, (span / 0.83) ** 2);
+    const ptt = (bt: number) => 0.2 + f * (0.03 * Math.sin((2 * Math.PI * bt * resp) / 60) + 0.04 * jit(bt));
+    const at = bs.map((b) => b.t + ptt(b.t)).filter((a) => a <= t);
+    const iv = at.slice(1).map((a, i) => a - at[i]).filter((x) => x > 0.15).slice(-3);
+    if (!iv.length) return null;
+    const last = bs[bs.length - 1].t;
+    const mean = iv.reduce((a, b) => a + b, 0) / iv.length;
+    if (t - last > Math.max(4, 1.6 * mean)) return 0;
+    return 60 / mean;
+  }
+
   /** Letzte R-Zacke im Zeitfenster (für QRS-Ton/Herzsymbol/QRS-Marke). */
   lastQrs(t: number): Beat | null {
     const bs = this.beatsBetween(t - 2, t).filter((b) => b.kind !== 'Pblocked');
