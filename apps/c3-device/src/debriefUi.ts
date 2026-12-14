@@ -1,13 +1,13 @@
 /**
  * Reiter „Debriefing“: links die Gesprächsstruktur (Auffangen → Hauptproblem → Analyse → offene Fragen →
- * Take-Home-Message) mit Fragehilfen und Notizen, rechts die Daten aus dem Szenario (Kennzahlen, Vitalverlauf,
- * offene Maßnahmen, Zeitachse). Teilnehmeransicht im Vollbild, Debriefing-Uhr, Protokoll mit Notizen (PDF).
+ * Take-Home-Message) mit Fragehilfen und Notizen, rechts die Daten aus dem Szenario (höchstens drei Gesprächsthemen
+ * aus dem Verlauf, Kennzahlen, offene Maßnahmen, Zeitachse). Teilnehmeransicht im Vollbild, Debriefing-Uhr, Protokoll mit Notizen (PDF).
  */
-import { btn, h, setCls, setText, svgEl } from './dom';
+import { btn, h, setCls, setText } from './dom';
 import { markerTone, mmss } from './instructorModel';
 import {
-  CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, OBSERVERS, openChecks, STEPS, THREE_B, timeline,
-  type DebriefData, type DebriefNotes, type Moment, type VitalSample,
+  CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, OBSERVERS, openChecks, STEPS, THREE_B, timeline, topics,
+  type DebriefData, type DebriefNotes, type Moment,
 } from './debriefModel';
 
 export interface DebriefCtx {
@@ -55,7 +55,7 @@ export function initDebrief(ctx: DebriefCtx) {
   const left = h('div', { class: 'dbLeft' }, stepper, stepBox);
   // ── rechts: Daten ──
   const factBox = h('div', { class: 'dbFacts' });
-  const chartBox = h('div', { class: 'dbChart' });
+  const topicBox = h('div', { class: 'dbTopics' });
   const openBox = h('div', { class: 'dbOpen' });
   const tlBox = h('ol', { class: 'dbTimeline' });
   const instrSw = h('input', { type: 'checkbox' }) as HTMLInputElement;
@@ -63,7 +63,7 @@ export function initDebrief(ctx: DebriefCtx) {
   const empty = h('p', { class: 'dbEmpty' }, 'Noch keine Daten. Nach einem Szenario – oder einer freien Übung – stehen hier Phasen, Maßnahmen, Ereignisse des Geräts und der Vitalverlauf.');
   const right = h('div', { class: 'dbRight' },
     h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Gerät und Ablauf')),
-    empty, factBox, chartBox, openBox,
+    empty, topicBox, factBox, openBox,
     h('div', { class: 'secHead' }, h('b', {}, 'Zeitachse'), h('small', {}),
       h('label', { class: 'mini' }, instrSw, h('span', {}, 'Instruktor-Eingriffe'))),
     tlBox);
@@ -171,12 +171,15 @@ export function initDebrief(ctx: DebriefCtx) {
     if (dk === dataKey) return;
     dataKey = dk;
     factBox.innerHTML = '';
-    chartBox.innerHTML = '';
+    topicBox.innerHTML = '';
     openBox.innerHTML = '';
     tlBox.innerHTML = '';
     if (!d) return;
     for (const f of facts(d, now)) factBox.appendChild(h('div', { class: 'fact' }, h('small', {}, f.label), h('b', {}, f.value), f.hint ? h('span', {}, f.hint) : ''));
-    if (d.vitals.length >= 2) chartBox.appendChild(chart(d));
+    const tp = topics(d, now);
+    topicBox.append(h('div', { class: 'sectionTitle' }, 'Ansprechen', h('small', {}, 'aus dem Verlauf, höchstens drei')),
+      tp.length ? h('ol', {}, ...tp.map((t) => h('li', { class: t.tone }, h('b', {}, t.title), h('small', {}, t.why), h('span', {}, t.ask))))
+        : h('p', { class: 'dbEmpty' }, 'Noch nichts Auffälliges im Verlauf – Marker („gut gelaufen“ / „verbesserbar“) während des Szenarios ergeben hier Themen.'));
     const open = openChecks(d);
     if (open.length) openBox.append(h('div', { class: 'sectionTitle' }, 'Nicht erledigt', h('small', {}, `${open.length}`)), h('ul', {}, ...open.map((c) => h('li', {}, h('span', {}, c.text), h('small', {}, c.phase)))));
     for (const m of timeline(d, { instr: showInstr })) tlBox.appendChild(h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), h('i', {}, KIND_LABEL[m.kind]), h('span', {}, m.text)));
@@ -196,55 +199,6 @@ export function initDebrief(ctx: DebriefCtx) {
   // nur sichtbar aktualisieren (die Daten werden aus dem ganzen Verlauf aufbereitet)
   ctx.refreshers.push(() => { if (page.hidden && dataKey !== '') return; refreshData(); refreshClock(); });
 
-  /** Vitalverlauf: HF, SpO₂, RR sys, etCO₂ übereinander, Phasenwechsel als Linien */
-  function chart(d: DebriefData) {
-    const v = d.vitals;
-    const t0 = d.startedAt, t1 = Math.max(d.endedAt ?? v[v.length - 1].t, t0 + 1000);
-    const W = 600, ROW = 44, GAP = 10, L = 58;
-    const rows: { label: string; unit: string; lo: number; hi: number; get: (s: VitalSample) => number | null; cls: string }[] = [
-      { label: 'HF', unit: '/min', lo: 0, hi: 200, get: (s) => (s.pulse ? s.hr : null), cls: 'hr' },
-      { label: 'SpO₂', unit: '%', lo: 60, hi: 100, get: (s) => (s.pulse ? s.spo2 : null), cls: 'sp' },
-      { label: 'RR sys', unit: 'mmHg', lo: 0, hi: 220, get: (s) => (s.pulse ? s.sys : null), cls: 'bp' },
-      { label: 'etCO₂', unit: 'mmHg', lo: 0, hi: 80, get: (s) => s.etco2, cls: 'co2' },
-    ];
-    const H = rows.length * (ROW + GAP) + 14;
-    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'vitChart', role: 'img', 'aria-label': 'Vitalverlauf' });
-    const x = (t: number) => L + Math.max(0, Math.min(1, (t - t0) / (t1 - t0))) * (W - L - 6);
-    // Phasenwechsel
-    for (const p of d.phases) {
-      const xx = x(p.at);
-      svg.appendChild(svgEl('line', { x1: xx, x2: xx, y1: 12, y2: H, class: 'ph' }));
-      if (p.no) { const tx = svgEl('text', { x: xx + 3, y: 10, class: 'phn' }); tx.textContent = String(p.no); svg.appendChild(tx); }
-    }
-    rows.forEach((r, i) => {
-      const top = 14 + i * (ROW + GAP);
-      const y = (val: number) => top + ROW - ((Math.max(r.lo, Math.min(r.hi, val)) - r.lo) / (r.hi - r.lo)) * ROW;
-      svg.appendChild(svgEl('rect', { x: L, y: top, width: W - L - 6, height: ROW, class: 'bg' }));
-      const lab = svgEl('text', { x: 4, y: top + 16, class: 'lab' }); lab.textContent = r.label; svg.appendChild(lab);
-      const last = [...v].reverse().find((s) => r.get(s) !== null);
-      const val = svgEl('text', { x: 4, y: top + 34, class: `val ${r.cls}` }); val.textContent = last ? `${r.get(last)}` : '–'; svg.appendChild(val);
-      // Linie mit Lücken (ohne Puls keine Messwerte)
-      let dPath = '';
-      let pen = false;
-      for (const s of v) {
-        const g = r.get(s);
-        if (g === null) { pen = false; continue; }
-        dPath += `${pen ? 'L' : 'M'}${x(s.t).toFixed(1)} ${y(g).toFixed(1)}`;
-        pen = true;
-      }
-      if (dPath) svg.appendChild(svgEl('path', { d: dPath, class: `ln ${r.cls}` }));
-    });
-    // HLW als Band unten
-    let cprStart: number | null = null;
-    const band = (a: number, b: number) => svg.appendChild(svgEl('rect', { x: x(a), y: H - 6, width: Math.max(1, x(b) - x(a)), height: 5, class: 'cpr' }));
-    for (const s of v) {
-      if (s.cpr && cprStart === null) cprStart = s.t;
-      if (!s.cpr && cprStart !== null) { band(cprStart, s.t); cprStart = null; }
-    }
-    if (cprStart !== null) band(cprStart, v[v.length - 1].t);
-    return h('figure', {}, svg, h('figcaption', {}, 'Vitalverlauf (Simulation) · senkrechte Linien = Phasenwechsel', v.some((s) => s.cpr) ? ' · rotes Band = HLW' : ''));
-  }
-
   // ── Teilnehmeransicht ──
   const pres = h('div', { class: 'present dbPresent', hidden: '', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dbPresTitle' });
   document.body.appendChild(pres);
@@ -259,7 +213,6 @@ export function initDebrief(ctx: DebriefCtx) {
       h('h1', { id: 'dbPresTitle' }, d.title),
       h('p', { class: 'dbPresSub' }, `Dauer ${mmss(durationMs(d, now))}`),
       d.phases.length ? h('ol', { class: 'dbPresPhases' }, ...d.phases.map((p) => h('li', {}, h('time', {}, mmss(Math.max(0, p.at - d.startedAt))), h('b', {}, p.name)))) : '',
-      d.vitals.length >= 2 ? chart(d) : '',
       h('ol', { class: 'dbTimeline big' }, ...timeline(d).filter((m) => m.kind !== 'phase').map((m) => h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), h('i', {}, KIND_LABEL[m.kind]), h('span', {}, m.text)))),
       h('div', { class: 'presActs' }, btn('Schließen', 'mbtn primary', closePresent)),
     );

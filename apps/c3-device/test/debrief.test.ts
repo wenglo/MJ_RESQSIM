@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedItem } from '../src/instructorModel';
 import {
-  CRM, crmFocus, debriefTargetMs, facts, fromExercise, fromRun, loadNotes, noFlowMs, openChecks, STEPS, timeBelow, timeline, type VitalSample,
+  CRM, crmFocus, debriefTargetMs, facts, fromExercise, fromRun, loadNotes, noFlowMs, openChecks, STEPS, timeBelow, timeline, topics, type DebriefData, type VitalSample,
 } from '../src/debriefModel';
 import { BUILTIN, importScenarios, exportScenarios, ScenarioRun, sanitizeScenario } from '../src/scenarioModel';
 
@@ -116,5 +116,44 @@ describe('CRM-Leitsätze', () => {
     expect([...crmFocus(['Fixierungsfehler vermeiden', 'Merkhilfen nutzen (ABCDE, SAMPLER)', 'Teamarbeit'])].sort((a, b) => a - b)).toEqual([8, 10, 12]);
     expect([...crmFocus(['Aufgabenverteilung', 'Re-Evaluation / 10-für-10', 'Frühe Hilfeanforderung', 'Lagebewusstsein'])].sort((a, b) => a - b)).toEqual([2, 4, 11, 13]);
     expect(crmFocus([]).size).toBe(0);
+  });
+});
+
+describe('Gesprächsthemen aus dem Verlauf', () => {
+  const base = (o: Partial<DebriefData>): DebriefData => ({ title: 't', scId: 's', startedAt: T0, endedAt: T0 + 600_000, phases: [], checks: [], events: [], vitals: [], problem: '', goalsMed: [], goalsCrm: [], ...o });
+  const arrest = (t: number, cpr: boolean, rhythm = 'VF') => vs(t, { pulse: false, cpr, rhythm, spo2: 0, sys: 0 });
+  it('höchstens drei, Verbesserbares zuerst, eines das gut lief', () => {
+    // VF ab 0:00, HLW erst ab 1:00, dann lange Pause; kein Schock; zwei offene Maßnahmen; Marker „Gut gemacht“
+    const v = [arrest(0, false), arrest(30_000, false), arrest(60_000, true), arrest(90_000, true), arrest(120_000, false), arrest(150_000, false), arrest(180_000, true), arrest(240_000, true)];
+    const d = base({ vitals: v, checks: [{ phase: 'VF', text: 'Pads kleben', at: null, auto: false }, { phase: 'VF', text: 'Atemweg', at: null, auto: false }],
+      events: [ev(200_000, 'marker', 'Marker 1: Gut gemacht', 'marker')] });
+    const t = topics(d, T0 + 600_000);
+    expect(t).toHaveLength(3);
+    expect(t.map((x) => x.tone)).toEqual(['neg', 'neg', 'pos']);
+    expect(t[0].title).toBe('Kein Schock bei schockbarem Rhythmus');
+    expect(t[1].title).toBe('Später Beginn der HLW');
+    expect(t[1].why).toContain('1:00');
+    expect(t[2].title).toBe('Gut gemacht');
+    for (const x of t) expect(x.ask.endsWith('?')).toBe(true);
+  });
+  it('Marker „verbesserbar“ des Instruktors wiegen am meisten', () => {
+    const d = base({ events: [ev(70_000, 'marker', 'Marker 2: HLW-Pause zu lang', 'marker')], checks: [{ phase: 'A', text: 'x', at: null, auto: false }] });
+    const t = topics(d, T0);
+    expect(t[0]).toMatchObject({ tone: 'neg', title: 'HLW-Pause zu lang' });
+    expect(t[0].why).toBe('Marker bei 1:10');
+    expect(t[1].title).toBe('Nicht erledigt: x');
+  });
+  it('gute Reanimation: rascher Schock, kaum Pausen, alles erledigt – nur Positives', () => {
+    const v = [vs(0), arrest(10_000, true), arrest(40_000, true), arrest(70_000, true), arrest(100_000, true), vs(130_000, { rhythm: 'ST' }), vs(160_000)];
+    const done = (n: number) => ({ phase: 'A', text: `m${n}`, at: T0 + n, auto: false });
+    const d = base({ vitals: v, checks: [done(1), done(2), done(3)], events: [ev(50_000, 'therapy', 'Schock 150 J', 'defi.shock')] });
+    const t = topics(d, T0);
+    expect(t.every((x) => x.tone === 'pos')).toBe(true);
+    expect(t.map((x) => x.title)).toEqual(['Rasche Defibrillation', 'Hochwertige Thoraxkompressionen', 'Alle erwarteten Maßnahmen erledigt']);
+  });
+  it('Hypoxie nur mit Puls, ab 1 min; ohne Befund keine Themen', () => {
+    const hyp = base({ vitals: [0, 30, 60, 90].map((s) => vs(s * 1000, { spo2: 84 })) });
+    expect(topics(hyp, T0)[0]).toMatchObject({ title: 'Hypoxie', why: 'SpO₂ unter 90 % für 1:30 (min. 84 %)' });
+    expect(topics(base({ vitals: [vs(0), vs(30_000)] }), T0)).toEqual([]);
   });
 });

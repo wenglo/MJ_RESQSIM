@@ -39,12 +39,12 @@ export default async ({ page, sleep }) => {
   await ins.eval(`const s = document.querySelectorAll('.libFilter select')[1]; s.value = 'B3'; s.dispatchEvent(new Event('change'))`); await sleep(300);
   rows = await visRows();
   ok(rows.length === 1 && rows[0] === 'Seit gestern nichts behalten', `Filter Kategorie + Code B3: ${rows.join()}`);
-  await tapText('.libFilter .textBtn', 'Filter aufheben'); await sleep(300);
+  await tapText('.libReset', 'Filter aufheben'); await sleep(300);
   ok((await visRows()).length === nAll, 'Filter aufgehoben');
   await ins.eval(`const s = document.querySelectorAll('.libFilter select')[1]; s.value = 'A1'; s.dispatchEvent(new Event('change'))`); await sleep(300);
   rows = await visRows();
   ok(rows.length >= 5 && rows.includes('Wehen schneller als erwartet') && rows.some((r) => r.startsWith('Kammerflimmern')), `Filter Code A1: ${rows.length}`);
-  await tapText('.libFilter .textBtn', 'Filter aufheben'); await sleep(300);
+  await tapText('.libReset', 'Filter aufheben'); await sleep(300);
   // Schwierigkeit (Segmentschalter) und Suche
   await ins.tap('.diffSeg button[data-diff=leicht]'); await sleep(300);
   rows = await visRows();
@@ -54,7 +54,7 @@ export default async ({ page, sleep }) => {
   await ins.eval(`const s = document.querySelector('.libSearch'); s.value = 'wespe'; s.dispatchEvent(new Event('input'))`); await sleep(300);
   rows = await visRows();
   ok(rows.length === 1 && rows[0] === 'Wespenstich beim Kaffee' && await ins.eval(`return document.activeElement !== null`), `Suche „wespe“: ${rows.join()}`);
-  await tapText('.libFilter .textBtn', 'Filter aufheben'); await sleep(300);
+  await tapText('.libReset', 'Filter aufheben'); await sleep(300);
   ok((await visRows()).length === nAll && await ins.eval(`return document.querySelector('.libSearch').value === ''`), 'Suche aufgehoben');
   ok(await ins.eval(`const R = (e) => e.getBoundingClientRect(); const r = [...document.querySelectorAll('.libRow')].filter(x => x.offsetParent); return R(r[1]).top === R(r[0]).top`), 'Karten nebeneinander');
   await ins.shot('sc_lib2.png');

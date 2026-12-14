@@ -244,7 +244,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     persistVitals();
     prep = null;
     persistPrep();
-    ctx.store.instr(at, `Szenario gestartet: ${sc.name} · Team ${teamText(run.team)}${sensorsOff ? ' (Sensoren abgenommen)' : ''}`);
+    ctx.store.instr(at, `Szenario gestartet: ${sc.name} · Niveau ${teamText(run.team)}${sensorsOff ? ' (Sensoren abgenommen)' : ''}`);
     ctx.store.instr(at + 1, `Szenario: Phase 1 – ${run.phase.name}`);
     applyPhase(run.phase, true);
     ctx.startClock();
@@ -460,7 +460,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const nHidden = h('small', { class: 'teamNote' });
     const lvCount = (t: Level[]) => sc.phases.reduce((a, ph) => a + ph.checks.filter((c) => !expected(c, t)).length, 0);
     const showCount = () => { const n = lvCount(pr.team); setText(nHidden, n ? `${n} Maßnahme${n === 1 ? '' : 'n'} anderer Kompetenzen nicht erwartet` : 'alle Maßnahmen werden erwartet'); };
-    const teamRow = levelSeg('Team', () => pr.team, (t) => { pr.team = t; persistPrep(); showCount(); });
+    const teamRow = levelSeg('Niveau', () => pr.team, (t) => { pr.team = t; persistPrep(); showCount(); });
     showCount();
     startNote = h('p', { class: 'startNote' });
     prepPage.append(
@@ -475,7 +475,7 @@ export function initScenarios(ctx: ScenarioCtx) {
         tile('figurant', '2', 'Figurant', 'Rolle, Antworten, Codewort'),
         tile('plenum', '3', 'Plenum', 'Beobachtungsaufträge')),
       h('div', { class: 'prepStart' },
-        h('div', { class: 'teamBox' }, h('span', { class: 'lbl' }, 'Team'), teamRow, h('div', { class: 'teamNotes' }, nHidden, sc.crew ? h('small', { class: 'teamNote' }, `vorgesehen: ${teamText(sc.crew)}`) : '')),
+        h('div', { class: 'teamBox' }, h('span', { class: 'lbl' }, 'Niveau'), teamRow, h('div', { class: 'teamNotes' }, nHidden, sc.crew ? h('small', { class: 'teamNote' }, `vorgesehen: ${teamText(sc.crew)}`) : '')),
         h('label', { class: 'sw' }, h('span', {}, 'Sensoren zu Beginn abnehmen'), sw),
         startBtn, startNote));
   }
@@ -537,47 +537,13 @@ export function initScenarios(ctx: ScenarioCtx) {
     });
     return nav;
   }
-  function build() {
-    page.innerHTML = '';
-    checksPage.innerHTML = '';
-    top.innerHTML = '';
-    live = null;
-    if (!run) return;
-    const r = run;
+  /** Linke Spalte des Ablaufs für eine Phase: Phase (Name, Beschreibung) und „Wie geht es weiter?“ */
+  function phaseBlocks(r: ScenarioRun, ph: Phase, idx: number) {
     const sc = r.sc;
-    const total = h('time');
-    top.append(
-      h('div', { class: 'runHead' },
-        h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, r.ended ? 'beendet · ' : 'läuft · ', total)),
-        !r.ended && ctx.hlwBtn ? ctx.hlwBtn : '',
-        btn('Infos …', 'chip infoChip', () => infos(sc), 'Briefing, Einsatzmeldung, Rettungsanker, Hintergrund'),
-        !r.ended ? btn('■ Beenden', 'chip endBtn', askEnd, 'Szenario beenden – danach Debriefing') : '',
-        btn('Abschließen …', 'chip', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')),
-      track(r));
-    if (r.ended) {
-      const [done, n] = r.score();
-      setText(total, mmss(Math.max(0, (r.st.endedAt ?? ctx.tNow()) - r.st.startedAt)));
-      page.append(
-        h('div', { class: 'runEnd' },
-          h('div', { class: 'score' }, h('b', {}, `${done}/${n}`), h('span', {}, 'erwartete Maßnahmen erledigt')),
-          h('p', { class: 'hint' }, 'Details rechts. Alles Weitere – Zeitachse, Vitalverlauf, Gesprächsleitfaden – im Debriefing.')),
-        btn(h('span', {}, h('b', {}, 'Weiter: Debriefing'), h('small', {}, 'Nachbesprechung mit Daten aus dem Szenario')), 'mbtn primary wide nextBtn toDebrief', () => ctx.showDebrief()),
-        h('div', { class: 'runBtns' }, btn('Protokoll (PDF)', 'mbtn', () => ctx.exportProtocol())),
-      );
-      checksPage.append(h('div', { class: 'secHead' }, h('b', {}, 'Auswertung'), h('small', {}, 'Phasen und Maßnahmen')),
-          h('div', { class: 'summary runEnd' }, ...r.summary().map((l) => {
-            const m = /^\s+\[(x| )\]\s+(\d+:\d+)?\s*(.*)$/.exec(l);
-            if (m) return h('div', { class: `it${m[1] === 'x' ? ' done' : ''}` }, h('i', {}, m[1] === 'x' ? '✓' : '○'), h('time', {}, m[2] ?? ''), h('span', {}, m[3]));
-            const p = /^(\S+)\s+(.*)$/.exec(l.trim());
-            return h('div', { class: 'ph' }, h('small', {}, p?.[1] ?? ''), p?.[2] ?? l);
-          })));
-      return;
-    }
-    const ph = r.phase;
     // Jetzt: aktuelle Phase mit Zeit und Patientenbeschreibung
     const phaseTime = h('time');
-    page.appendChild(h('div', { class: 'phaseBox' },
-      h('div', { class: 'phTitle' }, h('small', {}, `Phase ${r.index + 1} von ${sc.phases.length}`), h('span', {}, 'seit ', phaseTime)),
+    const phaseBox = (h('div', { class: 'phaseBox' },
+      h('div', { class: 'phTitle' }, h('small', {}, `Phase ${idx + 1} von ${sc.phases.length}`), h('span', {}, 'seit ', phaseTime)),
       h('b', { class: 'phName' }, ph.name),
       ph.note ? h('p', { class: 'note' }, ph.note) : ''));
     // Wie geht es weiter? Manuelle Schritte als Knöpfe (bei Verzweigung nebeneinander), Auslöser mit Fortschritt
@@ -619,9 +585,77 @@ export function initScenarios(ctx: ScenarioCtx) {
       if (!ts.length && !txt) b.disabled = true;
       return b;
     };
-    page.appendChild(h('div', { class: 'nextBox' },
+    const nextBox = (h('div', { class: 'nextBox' },
       h('div', { class: 'sectionTitle nextHead' }, h('span', {}, 'Wie geht es weiter?'), h('span', { class: 'savers', role: 'group', 'aria-label': 'Rettungsanker' }, saverBtn('life'), saverBtn('scenario'))),
       mans.childElementCount ? mans : '', autos.childElementCount ? autos : ''));
+    return { phaseBox, nextBox, phaseTime, trigs };
+  }
+  /** Platz für Phase + „Wie geht es weiter?“ so hoch wie in der größten Phase des Szenarios: Beim Phasenwechsel
+   *  bleiben die Vitalwerte (und ihre −/+-Tasten) darunter an derselben Stelle. Gemessen wird jede Phase einmal,
+   *  unsichtbar in derselben Breite; neu bei anderer Breite. */
+  let reserved = { key: '', px: 0 };
+  function reserveHeight(r: ScenarioRun) {
+    const w = page.clientWidth;
+    if (!w || !page.isConnected) { page.style.minHeight = ''; return; }
+    const key = `${r.sc.id}|${r.sc.phases.length}|${w}`;
+    if (reserved.key !== key) {
+      const probe = h('div', { class: 'run', 'aria-hidden': 'true' });
+      probe.style.cssText = `position:absolute;left:0;top:0;width:${w}px;visibility:hidden;pointer-events:none`;
+      page.parentElement!.appendChild(probe);
+      let max = 0;
+      r.sc.phases.forEach((p, i) => {
+        const b = phaseBlocks(r, p, i);
+        probe.replaceChildren(b.phaseBox, b.nextBox);
+        max = Math.max(max, probe.getBoundingClientRect().height);
+      });
+      probe.remove();
+      reserved = { key, px: Math.ceil(max) };
+    }
+    page.style.minHeight = `${reserved.px}px`;
+  }
+  new ResizeObserver(() => { if (run && !run.ended && live) reserveHeight(run); }).observe(page);
+  function build() {
+    page.innerHTML = '';
+    page.style.minHeight = '';
+    checksPage.innerHTML = '';
+    top.innerHTML = '';
+    live = null;
+    if (!run) return;
+    const r = run;
+    const sc = r.sc;
+    const total = h('time');
+    top.append(
+      h('div', { class: 'runHead' },
+        h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, r.ended ? 'beendet · ' : 'läuft · ', total)),
+        !r.ended && ctx.hlwBtn ? ctx.hlwBtn : '',
+        btn('Infos …', 'chip infoChip', () => infos(sc), 'Briefing, Einsatzmeldung, Rettungsanker, Hintergrund'),
+        !r.ended ? btn('■ Beenden', 'chip endBtn', askEnd, 'Szenario beenden – danach Debriefing') : '',
+        btn('Abschließen …', 'chip', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')),
+      track(r));
+    if (r.ended) {
+      const [done, n] = r.score();
+      setText(total, mmss(Math.max(0, (r.st.endedAt ?? ctx.tNow()) - r.st.startedAt)));
+      page.append(
+        h('div', { class: 'runEnd' },
+          h('div', { class: 'score' }, h('b', {}, `${done}/${n}`), h('span', {}, 'erwartete Maßnahmen erledigt')),
+          h('p', { class: 'hint' }, 'Details rechts. Alles Weitere – Zeitachse, Vitalverlauf, Gesprächsleitfaden – im Debriefing.')),
+        btn(h('span', {}, h('b', {}, 'Weiter: Debriefing'), h('small', {}, 'Nachbesprechung mit Daten aus dem Szenario')), 'mbtn primary wide nextBtn toDebrief', () => ctx.showDebrief()),
+        h('div', { class: 'runBtns' }, btn('Protokoll (PDF)', 'mbtn', () => ctx.exportProtocol())),
+      );
+      checksPage.append(h('div', { class: 'secHead' }, h('b', {}, 'Auswertung'), h('small', {}, 'Phasen und Maßnahmen')),
+          h('div', { class: 'summary runEnd' }, ...r.summary().map((l) => {
+            const m = /^\s+\[(x| )\]\s+(\d+:\d+)?\s*(.*)$/.exec(l);
+            if (m) return h('div', { class: `it${m[1] === 'x' ? ' done' : ''}` }, h('i', {}, m[1] === 'x' ? '✓' : '○'), h('time', {}, m[2] ?? ''), h('span', {}, m[3]));
+            const p = /^(\S+)\s+(.*)$/.exec(l.trim());
+            return h('div', { class: 'ph' }, h('small', {}, p?.[1] ?? ''), p?.[2] ?? l);
+          })));
+      return;
+    }
+    const ph = r.phase;
+    const blk = phaseBlocks(r, ph, r.index);
+    page.append(blk.phaseBox, blk.nextBox);
+    const { phaseTime, trigs } = blk;
+    reserveHeight(r);
     const count = h('small');
     const cbar = h('i');
     checksPage.appendChild(h('div', { class: 'secHead' }, h('b', {}, 'Erwartete Maßnahmen'), count, h('small', {}, 'antippen = abhaken')));
@@ -642,7 +676,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       cl.appendChild(el);
       checks.push({ el, small, i, c });
     });
-    if (!checks.length) cl.appendChild(h('div', { class: 'empty small' }, ph.checks.length ? 'keine für dieses Team' : 'keine festgelegt'));
+    if (!checks.length) cl.appendChild(h('div', { class: 'empty small' }, ph.checks.length ? 'keine für dieses Niveau' : 'keine festgelegt'));
     checksPage.appendChild(cl);
     live = { phaseTime, checks, trigs, count, total, cbar };
   }
@@ -741,9 +775,10 @@ export function initScenarios(ctx: ScenarioCtx) {
       h('div', { class: 'libHead' },
         h('div', { class: 'libTools' },
           h('div', { class: 'lt' }, h('b', {}, 'Szenarien'), count),
+          reset,
           btn('＋ Neu', 'chip', () => openEditor(emptyScenario(), true)),
           btn('Importieren', 'chip', () => fileIn.click())),
-        h('div', { class: 'libFilter', role: 'search' }, search, catSel, codeSel, diffBox, reset)),
+        h('div', { class: 'libFilter', role: 'search' }, search, catSel, codeSel, diffBox)),
       body);
     function card(sc: Scenario) {
       const cur = (run && !run.ended && run.sc.id === sc.id) || prep?.sc.id === sc.id;
@@ -767,7 +802,8 @@ export function initScenarios(ctx: ScenarioCtx) {
       const shown = list0.filter((sc) => (!libFilter.cat || catOf(sc) === libFilter.cat) && (!libFilter.code || sc.dispatch?.code === libFilter.code) && (!libFilter.diff || sc.difficulty === libFilter.diff) && hit(sc));
       const filtered = !!(q || libFilter.cat || libFilter.code || libFilter.diff);
       setText(count, filtered ? `${shown.length} von ${list0.length}` : `${list0.length}`);
-      reset.hidden = !filtered;
+      reset.classList.toggle('off', !filtered);
+      reset.tabIndex = filtered ? 0 : -1;
       diffBox.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.diff === libFilter.diff; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
       body.innerHTML = '';
       const cats = new Map<string, Scenario[]>(catList.map((c) => [c, []]));

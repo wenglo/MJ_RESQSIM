@@ -33,6 +33,8 @@
     /* iOS zoomt bei Eingabefeldern unter 16 px automatisch hinein */
     select, input, textarea { font-size: 16px; font-family: inherit; }
     [hidden] { display: none !important; }
+    /* Beschriftung mit fester Breite (altLabel): alle Varianten übereinander, sichtbar nur die aktuelle */
+    .alt { display: inline-grid; } .alt > span { grid-area: 1 / 1; visibility: hidden; } .alt > span.on { visibility: visible; }
     /* Schieberegler mit großem Griff für Finger */
     /* Schieberegler: dicke Spur, großer Knopf (Ø 36 px) zum leichten Greifen; Knopf mittig auf der Spur: margin-top = (10 − 36) / 2 */
     input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; height: 44px; margin: 0; width: 100%; }
@@ -78,10 +80,10 @@
     .secHead small { color: var(--muted); flex: 1; }
     .secHead .textBtn { background: #dfe2e6; color: var(--ink); min-height: 34px; }
     .page.quickPage, .page.scenPage { background: var(--tile); border-radius: 0 8px 8px 8px; padding: 10px 12px; }
-    .tabs .live { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-left: 6px; vertical-align: middle; }
-    .tabs .live.on { display: inline-block; }
-    .tabs .liveNo { margin-left: 5px; font-size: 12px; font-variant-numeric: tabular-nums; color: inherit; opacity: .8; }
-    .tabs .liveNo:empty { display: none; }
+    /* Punkt und Stand (◔, 2/7, ✓) haben immer ihren Platz: der Reiter ändert seine Breite nicht */
+    .tabs .live { display: inline-block; visibility: hidden; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-left: 6px; vertical-align: middle; }
+    .tabs .live.on { visibility: visible; }
+    .tabs .liveNo { display: inline-block; min-width: 3.4ch; margin-left: 4px; font-size: 12px; font-variant-numeric: tabular-nums; color: inherit; opacity: .8; text-align: left; }
     .groupHead { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 8px 2px 0; }
     .card { background: var(--tile2); border-radius: 6px; padding: 8px 10px; border: 2px solid transparent; position: relative; cursor: pointer; }
     .card.sel { border-color: var(--amber); }
@@ -116,8 +118,8 @@
     .track .node.next::before { background: repeating-linear-gradient(90deg, var(--red) 0 5px, transparent 5px 9px); }
     .track .node i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 13px;
       background: #fff; border: 2px solid #c9ced3; color: #6b7378; box-sizing: border-box; }
-    .track .node b { font-size: 12px; font-weight: 500; line-height: 1.2; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .track .node small { font-size: 11px; font-variant-numeric: tabular-nums; min-height: 13px; }
+    .track .node b { font-size: 12px; font-weight: 500; line-height: 1.2; height: 2.4em; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .track .node small { font-size: 11px; font-variant-numeric: tabular-nums; height: 14px; line-height: 14px; }
     .track .node.done i { background: var(--green); border-color: var(--green); color: #fff; }
     .track .node.done { color: #3b4248; }
     .track .node.cur i { background: var(--red); border-color: var(--red); color: #fff; animation: nodePulse 2s ease-out infinite; }
@@ -129,7 +131,8 @@
     .track .node[aria-disabled=true] { cursor: default; }
     @keyframes nodePulse { 0% { box-shadow: 0 0 0 0 rgba(196, 32, 47, .45); } 70% { box-shadow: 0 0 0 9px rgba(196, 32, 47, 0); } 100% { box-shadow: 0 0 0 0 rgba(196, 32, 47, 0); } }
     @media (prefers-reduced-motion: reduce) { .track .node.cur i { animation: none; } }
-    @container main (max-width: 560px) { .track .node { min-width: 0; } .track .node:not(.cur) b { display: none; } .track .node.cur { flex-grow: 2.5; } }
+    /* schmal: nur Nummern (Name der aktuellen Phase steht darunter groß) – alle Stationen gleich breit, nichts springt beim Wechsel */
+    @container main (max-width: 560px) { .track .node { min-width: 0; } .track .node b { display: none; } }
     /* Wie geht es weiter? */
     .runWrap .trig { grid-template-columns: auto minmax(0, 1fr) auto; }
     .trig .ic { font-size: 20px; line-height: 1; }
@@ -137,15 +140,35 @@
     .cbar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .3s; }
     .runWrap .phaseBox { background: #fff; }
     /* Start eines Szenarios: eigene Seite statt Fenster */
-    .prepPage { display: flex; flex-direction: column; gap: 12px; max-width: 920px; width: 100%; margin: 0 auto; }
+    /* Start eines Szenarios: ganze Fläche – Alarmkarte und Kacheln wachsen mit, „Szenario starten“ unten */
+    .page.scenPage:has(> .prepPage:not([hidden])) { display: flex; flex-direction: column; }
+    .prepPage { display: flex; flex-direction: column; gap: 12px; width: 100%; flex: 1 0 auto; }
+    .prepPage > .alarm { flex: 3 1 auto; display: flex; flex-direction: column; }
+    .prepPage > .alarm .kw { font-size: clamp(24px, 3.4cqw, 44px); padding: 14px 16px 6px; }
+    .prepPage > .alarm dl { font-size: clamp(15px, 1.9cqw, 24px); gap: 10px 18px; padding: 8px 16px 16px; margin-bottom: auto; }
+    .prepPage > .alarm .kw { margin-top: auto; }
+    .prepPage > .alarm dt { font-size: clamp(12px, 1.2cqw, 15px); padding-top: .35em; }
+    .prepPage > .alarm .alarmTop { font-size: clamp(13px, 1.4cqw, 17px); padding: 8px 16px; }
+    .prepPage > .prepTiles { flex: 2 1 auto; }
+    .prepPage .prepTile { height: 100%; display: flex; flex-direction: column; justify-content: center; }
+    .prepPage .prepTile b { font-size: clamp(16px, 1.8cqw, 22px); }
+    .prepPage .prepTile small { font-size: clamp(13px, 1.3cqw, 16px); }
+    .prepPage .prepTile i { width: clamp(28px, 3cqw, 40px); height: clamp(28px, 3cqw, 40px); font-size: clamp(14px, 1.5cqw, 19px); }
+    .prepPage > .prepStart { margin-top: auto; }
+    /* wenig Höhe (iPad quer, iPad hoch): Kacheln einzeilig – alles samt „Szenario starten“ ohne Scrollen */
+    @media (max-height: 900px) { body[data-layout=wide] .prepTile { min-height: 0; padding: 10px 12px; } body[data-layout=wide] .prepTile > span { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; } body[data-layout=wide] .prepTile i { grid-row: span 2; margin: 0; } body[data-layout=wide] .prepPage { gap: 10px; } body[data-layout=wide] .prepPage .secHead { margin: 2px 2px 0; } }
+    body[data-layout=tall] .prepTile { min-height: 0; padding: 10px 12px; }
+    body[data-layout=tall] .prepTile > span { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; }
+    body[data-layout=tall] .prepTile i { grid-row: span 2; margin: 0; }
+    body[data-layout=tall] .prepPage { gap: 10px; }
+    body[data-layout=tall] .prepPage .secHead { margin: 2px 2px 0; }
     .prepHead { display: flex; align-items: center; gap: 10px; }
     .prepHead .lt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .prepHead .lt b { font-size: 21px; line-height: 1.2; }
     .prepHead .lt small { color: var(--muted); font-size: 13px; }
     .backBtn { width: 44px; height: 44px; border: 0; font-size: 26px; line-height: 1; border-radius: 6px; background: var(--tile2); color: var(--ink); flex: none; cursor: pointer; }
     .backBtn:active { background: #e3e6ea; }
-    .prepPage .alarm .kw { font-size: 24px; }
-    .prepTiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+        .prepTiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .prepTile { border: 0; border-radius: 6px; background: var(--tile2); padding: 12px 14px; min-height: 100px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
     .prepTile > span { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
     .prepTile i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 14px; background: #e3e6ea; color: #4b5259; margin-bottom: 4px; }
@@ -166,8 +189,8 @@
     .teamNotes { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; flex: 1 1 200px; }
     .chk .txt em.lv { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: #e8eefb; color: #1a4fa0; vertical-align: 2px; }
     dl.script.big dt { font-size: 15px; } dl.script.big dd { font-size: 20px; line-height: 1.45; }
-    .prepStart .startBtn { min-height: 64px; }
-    .prepStart .startBtn b { font-size: 20px; }
+    .prepStart .startBtn { min-height: clamp(64px, 8cqw, 88px); }
+    .prepStart .startBtn b { font-size: clamp(20px, 2.2cqw, 28px); }
     .prepStart .startBtn b::before { content: '▶'; margin-right: 10px; font-size: .85em; }
     .startNote { margin: 0; text-align: center; color: var(--muted); font-size: 13px; }
     body[data-layout=phone] .prepTiles { grid-template-columns: 1fr; }
@@ -177,7 +200,8 @@
     .runChecks .secHead small:first-of-type { flex: none; font-weight: 700; color: var(--ink); }
     .runChecks .chk { padding: 4px 10px; min-height: 38px; }
     .runChecks .chk .txt { font-size: 14px; line-height: 1.25; }
-    .runChecks .chk small { font-size: 11px; }
+    .runChecks .chk small { font-size: 11px; line-height: 14px; min-height: 14px; }
+    .runChecks .chk small:empty { display: block; }
     .runChecks .checks { gap: 4px; }
     /* links kompakt: aktuelle Phase, nächster Schritt, darunter die Vitalwerte – alles ohne Scrollen */
     .runWrap .phaseBox { padding: 8px 12px; gap: 3px; }
@@ -329,11 +353,14 @@
     .sectionTitle small { text-transform: none; letter-spacing: 0; font-size: 12px; }
     .hint { font-size: 13px; color: var(--muted); margin: 6px 2px; }
     .hint:empty { display: none; }
+    /* .keep: Platz für zwei Zeilen immer reserviert – erscheint/verschwindet der Text, rutscht nichts darunter */
+    .hint.keep, .hint.keep:empty { display: block; min-height: 2.6em; line-height: 1.3; }
     .warnText { color: #a3461f; }
     /* Schalter */
     .sw { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--tile2); border-radius: 6px; padding: 9px 12px; margin-bottom: 6px; font-size: 14px; min-height: 46px; }
     .rows .sw { background: transparent; padding: 7px 0; margin: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
-    .sw.pend span { background: var(--amber2); border-radius: 4px; padding: 0 3px; }
+    .sw > span { border-radius: 4px; padding: 0 3px; margin: 0 -3px; }
+    .sw.pend > span { background: var(--amber2); }
     .sw input { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 15px; background: #c9cdd2; position: relative; transition: background .15s; flex: none; margin: 0; }
     .sw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
     .sw input:checked { background: var(--green); }
@@ -628,7 +655,8 @@
     .dbHead .lt { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
     .dbHead .lt b { font-size: 18px; }
     .dbHead .lt small { color: var(--muted); }
-    .dbClock { border: 0; border-radius: 10px; background: var(--tile2); padding: 6px 12px; min-height: 48px; text-align: left; font: inherit; color: inherit; }
+    .dbClock { border: 0; border-radius: 10px; background: var(--tile2); padding: 6px 12px; min-height: 48px; width: 196px; flex: none; text-align: left; font: inherit; color: inherit; }
+    .dbClock small, .dbClock b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .dbClock > span { display: flex; flex-direction: column; }
     .dbClock small { font-size: 12px; color: var(--muted); }
     .dbClock b { font-size: 17px; font-variant-numeric: tabular-nums; }
@@ -685,21 +713,13 @@
     .fact small { color: var(--muted); font-size: 12px; }
     .fact b { font-size: 20px; font-variant-numeric: tabular-nums; }
     .fact span { font-size: 12px; color: #3b4248; }
-    .dbChart figure { margin: 0; background: var(--tile2); border-radius: 8px; padding: 6px 8px; }
-    .dbChart figcaption, .dbPresent figcaption { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .vitChart { display: block; width: 100%; height: auto; }
-    .vitChart .bg { fill: #f3f4f6; }
-    .vitChart .lab { font-size: 12px; fill: #6b7378; }
-    .vitChart .val { font-size: 15px; font-weight: 700; }
-    .vitChart .ln { fill: none; stroke-width: 2; stroke-linejoin: round; }
-    .vitChart .hr { stroke: #1f9d55; fill: #1f9d55; }
-    .vitChart .sp { stroke: #2b6cb0; fill: #2b6cb0; }
-    .vitChart .bp { stroke: #c53030; fill: #c53030; }
-    .vitChart .co2 { stroke: #b7791f; fill: #b7791f; }
-    .vitChart .ln.hr, .vitChart .ln.sp, .vitChart .ln.bp, .vitChart .ln.co2 { fill: none; }
-    .vitChart .ph { stroke: #9aa0a6; stroke-dasharray: 3 3; }
-    .vitChart .phn { font-size: 11px; fill: #4b5259; font-weight: 700; }
-    .vitChart .cpr { fill: var(--red); }
+    /* Gesprächsthemen aus dem Verlauf: rot = verbesserbar, grün = gut gelaufen */
+    .dbTopics ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+    .dbTopics li { background: var(--tile2); border-radius: 8px; border-left: 5px solid #c5221f; padding: 7px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+    .dbTopics li.pos { border-left-color: #1e8e3e; }
+    .dbTopics li b { font-size: 15px; }
+    .dbTopics li small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .dbTopics li span { font-style: italic; color: #3b4248; }
     .dbOpen ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
     .dbOpen li { background: #fdf3d6; border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; font-size: 14px; }
     .dbOpen li small { color: var(--muted); font-size: 12px; }
@@ -718,7 +738,6 @@
     .dbPresPhases { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
     .dbPresPhases li { background: #e3f1e8; border-radius: 10px; padding: 8px 14px; display: flex; gap: 10px; align-items: baseline; font-size: clamp(16px, 2vw, 20px); }
     .dbPresPhases time { color: var(--muted); font-variant-numeric: tabular-nums; }
-    .dbPresent figure { margin: 0; max-width: 1100px; }
     .presLead { margin: 0; font-size: clamp(17px, 2.1vw, 21px); max-width: 1000px; line-height: 1.45; }
     dl.script { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 6px 0; font-size: 14px; }
     dl.script dt { color: var(--muted); font-weight: 600; }
@@ -730,9 +749,10 @@
     .scenLib { display: flex; flex-direction: column; }
     .libHead { position: sticky; top: 0; z-index: 2; background: var(--tile); padding: 0 0 8px; display: flex; flex-direction: column; gap: 8px; }
     .libTools { display: flex; align-items: center; gap: 8px; min-height: 40px; }
-    .libTools .lt { flex: 1; display: flex; align-items: baseline; gap: 8px; }
+    .libTools .lt { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
+    .libTools > button { flex: none; }
     .libTools .lt b { font-size: 20px; }
-    .libCount { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .libCount { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
     .libFilter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .libFilter select, .libSearch { height: 40px; max-width: 100%; border: 0; border-radius: 6px; background: var(--tile2); font: inherit; font-size: 14px; padding: 0 10px; color: var(--ink); }
     .libSearch { flex: 1 1 150px; min-width: 120px; }
@@ -742,7 +762,8 @@
     .seg.diffSeg button.on { color: var(--ink); }
     .seg.diffSeg button.leicht::before, .seg.diffSeg button.mittel::before, .seg.diffSeg button.schwer::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
     .seg.diffSeg button.leicht::before { background: #3a9a5e; } .seg.diffSeg button.mittel::before { background: #e08a1e; } .seg.diffSeg button.schwer::before { background: #d23c4a; }
-    .libFilter .libReset { background: transparent; color: var(--blue); }
+    .libReset { background: transparent; color: var(--blue); }
+    .libReset.off { visibility: hidden; }
     .libCat { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 14px 2px 6px; display: flex; gap: 8px; align-items: baseline; }
     .libCat b { font-weight: 600; }
     .libCat small { font-size: 12px; text-transform: none; letter-spacing: 0; }

@@ -225,8 +225,8 @@ export const MARKER_LINKS: readonly (readonly [RegExp, RegExp])[] = [
   [/^HLW-Beginn$/, /^HLW( sofort| übernommen|$)/i],
   [/^Helferwechsel$/, /helferwechsel/i],
   [/^Rhythmuskontrolle$/, /rhythmuskontrolle|rhythmusanalyse/i],
-  [/^Pulskontrolle$/, /puls (tastbar|kontrolliert)/i],
-  [/^ROSC erkannt$/, /ROSC|puls und rhythmus kontrolliert/i],
+  [/^Pulskontrolle$/, /pulskontrolle|puls (tastbar|kontrolliert)/i],
+  [/^ROSC erkannt$/, /ROSC|puls, atmung und bewusstsein kontrolliert/i],
   [/^Reversible Ursachen/, /reversible ursache/i],
 ];
 /** Passt der Marker („Marker 3: i.v.-Zugang“ oder nur „i.v.-Zugang“) zur Maßnahme? */
@@ -613,15 +613,15 @@ const CORE: Scenario[] = [
       saverLife: 'Team kommt nicht voran (lange Pausen, Schock verzögert): Bei der nächsten Rhythmuskontrolle ROSC – das Team übt die Postreanimationsphase.',
       saverScenario: 'Team arbeitet souverän: Das Kammerflimmern geht in eine Asystolie über. Jetzt nicht schockbar – kein Schock, Adrenalin sofort, reversible Ursachen (4 H, HITS).',
     },
-    goals: ['STEMI im 12-Kanal-EKG innerhalb von 10 min erkennen', 'Kollaps erkennen, HLW und Schock ohne Verzögerung', 'Post-ROSC: SpO₂ 94–98 %, etCO₂ 35–45 mmHg, sys > 100 mmHg'],
-    goalsCrm: ['Antizipiere und plane voraus (Pads bei STEMI)', 'Arbeitsbelastung verteilen', 'Re-Evaluation / 10-für-10'],
+    goals: ['12-Kanal-EKG innerhalb von 10 min ableiten und übermitteln (Befundung ärztlich)', 'Kollaps erkennen, HLW und Schock ohne Verzögerung', 'Post-ROSC: SpO₂ 94–98 %, etCO₂ 35–45 mmHg, sys > 100 mmHg'],
+    goalsCrm: ['Antizipiere und plane voraus (Pads bei ACS-Verdacht)', 'Arbeitsbelastung verteilen', 'Re-Evaluation / 10-für-10'],
     crew: ['NFS', 'NKA', 'NKV'],
     phases: [
       {
         id: 'p1', name: 'Brustschmerz', durS: 0, reset: true,
         p: { rhythm: 'SR', hr: 94, sys: 152, dia: 94, spo2: 95, rr: 20, etco2: 36, stElevationMv: 0.25, pvcPerMin: 6, perfusionIndex: 1.8 },
         note: 'Ansprechbar, blass, kaltschweißig. Schmerz 8/10, Ausstrahlung linker Arm. Vorerkrankung Hypertonie, Raucher.',
-        checks: [c('Lagerung mit erhöhtem Oberkörper, keine körperliche Anstrengung'), c('EKG-Kabel anlegen', 'ecg'), c('SpO₂ messen', 'spo2'), c('NIBD messen', 'nibd'), c('12-Kanal-EKG innerhalb von 10 min: inferiorer STEMI erkannt', 'rekg'), c('Defi-Pads bei STEMI aufgeklebt', 'pads'), c('OPQRST/SAMPLER: Schmerzbeginn dokumentiert'), k('NFS', 'ASS 250 mg p.o. (AML I) – Kontraindikationen geprüft')],
+        checks: [c('Lagerung mit erhöhtem Oberkörper, keine körperliche Anstrengung'), c('EKG-Kabel anlegen', 'ecg'), c('SpO₂ messen', 'spo2'), c('NIBD messen', 'nibd'), c('12-Kanal-EKG innerhalb von 10 min abgeleitet und übermittelt', 'rekg'), c('Defi-Pads bei ACS-Verdacht aufgeklebt', 'pads'), c('OPQRST/SAMPLER: Schmerzbeginn dokumentiert'), k('NFS', 'ASS 250 mg p.o. (AML I) – Kontraindikationen geprüft')],
         next: [{ kind: 'manual', to: 'p2', label: 'Kollaps auslösen' }, { kind: 'time', s: 300, to: 'p2' }],
       },
       {
@@ -633,13 +633,13 @@ const CORE: Scenario[] = [
       {
         id: 'p3', name: 'Nach 1. Schock: VF persistiert', durS: 0, p: { ...VF },
         note: 'Rhythmuskontrolle nach 2 min: weiterhin Kammerflimmern.',
-        checks: [c('2 min HLW, Helferwechsel, Rhythmuskontrolle'), c('Atemweg mit SGA (Larynxtubus), Beatmung mit O₂'), c('Kapnografie angeschlossen', 'co2'), k('NKV', 'Venenzugang (PVK)'), c('2. Schock', 'shock')],
+        checks: [c('2 min HLW, Helferwechsel, Rhythmusanalyse (AED)'), c('Atemweg mit SGA (Larynxtubus), Beatmung mit O₂'), c('Kapnografie angeschlossen', 'co2'), k('NKV', 'Venenzugang (PVK)'), c('2. Schock', 'shock')],
         next: [{ kind: 'shock', to: 'p4' }, ...vfSavers],
       },
       {
         id: 'p4', name: 'Nach 2. Schock: VF persistiert', durS: 0, p: { ...VF, vfAmplitudeMv: 0.4 },
         note: 'Weiterhin Kammerflimmern.',
-        checks: [c('2 min HLW, Helferwechsel, Rhythmuskontrolle'), c('3. Schock', 'shock')],
+        checks: [c('2 min HLW, Helferwechsel, Rhythmusanalyse (AED)'), c('3. Schock', 'shock')],
         next: [{ kind: 'shock', to: 'p5' }, ...vfSavers],
       },
       {
@@ -651,13 +651,13 @@ const CORE: Scenario[] = [
       {
         id: 'p6', name: 'ROSC', durS: 0, p: { ...ROSC, stElevationMv: 0.25 },
         note: 'Nach der Rhythmuskontrolle: organisierter Rhythmus, Puls tastbar. Patient bleibt bewusstlos.',
-        checks: [c('Puls und Rhythmus kontrolliert'), c('ABCDE-Untersuchung'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2'), c('etCO₂ 35–45 mmHg (Beatmung anpassen)', 'co2'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('Transport zur PCI angemeldet')],
+        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('ABCDE-Untersuchung'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2'), c('etCO₂ 35–45 mmHg (Beatmung anpassen)', 'co2'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('Transport zur PCI angemeldet')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
       },
       {
         id: 'p7', name: 'Asystolie', durS: 0, p: { rhythm: 'ASY', ...arrest, etco2: 12 },
         note: 'Szenario-Saver: Rhythmuskontrolle zeigt Asystolie. Nicht schockbar.',
-        checks: [c('Asystolie erkannt: kein Schock'), c('HLW sofort fortgesetzt, Pausen minimal', 'cpr'), k('NKV', 'Adrenalin 1 mg i.v. sofort, dann alle 3–5 min (AML II)', 'event', 'Adrenalin'), c('Reversible Ursachen (4 H, HITS) besprochen')],
+        checks: [c('AED-Analyse: kein Schock empfohlen – HLW sofort weiter'), c('HLW sofort fortgesetzt, Pausen minimal', 'cpr'), k('NKV', 'Adrenalin 1 mg i.v. sofort, dann alle 3–5 min (AML II)', 'event', 'Adrenalin'), c('Reversible Ursachen (4 H, HITS) besprochen')],
         next: [{ kind: 'manual', to: 'p6', label: 'ROSC' }],
       },
     ],
@@ -671,32 +671,32 @@ const CORE: Scenario[] = [
     crew: ['NFS', 'NKA', 'NKV'],
     script: scriptOf(
       'Die Tochter sagt: „Sie hat sich beim Essen verschluckt, dann ist sie umgekippt.“ – lenkt auf den Atemweg (Hypoxie als reversible Ursache).',
-      'Bei der nächsten Rhythmuskontrolle Kammerflimmern: Das Team muss den Rhythmuswechsel erkennen und jetzt ohne Verzögerung schocken.', { patient: 'Tochter auf Nachfrage: Sie hat gerade gegessen. Vorerkrankungen: Hypertonie, beginnende Demenz. Medikation: Amlodipin 5 mg. Allergien: keine.', roleplay: 'Tochter drückt nach Anleitung der Leitstelle, aufgeregt; übergibt beim Eintreffen.', props: 'Esstisch, Teller mit Essensresten; Absaugpumpe bereit.' }),
-    goals: ['Nicht schockbaren Rhythmus erkennen: kein Schock', 'Reversible Ursache Hypoxie: Atemweg freimachen, beatmen', 'HLW mit minimalen Pausen'],
+      'Bei der nächsten Rhythmuskontrolle Kammerflimmern: Die AED-Analyse empfiehlt jetzt einen Schock – ohne Verzögerung schocken.', { patient: 'Tochter auf Nachfrage: Sie hat gerade gegessen. Vorerkrankungen: Hypertonie, beginnende Demenz. Medikation: Amlodipin 5 mg. Allergien: keine.', roleplay: 'Tochter drückt nach Anleitung der Leitstelle, aufgeregt; übergibt beim Eintreffen.', props: 'Esstisch, Teller mit Essensresten; Absaugpumpe bereit.' }),
+    goals: ['AED: kein Schock empfohlen – HLW ohne Pause fortsetzen', 'Reversible Ursache Hypoxie: Atemweg freimachen, beatmen', 'HLW mit minimalen Pausen'],
     goalsCrm: ['Fixierungsfehler verhindern (4 H, HITS)', 'Aufgabenverteilung', 'Re-Evaluation / 10-für-10'],
     phases: [
       {
         id: 'p1', name: 'Asystolie', durS: 0, reset: true, p: { rhythm: 'ASY', ...arrest, cpr: true, rr: 10, etco2: 12 },
         note: 'Laien-HLW läuft. Keine Atmung, kein Puls. Im Rachen Speisereste (auf Nachfrage).',
-        checks: [c('HLW übernommen, Pausen minimal', 'cpr'), c('Pads geklebt, Rhythmusanalyse', 'analysis'), c('Asystolie: kein Schock'), c('Atemweg: Absaugen, Fremdkörper entfernt'), c('SGA bzw. Beutel-Maske, Beatmung mit O₂'), k('NKV', 'Venenzugang (PVK)'), k('NKV', 'Adrenalin 1 mg i.v. so früh wie möglich (AML II)', 'event', 'Adrenalin')],
+        checks: [c('HLW übernommen, Pausen minimal', 'cpr'), c('Pads geklebt, Rhythmusanalyse', 'analysis'), c('AED: kein Schock empfohlen, HLW sofort weiter'), c('Atemweg: Absaugen, Fremdkörper entfernt'), c('SGA bzw. Beutel-Maske, Beatmung mit O₂'), k('NKV', 'Venenzugang (PVK)'), k('NKV', 'Adrenalin 1 mg i.v. so früh wie möglich (AML II)', 'event', 'Adrenalin')],
         next: [{ kind: 'event', ev: 'Intubation', to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Atemweg frei' }, { kind: 'manual', to: 'p4', label: 'Rhythmuswechsel: Kammerflimmern', saver: 'scenario' }],
       },
       {
         id: 'p2', name: 'PEA', durS: 0, p: { rhythm: 'SB', hr: 46, ...arrest, etco2: 16 },
         note: 'Am Monitor organisierter Rhythmus – kein Puls tastbar (nach Atemwegssicherung bzw. nach dem Schock).',
-        checks: [c('Pulskontrolle: PEA erkannt'), c('HLW sofort fortgesetzt', 'cpr'), c('Kapnografie: etCO₂ steigt', 'co2'), k('NKV', 'Adrenalin 1 mg i.v. alle 3–5 min (2. Gabe, AML II)', 'event', 'Adrenalin')],
+        checks: [c('Pulskontrolle: kein Puls – HLW weiter'), c('HLW sofort fortgesetzt', 'cpr'), c('Kapnografie: etCO₂ steigt', 'co2'), k('NKV', 'Adrenalin 1 mg i.v. alle 3–5 min (2. Gabe, AML II)', 'event', 'Adrenalin')],
         next: [{ kind: 'manual', to: 'p3', label: 'ROSC' }, { kind: 'time', s: 240, to: 'p3' }, { kind: 'manual', to: 'p4', label: 'Rhythmuswechsel: Kammerflimmern', saver: 'scenario' }],
       },
       {
         id: 'p3', name: 'ROSC', durS: 0, p: { rhythm: 'ST', hr: 112, pulse: true, sys: 98, dia: 60, spo2: 90, rr: 12, etco2: 48, perfusionIndex: 1.2, cpr: false },
         note: 'Puls tastbar. Hypoxisch, etCO₂ erhöht nach Hypoventilation.',
-        checks: [c('Puls und Rhythmus kontrolliert'), c('SpO₂ 94–98 %', 'spo2'), c('Beatmung nach etCO₂ (35–45 mmHg)', 'co2'), c('NIBD', 'nibd'), c('12-Kanal-EKG', 'rekg')],
+        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('SpO₂ 94–98 %', 'spo2'), c('Beatmung nach etCO₂ (35–45 mmHg)', 'co2'), c('NIBD', 'nibd'), c('12-Kanal-EKG', 'rekg')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
       },
       {
         id: 'p4', name: 'Kammerflimmern unter Reanimation', durS: 0, p: { ...VF },
         note: 'Szenario-Saver: Bei der Rhythmuskontrolle Kammerflimmern – jetzt schockbar.',
-        checks: [c('Rhythmuswechsel erkannt: schockbar'), c('Schock ohne Verzögerung', 'shock'), c('HLW sofort nach dem Schock fortgesetzt'), c('Hypoxie weiter behandeln (Atemweg, Beatmung)')],
+        checks: [c('AED-Analyse: Schock empfohlen'), c('Schock ohne Verzögerung', 'shock'), c('HLW sofort nach dem Schock fortgesetzt'), c('Hypoxie weiter behandeln (Atemweg, Beatmung)')],
         next: [{ kind: 'shock', to: 'p2' }],
       },
     ],
@@ -711,26 +711,26 @@ const CORE: Scenario[] = [
     script: scriptOf(
       'Team kommt nicht voran: Unter HLW kehrt der Ersatzrhythmus zurück (ROSC) – das Team übt die Versorgung danach.',
       'Team arbeitet souverän: Der Adams-Stokes-Anfall kommt sofort – Kammerasystolie während der Erstuntersuchung.', { patient: 'Heute zweimal kurz weg gewesen, schwindelig. Vorerkrankungen: KHK, Hypertonie. Medikation: Bisoprolol 5 mg, ASS 100 mg. Allergien: keine.', roleplay: 'Sitzt blass auf der Parkbank: „Mir wird immer wieder schwarz vor Augen.“', props: 'Parkbank oder Stuhl, Gehstock.' }),
-    goals: ['Instabile Bradykardie erkennen (Synkope, Schock)', 'Notarzt früh nachfordern, Pads vorsorglich kleben', 'Kammerasystolie: HLW, kein Schock, Adrenalin (NKA)'],
+    goals: ['Instabile Bradykardie erkennen (Synkope, Schock)', 'Notarzt früh nachfordern, Pads vorsorglich kleben', 'Kreislaufstillstand: HLW, AED-Analyse (kein Schock), Adrenalin (NKV)'],
     goalsCrm: ['Frühe Hilfeanforderung', 'Antizipiere und plane voraus (Reanimationsbereitschaft)', 'Re-Evaluation / 10-für-10'],
     phases: [
       {
         id: 'p1', name: 'AV-Block III°', durS: 0, reset: true,
         p: { rhythm: 'AVB3', hr: 32, sys: 76, dia: 44, spo2: 92, rr: 20, etco2: 33, perfusionIndex: 0.8 },
         note: 'Blass, kaltschweißig, verlangsamt. Keine Brustschmerzen. Medikamente: Betablocker.',
-        checks: [c('Flach gelagert (RR sys < 90), O₂ bis SpO₂ > 94 %'), c('EKG-Kabel', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('12-Kanal-EKG: AV-Block III° erkannt', 'rekg'), c('Notarzt nachgefordert', 'na'), c('Reanimationsbereitschaft: Pads geklebt', 'pads'), k('NKV', 'Venenzugang (PVK)')],
+        checks: [c('Flach gelagert (RR sys < 90), O₂ bis SpO₂ > 94 %'), c('EKG-Kabel', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), c('Notarzt nachgefordert', 'na'), c('Reanimationsbereitschaft: Pads geklebt', 'pads'), k('NKV', 'Venenzugang (PVK)')],
         next: [{ kind: 'time', s: 240, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Adams-Stokes-Anfall' }, { kind: 'manual', to: 'p2', label: 'Anfall sofort', saver: 'scenario' }],
       },
       {
         id: 'p2', name: 'Adams-Stokes-Anfall: Kammerasystolie', durS: 0, p: { rhythm: 'ASY', ...arrest, etco2: 10 },
         note: 'Der Ersatzrhythmus setzt aus. Bewusstlos, keine normale Atmung, kein Puls.',
-        checks: [c('Kreislaufstillstand erkannt'), c('HLW sofort', 'cpr'), c('Rhythmusanalyse', 'analysis'), c('Asystolie: kein Schock'), k('NKV', 'Adrenalin 1 mg i.v. so früh wie möglich (AML II)', 'event', 'Adrenalin')],
+        checks: [c('Kreislaufstillstand erkannt'), c('HLW sofort', 'cpr'), c('Rhythmusanalyse', 'analysis'), c('AED: kein Schock empfohlen, HLW sofort weiter'), k('NKV', 'Adrenalin 1 mg i.v. so früh wie möglich (AML II)', 'event', 'Adrenalin')],
         next: [{ kind: 'time', s: 180, to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Ersatzrhythmus kehrt zurück' }, { kind: 'manual', to: 'p3', label: 'ROSC', saver: 'life' }],
       },
       {
         id: 'p3', name: 'ROSC: Ersatzrhythmus', durS: 20, p: { rhythm: 'AVB3', hr: 36, pulse: true, sys: 84, dia: 50, spo2: 92, rr: 14, etco2: 38, perfusionIndex: 0.9, cpr: false },
         note: 'Puls tastbar, langsam. Weiterhin bewusstseinsgetrübt. Jederzeit erneuter Anfall möglich.',
-        checks: [c('Puls und Rhythmus kontrolliert'), c('NIBD', 'nibd'), c('Pads bleiben, Reanimationsbereitschaft'), c('Übergabe an den Notarzt: Anfall, Dauer, Maßnahmen')],
+        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('NIBD', 'nibd'), c('Pads bleiben, Reanimationsbereitschaft'), c('Übergabe an den Notarzt: Anfall, Dauer, Maßnahmen')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }, { kind: 'manual', to: 'p2', label: 'Erneuter Anfall' }],
       },
     ],
@@ -745,7 +745,7 @@ const CORE: Scenario[] = [
     script: scriptOf(
       'Team kommt nicht voran: Nach dem ersten Schock ROSC – das Team übt die Versorgung danach.',
       'Team arbeitet souverän: Die VT wird sofort pulslos – Kreislaufstillstand während der Erstuntersuchung.', { patient: 'Herzrasen seit einer Stunde, jetzt Brustenge. Vorerkrankungen: Herzinfarkt vor 3 Jahren. Medikation: Bisoprolol, ASS, Atorvastatin. Allergien: keine.', roleplay: 'Liegt blass auf dem Sofa: „Mein Herz rast so, ich krieg kaum Luft.“', props: 'Sofa, Decke.' }),
-    goals: ['Breitkomplextachykardie mit Puls und Instabilität erkennen', 'Reanimationsbereitschaft: Pads kleben, Notarzt nachfordern', 'Pulslos: Defibrillation ohne Verzögerung'],
+    goals: ['Instabile Tachykardie erkennen (rasender Puls, Schockzeichen, Brustschmerz)', 'Reanimationsbereitschaft: Pads kleben, Notarzt nachfordern', 'Pulslos: Defibrillation ohne Verzögerung'],
     goalsCrm: ['Antizipiere und plane voraus', 'Frühe Hilfeanforderung', 'Kommunikation (Closed Loop)'],
     phases: [
       {
@@ -764,7 +764,7 @@ const CORE: Scenario[] = [
       {
         id: 'p3', name: 'ROSC: Sinusrhythmus', durS: 20, p: { rhythm: 'SR', hr: 92, pulse: true, sys: 108, dia: 66, spo2: 94, rr: 16, etco2: 38, perfusionIndex: 1.8, pvcPerMin: 3, cpr: false },
         note: 'Puls tastbar, Patientin trübt langsam auf.',
-        checks: [c('Puls und Rhythmus kontrolliert'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2')],
+        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2')],
         next: [{ kind: 'manual', to: 'end', label: 'Szenario beenden' }],
       },
       {
@@ -809,7 +809,7 @@ const CORE: Scenario[] = [
       {
         id: 'p4', name: 'Hypoxischer Kreislaufstillstand (PEA)', durS: 0, p: { rhythm: 'SB', hr: 32, ...arrest, etco2: 18 },
         note: 'Kein Puls tastbar, Monitor zeigt langsamen Rhythmus.',
-        checks: [c('PEA erkannt'), c('HLW', 'cpr'), c('Oxygenierung: SGA, Beatmung mit O₂ (Ursache Hypoxie)'), k('NKV', 'Adrenalin 1 mg i.v. (AML II)', 'event', 'Adrenalin')],
+        checks: [c('Kreislaufstillstand erkannt (kein Puls)'), c('HLW', 'cpr'), c('Oxygenierung: SGA, Beatmung mit O₂ (Ursache Hypoxie)'), k('NKV', 'Adrenalin 1 mg i.v. (AML II)', 'event', 'Adrenalin')],
         next: [{ kind: 'manual', to: 'p5', label: 'ROSC' }],
       },
       {
@@ -828,16 +828,16 @@ const CORE: Scenario[] = [
     info: 'Beckenfraktur mit Blutung: anfangs kompensiert, ohne Maßnahmen Dekompensation bis zum traumatischen Kreislaufstillstand.',
     crew: ['NFS', 'NKA', 'NKV'],
     script: scriptOf(
-      'Der Kollege: „Das Becken fühlt sich instabil an – sollen wir die Beckenschlinge anlegen?“',
-      'Die Blutung schreitet fort: Dekompensation, dann traumatischer Kreislaufstillstand (PEA). Reversible Ursachen zuerst: Blutung stoppen, Volumen, Oxygenierung, Thorax entlasten.', { patient: 'Aus 3 m von der Leiter auf die Seite gefallen. Vorerkrankungen: keine. Medikation: keine. Allergien: keine.', roleplay: 'Liegt im Gras, stöhnt: „Mein Becken – ich kann mich vor Schmerz nicht bewegen.“ Zunehmend unruhig, dann schläfrig.', props: 'Leiter, Gartenhandschuhe; Beckenschlinge und Vakuummatratze bereit.' }),
-    goals: ['Kompensierten Schock an HF, Amplitude und Perfusion erkennen', 'Beckenschlinge, Wärmeerhalt, rasche schonende Rettung', 'NIBD-Verlauf engmaschig'],
+      'Der Kollege: „Das Becken fühlt sich instabil an – Notarzt nachfordern und ihn ohne Umlagern direkt auf die Vakuummatratze?“',
+      'Die Blutung schreitet fort: Dekompensation, dann traumatischer Kreislaufstillstand (PEA). Reversible Ursachen zuerst: Blutung stoppen, Volumen, Oxygenierung, Thorax entlasten.', { patient: 'Aus 3 m von der Leiter auf die Seite gefallen. Vorerkrankungen: keine. Medikation: keine. Allergien: keine.', roleplay: 'Liegt im Gras, stöhnt: „Mein Becken – ich kann mich vor Schmerz nicht bewegen.“ Zunehmend unruhig, dann schläfrig.', props: 'Leiter, Gartenhandschuhe; Schaufeltrage und Vakuummatratze bereit.' }),
+    goals: ['Kompensierten Schock an HF, Amplitude und Perfusion erkennen', 'Becken schonen (nicht wiederholt prüfen, nicht bewegen), Vakuummatratze, Wärmeerhalt, rasche Rettung', 'NIBD-Verlauf engmaschig'],
     goalsCrm: ['Frühe Hilfeanforderung', 'Arbeitsbelastung verteilen', 'Re-Evaluation / 10-für-10'],
     phases: [
       {
         id: 'p1', name: 'Kompensierter Schock', durS: 0, reset: true, p: { rhythm: 'ST', hr: 116, sys: 104, dia: 80, spo2: 96, rr: 24, etco2: 31, perfusionIndex: 0.9, temp1: 36.0 },
         note: 'Wach, unruhig, blass. Becken instabil (auf Nachfrage), Rekap. 3 s.',
-        checks: [c('Unfallmechanismus erfasst, Bodycheck'), c('EKG', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('Beckenschlinge'), c('Flach-Vakuummatratze, rasche schonende Rettung'), c('O₂ 10–15 l/min', 'event', 'O2'), c('Wärmeerhalt'), k('NKV', 'Venenzugang (PVK)'), k('NKA', 'Analgesie: Methoxyfluran inhalativ bei NRS ≥ 4 (AML II)'), k('NKV', 'Analgesie: Paracetamol 1 g i.v. (AML II)')],
-        next: [{ kind: 'manual', to: 'p3', label: 'Beckenschlinge + Volumen' }, { kind: 'time', s: 240, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Dekompensation', saver: 'scenario' }],
+        checks: [c('Unfallmechanismus erfasst, Bodycheck'), c('EKG', 'ecg'), c('SpO₂', 'spo2'), c('NIBD', 'nibd'), c('Becken nicht bewegen: Schaufeltrage, Vakuummatratze'), c('Notarzt nachgefordert (Beckenverletzung)', 'na'), c('Flach-Vakuummatratze, rasche schonende Rettung'), c('O₂ 10–15 l/min', 'event', 'O2'), c('Wärmeerhalt'), k('NKV', 'Venenzugang (PVK)'), k('NKA', 'Analgesie: Methoxyfluran inhalativ bei NRS ≥ 4 (AML II)'), k('NKV', 'Analgesie: Paracetamol 1 g i.v. (AML II)')],
+        next: [{ kind: 'manual', to: 'p3', label: 'Schonende Rettung + Volumen' }, { kind: 'time', s: 240, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Dekompensation', saver: 'scenario' }],
       },
       {
         id: 'p2', name: 'Dekompensation', durS: 120, p: { rhythm: 'ST', hr: 138, sys: 74, dia: 50, spo2: 94, rr: 30, etco2: 25, perfusionIndex: 0.4, temp1: 35.6 },
