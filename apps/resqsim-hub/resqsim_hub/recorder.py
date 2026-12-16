@@ -19,10 +19,13 @@ import secrets
 import shutil
 import subprocess
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any
+
+from .tasks import spawn
 
 NOW_MS = lambda: int(time.time() * 1000)  # noqa: E731
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
@@ -76,7 +79,7 @@ class Session:
     description: str = ""
 
     @staticmethod
-    def from_json(d: dict[str, Any]) -> "Session":
+    def from_json(d: dict[str, Any]) -> Session:
         s = Session(**{k: v for k, v in d.items() if k not in ("tracks", "markers", "scenes")})
         s.scenes = [Scene(**x) for x in d.get("scenes", [])]
         s.tracks = [Track(**{**t, "parts": [Part(**p) for p in t.get("parts", [])]}) for t in d.get("tracks", [])]
@@ -277,11 +280,11 @@ class Recorder:
         for p in procs:
             try:
                 await asyncio.wait_for(p.proc.wait(), 8)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 p.proc.kill()
         self.save(s)
         await self.on_change()
-        asyncio.create_task(self._finalize(s))
+        spawn(self._finalize(s))
         return s
 
     async def _finalize(self, s: Session) -> None:

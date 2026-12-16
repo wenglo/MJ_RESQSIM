@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [Unreleased] – 2026-12-16 (Aufräumen)
+### Hinzugefügt
+- Lint: ESLint (typescript-eslint) für TypeScript/JavaScript, Ruff für den Hub; `npm run check` prüft Typen, Lint und alle Unit-Tests (auch Python)
+- `CLAUDE.md` mit Aufbau, Befehlen und Projektregeln
+### Behoben
+- Hub: Hintergrund-Tasks (Export, Aufnahme fertigstellen, Tunnel-Ansage) halten eine Referenz und können nicht mehr vom Garbage Collector abgeräumt werden
+- Hub: MediaMTX-Neustart ließ jedes Mal einen Log-Datei-Handle offen
+- Browser-Test „scenario“: Nach dem Adrenalin-Test in der freien Übung wird die Übung abgeschlossen. Vorher begann die Bibliothek mit Tachykardie, und „Gerät vor dem Start unverändert“ schlug fehl. Zusätzlich wird jetzt geprüft, dass „Übung abschließen“ die Medikamentenwirkung zurücksetzt
+### Geändert
+- Herstellerunterlagen und Rohaufnahmen liegen nur noch unter `reference/` (nicht im Git); `.gitignore` bereinigt
+- Vite-Konfiguration nutzt `import.meta.dirname` statt `__dirname` (keine Warnung mehr bei Tests und Build)
+- Projekt-Skills für Claude Code unter `.claude/skills` (Fertig-Prüfung, Medizin-Check, Szenario erstellen)
+
 ## [Unreleased] – 2026-12-16
 ### Geändert
 - Dunkles Farbschema: NIBD-Panel und alle blauen Menüflächen (Meldungszeile, Code-Eingabe, Dialogtitel, Übersichten, R-EKG-Leiste) im Cyan der Softkey-Leiste; Schrift dort und in der Leiste schwarz

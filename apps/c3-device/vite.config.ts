@@ -21,11 +21,11 @@ function simRelay(): Plugin {
 
 /** Seiten für den Hub (apps/resqsim-hub) bzw. Cloudflare: alle Seiten, normale Assets */
 const PAGES = {
-  index: resolve(__dirname, 'index.html'),
-  instructor: resolve(__dirname, 'instructor.html'),
-  audience: resolve(__dirname, 'audience.html'),
-  center: resolve(__dirname, 'center.html'),
-  camera: resolve(__dirname, 'camera.html'),
+  index: resolve(import.meta.dirname, 'index.html'),
+  instructor: resolve(import.meta.dirname, 'instructor.html'),
+  audience: resolve(import.meta.dirname, 'audience.html'),
+  center: resolve(import.meta.dirname, 'center.html'),
+  camera: resolve(import.meta.dirname, 'camera.html'),
 };
 /** Im Dev-Modus Medien/API/Bühne an einen laufenden Hub weiterreichen (python -m resqsim_hub) */
 const HUB = process.env.RESQSIM_HUB ?? 'http://localhost:8000';

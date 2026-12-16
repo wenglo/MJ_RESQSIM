@@ -24,8 +24,9 @@ import re
 import secrets
 import time
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 NONE, VIEWER, MONITOR, INSTRUCTOR, ADMIN = 0, 1, 2, 3, 4
 LEVEL_NAME = {NONE: "keiner", VIEWER: "Publikum", MONITOR: "Monitor", INSTRUCTOR: "Instruktor", ADMIN: "Zentrale"}

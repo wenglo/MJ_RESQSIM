@@ -150,7 +150,7 @@ def diagnostics_zip(data_dir: Path, system: dict[str, Any], events: list[dict[st
         z.writestr("system.json", redact(json.dumps(system, indent=2, ensure_ascii=False)))
         z.writestr("ereignisse.json", json.dumps(events, indent=2, ensure_ascii=False))
         z.writestr("kameras.json", redact(json.dumps(cameras, indent=2, ensure_ascii=False)))
-        for f in sorted(data_dir.glob("*.log")) + [data_dir / "mediamtx.json"]:
+        for f in [*sorted(data_dir.glob("*.log")), data_dir / "mediamtx.json"]:
             if not f.exists():
                 continue
             raw = f.read_bytes()[-2_000_000:]
@@ -193,7 +193,7 @@ class Snapshots:
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, creationflags=flags)
             try:
                 out, _ = await asyncio.wait_for(proc.communicate(), 8)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 proc.kill()
                 return None
             if not out:

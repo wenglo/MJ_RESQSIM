@@ -33,6 +33,13 @@ export default async ({ page, sleep }) => {
     await sleep(45000);
     const sys1 = await D(`d.physio.state.sys`), hr1 = await D(`d.physio.state.hr`);
     ok(sys1 > sys0 + 15 && hr1 > hr0 + 3, `freie Übung: Adrenalin wirkt (sys ${sys0} → ${sys1}, HF ${hr0} → ${hr1})`);
+    // Übung abschließen setzt den Patienten samt Medikamentenwirkung zurück (sonst startet die Bibliothek mit Tachykardie)
+    await I(`I.setRTab('dev')`); await sleep(300);
+    await tapText('.mbtn', 'Übung abschließen'); await sleep(300);
+    await tapText('#modal .mbtn', 'Abschließen'); await sleep(1500);
+    const post = { hr: await D(`d.physio.state.hr`), rhythm: await D(`d.physio.state.rhythm`) };
+    ok(post.hr === 72 && post.rhythm === 'SR', `freie Übung abschließen: Medikamentenwirkung zurückgesetzt ${JSON.stringify(post)}`);
+    await ins.tap(`$[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))`); await sleep(400);
     await I(`I.setRTab('mon')`);
   }
   await I(`I.setTab('vital')`); await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);
@@ -90,7 +97,8 @@ export default async ({ page, sleep }) => {
   await ins.tap('.teamPick button[data-lv=""]'); await sleep(200);
   ok(await pressed() === 'RS' && await has('.teamNotes', '5 Maßnahmen'), 'zurück auf RS');
   ok(await ins.eval(`return document.querySelectorAll('.rtabs > button').length === 5 && ![...document.querySelectorAll('.rtabs > button')].some(b => b.textContent.includes('Ablauf'))`), 'kein Reiter „Ablauf“ rechts');
-  ok(await D(`d.physio.state.hr`) === 72 && await D(`d.physio.state.rhythm`) === 'SR', 'Gerät vor dem Start unverändert');
+  const pre = { hr: await D(`d.physio.state.hr`), rhythm: await D(`d.physio.state.rhythm`) };
+  ok(pre.hr === 72 && pre.rhythm === 'SR', `Gerät vor dem Start unverändert: ${JSON.stringify(pre)}`);
   await ins.tap('.prepTile[data-kind=info]'); await sleep(300);
   ok(await has('.present:not([hidden]) .instrInfo .flow li', 'Kollaps: Kammerflimmern') && await ins.eval(`return document.querySelector('#modal').hidden && !!document.querySelector('.present .presHead .backBtn')`), '„Instruktor-Infos“: in derselben Ansicht mit Zurück, kein eigenes Fenster');
   await ins.tap('.present .presHead .backBtn'); await sleep(200);

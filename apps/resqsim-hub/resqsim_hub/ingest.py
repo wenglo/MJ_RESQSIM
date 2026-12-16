@@ -55,7 +55,7 @@ class WsIngest:
         if old:  # neuere Verbindung desselben Monitors (z. B. nach Neuladen) übernimmt
             with contextlib.suppress(Exception):
                 old["proc"].kill()
-        log = open(self.log_path, "ab")
+        log = open(self.log_path, "ab")  # noqa: SIM115 - bleibt für ffmpeg offen, wird im finally geschlossen
         log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} Spiegelung über Tunnel: {path} ({ws.query_params.get('mime', '?')})\n".encode())
         log.flush()
         proc = await asyncio.create_subprocess_exec(
@@ -84,7 +84,7 @@ class WsIngest:
                 proc.stdin.close()
             try:
                 await asyncio.wait_for(proc.wait(), 3)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 with contextlib.suppress(Exception):
                     proc.kill()
             log.close()

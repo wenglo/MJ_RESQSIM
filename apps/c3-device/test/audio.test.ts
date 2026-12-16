@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Utt = { text: string; onend: (() => void) | null; onerror: (() => void) | null; lang?: string; voice?: unknown; pitch?: number; rate?: number };
 let spoken: Utt[];
-let cancels: number;
 let fetchResolvers: ((ok: boolean) => void)[];
 let played: string[];
 
@@ -35,12 +34,12 @@ class FakeCtx {
 }
 
 beforeEach(() => {
-  spoken = []; cancels = 0; fetchResolvers = []; played = [];
+  spoken = []; fetchResolvers = []; played = [];
   vi.stubGlobal('window', { AudioContext: FakeCtx, speechSynthesis: {} });
   vi.stubGlobal('document', { baseURI: 'http://x/' });
   vi.stubGlobal('speechSynthesis', {
     getVoices: () => [],
-    cancel: () => { cancels++; },
+    cancel: () => {},
     speak: (u: Utt) => { spoken.push(u); },
   });
   vi.stubGlobal('SpeechSynthesisUtterance', class { onend = null; onerror = null; constructor(public text: string) {} });

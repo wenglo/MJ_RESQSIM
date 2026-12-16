@@ -9,7 +9,11 @@
     "dev": "npm run dev -w @resqsim/c3-device",
     "build": "npm run build -w @resqsim/c3-device",
     "test": "npm run test -w @resqsim/sim-core && npm run test -w @resqsim/c3-device",
+    "test:py": "node scripts/hub-py.mjs -m unittest discover -s tests",
     "typecheck": "tsc -p packages/sim-core && tsc -p apps/c3-device",
+    "lint": "eslint .",
+    "lint:py": "node scripts/hub-py.mjs -m ruff check .",
+    "check": "npm run typecheck && npm run lint && npm run lint:py && npm test && npm run test:py",
     "tunnel": "npx --yes cloudflared tunnel --url http://localhost:5173",
     "build:web": "npm run build:web -w @resqsim/c3-device",
     "e2e": "npm run e2e -w @resqsim/c3-device",
@@ -17,7 +21,11 @@
     "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-resqsim.ps1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "typescript": "^5.6.0",
+    "typescript-eslint": "^8.76.0",
     "vite": "^8.4.2",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"

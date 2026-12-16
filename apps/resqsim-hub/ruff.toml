@@ -1,0 +1,13 @@
+# Ruff für den Hub. Aufruf: npm run lint:py (Teil von npm run check)
+line-length = 160
+extend-exclude = ["data"]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B", "I", "UP", "ASYNC", "SIM", "RUF"]
+# Gedankenstriche/Anführungszeichen im deutschen Text sind gewollt, kompakte Einzeiler mit ; ebenso;
+# kurze lokale Dateizugriffe (exists, Log öffnen) in async-Funktionen sind unkritisch
+ignore = ["RUF001", "RUF002", "RUF003", "E702", "ASYNC109", "ASYNC230", "ASYNC240"]
+
+[lint.flake8-bugbear]
+# FastAPI-Abhängigkeiten sind als Default-Werte vorgesehen
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header", "fastapi.Body", "fastapi.File", "fastapi.Form"]

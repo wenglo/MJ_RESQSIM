@@ -5,6 +5,7 @@ Profile → RTSP-Adressen. Der kleinste Stream (Substream) dient der Live-Ansich
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import socket
 import threading
@@ -289,10 +290,8 @@ class Reachability:
             return None
         ms = (time.perf_counter() - t0) * 1000
         w.close()
-        try:
+        with contextlib.suppress(Exception):
             await w.wait_closed()
-        except Exception:
-            pass
         return ms
 
     async def run_once(self, cameras: list[Camera]) -> None:
@@ -302,7 +301,7 @@ class Reachability:
             self.samples.pop(gone, None)
             self.target.pop(gone, None)
         results = await asyncio.gather(*(self.measure(h, p) for h, p in targets.values()))
-        for (cid, (h, p)), ms in zip(targets.items(), results):
+        for (cid, (h, p)), ms in zip(targets.items(), results, strict=True):
             t = f"{h}:{p}"
             if self.target.get(cid) != t:  # Adresse geändert → neu beginnen
                 self.samples[cid] = []

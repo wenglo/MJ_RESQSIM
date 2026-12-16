@@ -64,7 +64,6 @@ const ALARM_W = 320;
 /** Ansicht „Intensiv“ (Mattsee): Kurven links bis x 500, Parameterspalte 500–640 */
 const RIGHT = { x: 500, w: 140, rows: 9 };
 const GREEN = '#00a200';
-const BLUE = '#0000a5';
 /** Alarmfarben: Hintergrund der Alarmmeldung und der betroffenen Parameterfelder, Schrift immer weiß (Foto Mattsee) */
 const PRIO_BG = { high: '#d40000', medium: '#e3d23c', low: '#1ea8dc' } as const;
 
@@ -1114,7 +1113,7 @@ export class ScreenRenderer {
     this.glyphBolt(623, y + 108, 15, '#fff');
     this.rect(5, y + 142, 630, 1, '#fff');
     // Bedienhinweis
-    let hint = '';
+    let hint: string;
     if (s.mode === 'aed') {
       // nach „kein Schock“: Meldung so lange wie die Ansage (kein-schock.wav, 1,8 s), dann während des
       // Tortendiagramms „HLW durchführen“ (wie die Ansage), danach „Drücke Analyse-Taste“

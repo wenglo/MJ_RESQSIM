@@ -10,10 +10,12 @@ import asyncio
 import contextlib
 import re
 import shutil
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Awaitable, Callable
 
 import httpx
+
+from .tasks import spawn
 
 URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
@@ -112,7 +114,7 @@ class Tunnel:
                 # erst weitergeben, wenn Cloudflare die Verbindung bestätigt hat (vorher: Fehler 530)
                 if pending and "Registered tunnel connection" in line and pending != self.url and pending != announcing:
                     announcing = pending
-                    asyncio.create_task(self._announce(pending, self.proc))
+                    spawn(self._announce(pending, self.proc))
             await self.proc.wait()
             self.url = None
             if self._stop:  # von Hand gestoppt

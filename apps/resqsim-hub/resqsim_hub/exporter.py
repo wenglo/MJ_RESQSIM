@@ -15,11 +15,13 @@ import secrets
 import subprocess
 import tempfile
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from .recorder import Recorder, Session
+from .tasks import spawn
 
 W, H, HEADER = 1920, 1080, 64
 FONT_CANDIDATES = ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf",
@@ -103,7 +105,7 @@ class Exporter:
         job = ExportJob(id=secrets.token_hex(4), rec=sid, title=f"{s.title} – {label}", file=name, start_s=a, end_s=b,
                         created=time.time())
         self.jobs[job.id] = job
-        asyncio.create_task(self._run(job, s, sel, audio, label))
+        spawn(self._run(job, s, sel, audio, label))
         return job
 
     def _take(self, s: Session, track_id: str, a: float, b: float) -> tuple[Path, float, float, float] | None:
