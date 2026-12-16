@@ -1,0 +1,14 @@
+# Zeilenenden einheitlich: im Repo und im Arbeitsordner LF (Editoren, Node, Python kommen damit zurecht).
+# Windows-Skripte brauchen CRLF (cmd.exe springt bei LF falsch zu Sprungmarken).
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+# Binärdateien nie umwandeln
+*.png binary
+*.webp binary
+*.wav binary
+*.pdf binary
+*.ico binary
+*.woff binary
+*.woff2 binary
