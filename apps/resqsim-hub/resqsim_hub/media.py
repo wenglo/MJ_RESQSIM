@@ -182,12 +182,13 @@ class MediaServer:
         if not self.available or (self.proc and self.proc.poll() is None):
             return
         self._kill_stale()
-        log = open(self.log_path, "ab")
         flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
         if self.started_at is not None:
             self.restarts += 1
-        self.proc = subprocess.Popen([self.s.mediamtx, str(self.cfg_path)], stdout=log, stderr=subprocess.STDOUT,
-                                     cwd=str(self.cfg_path.parent), creationflags=flags)
+        # MediaMTX erbt den Log-Handle; unsere Kopie wird gleich wieder geschlossen (sonst bleibt je Neustart einer offen)
+        with open(self.log_path, "ab") as log:
+            self.proc = subprocess.Popen([self.s.mediamtx, str(self.cfg_path)], stdout=log, stderr=subprocess.STDOUT,
+                                         cwd=str(self.cfg_path.parent), creationflags=flags)
         self.started_at = time.time()
 
     async def supervise(self) -> None:

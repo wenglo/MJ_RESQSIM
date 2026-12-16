@@ -65,7 +65,7 @@ export default async ({ page, sleep }) => {
   await ins.tap(`$[...document.querySelectorAll('.startBtn')].find(b => b.offsetParent)`); await sleep(1500);
   const sb = await ins.eval(`const b = document.querySelector('#main .tabs button[data-tab=scen]'); return b.textContent + ' | ' + b.title`);
   ok(sb.includes('1/7') && sb.includes('Phase 1'), `Reiter zeigt Phase: ${sb}`);
-  const vis = (w, hgt) => ins.eval(`
+  const vis = () => ins.eval(`
     const R = (e) => e.getBoundingClientRect();
     const m = document.querySelector('#main'), nb = document.querySelector('.nextBox'), n = document.querySelector('.phName');
     return { tab: __instr.tab, next: R(nb).top >= R(m).top - 1 && R(nb).top < R(m).bottom - 60, name: R(n).top >= R(m).top - 1 && R(n).bottom <= R(nb).top + 1,

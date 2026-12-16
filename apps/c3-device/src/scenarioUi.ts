@@ -4,7 +4,7 @@
  */
 import { DEFAULT_PATIENT, normalizePatient, RHYTHMS, rhythmDef, type PatientState as P, type RhythmId, type Sensors } from '@resqsim/sim-core';
 import type { Command, Snapshot } from './control';
-import { btn, h, setCls, setText } from './dom';
+import { btn, h, setText } from './dom';
 import { diffState, Draft, EventStore, fmt, full, mmss, NumKey, Preset, SPEC, type FeedItem } from './instructorModel';
 import {
   AUTO_LABEL, BUILTIN, isChildScenario, CATEGORIES, DIFFICULTIES, type Difficulty, expected, LEVEL_LABEL, LEVEL_SHORT, LEVELS, normTeam, teamText, type Level, DISPATCH_CODES, dispatchCode, checkScenario, copyScenario, emptyPhase, emptyScenario, EVENT_KINDS, exportScenarios, importScenarios, loadScenarios, newId,

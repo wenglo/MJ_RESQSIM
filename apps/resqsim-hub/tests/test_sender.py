@@ -71,16 +71,14 @@ class TestSender(unittest.TestCase):
         c.cookies.set("resqsim_send", self.s)
         # eigene Kamera: Prüfung bestanden (WHIP geht an den – hier nicht laufenden – Medienserver weiter)
         self.assertNotIn(c.post(f"/media/webrtc/{self.cam['id']}/whip", content=b"v=0", headers=CF).status_code, (401, 403))
-        with self.assertRaises(WebSocketDisconnect) as e:
-            with c.websocket_connect(f"/media/ingest/{self.cam['id']}", headers=CF) as ws:
-                ws.receive_text()
+        with self.assertRaises(WebSocketDisconnect) as e, c.websocket_connect(f"/media/ingest/{self.cam['id']}", headers=CF) as ws:
+            ws.receive_text()
         self.assertEqual(e.exception.code, 4500)  # angenommen, nur ffmpeg fehlt
         # andere Kamera und Monitor: abgewiesen
         self.assertIn(c.post("/media/webrtc/cam2/whip", content=b"v=0", headers=CF).status_code, (401, 403))
         self.assertIn(c.post("/media/webrtc/monitor/whip", content=b"v=0", headers=CF).status_code, (401, 403))
-        with self.assertRaises(WebSocketDisconnect) as e:
-            with c.websocket_connect("/media/ingest/cam2", headers=CF) as ws:
-                ws.receive_text()
+        with self.assertRaises(WebSocketDisconnect) as e, c.websocket_connect("/media/ingest/cam2", headers=CF) as ws:
+            ws.receive_text()
         self.assertEqual(e.exception.code, 4401)
 
     def test_without_link_no_publishing(self) -> None:

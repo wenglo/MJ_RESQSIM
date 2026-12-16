@@ -33,7 +33,7 @@ def find_tool(name: str, env_var: str) -> str | None:
     found = shutil.which(name)
     if found:
         return found
-    for pf in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):  # MSI-Installationen
+    for pf in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)")):  # MSI-Installationen
         if pf and (Path(pf) / name / f"{name}.exe").exists():
             return str(Path(pf) / name / f"{name}.exe")
     winget = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet"

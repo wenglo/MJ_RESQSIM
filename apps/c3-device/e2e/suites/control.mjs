@@ -1,7 +1,7 @@
 // End-to-End: Instruktor (iPad, Touch) steuert das Gerät über den Relay.
 let fails = 0, passes = 0;
 const ok = (c, msg) => { if (c) passes++; else { fails++; console.log('  ✗', msg); } };
-export default async ({ page, sleep, errors }) => {
+export default async ({ page, sleep }) => {
   const dev = await page('/monitor', { w: 1180, h: 820 });
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await ins.eval(`localStorage.clear(); location.reload()`); await sleep(1500);

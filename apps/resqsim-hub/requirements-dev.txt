@@ -1,0 +1,3 @@
+# Nur für die Entwicklung (Lint). Laufzeit-Pakete: requirements.txt
+-r requirements.txt
+ruff>=0.17

@@ -705,7 +705,7 @@ export class PrinterView {
     if (cfg('rep') !== false) sections.push(this.rekgRepPage(a, val, t0, page++));
     if (glasgow && cfg('glasgowTable') !== false && a?.ok) {
       sections.push(this.rekgGlasgowTable(a, page++));
-      sections.push(this.rekgGlasgowGlobal(a, page++));
+      sections.push(this.rekgGlasgowGlobal(a, page));
     }
     // HES: Befundungshinweise (Vermerk „HES EKG“, Bild 6-13) vor Messtabelle und Therapievorschlag, der den Ausdruck
     // beschließt (Bild 6-15); Glasgow: Befundungshinweise zuletzt

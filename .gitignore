@@ -1,45 +1,31 @@
-# This .gitignore is appropriate for repositories deployed to GitHub Pages and using
-# a Gemfile as specified at https://github.com/github/pages-gem#conventional
-
-# Basic Jekyll gitignores (synchronize to Jekyll.gitignore)
-_site/
-.sass-cache/
-.jekyll-cache/
-.jekyll-metadata
-
-# Additional Ruby/bundler ignore for when you run: bundle install
-/vendor
-
-# Specific ignore for GitHub Pages
-# GitHub Pages will always use its own deployed version of pages-gem
-# This means GitHub Pages will NOT use your Gemfile.lock and therefore it is
-# counterproductive to check this file into the repository.
-# Details at https://github.com/github/pages-gem/issues/768
-Gemfile.lock
-
-# --- MJ_RESQSIM ---
-# Herstellerunterlagen, Original-Screenshots, Audio, Fonts: NICHT ins Repo (Freigabe ungeklärt, siehe docs/OPEN_QUESTIONS.md Q-031)
+# --- Herstellerunterlagen und Rohaufnahmen ---
+# Bedienungsanleitungen, Original-Screenshots, Geräteaufnahmen (Quelle für public/voice):
+# NICHT ins Repo (Freigabe ungeklärt, siehe docs/OPEN_QUESTIONS.md Q-031). Ablage: reference/
 reference/
-# Zugangsdaten (z. B. Kamera) gehören in .env
+/audio/
+/*.pdf
+
+# --- Zugangsdaten ---
 .env
 *.env
-# Python
+# Notebook mit Kamera-Zugangsdaten
+main.ipynb
+# Hub: lokale Daten (Kameras inkl. Zugangsdaten, Zugangsschlüssel, Aufnahmen, Logs)
+apps/resqsim-hub/data/
+
+# --- Python ---
 __pycache__/
 *.pyc
 .venv/
+.ruff_cache/
 .ipynb_checkpoints/
-# Node
+
+# --- Node / Build ---
 node_modules/
 dist/
-# Bedienungsanleitung/Herstellerunterlagen im Projektordner: nicht committen
-/*.pdf
-# Hub: lokale Daten (Kameras inkl. Zugangsdaten, Zugangsschlüssel, Aufnahmen, Logs)
-apps/resqsim-hub/data/
-# Gebaute Weboberfläche
 apps/c3-device/dist-web/
-# Notebook mit Kamera-Zugangsdaten
-main.ipynb
-# Rohaufnahmen des Geräts (Quelle für public/voice): nicht committen
-/audio/
 # Bildschirmfotos der Browsertests
 apps/c3-device/e2e/out/
+
+# --- Claude Code: lokale Einstellungen ---
+.claude/settings.local.json

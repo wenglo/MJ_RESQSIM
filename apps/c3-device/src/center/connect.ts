@@ -261,7 +261,7 @@ export function buildConnect() {
       const devices = [...new Set(clients.map((c) => c.device))].join(', ');
       const remote = clients.filter((c) => c.remote).length;
       let level = n ? 'ok' : '';
-      let text = r.hint;
+      let text: string;
       if (r.key === 'monitor') {
         const live = !!sys?.streams.monitor?.ready;
         level = n && live ? 'ok' : n || live ? 'wait' : '';

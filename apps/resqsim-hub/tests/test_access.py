@@ -219,9 +219,8 @@ class TestGuard(unittest.TestCase):
             self.assertIsNone((snap.get("tunnel") or {}).get("links"))
 
     def test_ingest_needs_monitor(self) -> None:
-        with self.assertRaises(WebSocketDisconnect) as e:
-            with self.client().websocket_connect("/media/ingest/monitor") as ws:
-                ws.receive_text()
+        with self.assertRaises(WebSocketDisconnect) as e, self.client().websocket_connect("/media/ingest/monitor") as ws:
+            ws.receive_text()
         self.assertEqual(e.exception.code, 4401)
 
     def test_renew_logs_everyone_out(self) -> None:

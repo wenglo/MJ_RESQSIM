@@ -3,14 +3,15 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import shutil
 import html
 import json
 import os
 import secrets
+import shutil
 import time
+from collections.abc import Callable
 from http.cookies import SimpleCookie
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import parse_qs, urlencode
 
 import httpx
@@ -24,18 +25,31 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import cameras as camlib
 from . import usbcam
-from .access import (ADMIN, ADMIN_PAGE, AUTH_COOKIE, INSTRUCTOR, LEVEL_NAME, MONITOR, NONE, VIEWER, RateLimited, Sessions,
-                     login_page, page_request, publish_target, required_level)
+from .access import (
+    ADMIN,
+    ADMIN_PAGE,
+    AUTH_COOKIE,
+    INSTRUCTOR,
+    LEVEL_NAME,
+    MONITOR,
+    NONE,
+    VIEWER,
+    RateLimited,
+    Sessions,
+    login_page,
+    page_request,
+    publish_target,
+    required_level,
+)
 from .cameras import Camera, CameraStore
-from .media import MONITOR_PATH, MediaServer, record_path
-from .recorder import SAFE_FILE, Recorder
 from .exporter import Exporter
 from .ingest import WsIngest
+from .media import MONITOR_PATH, MediaServer, record_path
+from .network import NetMonitor
+from .recorder import SAFE_FILE, Recorder
 from .relay import HubChannel, SimRelay
 from .settings import DATA_DIR, WEB_DIR, Settings
-from .setup_tools import (EventLog, Profiles, Snapshots, client_events, diagnostics_zip, network_check, own_ip_ok,
-                          relocate, with_host)
-from .network import NetMonitor
+from .setup_tools import EventLog, Profiles, Snapshots, client_events, diagnostics_zip, network_check, own_ip_ok, relocate, with_host
 from .tunnel import Tunnel, post_webhook, share_links
 
 KEY_COOKIE = "resqsim_key"
@@ -1015,7 +1029,7 @@ def create_app(settings: Settings) -> FastAPI:
         if "delay_ms" in body:
             # Abgleich mit dem Monitor: −1 … +5 s (der Browser kann eine Quelle höchstens um 4 s zurückhalten)
             try:
-                cam.delay_ms = max(-1000, min(5000, int(round(float(body["delay_ms"])))))
+                cam.delay_ms = max(-1000, min(5000, round(float(body["delay_ms"]))))
             except (TypeError, ValueError):
                 raise HTTPException(400, "delay_ms: Zahl in Millisekunden") from None
             events.add("info", f"Abgleich „{cam.name}“: {cam.delay_ms:+d} ms gegenüber dem Monitor")

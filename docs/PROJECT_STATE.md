@@ -8,11 +8,11 @@
 - **Wichtigster Befund:** Das Original hat 640 × 480 Pixel und kann Screenshots auf die CF-Karte speichern (Drucken lang). Damit sind pixelgenaue Referenzen und automatische Pixelvergleiche möglich. Zusätzlich gibt es einen eingebauten Demo-Modus für Referenzaufnahmen.
 - **Blocker für Phase 1.2:** Referenzgerät nicht identifiziert (SW-Version, Variante, Optionen, Betreiberkonfiguration) → OPEN_QUESTIONS A
 
-## Implementierungsstand (Branch `feature/c3sim-m1-prototype`)
+## Implementierungsstand (ursprünglicher Prototyp, Branch `feature/c3sim-m1-prototype`)
 - **Referenzbasis:** 26 native 640×480-Screenshots und 37 weitere Bildschirmabbildungen aus der GAN, lokal in `reference/` (nicht im Git). Die Gerätesoftware nutzt DejaVu Sans; die Schrift ist eingebettet.
 - **sim-core:** `physio.ts` (14 Rhythmen, 12 Ableitungen + DE, PEA, VES, ST, Artefakte, CPR, Pacing/Capture), `monitor.ts` (Sensoren, HF/PP, SpO₂-Mittelung, NIBD-Ablauf, Trends), `alarms.ts` (Tab. A-6/A-12, Kap. 11.1), `config.ts` (17 Konfigurationsdialoge als Daten), `device.ts` (Menüs, Kontextmenüs, Dialoge, Anwenderebenen, AED nach Anhang H, Manuell/Sync, Pacer, Metronom, CPR-Timer, Module, Drucker, Einsatz, Demo).
 - **c3-device:** Renderer nach vermessenen Screenshots, Audio Engine (Alarmtöne nach Tab. A-12, Sprachansagen per Systemstimme), Instruktor-/Testoberfläche mit Referenz-Overlay.
-- **Tests:** 24 Unit-Tests (`npm test`).
+- **Tests:** Stand 2026-12-16: 663 Vitest-Tests (sim-core 337, c3-device 326), 47 Hub-Tests, Browser-Suites in `apps/c3-device/e2e`; alles zusammen mit `npm run check` und `npm run e2e`.
 - **Bekannte Lücken / Annahmen:** Startbildschirm, Tonklang außer Alarmtönen, Sprachaufnahmen, Originalsymbole, Rastung des Drehrads, Softkey-Positionen im Pacer-Modusmenü, Auto-Grenzen-Algorithmus, NIBD-Messdauer, Layouts nicht abgebildeter Dialoge (Oximetrie, CO2, Defi, System, Patient). Alle im Code als ANNAHME markiert.
 - **Nächste Schritte:** M8 – Abgleich am Originalgerät (Verhalten, Timing, Töne), fachliche Abnahme der Rhythmen, iPad-Hardwaretest, visuelle Regressionstests gegen die GAN-Screenshots.
 

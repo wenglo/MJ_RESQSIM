@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import ipaddress
+import itertools
 import json
 import re
 import subprocess
@@ -205,7 +206,7 @@ async def tcp_rtt(host: str, ports: tuple[int, ...] = (80, 443, 53), timeout: fl
             return (time.perf_counter() - t0) * 1000
         except ConnectionRefusedError:
             return (time.perf_counter() - t0) * 1000
-        except (asyncio.TimeoutError, OSError):
+        except (TimeoutError, OSError):
             continue
     return None
 
@@ -315,7 +316,7 @@ class NetMonitor:
         ok = [r for r in self.rtts if r is not None]
         n = len(self.rtts)
         avg = sum(ok) / len(ok) if ok else None
-        jitter = (sum(abs(a - b) for a, b in zip(ok, ok[1:])) / (len(ok) - 1)) if len(ok) > 1 else None
+        jitter = (sum(abs(a - b) for a, b in itertools.pairwise(ok)) / (len(ok) - 1)) if len(ok) > 1 else None
         last = self.rtts[-1] if self.rtts else None
         return {"ip": self.link["gateway"], "last_ms": round(last, 1) if last is not None else None,
                 "avg_ms": round(avg, 1) if avg is not None else None, "jitter_ms": round(jitter, 1) if jitter is not None else None,
