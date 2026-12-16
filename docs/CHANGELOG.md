@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## [Unreleased] – 2026-12-16
+### Geändert
+- Dunkles Farbschema: NIBD-Panel und alle blauen Menüflächen (Meldungszeile, Code-Eingabe, Dialogtitel, Übersichten, R-EKG-Leiste) im Cyan der Softkey-Leiste; Schrift dort und in der Leiste schwarz
+- Softkey-Leiste in AED/Manuell/Schrittmacher (rot/grün) auch im dunklen Farbschema mit weißer Schrift
+- Alarm quittieren: keine Meldung in der Meldungszeile (auch nicht „Alarm nicht quittierbar“); mit dem letzten Alarm schließt sich die Alarmhistorie
+- Instruktor-Fußleiste zeigt nur noch den Gerätezustand, keine Alarme
+- Ein/Aus wirkt auch während der Code-Eingabe für den manuellen Modus
+- AED: [Abbr.] startet das Tortendiagramm nur, wenn Analyse/Laden abgebrochen wurde oder der CPR-Zyklus schon läuft
+- [Analyse] und [Laden] wechseln nicht mehr den Modus – nur die Tasten AED und Manuell
+- Alarmunterdrückung (Alarm lang): unterdrückt alle Alarme (Ton, Drehrad-Leuchte, Alarmmeldung, Alarmfarbe der Felder); Anzeige „Alarm unterdrückt: … s“ mit durchgestrichenem Dreieck in der Statuszeile (Foto Mattsee), Schrift passt vor die Uhr, keine Meldung unten
+- Medikamentenwirkung auch in der freien Übung (bisher nur im laufenden Szenario)
+
 ## [Unreleased] – 2026-12-08 (Code)
 ### Hinzugefügt
 - Monorepo mit `packages/sim-core` und `apps/c3-device`: Simulationskern, Renderer nach Original-Screenshots, Audio, Instruktor-/Testoberfläche, 24 Unit-Tests

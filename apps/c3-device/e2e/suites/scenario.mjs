@@ -24,6 +24,17 @@ export default async ({ page, sleep }) => {
   ok(await I(`I.tab`) === 'scen' && await ins.eval(`return document.querySelector('#modal').hidden`), 'Szenariotraining öffnet Reiter „Szenarien“');
   await ins.eval(`location.href = '/instructor.html?start=frei'`); await sleep(2500);
   ok(await ins.eval(`return !document.querySelector('#scenBtn')`), 'kein Szenario-Knopf in der Fußleiste');
+  // freie Übung (kein Szenario): Medikamente wirken auf die Vitalwerte
+  {
+    const sys0 = await D(`d.physio.state.sys`), hr0 = await D(`d.physio.state.hr`);
+    await I(`I.setRTab('mon')`); await sleep(200);
+    await ins.tap(`$[...document.querySelectorAll('.quickMarks .qMark')].find(b => b.textContent === 'Adrenalin 1 mg')`); await sleep(1500);
+    ok(await I(`I.store.list('instr').some(e => e.text.startsWith('Wirkung Adrenalin'))`), 'freie Übung: Adrenalin-Wirkung im Journal');
+    await sleep(45000);
+    const sys1 = await D(`d.physio.state.sys`), hr1 = await D(`d.physio.state.hr`);
+    ok(sys1 > sys0 + 15 && hr1 > hr0 + 3, `freie Übung: Adrenalin wirkt (sys ${sys0} → ${sys1}, HF ${hr0} → ${hr1})`);
+    await I(`I.setRTab('mon')`);
+  }
   await I(`I.setTab('vital')`); await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);
   ok(await ins.eval(`return [...document.querySelectorAll('.libRow')].filter(r => r.offsetParent).length`) >= 6, 'mitgelieferte Szenarien');
   await ins.shot('sc_lib.png');

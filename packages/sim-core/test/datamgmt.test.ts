@@ -549,12 +549,12 @@ describe('Instruktor: Funknetz, Bluetooth-Reichweite, Systemalarme (GAN 9.4.2, 9
     expect(alarm(d, 'Fehler R-EKG-Übertragung')?.priority).toBe('low');
     expect(alarm(d, 'Fehler Server-Verbindung')?.priority).toBe('low');
     // Bestätigen mit der Alarmtaste: Alarm verschwindet und kommt nicht wieder
-    press(sim, 'ALARM'); press(sim, 'ALARM'); press(sim, 'ALARM'); tick(sim, 2000, 100); // Historie öffnen, zwei quittieren
+    press(sim, 'ALARM'); press(sim, 'ALARM'); press(sim, 'ALARM'); // Historie öffnen, zwei quittieren
+    expect(d.s.overlay).toBeNull(); // mit dem letzten Alarm schließt sich die Historie
+    tick(sim, 2000, 100);
     expect(alarm(d, 'Fehler R-EKG-Übertragung')).toBeUndefined();
     expect(alarm(d, 'Fehler Server-Verbindung')).toBeUndefined();
     expect(d.comms.sysAlarms).toHaveLength(0);
-    press(sim, 'ALARM'); // nichts mehr zu quittieren: Historie schließt
-    expect(d.s.overlay).toBeNull();
     // wieder Netz: erneut senden gelingt
     d.setLinks({ network: true }, T);
     sk(sim, 'Senden'); press(sim, 'ENC'); tick(sim, 6000, 100);
