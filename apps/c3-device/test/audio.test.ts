@@ -54,7 +54,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe('Sprachansagen', () => {
   it('Systemstimme (Aufnahme fehlt): die zweite Ansage wartet auf das Ende der ersten statt sie abzubrechen', async () => {
-    const { AudioEngine } = await import('../src/audio');
+    const { AudioEngine } = await import('../src/device/audio');
     const a = new AudioEngine();
     a.unlock();
     a.play({ k: 'voice', text: 'Kein Schock empfohlen.' });
@@ -72,7 +72,7 @@ describe('Sprachansagen', () => {
 
   it('meldet der Browser kein Ende, geht es nach einer Sicherheitszeit trotzdem weiter', async () => {
     vi.useFakeTimers();
-    const { AudioEngine } = await import('../src/audio');
+    const { AudioEngine } = await import('../src/device/audio');
     const a = new AudioEngine();
     a.unlock();
     a.play({ k: 'voice', text: 'Rhythmuskontrolle durchführen.' }); // ohne Aufnahme → sofort Systemstimme
@@ -84,7 +84,7 @@ describe('Sprachansagen', () => {
   });
 
   it('Ausschalten während die Aufnahme noch lädt: die Ansage wird nicht mehr abgespielt', async () => {
-    const { AudioEngine } = await import('../src/audio');
+    const { AudioEngine } = await import('../src/device/audio');
     const a = new AudioEngine();
     a.unlock();
     a.play({ k: 'voice', text: 'HLW durchführen.' });
@@ -97,7 +97,7 @@ describe('Sprachansagen', () => {
   });
 
   it('mit Aufnahme: Ansagen nacheinander aus den Dateien', async () => {
-    const { AudioEngine } = await import('../src/audio');
+    const { AudioEngine } = await import('../src/device/audio');
     const a = new AudioEngine();
     a.unlock();
     a.play({ k: 'voice', text: 'Kein Schock empfohlen.' });

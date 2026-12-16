@@ -7,9 +7,9 @@
  *    mit ffmpeg um (1–3 s Verzögerung) – wie die Monitor-Spiegelung (mirror.ts / ingest.py).
  * Browser geben die Kamera nur in einem sicheren Kontext (https bzw. localhost) frei – also über den öffentlichen Link.
  */
-import { h } from './av/dom';
-import { pickMime } from './av/mirror';
-import { publish } from './av/stream';
+import { h } from './dom';
+import { pickMime } from './mirror';
+import { publish } from './stream';
 
 const main = document.getElementById('main')!;
 const KEEP_CAM = 'resqsim.sendCam';

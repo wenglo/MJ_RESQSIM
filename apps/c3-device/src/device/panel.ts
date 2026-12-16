@@ -3,7 +3,7 @@
  * gleich aufgebaut; nur die Anbindung (api) unterscheidet sich.
  */
 import { RHYTHMS, RhythmId } from '@resqsim/sim-core';
-import type { Command, Snapshot } from './control';
+import type { Command, Snapshot } from '../control';
 
 export interface PanelApi {
   get(): Snapshot | null;

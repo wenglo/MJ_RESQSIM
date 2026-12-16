@@ -14,7 +14,7 @@
  */
 import { Physiology, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { RhythmId, Sensors } from '@resqsim/sim-core';
-import { Command, connect, Optimistic, Snapshot } from './control';
+import { Command, connect, Optimistic, Snapshot } from '../control';
 import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
 import {
@@ -22,7 +22,7 @@ import {
   cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
 } from './instructorModel';
 import { paperPdf } from './pdf';
-import { altLabel, btn, h, icon, setCls, setText, show, svgEl } from './dom';
+import { altLabel, btn, h, icon, setCls, setText, show, svgEl } from '../dom';
 import { initScenarios } from './scenarioUi';
 import { checkSensors, SENSOR_OF } from './scenarioModel';
 

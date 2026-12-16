@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPdf, cutPoints } from '../src/pdf';
+import { buildPdf, cutPoints } from '../src/instructor/pdf';
 
 const text = (b: Uint8Array) => Array.from(b, (c) => String.fromCharCode(c)).join('');
 

@@ -11,7 +11,7 @@
 import { normalizePatient, rhythmDef, RHYTHMS, type PatientState as P, type RhythmId } from '@resqsim/sim-core';
 import { EVENTS_PRESET } from '@resqsim/sim-core';
 import { full, hrRange, isDoctorCall, mmss, perfused, presetTarget, type FeedItem } from './instructorModel';
-import type { Snapshot } from './control';
+import type { Snapshot } from '../control';
 
 // ───────── Datenmodell ─────────
 /** automatisch am Gerät erkennbare Maßnahmen */
