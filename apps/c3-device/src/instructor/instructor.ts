@@ -12,7 +12,7 @@
  * Steuerung: es steuert immer nur ein Instruktor-Gerät (Hub). Weitere sehen nur zu; die Fußleiste zeigt, wer steuert,
  * und bietet „Steuerung übernehmen“ (mit der PIN aus der Zentrale).
  */
-import { Physiology, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
+import { RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { RhythmId, Sensors } from '@resqsim/sim-core';
 import { Command, connect, Optimistic, Snapshot } from '../control';
 import { protocolPdf } from './debrief';
@@ -25,43 +25,8 @@ import { paperPdf } from './pdf';
 import { altLabel, btn, h, icon, setCls, setText, show, svgEl } from '../dom';
 import { initScenarios } from './scenarioUi';
 import { checkSensors, SENSOR_OF } from './scenarioModel';
-
-// ───────────────────────── Kurven-Vorschaubilder ─────────────────────────
-type Wave = 'ecg' | 'pleth' | 'co2' | 'art';
-const waveCache = new Map<string, string>();
-function waveImage(kind: Wave, st: P, w = 300, hgt = 110): string {
-  const key = `${kind}|${st.rhythm}|${st.hr}|${st.pulse}|${st.vfAmplitudeMv}|${st.pvcPerMin}|${st.stElevationMv}|${st.rr}|${st.etco2}|${st.co2Obstruction}|${st.cpr}|${st.cprRate}|${st.cprDepthCm}|${st.sys}|${st.dia}|${st.implantedPacer}|${w}|${hgt}`;
-  const hit = waveCache.get(key);
-  if (hit) return hit;
-  const ph = new Physiology();
-  ph.set({ ...st, muscleArtifact: 0, motionArtifact: 0 }, 0);
-  const span = kind === 'co2' ? 12 : 3.2;
-  ph.advance(0, span + 4);
-  const c = document.createElement('canvas');
-  c.width = w; c.height = hgt;
-  const x = c.getContext('2d')!;
-  x.fillStyle = '#141414';
-  x.fillRect(0, 0, w, hgt);
-  x.strokeStyle = kind === 'ecg' ? '#3ccf5e' : kind === 'pleth' ? '#e8d27a' : kind === 'art' ? '#ff6b6b' : '#e9e9e9';
-  x.lineWidth = 2;
-  x.lineJoin = 'round';
-  x.beginPath();
-  const organized = rhythmDef(st.rhythm).organized;
-  for (let i = 0; i <= w; i++) {
-    const t = 1 + (i / w) * span;
-    let y: number;
-    if (kind === 'ecg') y = hgt * 0.62 - ph.ecg('II', t) * hgt * 0.32;
-    else if (kind === 'pleth') y = hgt * 0.85 - (st.pulse && organized ? ph.pleth(t) : 0) * hgt * 0.6;
-    else if (kind === 'art') y = hgt * 0.85 - (ph.art(t) / 180) * hgt * 0.7;
-    else y = hgt * 0.85 - (ph.co2(t) / 60) * hgt * 0.7;
-    if (i === 0) x.moveTo(i, y); else x.lineTo(i, y);
-  }
-  x.stroke();
-  const url = c.toDataURL();
-  if (waveCache.size > 400) waveCache.clear();
-  waveCache.set(key, url);
-  return url;
-}
+import { askText, closeModal, confirmDo, modal, modalBox, openModal, toast, toastEl } from './modal';
+import { waveImage } from './waveImage';
 
 // ───────────────────────── Zustand ─────────────────────────
 let snap: Snapshot | null = null;
@@ -299,58 +264,6 @@ function act(c: Command, text: string) {
   if (send(c) !== false) { snap = optimistic.add(snap, c, Date.now()); refresh(); }
   store.instr(tNow(), `Instruktor: ${text}`);
   saveSession();
-}
-
-// ───────────────────────── Meldungen (Toast) ─────────────────────────
-const toastEl = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' });
-let toastTimer = 0;
-function toast(msg: string) {
-  toastEl.textContent = msg;
-  toastEl.classList.add('on');
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toastEl.classList.remove('on'), 3200);
-}
-
-// ───────────────────────── Dialoge ─────────────────────────
-const modal = h('div', { id: 'modal', hidden: '' });
-const modalBox = h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true' });
-modal.appendChild(modalBox);
-modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-let modalReturn: HTMLElement | null = null;
-const closeModal = () => {
-  modal.hidden = true; modalBox.innerHTML = ''; modalBox.className = 'box';
-  // Fokus zurück zum auslösenden Knopf (Tastatur, Bildschirmleser)
-  if (modalReturn?.isConnected) modalReturn.focus({ preventScroll: true });
-  modalReturn = null;
-};
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) { e.preventDefault(); closeModal(); } });
-function openModal(title: string, body: (Node | string)[], actions: [string, string, () => boolean | void][], cls = '') {
-  modalBox.innerHTML = '';
-  modalBox.className = `box ${cls}`;
-  const head = h('h2', { id: 'modalTitle' }, h('span', {}, title), btn('✕', 'iconBtn close', closeModal, 'Schließen'));
-  modalBox.setAttribute('aria-labelledby', 'modalTitle');
-  if (modal.hidden) modalReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  modalBox.append(head, ...body);
-  if (actions.length) {
-    const bar = h('div', { class: 'actions' });
-    for (const [label, c, fn] of actions) bar.appendChild(btn(label, `mbtn ${c}`, () => { if (fn() !== false) closeModal(); }));
-    modalBox.appendChild(bar);
-  }
-  modal.hidden = false;
-  // Fokus in den Dialog (sofern nicht ein Eingabefeld ihn gleich selbst nimmt)
-  setTimeout(() => { if (!modal.hidden && !modalBox.contains(document.activeElement)) (modalBox.querySelector('.actions .primary, .actions button, button') as HTMLElement | null)?.focus({ preventScroll: true }); }, 60);
-  return head;
-}
-function askText(title: string, label: string, init: string, ok: (v: string) => void, multiline = false) {
-  const inp = (multiline ? h('textarea', { rows: '4', maxlength: '500' }) : h('input', { type: 'text', maxlength: '60' })) as HTMLInputElement;
-  inp.value = init;
-  const go = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return false; } ok(v); };
-  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !multiline) { e.preventDefault(); if (go() !== false) closeModal(); } });
-  openModal(title, [h('label', { class: 'field' }, h('span', {}, label), inp)], [['Abbrechen', '', () => {}], ['OK', 'primary', go]]);
-  setTimeout(() => { inp.focus(); inp.select(); }, 50);
-}
-function confirmDo(title: string, text: string, label: string, fn: () => void) {
-  openModal(title, [h('p', {}, text)], [['Abbrechen', '', () => {}], [label, 'danger', fn]]);
 }
 
 // ───────────────────────── Reiter „Schnellwahl“: Sofort-Tasten und Zustände ─────────────────────────
