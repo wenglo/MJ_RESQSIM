@@ -834,7 +834,7 @@ rBtns.pr.appendChild(docBadge);
 
 // ───────────────────────── Szenariotraining ─────────────────────────
 const scen = initScenarios({
-  refreshers, refresh, toast, openModal, closeModal, confirmDo, online, snap: () => snap, send, tNow, store, draft,
+  refreshers, refresh, refreshNow, toast, openModal, closeModal, confirmDo, online, snap: () => snap, send, tNow, store, draft,
   presets: () => [...PRESETS, ...users],
   newExercise: () => newExercise(),
   startClock: () => { clock.reset(); clock.start(tNow()); },
