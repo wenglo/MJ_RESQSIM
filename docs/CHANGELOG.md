@@ -9,8 +9,13 @@
 - c3-device: Quelltexte in Ordnern: `src/device` (Gerät: main, render, front, panel, printout, audio, ticker), `src/instructor` (Instruktor, Szenarien, Debriefing, Medikamente, PDF), `src/av/camera.ts`; gemeinsam bleiben `src/control.ts` und `src/dom.ts`. Die Szenarien stehen jetzt in `src/instructor/scenarios.ts`
 - c3-device: `render.ts` (2020 Zeilen) aufgeteilt; `ScreenRenderer` behält Grundfunktionen und Bildaufbau, die Bereiche liegen unter `src/device/screen/`: `status`, `params`, `curves`, `panels`, `overlays`, dazu `style` (Geometrie, Farben, Schriften)
 - Browser-Tests: `finishExercise()` auf der Instruktor-Seite schließt die Übung aus jedem Zustand ab (kein Zustand wandert in den nächsten Abschnitt); die Zusammenfassung von `npm run e2e` listet die fehlgeschlagenen Prüfungen je Suite
+- TypeScript: strengere Prüfungen (`noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`); ungenutzter Code entfernt
+- Instruktor: Dialoge und Toast (`instructor/modal.ts`) sowie Kurven-Vorschaubilder (`instructor/waveImage.ts`) aus `instructor.ts` herausgelöst
+- GitHub Action: Actions auf Node-24-Versionen (checkout v5, setup-node v5, setup-python v6)
+- Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
 - Instruktor, Szenario-Startseite: Nach dem Antippen eines Szenarios standen bis zu 500 ms die Bibliothek bzw. die unverdichtete Ablaufliste mit Scrollbalken da, danach sprang die Seite um. Ursache: Umschalten und Einpassen liefen erst im nächsten Animationsbild, das der Browser im Hintergrund drosselt. Die Startseite wird jetzt sofort umgeschaltet und eingepasst; die Browser-Suite „fit“ misst direkt nach dem Antippen
+- Hub-Tests (`test_access`) liefen nur, wenn vorher `npm run build:web` gelaufen war – in der GitHub Action (frischer Checkout) schlugen 7 Tests mit 404 fehl. Die Tests nehmen jetzt die Seiten aus den Quellen
 
 ## [0.1.0] – 2026-12-16
 Erster zusammengefasster Stand (Git-Tag `v0.1.0`).

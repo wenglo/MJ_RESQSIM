@@ -6,6 +6,7 @@ Läuft mit einem eigenen, leeren Datenordner – der echte data/-Ordner bleibt u
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 import time
 import unittest
@@ -17,7 +18,7 @@ from starlette.websockets import WebSocketDisconnect
 from resqsim_hub import access
 from resqsim_hub import app as appmod
 from resqsim_hub.access import ADMIN, INSTRUCTOR, MONITOR, NONE, VIEWER, RateLimited, Sessions, required_level
-from resqsim_hub.settings import load_settings
+from resqsim_hub.settings import REPO_DIR, load_settings
 
 LAN = ("192.168.77.50", 50000)       # ein Gerät im WLAN
 LAPTOP = ("127.0.0.1", 50000)        # der Laptop selbst
@@ -105,8 +106,14 @@ class TestGuard(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.tmp = tempfile.TemporaryDirectory()
-        cls._data = appmod.DATA_DIR
+        cls._data, cls._web = appmod.DATA_DIR, appmod.WEB_DIR
         appmod.DATA_DIR = Path(cls.tmp.name)
+        # Seiten aus den Quellen statt aus dist-web: die Tests laufen auch ohne vorheriges npm run build:web (CI)
+        web = Path(cls.tmp.name) / "web"
+        web.mkdir()
+        for page in (REPO_DIR / "apps" / "c3-device").glob("*.html"):
+            shutil.copy(page, web / page.name)
+        appmod.WEB_DIR = web
         cls.settings = load_settings()
         cls.settings.access_key = "KEY123"
         cls.app = appmod.create_app(cls.settings)
@@ -115,7 +122,7 @@ class TestGuard(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
-        appmod.DATA_DIR = cls._data
+        appmod.DATA_DIR, appmod.WEB_DIR = cls._data, cls._web
         cls.tmp.cleanup()
 
     def client(self, addr=LAN) -> TestClient:
