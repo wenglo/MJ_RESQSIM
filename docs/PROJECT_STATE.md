@@ -1,6 +1,6 @@
 # PROJECT_STATE – Projektstand MJ_RESQSIM
 
-**Stand:** 2026-12-08, 19:10 · **Phase:** M1–M7 in erster Ausbaustufe implementiert, Validierung am Original (M8) offen
+**Stand:** 2026-12-16 (Version 0.1.0) · **Phase:** M1–M7 in erster Ausbaustufe implementiert, Validierung am Original (M8) offen
 
 ## Zusammenfassung
 - Referenzunterlagen analysiert: GAN V4.3 (385 S.), Produkttraining SW 3.1 (137 Folien), Kurzanleitung Mattsee
@@ -8,10 +8,13 @@
 - **Wichtigster Befund:** Das Original hat 640 × 480 Pixel und kann Screenshots auf die CF-Karte speichern (Drucken lang). Damit sind pixelgenaue Referenzen und automatische Pixelvergleiche möglich. Zusätzlich gibt es einen eingebauten Demo-Modus für Referenzaufnahmen.
 - **Blocker für Phase 1.2:** Referenzgerät nicht identifiziert (SW-Version, Variante, Optionen, Betreiberkonfiguration) → OPEN_QUESTIONS A
 
-## Implementierungsstand (ursprünglicher Prototyp, Branch `feature/c3sim-m1-prototype`)
+## Implementierungsstand (`main`, 2026-12-16)
 - **Referenzbasis:** 26 native 640×480-Screenshots und 37 weitere Bildschirmabbildungen aus der GAN, lokal in `reference/` (nicht im Git). Die Gerätesoftware nutzt DejaVu Sans; die Schrift ist eingebettet.
-- **sim-core:** `physio.ts` (14 Rhythmen, 12 Ableitungen + DE, PEA, VES, ST, Artefakte, CPR, Pacing/Capture), `monitor.ts` (Sensoren, HF/PP, SpO₂-Mittelung, NIBD-Ablauf, Trends), `alarms.ts` (Tab. A-6/A-12, Kap. 11.1), `config.ts` (17 Konfigurationsdialoge als Daten), `device.ts` (Menüs, Kontextmenüs, Dialoge, Anwenderebenen, AED nach Anhang H, Manuell/Sync, Pacer, Metronom, CPR-Timer, Module, Drucker, Einsatz, Demo).
-- **c3-device:** Renderer nach vermessenen Screenshots, Audio Engine (Alarmtöne nach Tab. A-12, Sprachansagen per Systemstimme), Instruktor-/Testoberfläche mit Referenz-Overlay.
+- **sim-core:** `physio.ts` (14 Rhythmen, 12 Ableitungen + DE, PEA, VES, ST, Artefakte, CPR, Pacing/Capture), `monitor.ts` (Sensoren, HF/PP, SpO₂-Mittelung, NIBD-Ablauf, Trends), `alarms.ts` (Tab. A-6/A-12, Kap. 11.1), `config.ts` (17 Konfigurationsdialoge als Daten), `device.ts` mit Teilsystemen in `device/` (Menüs, Kontextmenüs, Dialoge, Anwenderebenen, AED nach Anhang H, Manuell/Sync, Pacer, Metronom, CPR-Timer, Module, Drucker, Einsatz, Demo).
+- **c3-device:** Renderer nach vermessenen Screenshots, Audio Engine (Alarmtöne nach Tab. A-12, Sprachansagen aus Geräteaufnahmen), Testoberfläche mit Referenz-Overlay, Ausdrucke (Drucker, R-EKG).
+- **Instruktor-App:** Patientensteuerung, Szenariotraining (Bibliothek in `scenarios.ts`, Startseite, Ablauf mit Phasen und Auslösern nach Gerätezeit, erwartete Maßnahmen nach Team RS/NFS/NKA/NKV, Medikamentenwirkung nach AML I/II), Debriefing mit Protokoll (PDF).
+- **resqsim-hub:** Python/FastAPI-Server für den Einsatz: Relay, Zentrale, Publikumsansicht, IP-Kameras und Mikrofone, Aufnahme, Export, Cloudflare-Tunnel, Zugangsstufen.
+- **Qualität:** `npm run check` (Typen, ESLint, Ruff, Unit-Tests) lokal und als GitHub Action bei jedem Push.
 - **Tests:** Stand 2026-12-16: 663 Vitest-Tests (sim-core 337, c3-device 326), 47 Hub-Tests, Browser-Suites in `apps/c3-device/e2e`; alles zusammen mit `npm run check` und `npm run e2e`.
 - **Bekannte Lücken / Annahmen:** Startbildschirm, Tonklang außer Alarmtönen, Sprachaufnahmen, Originalsymbole, Rastung des Drehrads, Softkey-Positionen im Pacer-Modusmenü, Auto-Grenzen-Algorithmus, NIBD-Messdauer, Layouts nicht abgebildeter Dialoge (Oximetrie, CO2, Defi, System, Patient). Alle im Code als ANNAHME markiert.
 - **Nächste Schritte:** M8 – Abgleich am Originalgerät (Verhalten, Timing, Töne), fachliche Abnahme der Rhythmen, iPad-Hardwaretest, visuelle Regressionstests gegen die GAN-Screenshots.

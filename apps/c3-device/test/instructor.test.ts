@@ -5,12 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PATIENT, normalizePatient, RHYTHMS, rhythmDef, Simulator, type PatientState } from '@resqsim/sim-core';
 import { applyCommand, describe as describeEvent, snapshot, tickTrend, type Command } from '../src/control';
-import { protocolPages, wrap } from '../src/debrief';
+import { protocolPages, wrap } from '../src/instructor/debrief';
 import { MARKER_SUGGESTIONS, MAX_DOCS, mergeDocs,
   changeText, cprToggle, DeviceFollower, Draft, EventStore, full, hasRate, hrRange, perfused, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
   type NumKey,
   isDoctorCall, markerTone,
-} from '../src/instructorModel';
+} from '../src/instructor/instructorModel';
 
 let T = 0;
 const tick = (sim: Simulator, ms: number, step = 50) => { const end = T + ms; for (; T < end; T += step) { sim.tick(T); tickTrend(sim.device, T); } sim.tick(T); };

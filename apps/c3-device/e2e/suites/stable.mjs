@@ -207,10 +207,7 @@ export default async ({ page, sleep }) => {
     await sweep(`${T} Debriefing`, '.dbPage', deb, null, ['.dbStepper button, .dbNav button', '.dbStep > :not(.dbStepHead), .dbRight']);
     await ins.eval(`__probe.ignore = null`);
     // Übung abschließen → frei steuern, für die nächste Größe
-    await ins.eval(`__instr.setTab('scen')`); await sleep(300);
-    await ins.eval(`[...document.querySelectorAll('.runHead .chip')].find(b => b.textContent.startsWith('Abschließen') && b.offsetParent)?.click()`); await sleep(300);
-    await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen')?.click()`); await sleep(1200);
-    await ins.eval(`[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))?.click()`); await sleep(600);
+    await ins.finishExercise();
     await ins.eval(`!document.querySelector('#modal').hidden && document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   }
   console.log(`Stabilität: ${passes} ok, ${fails} ${REPORT ? 'gemeldet' : 'fehlgeschlagen'}`);

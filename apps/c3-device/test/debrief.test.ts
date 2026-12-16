@@ -3,11 +3,11 @@
  * Zeitachse, Notizen aus dem Speicher und Szenarienskript.
  */
 import { describe, expect, it } from 'vitest';
-import type { FeedItem } from '../src/instructorModel';
+import type { FeedItem } from '../src/instructor/instructorModel';
 import {
   CRM, crmFocus, debriefTargetMs, facts, fromExercise, fromRun, loadNotes, noFlowMs, openChecks, STEPS, timeBelow, timeline, topics, type DebriefData, type VitalSample,
-} from '../src/debriefModel';
-import { BUILTIN, importScenarios, exportScenarios, ScenarioRun, sanitizeScenario } from '../src/scenarioModel';
+} from '../src/instructor/debriefModel';
+import { BUILTIN, importScenarios, exportScenarios, ScenarioRun, sanitizeScenario } from '../src/instructor/scenarioModel';
 
 const T0 = 1_000_000;
 const ev = (at: number, level: FeedItem['level'], text: string, type = 'x', k?: string): FeedItem => ({ key: `${at}${text}`, at: T0 + at, level, text, type, ...(k ? { k } : {}) } as FeedItem);

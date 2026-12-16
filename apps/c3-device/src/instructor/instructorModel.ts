@@ -6,7 +6,7 @@
  */
 import { DEFAULT_PATIENT, normalizePatient, RHYTHM_HR, RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { PatientState, RhythmId } from '@resqsim/sim-core';
-import type { DeviceEvent } from './control';
+import type { DeviceEvent } from '../control';
 
 export type P = PatientState;
 export type NumKey = { [K in keyof P]: P[K] extends number ? K : never }[keyof P];

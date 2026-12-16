@@ -14,8 +14,8 @@
  * ohne `face` nur die Bedienelemente auf Schwarz.
  */
 import type { ControlId } from '@resqsim/sim-core';
-import logoUrl from './assets/corpuls-logo.webp';
-import wordmarkUrl from './assets/corpuls-wordmark.webp';
+import logoUrl from '../assets/corpuls-logo.webp';
+import wordmarkUrl from '../assets/corpuls-wordmark.webp';
 
 /** mm je Referenzpixel */
 export const MM_PER_U = 171 / 861;

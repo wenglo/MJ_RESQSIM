@@ -284,7 +284,10 @@ Monitor-Tablet ──WHIP──► │  (Pfad „monitor“: Display 800×600 + 
 Hub (FastAPI, Port 8000): Seiten · /sim Relay · /hub Bühne · /api Kameras · /media → MediaMTX · Zugangsschutz
 cloudflared ──► öffentlicher Zugang zum Hub
 ```
-- `resqsim_hub/app.py` – Routen, Medien-Proxy, Zugangsprüfung (`AccessGuard`)
+- `resqsim_hub/app.py` – setzt die App zusammen: Kontext, Router, Seiten, Zugangsprüfung
+- `resqsim_hub/context.py` – gemeinsamer Zustand (`HubContext`): alle Dienste, Status an die Zentrale, Hintergrund-Schleifen
+- `resqsim_hub/routes/` – Routen nach Bereichen: `live.py` (WebSockets, Medien-Proxy), `system.py` (Info, Zugang, Zentrale, Tunnel), `recordings.py` (Aufnahme, Szenen, Export), `cameras.py` (Kameras, Mikrofone, Profile)
+- `resqsim_hub/guard.py` – Zugangsprüfung jeder Anfrage (`AccessGuard`)
 - `resqsim_hub/access.py` – Zugangsstufen, Sitzung (PIN, Schlüssel), welche Adresse welche Stufe braucht
 - `resqsim_hub/relay.py` – `/sim` (wie `apps/c3-device/relay.ts`, + Rolle `viewer`) und `/hub` (Bühnenzustand, Kamera-/Stream-/Tunnelstatus)
 - `resqsim_hub/cameras.py` – Kameraliste `data/cameras.json`, ONVIF-Abfrage, Suche

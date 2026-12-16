@@ -129,6 +129,17 @@ async function main() {
         await sleep(80);
       },
       async type(text) { await s('Input.insertText', { text }); },
+      /** Instruktor: Übung abschließen (Gerät ► Übung, aus jedem Zustand) und danach `start` wählen („Frei steuern“
+       *  oder „Szenariotraining“). Setzt Patient, Medikamentenwirkung, Szenario, Journal und Uhr zurück – damit kein
+       *  Abschnitt Zustand für den nächsten hinterlässt. */
+      async finishExercise(start = 'Frei steuern') {
+        const click = (what, js) => api.eval(`const b = ${js}; if (!b) throw new Error(${JSON.stringify(`finishExercise: ${what} nicht sichtbar`)}); b.click();`);
+        await api.eval(`__instr.setRTab('dev')`); await sleep(300);
+        // Gerät ► Übung; im Handy-Layout bzw. im Ablauf/Debriefing der dortige Abschließen-Knopf
+        await click('Abschließen-Knopf', `[...document.querySelectorAll('.mbtn, .chip')].find(b => /^(Übung abschließen|Abschließen)/.test(b.textContent.trim()) && b.offsetParent)`); await sleep(300);
+        await click('Rückfrage', `[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen')`); await sleep(1500);
+        await click(`Start „${start}“`, `[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes(${JSON.stringify(start)}))`); await sleep(400);
+      },
     };
     return api;
   }

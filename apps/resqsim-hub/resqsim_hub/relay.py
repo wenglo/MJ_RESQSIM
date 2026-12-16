@@ -24,7 +24,7 @@ from .access import ADMIN, INSTRUCTOR, MONITOR, VIEWER, RateLimited
 
 
 def ws_level(ws: WebSocket) -> int:
-    """Zugangsstufe der Verbindung (setzt AccessGuard in app.py); ohne Angabe nur Zuschauen."""
+    """Zugangsstufe der Verbindung (setzt AccessGuard in guard.py); ohne Angabe nur Zuschauen."""
     return int(ws.scope.get("resqsim_level", VIEWER))
 
 

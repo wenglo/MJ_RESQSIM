@@ -23,7 +23,8 @@ export default async ({ page, sleep }) => {
       return out.join(', ')`);
     for (const name of names) {
       await ins.eval(`__instr.scen.reset(); __instr.setTab('scen')`); await sleep(150);
-      await ins.eval(`[...document.querySelectorAll('.libRow')].find(r => r.querySelector('b').textContent === ${JSON.stringify(name)}).click()`); await sleep(250);
+      await ins.eval(`[...document.querySelectorAll('.libRow')].find(r => r.querySelector('b').textContent === ${JSON.stringify(name)}).click()`);
+      // gleich nach dem Antippen messen: die Startseite muss sofort eingepasst sein (kein Umspringen, auch im Hintergrund)
       const o0 = await over();
       ok(!o0, `${w}x${hgt} ${name} · Startseite: ${o0}`);
       await ins.eval(`document.querySelector('.teamPick button[data-lv=NKV]').click()`); await sleep(100);

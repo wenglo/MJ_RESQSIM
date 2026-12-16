@@ -1,0 +1,64 @@
+# Prüfung bei jedem Push und Pull Request: Typen, Lint (ESLint, Ruff) und alle Unit-Tests (TS und Python).
+# Browser-Tests (über 30 min) nur von Hand: Actions ► „Prüfung“ ► „Run workflow“ mit e2e = true.
+# Windows wie im Einsatz (Hub, MediaMTX, Pfade).
+name: Prüfung
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      e2e:
+        description: Browser-Tests ausführen (alle Suites, über 30 min)
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Node-Pakete
+        run: npm ci
+      - name: Hub-venv
+        working-directory: apps/resqsim-hub
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install --disable-pip-version-check -q -r requirements.txt -r requirements-dev.txt
+      - name: npm run check
+        run: npm run check
+
+  e2e:
+    if: github.event_name == 'workflow_dispatch' && inputs.e2e
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Node-Pakete
+        run: npm ci
+      - name: Browser-Tests
+        run: npm run e2e
+      - name: Bildschirmfotos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-bildschirmfotos
+          path: apps/c3-device/e2e/out/
+          if-no-files-found: ignore

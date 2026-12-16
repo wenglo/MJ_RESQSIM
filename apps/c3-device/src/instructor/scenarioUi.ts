@@ -3,8 +3,8 @@
  * (Phase, Hinweise, erwartete Maßnahmen, Auslöser) und Editor. Logik in scenarioModel.ts.
  */
 import { DEFAULT_PATIENT, normalizePatient, RHYTHMS, rhythmDef, type PatientState as P, type RhythmId, type Sensors } from '@resqsim/sim-core';
-import type { Command, Snapshot } from './control';
-import { btn, h, setText } from './dom';
+import type { Command, Snapshot } from '../control';
+import { btn, h, setText } from '../dom';
 import { diffState, Draft, EventStore, fmt, full, mmss, NumKey, Preset, SPEC, type FeedItem } from './instructorModel';
 import {
   AUTO_LABEL, BUILTIN, isChildScenario, CATEGORIES, DIFFICULTIES, type Difficulty, expected, LEVEL_LABEL, LEVEL_SHORT, LEVELS, normTeam, teamText, type Level, DISPATCH_CODES, dispatchCode, checkScenario, copyScenario, emptyPhase, emptyScenario, EVENT_KINDS, exportScenarios, importScenarios, loadScenarios, newId,
@@ -18,6 +18,8 @@ type Action = [string, string, () => boolean | void];
 export interface ScenarioCtx {
   refreshers: (() => void)[];
   refresh(): void;
+  /** alle Refresher sofort (nicht erst im nächsten Bild) */
+  refreshNow(): void;
   toast(msg: string): void;
   openModal(title: string, body: (Node | string)[], actions: Action[], cls?: string): HTMLElement;
   closeModal(): void;
@@ -457,7 +459,11 @@ export function initScenarios(ctx: ScenarioCtx) {
     renderPrep();
     ctx.closeModal();
     ctx.showScenTab();
-    ctx.refresh();
+    // sofort umschalten und einpassen, nicht erst im nächsten Bild: im Hintergrund drosselt der Browser
+    // requestAnimationFrame, dann stand bis zum nächsten Takt (500 ms) die Bibliothek bzw. die Startseite mit
+    // Scrollbalken da und sprang danach um. fitAll danach noch einmal: den Reiter macht ein späterer Refresher sichtbar.
+    ctx.refreshNow();
+    fitAll();
   }
   /** Ablauf des Szenarios auf der Startseite: Phasen nebeneinander mit Zustand und Übergängen (Rettungsanker nicht) */
   function flowBox(sc: Scenario) {
@@ -746,6 +752,15 @@ export function initScenarios(ctx: ScenarioCtx) {
       if (!over()) return;
     }
   }
+  /** Startknopf und Hinweis darunter – vor fitAll, weil der Hinweis die Höhe der Startseite mitbestimmt */
+  function updateStart() {
+    if (!startBtn || !startNote || !startBtn.isConnected) return;
+    const s = ctx.snap();
+    const on = ctx.online();
+    startBtn.disabled = !on;
+    setText(startNote, !on ? 'Kein Gerät verbunden – Start möglich, sobald das Gerät verbunden ist.'
+      : s?.display.power === 'off' ? 'Das Gerät ist aus: Der Patient wird vorbereitet, das Team schaltet den Monitor selbst ein.' : 'Start setzt das Gerät in den Ausgangszustand und leert Journal und Szenariouhr.');
+  }
   function fitAll() {
     const M = page.closest('#main') as HTMLElement | null;
     if (!M || !M.clientHeight) return;
@@ -765,14 +780,8 @@ export function initScenarios(ctx: ScenarioCtx) {
   ctx.refreshers.push(() => {
     const key = run ? `${run.sc.id}|${run.st.phase}|${run.st.path.length}|${run.ended}` : 'none';
     if (key !== rebuildKey) { rebuildKey = key; build(); }
+    updateStart();
     fitAll();
-    if (startBtn && startNote && startBtn.isConnected) {
-      const s = ctx.snap();
-      const on = ctx.online();
-      startBtn.disabled = !on;
-      setText(startNote, !on ? 'Kein Gerät verbunden – Start möglich, sobald das Gerät verbunden ist.'
-        : s?.display.power === 'off' ? 'Das Gerät ist aus: Der Patient wird vorbereitet, das Team schaltet den Monitor selbst ein.' : 'Start setzt das Gerät in den Ausgangszustand und leert Journal und Szenariouhr.');
-    }
     if (!run || run.ended || !live) return;
     const now = ctx.tNow();
     setText(live.phaseTime, mmss(Math.max(0, now - run.st.phaseAt)));

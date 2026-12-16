@@ -6,9 +6,9 @@
  *    MediaRecorder das Bild auf und schickt alle 100 ms ein Stück per WebSocket; der Hub wandelt es mit ffmpeg um
  *    (ca. 0,5 s bis zum Hub; 250-ms-Stücke kosteten gemessen ca. 0,2 s mehr). Für Publikum und Aufnahme ist es derselbe Stream „monitor“.
  */
-import type { AudioEngine } from '../audio';
+import type { AudioEngine } from '../device/audio';
 import { publish } from './stream';
-import { every } from '../ticker';
+import { every } from '../device/ticker';
 
 /** Abgleich (flash.ts): solange gesetzt, zeigt das Spiegelbild diese Farbe statt des Displays */
 let flashColor: string | null = null;

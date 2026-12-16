@@ -1,4 +1,4 @@
-"""Zugang (access.py + AccessGuard in app.py): wer darf was.
+"""Zugang (access.py + AccessGuard in guard.py): wer darf was.
 
 Ausführen:  cd apps/resqsim-hub && .venv\\Scripts\\python -m unittest discover -s tests -v
 Läuft mit einem eigenen, leeren Datenordner – der echte data/-Ordner bleibt unberührt.

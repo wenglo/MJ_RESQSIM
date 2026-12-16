@@ -3,7 +3,7 @@
  * Take-Home-Message) mit Fragehilfen und Notizen, rechts die Daten aus dem Szenario (höchstens drei Gesprächsthemen
  * aus dem Verlauf, Kennzahlen, offene Maßnahmen, Zeitachse). Teilnehmeransicht im Vollbild, Debriefing-Uhr, Protokoll mit Notizen (PDF).
  */
-import { btn, h, setCls, setText } from './dom';
+import { btn, h, setCls, setText } from '../dom';
 import { markerTone, mmss } from './instructorModel';
 import {
   CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, OBSERVERS, openChecks, STEPS, timeline, topics, type Topic,

@@ -38,7 +38,7 @@ Browser-Tests legen nie Dateien im Download-Ordner des Nutzers ab.
 - **Medizin:** Wurden Medikamente, Werte oder Maßnahmen geändert, ist der Skill `medizin-check` gelaufen.
 - **Gerätetreue:** Jeder Menüpunkt hat seine Funktion laut GAN, kein „nicht nachgebildet“. Die Sprachansagen bleiben männlich, der Drucker bleibt leiser als Alarm- und Ladetöne.
 - **Instruktor:** Kein Scrollen, kein Header, nichts verschiebt sich beim Antippen, Schalter springen nicht zurück, keine Emojis.
-- **Szenarien:** Nur in `apps/c3-device/src/scenarios.ts`.
+- **Szenarien:** Nur in `apps/c3-device/src/instructor/scenarios.ts`.
 - Unbelegte Details sind im Code als `ANNAHME` markiert.
 
 ## 4. Fehler

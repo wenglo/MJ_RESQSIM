@@ -34,12 +34,9 @@ export default async ({ page, sleep }) => {
     const sys1 = await D(`d.physio.state.sys`), hr1 = await D(`d.physio.state.hr`);
     ok(sys1 > sys0 + 15 && hr1 > hr0 + 3, `freie Übung: Adrenalin wirkt (sys ${sys0} → ${sys1}, HF ${hr0} → ${hr1})`);
     // Übung abschließen setzt den Patienten samt Medikamentenwirkung zurück (sonst startet die Bibliothek mit Tachykardie)
-    await I(`I.setRTab('dev')`); await sleep(300);
-    await tapText('.mbtn', 'Übung abschließen'); await sleep(300);
-    await tapText('#modal .mbtn', 'Abschließen'); await sleep(1500);
+    await ins.finishExercise();
     const post = { hr: await D(`d.physio.state.hr`), rhythm: await D(`d.physio.state.rhythm`) };
     ok(post.hr === 72 && post.rhythm === 'SR', `freie Übung abschließen: Medikamentenwirkung zurückgesetzt ${JSON.stringify(post)}`);
-    await ins.tap(`$[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))`); await sleep(400);
     await I(`I.setRTab('mon')`);
   }
   await I(`I.setTab('vital')`); await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);

@@ -5,12 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import { normalizePatient, Simulator, type PatientState } from '@resqsim/sim-core';
 import { applyCommand, snapshot, tickTrend, type Command } from '../src/control';
-import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructorModel';
-import { protocolPages } from '../src/debrief';
+import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructor/instructorModel';
+import { protocolPages } from '../src/instructor/debrief';
 import {
   autoDone, BUILTIN, markerFits, MARKER_LINKS, normTeam, teamText, regular as isRegular, checkScenario, checkSensors, regular, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
   sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, type Check, type Level, type Obs, type Scenario,
-} from '../src/scenarioModel';
+} from '../src/instructor/scenarioModel';
 
 let T = 0;
 const tick = (sim: Simulator, ms: number, step = 50) => { const end = T + ms; for (; T < end; T += step) { sim.tick(T); tickTrend(sim.device, T); } sim.tick(T); };
@@ -666,7 +666,7 @@ describe('Monitor → Szenario: jede Gerätehandlung hakt die passende Maßnahme
 
 describe('Patientengruppe Erwachsen/Kind', () => {
   it('Kinder (unter 14 J., Säuglinge, Pädiatrie) werden erkannt, Jugendliche zählen als Erwachsene', async () => {
-    const { isChildScenario } = await import('../src/scenarioModel');
+    const { isChildScenario } = await import('../src/instructor/scenarioModel');
     const kids = BUILTIN.filter(isChildScenario).map((s) => s.id);
     expect(kids).toEqual(expect.arrayContaining(['c-head', 'c-allergy', 'c-scald', 'c-asthma', 'c-ingest', 'k-paed-01', 'k-paed-03', 'k-paed-06']));
     expect(kids).not.toContain('k-umw-01'); // 17 Jahre

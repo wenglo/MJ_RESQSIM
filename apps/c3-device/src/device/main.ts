@@ -1,14 +1,14 @@
 import { ALARM_LED, ControlId, InputSource, Simulator } from '@resqsim/sim-core';
-import { applyCommand, Command, connect, snapshot, tickTrend } from './control';
+import { applyCommand, Command, connect, snapshot, tickTrend } from '../control';
 import { buildPanel } from './panel';
-import { FONTS } from './assets/fonts';
+import { FONTS } from '../assets/fonts';
 import { AudioEngine } from './audio';
 import { buildFront, frontGeometryMm, MM_PER_U, PRINTER, setLights, setWheelAngle } from './front';
 import { PrinterView } from './printout';
 import { ScreenRenderer } from './render';
-import { startMirror } from './av/mirror';
-import { IdentifyMsg, showIdentify } from './av/identify';
-import { FlashMsg, runFlash } from './av/flash';
+import { startMirror } from '../av/mirror';
+import { IdentifyMsg, showIdentify } from '../av/identify';
+import { FlashMsg, runFlash } from '../av/flash';
 import { every } from './ticker';
 
 const sim = new Simulator();

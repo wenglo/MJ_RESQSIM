@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PATIENT, type PatientState as P } from '@resqsim/sim-core';
-import { bzOf, drugOf, drugResponse } from '../src/drugModel';
-import { MARKER_SUGGESTIONS } from '../src/instructorModel';
+import { bzOf, drugOf, drugResponse } from '../src/instructor/drugModel';
+import { MARKER_SUGGESTIONS } from '../src/instructor/instructorModel';
 
 const pt = (p: Partial<P>): P => ({ ...DEFAULT_PATIENT, ...p });
 const last = (r: ReturnType<typeof drugResponse>) => Object.assign({}, ...r.steps.slice(0, 1).map((s) => s.p)) as Partial<P>;
