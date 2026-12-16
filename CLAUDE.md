@@ -7,7 +7,7 @@ für den Rettungsdienst (ÖRK, Salzburg). Kein Medizinprodukt. Sprache im Code, 
 
 | Ordner | Inhalt |
 |---|---|
-| `packages/sim-core` | Simulationskern in reinem TypeScript, deterministisch, eigene Simulationsuhr (kein `Date.now()`): Gerätezustand und Menüs (`device.ts`), Physiologie/Rhythmen (`physio.ts`), Messwerte (`monitor.ts`), Alarme, Konfiguration, Journal |
+| `packages/sim-core` | Simulationskern in reinem TypeScript, deterministisch, eigene Simulationsuhr (kein `Date.now()`): Gerätezustand und Bedienung (`device.ts` als Schnittstelle, Teilsysteme in `device/`), Physiologie/Rhythmen (`physio.ts`), Messwerte (`monitor.ts`), Alarme, Konfiguration, Journal |
 | `apps/c3-device` | Weboberfläche (Vite): Gerät auf 640 × 480-Canvas (`render.ts`), Instruktor-App (`instructor*.ts`, `scenario*.ts`, `debrief*.ts`), Ausdrucke, Audio, Zentrale (`src/center`), Kamera/Publikum (`src/av`). Browser-Tests in `e2e/` |
 | `apps/resqsim-hub` | Python/FastAPI-Server für den Einsatz: liefert alle Seiten, Relay `/sim`, Kameras, Aufnahme, Export, Cloudflare-Tunnel |
 | `docs/` | Anforderungen, Gerätereferenz, Menübaum, Validierungsmatrix, offene Fragen, Changelog |
