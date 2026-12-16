@@ -92,7 +92,8 @@ export function initScenarios(ctx: ScenarioCtx) {
   let run: ScenarioRun | null = null;
   /** Phase konnte nicht gesendet werden (Gerät nicht verbunden): beim nächsten Kontakt nachholen */
   let pendingApply = false;
-  // ── Medikamentenwirkung (drugModel.ts): Gabe per Ereignistaste am Gerät oder Marker → zeitversetzte Reaktion ──
+  // ── Medikamentenwirkung (drugModel.ts): Gabe per Ereignistaste am Gerät oder Marker → zeitversetzte Reaktion.
+  //    Gilt im laufenden Szenario und in der freien Übung, nicht nach Szenarioende (Debriefing). ──
   let drugTimers: number[] = [];
   const drugSeen = new Set<string>();
   let drugInit = false;
@@ -103,8 +104,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     for (const e of items) {
       if (drugSeen.has(e.key)) continue;
       drugSeen.add(e.key);
-      // beim ersten Blick (Neuladen mitten im Szenario) nichts nachholen
-      if (!drugInit || !run || e.at < run.st.startedAt) continue;
+      // beim ersten Blick (Neuladen mitten in der Übung) nichts nachholen; nach Szenarioende keine Wirkung mehr
+      if (!drugInit || run?.ended || (run && e.at < run.st.startedAt)) continue;
       const src = e.type === 'device.event' ? e.k : e.type === 'marker' ? e.text : undefined;
       const drug = src ? drugOf(src) : null;
       if (!drug) continue;
@@ -124,7 +125,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const elapsed = (ctx.tNow() - at) / 1000;
     for (const st of r.steps) {
       drugTimers.push(window.setTimeout(() => {
-        if (!run || run.ended || !ctx.online()) return;
+        if (run?.ended || !ctx.online()) return;
         ctx.send({ t: 'trend', p: st.p, durS: st.durS });
         ctx.draft.sent(st.p, ctx.tNow());
         ctx.refresh();
@@ -291,7 +292,9 @@ export function initScenarios(ctx: ScenarioCtx) {
     const seq = s.events?.length ? Math.max(...s.events.map((e) => e.id)) : 0;
     const restarted = lastSeq > 0 && seq < lastSeq;
     lastSeq = seq;
-    if (!run || run.ended) return;
+    // freie Übung: nur die Medikamentenwirkung
+    if (!run) { handleDrugs(ctx.store.list()); return; }
+    if (run.ended) return;
     if (restarted) {
       // neu gestartetes Gerät hat den Normalpatienten: aktuelle Phase wiederherstellen
       ctx.toast('Gerät neu gestartet – aktuelle Phase erneut gesendet');

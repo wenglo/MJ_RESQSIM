@@ -162,8 +162,12 @@ const RANK: Record<Priority, number> = { high: 3, medium: 2, low: 1 };
 export class AlarmEngine {
   limits = DEFAULT_LIMITS();
   vtvfAlarm = true;
-  /** Unterdrückung physiologischer Alarme (Taste Alarm lang) bis Zeitpunkt; Infinity = permanent */
+  /** Alarmunterdrückung (Taste Alarm lang) bis Zeitpunkt; Infinity = permanent. Unterdrückt werden alle Alarme
+   *  (Ton, Drehrad-Leuchte, Alarmmeldung, Alarmfarbe der Felder) – Vorgabe Instruktor; die Bedingungen werden
+   *  weiter ausgewertet, nach Ablauf melden sich noch bestehende Alarme sofort. */
   suppressedUntil = 0;
+  /** Zeitpunkt der letzten Auswertung (s), für Abfragen ohne Zeitangabe */
+  private now = 0;
   suppressS = 120;
   history: AlarmRecord[] = [];
   private pending = new Map<string, number>();
@@ -175,6 +179,7 @@ export class AlarmEngine {
     this.vtvfAlarm = true;
     this.suppressedUntil = 0;
     this.suppressS = 120;
+    this.now = 0;
     this.history = [];
     this.pending.clear();
   }
@@ -192,7 +197,13 @@ export class AlarmEngine {
     return t < this.suppressedUntil;
   }
 
+  /** Alarmunterdrückung zum Zeitpunkt der letzten Auswertung */
+  get muted() {
+    return this.suppressed(this.now);
+  }
+
   toggleSuppress(t: number) {
+    this.now = Math.max(this.now, t);
     this.suppressedUntil = this.suppressed(t) ? 0 : t + this.suppressS;
   }
 
@@ -244,10 +255,9 @@ export class AlarmEngine {
     for (const y of i.system ?? []) conds.push({ ...y, type: 'system', delay: 0 });
 
     const now = i.t;
+    this.now = now;
     const activeKeys = new Set<string>();
     for (const c of conds) {
-      // Physiologische Alarme werden während der Unterdrückung nicht ausgelöst; technische schon
-      if (c.type === 'physio' && this.suppressed(now)) continue;
       const first = this.pending.get(c.key) ?? now;
       this.pending.set(c.key, first);
       if (now - first < c.delay) continue;
@@ -296,10 +306,12 @@ export class AlarmEngine {
 
   /** Höchste Priorität aktiver, unbestätigter Alarme (für Ton und Drehrad-Leuchte). */
   topActive(): AlarmRecord | null {
+    if (this.muted) return null;
     return this.list().find((a) => a.active && !a.acknowledged) ?? null;
   }
 
   activeCount() {
+    if (this.muted) return 0;
     return this.list().filter((a) => a.active && !a.acknowledged).length;
   }
 
@@ -309,7 +321,8 @@ export class AlarmEngine {
     return PHYSIO[k].prio;
   }
   violated(k: LimitKey): boolean {
-    // exakte Schlüssel: „CO2“ darf nicht „CO2SEN“ (Sensor lose) treffen
+    // exakte Schlüssel: „CO2“ darf nicht „CO2SEN“ (Sensor lose) treffen; während der Unterdrückung keine Alarmfarbe
+    if (this.muted) return false;
     return this.history.some((h) => h.active && (h.key === `${k}<` || h.key === `${k}>`));
   }
 

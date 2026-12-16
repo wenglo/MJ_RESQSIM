@@ -474,9 +474,30 @@ describe('Alarme (GAN S. 28–31, Tab. A-6)', () => {
     expect(sim.device.s.overlay?.k).toBe('alarmHistory'); // ein Alarm noch offen
     press(sim, 'ALARM', 13500);
     expect(sim.device.alarms.topActive()).toBeNull();
-    expect(sim.device.s.overlay?.k).toBe('alarmHistory'); // alles quittiert: Historie bleibt offen
-    press(sim, 'ALARM', 13700);
-    expect(sim.device.s.overlay).toBeNull(); // Liste leer: Klingel schließt die Historie
+    expect(sim.device.s.overlay).toBeNull(); // letzter Alarm quittiert: Historie schließt sich
+    expect(sim.device.s.message?.text ?? '').not.toMatch(/quittiert/); // keine Meldung unten
+  });
+  it('Alarm lang: alle Alarme unterdrückt – kein Ton, keine Leuchte, keine Meldung unten; danach melden sie sich wieder', () => {
+    const sim = on();
+    sim.device.physio.set({ hr: 170 }, 7);
+    sim.device.monitor.setSensors({ spo2: false }, 7);
+    sim.device.s.printer.paper = false;
+    run(sim, 7000, 13000, 100);
+    expect(sim.device.alarms.topActive()).not.toBeNull();
+    sim.feed({ kind: 'down', control: 'ALARM', t: 13100, source: 'test' });
+    run(sim, 13100, 16200, 100);
+    sim.feed({ kind: 'up', control: 'ALARM', t: 16200, source: 'test' });
+    expect(sim.device.alarms.suppressed(16.2)).toBe(true);
+    expect(sim.device.s.message?.text ?? '').not.toMatch(/Alarm (AUS|EIN)/);
+    sim.device.cues.splice(0);
+    run(sim, 16300, 60000, 100);
+    expect(sim.device.cues.some((c) => c.k === 'alarm')).toBe(false);
+    expect(sim.device.alarms.topActive()).toBeNull(); // weder physiologisch noch technisch (Papier)
+    expect(sim.device.alarms.activeCount()).toBe(0);
+    expect(sim.device.alarms.violated('HF')).toBe(false);
+    run(sim, 60000, 140000, 200);
+    expect(sim.device.alarms.suppressed(140)).toBe(false);
+    expect(sim.device.alarms.topActive()?.priority).toBe('high');
   });
   it('Klingel ohne Alarme: öffnet die leere Historie, nächster Druck schließt sie', () => {
     const sim = on();
@@ -490,6 +511,21 @@ describe('Alarme (GAN S. 28–31, Tab. A-6)', () => {
 });
 
 describe('AED (GAN S. 70–76, Anhang H)', () => {
+  it('[Analyse] und [Laden] wechseln nicht den Modus – nur die Tasten AED und Manuell', () => {
+    const sim = onUnlocked();
+    sim.device.monitor.setSensors({ pads: 'corpatch', padsContact: true }, 7);
+    press(sim, 'ANALYSE', 7000);
+    expect(sim.device.s.mode).toBe('monitor');
+    press(sim, 'CHARGE', 7200);
+    expect(sim.device.s.mode).toBe('monitor');
+    expect(sim.device.s.defi.phase).toBe('idle');
+    press(sim, 'AED', 7400);
+    press(sim, 'CHARGE', 7600); // [Laden] im AED-Modus: kein Wechsel nach Manuell
+    expect(sim.device.s.mode).toBe('aed');
+    press(sim, 'MANUAL', 7800);
+    press(sim, 'ANALYSE', 8000); // [Analyse] im manuellen Modus: kein Wechsel nach AED
+    expect(sim.device.s.mode).toBe('manual');
+  });
   const aed = (rhythm: 'VF' | 'SR') => {
     const sim = on();
     sim.device.monitor.setSensors({ pads: 'corpatch', padsContact: true }, 7);
@@ -574,13 +610,36 @@ describe('Manuelle Defibrillation (GAN S. 77–84)', () => {
     enterCode(sim, 7400, '1234');
     expect(sim.device.s.mode).toBe('monitor');
     expect(sim.device.s.overlay).toBeNull();
-    press(sim, 'CHARGE', 9500); // auch „Laden“ fragt den Code ab
-    expect(sim.device.s.overlay?.k).toBe('pin');
+    press(sim, 'CHARGE', 9500); // [Laden] außerhalb des manuellen Modus: kein Moduswechsel, keine Code-Abfrage
+    expect(sim.device.s.mode).toBe('monitor');
+    expect(sim.device.s.overlay).toBeNull();
+    press(sim, 'MANUAL', 9600);
     enterCode(sim, 9700);
     expect(sim.device.s.mode).toBe('manual');
     press(sim, 'AED', 12000);
     press(sim, 'MANUAL', 12200); // bis zum Ausschalten freigeschaltet
     expect(sim.device.s.mode).toBe('manual');
+  });
+  it('Ein/Aus während der Code-Eingabe: Eingabe schließt, „System ausschalten?“ erscheint', () => {
+    const sim = on();
+    press(sim, 'MANUAL', 7000);
+    expect(sim.device.s.overlay?.k).toBe('pin');
+    press(sim, 'POWER', 7200);
+    expect(sim.device.s.overlay?.k).toBe('prompt');
+    expect((sim.device.s.overlay as { id?: string }).id).toBe('powerOff');
+  });
+  it('AED: [Abbr.] ohne laufenden Vorgang startet kein Tortendiagramm, nach abgebrochener Analyse schon', () => {
+    const sim = on();
+    sim.device.monitor.setSensors({ pads: 'corpatch', padsContact: true }, 7);
+    press(sim, 'AED', 7000);
+    const abbr = (t: number) => press(sim, `SK${sim.device.softkeyLabels().indexOf('Abbr.') + 1}` as ControlId, t);
+    abbr(7200);
+    expect(sim.device.s.defi.cprTimerStart).toBeNull();
+    press(sim, 'ANALYSE', 7400);
+    expect(sim.device.s.defi.phase).not.toBe('idle');
+    abbr(7600);
+    expect(sim.device.s.defi.phase).toBe('idle');
+    expect(sim.device.s.defi.cprTimerStart).not.toBeNull(); // abgebrochen: CPR-Zyklus (GAN S. 72)
   });
   it('Einschalten über Manuell: Monitor, danach Code-Eingabe', () => {
     const sim = new Simulator();

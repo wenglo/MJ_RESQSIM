@@ -1296,7 +1296,7 @@ clockBtn.addEventListener('pointerdown', () => {
 });
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) clockBtn.addEventListener(ev, () => clearTimeout(clockHold));
 clockBtn.addEventListener('click', () => { if (clockHeld) { clockHeld = false; return; } clock.toggle(tNow()); saveSession(); refresh(); });
-/** Gerät: Verbindung, Ein/Aus, Betriebsart und oberster Alarm */
+/** Gerät: Verbindung, Ein/Aus, Betriebsart – Alarme nicht hier, nur im Alarmmenü (Vorgabe Instruktor) */
 const devDot = h('i', { class: 'pwr' });
 const devLbl = h('span');
 const alarmB = h('b', {}, '–');
@@ -1360,9 +1360,9 @@ refreshers.push(() => {
   const d = snap?.display;
   const ok0 = online();
   setCls(devDot, `pwr ${!d || !ok0 ? (linkUp ? 'none' : 'bad') : d.power}`);
-  setText(devLbl, !ok0 ? (!linkUp ? 'kein Server' : deviceSeen ? 'Gerät nicht erreichbar' : 'warte auf Gerät …') : d!.power === 'off' ? 'Gerät aus' : d!.power === 'booting' ? 'Gerät startet …' : `Gerät · ${MODE_NAME[d!.mode] ?? d!.mode}`);
-  setText(alarmB, ok0 && d?.alarm ? d.alarm : ok0 && d?.power === 'on' ? 'kein Alarm' : '–');
-  setCls(alarmB, ok0 && d?.alarm && d.alarmPrio ? d.alarmPrio : 'none');
+  setText(devLbl, 'Gerät');
+  setText(alarmB, !ok0 ? (!linkUp ? 'kein Server' : deviceSeen ? 'nicht erreichbar' : 'warte …') : d!.power === 'off' ? 'aus' : d!.power === 'booting' ? 'startet …' : MODE_NAME[d!.mode] ?? d!.mode);
+  setCls(alarmB, 'none');
   const n = draft.count();
   const ok = online(), on = powered();
   if (!n) armed = false;

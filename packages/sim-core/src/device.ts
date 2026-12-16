@@ -672,7 +672,9 @@ export class Device {
     const s = this.s;
     const o = s.overlay;
     if (c === 'HOME') return o?.k === 'pin' ? undefined : this.home(t); // PIN-Eingabe bleibt offen
-    if (o?.k === 'prompt' || o?.k === 'pin' || o?.k === 'image') return this.overlayKey(c, t);
+    // Ein/Aus wirkt auch während einer Code-Eingabe oder Bildanzeige: diese schließen, dann „System ausschalten?“
+    if (c === 'POWER' && (o?.k === 'pin' || o?.k === 'image')) s.overlay = null;
+    else if (o?.k === 'prompt' || o?.k === 'pin' || o?.k === 'image') return this.overlayKey(c, t);
 
     switch (c) {
       case 'POWER': {
@@ -686,11 +688,12 @@ export class Device {
         if (s.mode === 'manual') { s.defi.energyByWheel = true; s.overlay = null; return; }
         return this.setMode('manual', t);
       case 'PACER': return this.setMode('pacer', t);
+      // [Analyse] wirkt nur im AED-Modus, [Laden] nur im manuellen Modus – den Modus wechseln nur die Modustasten
       case 'ANALYSE':
-        if (s.mode !== 'aed') return this.setMode('aed', t);
+        if (s.mode !== 'aed') return;
         return this.startAnalysis(t);
       case 'CHARGE':
-        if (s.mode !== 'manual') return this.setMode('manual', t);
+        if (s.mode !== 'manual') return;
         return this.charge(t);
       case 'EVENT':
         this.log.add(t, 'device.event', { kind: 'manual' });
@@ -717,8 +720,9 @@ export class Device {
       case 'ALARM':
         // ANNAHME: Unterdrückung gilt erst, wenn „Alarm AUS“-Dauer > 0 konfiguriert ist (GAN S. 30)
         this.alarms.toggleSuppress(t / 1000);
+        // Anzeige „Alarm unterdrückt: … s“ in der Statuszeile, keine Meldung unten (Foto Mattsee)
         this.log.add(t, 'alarm.suppress', { on: this.alarms.suppressed(t / 1000) });
-        return this.msg(t, this.alarms.suppressed(t / 1000) ? 'Alarm AUS' : 'Alarm EIN');
+        return;
       case 'EVENT':
         s.overlay = { k: 'eventList', idx: 0 };
         return;
@@ -887,16 +891,17 @@ export class Device {
       s.overlay = { k: 'alarmHistory', idx: 0 }; // 1. Druck: Historie (GAN S. 38)
       return;
     }
-    // weitere Drücke (Alarm-Taste oder Drehrad): gewählten Alarm quittieren; die Historie bleibt offen
+    // weitere Drücke (Alarm-Taste oder Drehrad): gewählten Alarm quittieren – keine Meldung „Alarm quittiert“ unten; mit dem letzten quittierbaren Alarm schließt sich die Historie
     const a = this.alarms.acknowledgeAt(o.idx);
     if (a) {
       this.log.add(t, 'alarm.ack', { text: a.text });
-      this.msg(t, `Alarm quittiert: ${a.text}`);
-      o.idx = Math.max(0, Math.min(o.idx, this.alarms.list().length - 1));
-      return;
+      if (this.alarms.list().some((x) => !x.sticky && !x.acknowledged)) {
+        o.idx = Math.max(0, Math.min(o.idx, this.alarms.list().length - 1));
+        return;
+      }
     }
-    // nichts (mehr) zu quittieren: dieser Druck schließt die Historie
-    if (this.alarms.list().some((x) => x.sticky && !x.acknowledged)) this.msg(t, 'Alarm nicht quittierbar - Ursache beheben');
+    // letzter Alarm quittiert oder nichts mehr zu quittieren: Historie schließen
+    // keine Meldung in der Meldungszeile: der Alarm steht nur in der Alarmhistorie (Vorgabe Instruktor)
     s.overlay = null;
   }
 
@@ -1721,10 +1726,14 @@ export class Device {
         d.energyByWheel = false; // per Softkey gewählt = bestätigt (Feld rot hinterlegt)
         this.log.add(t, 'defi.energy', { energyJ: this.energy() });
         return;
-      case 'Abbr.':
-        if (d.phase !== 'idle') this.discharge(t, 'user');
-        d.cprTimerStart = t; // CPR-Zyklus neu starten (GAN S. 72)
+      case 'Abbr.': {
+        // bricht Analyse/Laden/Schockbereitschaft ab. Nur im AED-Modus und nur, wenn wirklich etwas abgebrochen
+        // wurde (oder der Zyklus schon läuft), startet der CPR-Zyklus neu (GAN S. 72) – sonst kein Tortendiagramm
+        const was = d.phase;
+        if (was !== 'idle') this.discharge(t, 'user');
+        if (s.mode === 'aed' && (was !== 'idle' || d.cprTimerStart !== null)) d.cprTimerStart = t;
         return;
+      }
       case 'CPR fort.':
         if (d.phase !== 'idle') this.discharge(t, 'user');
         d.cprTimerStart = t;

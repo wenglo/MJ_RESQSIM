@@ -29,15 +29,31 @@ const SOFT_CX = KEYS.filter((k) => /^SK\d$/.test(k.id)).map((k) => ((k.x + k.w /
 type Pal = Record<'cpr' | 'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' | 'hf' | 'spo2' | 'nibd' | 'co2' | 'ecg' | 'pleth' | 'bar' | 'barText' | 'focus' | 'menuBg' | 'menuLine' | 'menuSel' | 'dlgBg' | 'temp' | 'ibp' | 'icp', string>;
 /**
  * Farben nach den Fotos des Geräts Mattsee (2026-12): hell = „Standard“, dunkel = „Invertiert“
- * (Umschalten: Monitor-Taste lang). Linien hellblau, Softkey-Leiste dunkelblau bzw. cyan.
+ * (Umschalten: Monitor-Taste lang). Linien hellblau, Softkey-Leiste dunkelblau bzw. cyan; dunkel schwarze Leistenschrift
+ * (Rückmeldung Instruktor am Original, 2026-12-16).
  */
 const PAL: Record<'Standard' | 'Invertiert' | 'Nacht', Pal> = {
   Standard: { cpr: '#2f7fa8', bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#061e74', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#061e74', bar: '#061e74', barText: '#ffffff', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#000000', ibp: '#c00000', icp: '#7a5c00' },
-  Invertiert: { cpr: '#7fd0f0', bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#0b3c9e', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#ffffff', ibp: '#ff5050', icp: '#e0c040' },
+  Invertiert: { cpr: '#7fd0f0', bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#000000', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#ffffff', ibp: '#ff5050', icp: '#e0c040' },
   // Nacht (NVG) – nicht abgebildet, gedimmt abgeleitet (ANNAHME)
   Nacht: { cpr: '#5a8aa0', bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#804000', dlgBg: '#303030', temp: '#a0a0a0', ibp: '#a04040', icp: '#8a7a40' },
 };
 const PAL_DEFI: Pal = { ...PAL.Standard, spo2: '#2459c4', pleth: '#2459c4', co2: '#5a5f66' };
+/**
+ * NIBD-Panel: Fläche, Schrift, Schrift auf weißer Markierung, gesperrte Taste, Fehlermeldung.
+ * Hell (Foto Mattsee) dunkelblau mit weißer Schrift; dunkel geht das Panel nahtlos in die Softkey-Leiste über
+ * (gleiches Cyan, schwarze Schrift wie am Original) – wie Defi-Panel/rote bzw. Schrittmacher-Panel/grüne Leiste (Rückmeldung
+ * Nutzer am Gerät). ANNAHME: Farbe für gesperrte Tasten und Fehlertext dunkel; Nacht wie Invertiert abgeleitet.
+ */
+/** Blaue Menüflächen (Meldungszeile, Code-Eingabe, Dialogtitel, Übersichten, R-EKG-Leiste): hell dunkelblau mit
+ *  weißer Schrift; dunkel im Blau der Softkey-Leiste mit schwarzer Schrift (Rückmeldung Instruktor am Original).
+ *  hi = Schrift auf weißer Markierung. */
+const accentOf = (c: keyof typeof PAL) =>
+  c === 'Standard' ? { bg: '#0000a5', fg: '#ffffff', hi: '#0000a5' } : c === 'Invertiert' ? { bg: PAL.Invertiert.bar, fg: '#000000', hi: '#000000' } : { bg: PAL.Nacht.bar, fg: PAL.Nacht.barText, hi: PAL.Nacht.bar };
+const nibdColors = (pal: Pal) =>
+  pal.bar === PAL.Standard.bar // auch PAL_DEFI (abgeleitet von Standard)
+    ? { bg: '#0000a5', fg: '#ffffff', hi: '#0000a5', dim: '#8a9ad8', err: '#ffdb3a' }
+    : { bg: pal.bar, fg: pal === PAL.Invertiert ? '#000000' : pal.barText, hi: pal === PAL.Invertiert ? '#000000' : pal.barText, dim: pal === PAL.Invertiert ? '#1277c6' : '#505070', err: pal === PAL.Invertiert ? '#c50000' : '#a04040' };
 const RED = '#c50000';
 const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 const nowHms = () => { const n = new Date(); return [n.getHours(), n.getMinutes(), n.getSeconds()].map((x) => String(x).padStart(2, '0')).join(':'); };
@@ -73,6 +89,8 @@ interface Strip { key: string; lastX: number; lastY: number | null; phase0: numb
 
 export class ScreenRenderer {
   private ctx: CanvasRenderingContext2D;
+  /** Farben der blauen Menüflächen im aktuellen Farbschema (je Bild gesetzt) */
+  private acc = accentOf('Standard');
   private wave: HTMLCanvasElement;
   private wctx: CanvasRenderingContext2D;
   private strips = new Map<string, Strip>();
@@ -251,6 +269,7 @@ export class ScreenRenderer {
     if (s.power === 'booting') return this.drawBoot(tMs);
     // AED/Manuell (Standardfarben): SpO2 etwas helleres Blau, CO2 und AF CO2 gräulich (Foto Mattsee)
     const pal = (s.mode === 'aed' || s.mode === 'manual') && s.colors === 'Standard' ? PAL_DEFI : PAL[s.colors];
+    this.acc = accentOf(s.colors);
     const v = d.view();
     const lay = s.mode === 'monitor' && !s.panel ? v.layout ?? 'top' : 'top';
     const key = `${s.mode}|${s.colors}|${s.view}|${s.panel}|${lay}|${v.curves.join(',')}`;
@@ -363,22 +382,20 @@ export class ScreenRenderer {
   private drawStatus(d: Device, pal: Pal, tMs: number) {
     const s = d.s;
     const alarms = d.alarms.list(); // enthält die Modul-Systemalarme (quittierbar)
-    const top = alarms.find((a) => a.active && !a.acknowledged) ?? null;
+    const top = d.alarms.topActive(); // während der Alarmunterdrückung keine Alarmmeldung
     this.rect(0, 0, W, 25, pal.statusBg);
     const fg = pal.statusFg;
-    // Alarm AUS (Taste Alarm lang): durchgestrichene Glocke links vor der Uhrzeit mit ablaufender Restzeit
-    const muted = d.alarms.suppressed(tMs / 1000);
-    const left = d.alarms.suppressedUntil - tMs / 1000;
-    const mutedTxt = !muted || !Number.isFinite(left) ? '' : (() => { const r = Math.ceil(left); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`; })();
-    this.ctx.font = F.status;
-    const mutedW = muted ? 20 + (mutedTxt ? this.ctx.measureText(mutedTxt).width + 4 : 0) : 0;
-    /** Glocke + Restzeit, rechtsbündig bis x */
-    const drawMuted = (x: number, c: string) => {
-      if (!muted) return;
-      if (mutedTxt) this.t(mutedTxt, x, 13, c, F.status, 'right');
-      this.bellCrossed(x - mutedW + 9, 13, c);
-    };
-    if (top) {
+    if (d.alarms.suppressed(tMs / 1000)) {
+      // Alarmunterdrückung (Taste Alarm lang): durchgestrichenes Alarmdreieck und „Alarm unterdrückt: 111 s“
+      // links in der Statuszeile (Foto Mattsee 2026-12-14)
+      const left = d.alarms.suppressedUntil - tMs / 1000;
+      this.alarmTriangleCrossed(10, 13, fg);
+      // Schrift wie die übrige Statuszeile, endet vor dem Uhrsymbol (x 236)
+      const txt = Number.isFinite(left) ? `Alarm unterdrückt: ${Math.max(0, Math.ceil(left))} s` : 'Alarm unterdrückt';
+      let px = 17; // wie die übrige Statuszeile (F.status), nicht fett (Original)
+      for (; px > 11; px--) { this.ctx.font = `${px}px DV`; if (this.ctx.measureText("Alarm unterdrückt: 888 s").width <= 228 - 19) break; } // feste Größe, unabhängig von der Restzeit
+      this.clipText(txt, 19, 13, fg, `${px}px DV`, 228 - 19);
+    } else if (top) {
       // Alarmmeldung über die linke Hälfte der Statuszeile, weiße Schrift auf Alarmfarbe (Foto Mattsee)
       this.rect(0, 0, ALARM_W, 25, PRIO_BG[top.priority]);
       const n = alarms.filter((a) => a.active && !a.acknowledged).length;
@@ -387,11 +404,9 @@ export class ScreenRenderer {
       this.t(marks, 19, 13, '#fff', 'bold 16px DV');
       this.ctx.font = 'bold 16px DV';
       const mx = 19 + this.ctx.measureText(marks).width + 7;
-      this.clipText(`${top.text}${n > 1 ? ` (${n})` : ''}`, mx, 13, '#fff', F.status, ALARM_W - mx - 4 - (muted ? mutedW + 6 : 0));
-      drawMuted(ALARM_W - 6, '#fff');
+      this.clipText(`${top.text}${n > 1 ? ` (${n})` : ''}`, mx, 13, '#fff', F.status, ALARM_W - mx - 4);
     } else {
-      this.clipText(s.patientName || 'Pat.ID n/a', 4, 13, fg, F.status, 222 - 4 - (muted ? mutedW + 8 : 0));
-      drawMuted(222, fg);
+      this.clipText(s.patientName || 'Pat.ID n/a', 4, 13, fg, F.status, 222 - 4);
     }
     // Uhrzeit und Einsatzzeit (Sanduhr, m:ss) im 5-s-Wechsel (GAN S. 39, Foto Mattsee)
     const showClock = Math.floor(tMs / 5000) % 2 === 0;
@@ -490,8 +505,11 @@ export class ScreenRenderer {
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + (stopwatch ? 0 : 3), y - 4); g.stroke();
     if (stopwatch) { g.beginPath(); g.moveTo(x - 2, y - 8); g.lineTo(x + 2, y - 8); g.stroke(); }
   }
-  private bellCrossed(x: number, y: number, c: string) {
-    this.glyphBell(x, y, 12, c, true);
+  /** Alarmdreieck mit Kreuz: Alarme unterdrückt (Foto Mattsee) */
+  private alarmTriangleCrossed(x: number, y: number, c: string) {
+    this.alarmTriangle(x, y, c);
+    const g = this.ctx;
+    g.beginPath(); g.moveTo(x - 4.5, y - 1); g.lineTo(x + 6.5, y + 5); g.moveTo(x + 4.5, y - 1); g.lineTo(x - 6.5, y + 5); g.stroke();
   }
   private antenna(x: number, y: number, c: string) {
     const g = this.ctx;
@@ -1152,56 +1170,56 @@ export class ScreenRenderer {
   private drawNibdPanel(d: Device, pal: Pal, tMs: number) {
     const n = d.monitor.nibd;
     const y = 264;
-    void pal;
-    this.rect(0, y, W, 192, BLUE);
-    this.t('NIBD', 12, y + 25, '#fff', 'bold 22px DV');
-    this.t('mmHg', 12, y + 66, '#fff', 'bold 15px DV');
+    const c = nibdColors(pal);
+    this.rect(0, y, W, 192, c.bg);
+    this.t('NIBD', 12, y + 25, c.fg, 'bold 22px DV');
+    this.t('mmHg', 12, y + 66, c.fg, 'bold 15px DV');
     // Druckskala: zwei senkrechte Linien, Querstriche bei 0/100/200/300 mit Beschriftung rechts
     const xl = 112, xr = 153, sy0 = y + 135, sy1 = y + 15, sc = (v: number) => sy0 - (v / 300) * (sy0 - sy1);
-    if (n.cuff > 0) this.rect(xl, sc(Math.min(300, n.cuff)), xr - xl, sy0 - sc(Math.min(300, n.cuff)), '#fff'); // aktueller Manschettendruck
-    this.rect(xl, sy1, 1.5, sy0 - sy1, '#fff');
-    this.rect(xr, sy1, 1.5, sy0 - sy1, '#fff');
+    if (n.cuff > 0) this.rect(xl, sc(Math.min(300, n.cuff)), xr - xl, sy0 - sc(Math.min(300, n.cuff)), c.fg); // aktueller Manschettendruck
+    this.rect(xl, sy1, 1.5, sy0 - sy1, c.fg);
+    this.rect(xr, sy1, 1.5, sy0 - sy1, c.fg);
     for (const v of [0, 100, 200, 300]) {
-      this.rect(xl - 3, sc(v) - 0.75, xr - xl + 11, 1.5, '#fff');
-      this.t(String(v), xr + 9, sc(v), '#fff', '10px DV');
+      this.rect(xl - 3, sc(v) - 0.75, xr - xl + 11, 1.5, c.fg);
+      this.t(String(v), xr + 9, sc(v), c.fg, '10px DV');
     }
-    this.nibdArrow(99, sc(n.initial)); // Pfeil auf Höhe des Initialdrucks
+    this.nibdArrow(99, sc(n.initial), c.fg); // Pfeil auf Höhe des Initialdrucks
     // Werte über den Softkeys: Patientengruppe über [Modus], Initialdruck über [Initial]
-    this.t(n.mode, SOFT_CX[0], y + 177, '#fff', 'bold 17px DV', 'center');
-    if (d.nibdInitialEdit) { this.rect(SOFT_CX[1] - 30, y + 166, 60, 22, '#fff'); this.t(String(n.initial), SOFT_CX[1], y + 177, BLUE, 'bold 17px DV', 'center'); }
-    else this.t(String(n.initial), SOFT_CX[1], y + 177, '#fff', 'bold 17px DV', 'center');
+    this.t(n.mode, SOFT_CX[0], y + 177, c.fg, 'bold 17px DV', 'center');
+    if (d.nibdInitialEdit) { this.rect(SOFT_CX[1] - 30, y + 166, 60, 22, '#fff'); this.t(String(n.initial), SOFT_CX[1], y + 177, c.hi, 'bold 17px DV', 'center'); }
+    else this.t(String(n.initial), SOFT_CX[1], y + 177, c.fg, 'bold 17px DV', 'center');
     if (n.auto) {
-      this.t(`${n.intervalMin} min`, SOFT_CX[2], y + 177, '#fff', 'bold 15px DV', 'center');
+      this.t(`${n.intervalMin} min`, SOFT_CX[2], y + 177, c.fg, 'bold 15px DV', 'center');
       const rem = n.nextAt === null ? null : Math.max(0, Math.round(n.nextAt - tMs / 1000));
-      this.t(rem === null ? '--:--' : `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`, SOFT_CX[3], y + 177, '#fff', 'bold 15px DV', 'center');
+      this.t(rem === null ? '--:--' : `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`, SOFT_CX[3], y + 177, c.fg, 'bold 15px DV', 'center');
     }
     if (d.s.nibdView === 'big') {
       const r = n.last;
       // während der Messung bleibt die Anzeige unverändert (kein mitlaufender Manschettendruck), dann der neue Wert
       if (r) {
-        this.big(`${r.sys}/${r.dia}`, 560, y + 58, '#fff', 46, 0.85);
-        this.t(`(${r.map})`, 410, y + 112, '#fff', 'bold 22px DV', 'right');
-        this.t('★★★'.slice(0, r.quality) + '☆☆☆'.slice(0, 3 - r.quality), 420, y + 112, '#fff', 'bold 18px DV');
-        this.t(`Letzte: ${r.clock}`, 520, y + 150, '#fff', 'bold 14px DV');
-      } else this.big('---/---', 560, y + 58, '#fff', 46, 0.85);
-      if (n.error) this.t(n.error, 400, y + 150, '#ffdb3a', 'bold 13px DV', 'center');
+        this.big(`${r.sys}/${r.dia}`, 560, y + 58, c.fg, 46, 0.85);
+        this.t(`(${r.map})`, 410, y + 112, c.fg, 'bold 22px DV', 'right');
+        this.t('★★★'.slice(0, r.quality) + '☆☆☆'.slice(0, 3 - r.quality), 420, y + 112, c.fg, 'bold 18px DV');
+        this.t(`Letzte: ${r.clock}`, 520, y + 150, c.fg, 'bold 14px DV');
+      } else this.big('---/---', 560, y + 58, c.fg, 46, 0.85);
+      if (n.error) this.t(n.error, 400, y + 150, c.err, 'bold 13px DV', 'center');
     } else {
       // Wechselansicht: die letzten 5 Messungen – oben die letzte groß, darunter 4 kleinere (Foto Mattsee)
       const row = (i: number, yy: number, font: string) => {
         const r = n.history[i];
-        this.t(r ? `${r.sys} / ${r.dia}` : '-- / --', 310, yy, '#fff', font, 'center');
-        this.t(r ? `(${r.map})` : '(--)', 420, yy, '#fff', font, 'center');
-        this.t(r ? r.clock : '--:--', 574, yy, '#fff', font, 'center');
+        this.t(r ? `${r.sys} / ${r.dia}` : '-- / --', 310, yy, c.fg, font, 'center');
+        this.t(r ? `(${r.map})` : '(--)', 420, yy, c.fg, font, 'center');
+        this.t(r ? r.clock : '--:--', 574, yy, c.fg, font, 'center');
       };
       row(0, y + 26, 'bold 20px DV');
-      this.rect(239, y + 43, 355, 2, '#fff');
+      this.rect(239, y + 43, 355, 2, c.fg);
       for (let i = 1; i < 5; i++) row(i, y + 59 + (i - 1) * 23, 'bold 15px DV');
     }
   }
-  /** weißer Blockpfeil nach rechts (Initialdruck an der Skala) */
-  private nibdArrow(x: number, y: number) {
+  /** Blockpfeil nach rechts (Initialdruck an der Skala) */
+  private nibdArrow(x: number, y: number, col: string) {
     const g = this.ctx;
-    g.fillStyle = '#fff';
+    g.fillStyle = col;
     g.beginPath();
     g.moveTo(x - 11, y - 4); g.lineTo(x, y - 4); g.lineTo(x, y - 9); g.lineTo(x + 10, y); g.lineTo(x, y + 9); g.lineTo(x, y + 4); g.lineTo(x - 11, y + 4);
     g.closePath(); g.fill();
@@ -1309,13 +1327,13 @@ export class ScreenRenderer {
       }
       g.stroke();
     });
-    this.rect(0, 431, W, 24, BLUE);
-    this.t('6,25 mm/s', 6, 443, '#fff', 'bold 14px DV');
+    this.rect(0, 431, W, 24, this.acc.bg);
+    this.t('6,25 mm/s', 6, 443, this.acc.fg, 'bold 14px DV');
     const centre = r.state === 'preview' ? (d.rekgReady(tMs) ? 'Bereit für R-EKG' : 'Vorschau...')
       : r.state === 'done' ? 'R-EKG vermessen' : r.state === 'patient' ? 'R-EKG gespeichert' : 'R-EKG wird vermessen...';
-    this.t(centre, W / 2, 443, '#fff', 'bold 17px DV', 'center');
-    this.t(r.filter ? '0,05 Hz - 40 Hz' : '0,05 Hz - 150 Hz', 634, 443, '#fff', 'bold 14px DV', 'right');
-    if (r.amp !== 1) this.t(`x${String(r.amp).replace('.', ',')}`, 110, 443, '#fff', 'bold 14px DV');
+    this.t(centre, W / 2, 443, this.acc.fg, 'bold 17px DV', 'center');
+    this.t(r.filter ? '0,05 Hz - 40 Hz' : '0,05 Hz - 150 Hz', 634, 443, this.acc.fg, 'bold 14px DV', 'right');
+    if (r.amp !== 1) this.t(`x${String(r.amp).replace('.', ',')}`, 110, 443, this.acc.fg, 'bold 14px DV');
     if (r.state === 'patient') this.drawRekgPatient(d);
   }
 
@@ -1324,8 +1342,8 @@ export class ScreenRenderer {
     const r = d.s.rekg;
     const w = 300, h = 110, x = (W - w) / 2, y = 160;
     this.rect(x, y, w, h, '#dedbde');
-    this.rect(x, y, w, 22, BLUE);
-    this.t('Patientendaten R-EKG', x + 6, y + 11, '#fff', F.dlgTitle);
+    this.rect(x, y, w, 22, this.acc.bg);
+    this.t('Patientendaten R-EKG', x + 6, y + 11, this.acc.fg, F.dlgTitle);
     const rows: [string, string][] = [['Geschlecht', r.sex], ['Alter', r.age === null ? '--' : `${r.age} Jahre`]];
     rows.forEach(([k, v], i) => {
       const yy = y + 34 + i * 30;
@@ -1423,7 +1441,8 @@ export class ScreenRenderer {
         this.t(l, cx - 4, y + 12, active ? '#000' : '#fff', F.soft, 'center');
         return;
       }
-      let col = pal.barText;
+      // auf der roten (Defi) bzw. grünen (Schrittmacher) Leiste immer weiße Schrift, auch im dunklen Farbschema
+      let col = bg === RED || bg === GREEN ? '#fff' : pal.barText;
       if (s.mode === 'pacer' && !o && (l === 'Intens.' || l === 'Freq.')) {
         // helle Tastenfelder mit grauer Schrift (Foto Mattsee); gewählte Größe weiß mit grüner Schrift
         const sel = (l === 'Intens.' && s.pacer.adjust === 'intensity') || (l === 'Freq.' && s.pacer.adjust === 'rate');
@@ -1431,16 +1450,17 @@ export class ScreenRenderer {
         this.t(l, cx, y + 12, sel ? GREEN : '#7d8b91', F.soft, 'center');
         return;
       }
-      if (nibdLocked && l !== 'Schließen') col = '#7b7dc5';
-      if (d.rekgKeyDisabled(l, performance.now())) col = '#7b7dc5'; // R-EKG: [Start] erst bei „Bereit für R-EKG“, [ECGmax] ohne Lizenz
-      if (s.panel === 'nibd' && l === 'Interv.' && !d.monitor.nibd.auto) col = '#8a9ad8'; // nur bei Intervallmessung (Foto Mattsee)
+      const dimCol = pal.bar === PAL.Standard.bar ? '#7b7dc5' : nibdColors(pal).dim;
+      if (nibdLocked && l !== 'Schließen') col = dimCol;
+      if (d.rekgKeyDisabled(l, performance.now())) col = dimCol; // R-EKG: [Start] erst bei „Bereit für R-EKG“, [ECGmax] ohne Lizenz
+      if (s.panel === 'nibd' && l === 'Interv.' && !d.monitor.nibd.auto) col = nibdColors(pal).dim; // nur bei Intervallmessung (Foto Mattsee)
       if (l === 'QRS/PT') {
         this.t('QRS/PT', cx - 6, y + 12, col, F.soft, 'center');
         this.glyphSpeaker(cx + 32, y + 12, !!s.qrsVolume, col);
         return;
       }
-      if (s.panel === 'nibd' && l === 'Auto' && d.monitor.nibd.auto) { this.rect(cx - 40, y + 2, 80, 20, '#fff'); col = BLUE; }
-      if (s.panel === 'lz' && l === 'LZ-EKG' && s.lz.active && !o) { this.rect(cx - 50, y + 1, 100, 23, '#fff'); col = BLUE; } // Bild 6-18: aktiv = weiß hinterlegt
+      if (s.panel === 'nibd' && l === 'Auto' && d.monitor.nibd.auto) { this.rect(cx - 40, y + 2, 80, 20, '#fff'); col = this.acc.hi; }
+      if (s.panel === 'lz' && l === 'LZ-EKG' && s.lz.active && !o) { this.rect(cx - 50, y + 1, 100, 23, '#fff'); col = this.acc.hi; } // Bild 6-18: aktiv = weiß hinterlegt
       this.t(l, cx, y + 12, col, F.soft, 'center');
     });
   }
@@ -1456,17 +1476,17 @@ export class ScreenRenderer {
     if (o?.k === 'pin') {
       // Code-Eingabe: hohe blaue Leiste direkt über den Softkeys, weiße Trennlinie (Foto Mattsee)
       const y = 400;
-      this.rect(0, y, W, LAYOUT.soft.y - y, BLUE);
+      this.rect(0, y, W, LAYOUT.soft.y - y, this.acc.bg);
       this.rect(0, LAYOUT.soft.y - 3, W, 1, '#fff');
       const slots = [0, 1, 2, 3].map((i) => (i < o.digits.length ? '*' : '_')).join(' ');
-      this.t(`Code-Eingabe: ${slots}`, W / 2, y + 26, '#fff', 'bold 19px DV', 'center');
+      this.t(`Code-Eingabe: ${slots}`, W / 2, y + 26, this.acc.fg, 'bold 19px DV', 'center');
       return;
     }
     if (s.locked) text = s.locked === 'all' ? 'Alles gesperrt' : 'Touchscreen gesperrt';
     if (!text) return;
     if (s.mode !== 'monitor' && (!o || o.k === 'skCtx') && !sim) return; // In Therapiemodi steht der Hinweis im Panel
-    this.rect(0, LAYOUT.msg.y, W, LAYOUT.msg.h, sim ? '#5a5a5a' : BLUE);
-    this.t(text, W / 2, LAYOUT.msg.y + 12, '#fff', sim ? 'bold 12px DV' : F.msg, 'center');
+    this.rect(0, LAYOUT.msg.y, W, LAYOUT.msg.h, sim ? '#5a5a5a' : this.acc.bg);
+    this.t(text, W / 2, LAYOUT.msg.y + 12, sim ? '#fff' : this.acc.fg, sim ? 'bold 12px DV' : F.msg, 'center');
   }
 
   // ─────────── Overlays ───────────
@@ -1587,8 +1607,8 @@ export class ScreenRenderer {
   private dialogFrame(title: string) {
     const D = LAYOUT.dialog;
     this.rect(D.x, D.y, D.w, D.h, '#dedbde');
-    this.rect(D.x, D.y, D.w, D.title, BLUE);
-    this.t(title, D.x + 6, D.y + 11, '#fff', F.dlgTitle);
+    this.rect(D.x, D.y, D.w, D.title, this.acc.bg);
+    this.t(title, D.x + 6, D.y + 11, this.acc.fg, F.dlgTitle);
   }
 
   private drawConfig(d: Device, pal: Pal) {
@@ -1798,15 +1818,15 @@ export class ScreenRenderer {
     if (o.edit) {
       // Zeichenleiste: Drehen wählt, Drücken übernimmt; Strich vor dem gewählten Zeichen (Schulung SW 3.1)
       const ey = D.y + D.h - editH;
-      this.rect(D.x, ey, D.w, editH, BLUE);
+      this.rect(D.x, ey, D.w, editH, this.acc.bg);
       const N = Math.min(36, TEXT_CHARS.length);
       const cw = (D.w - 16) / N;
       const k0 = Math.max(0, Math.min(TEXT_CHARS.length - N, o.edit.ci - N + 6));
       for (let k = k0; k < k0 + N; k++) {
         const ch = o.edit.caps ? TEXT_CHARS[k].toUpperCase() : TEXT_CHARS[k];
         const cx = D.x + 8 + (k - k0) * cw + cw / 2;
-        if (k === o.edit.ci) { this.rect(cx - cw / 2 - 1, ey + 8, cw + 2, editH - 16, '#fff'); this.t(ch, cx, ey + editH / 2, BLUE, 'bold 14px DV', 'center'); }
-        else this.t(ch, cx, ey + editH / 2, '#fff', 'bold 13px DV', 'center');
+        if (k === o.edit.ci) { this.rect(cx - cw / 2 - 1, ey + 8, cw + 2, editH - 16, '#fff'); this.t(ch, cx, ey + editH / 2, this.acc.hi, 'bold 14px DV', 'center'); }
+        else this.t(ch, cx, ey + editH / 2, this.acc.fg, 'bold 13px DV', 'center');
       }
     }
     if (o.confirm) {
@@ -1853,11 +1873,11 @@ export class ScreenRenderer {
 
   /** Kopf einer Übersicht (GAN Bild 8-5/8-6): blauer Titelbalken mit Anzahl, Speicher, Status */
   private overviewBar(title: string, count: number) {
-    this.rect(0, 25, W, 24, BLUE);
-    this.t(title, 3, 37, '#fff', 'bold 13px DV');
-    this.t(`Anzahl: ${count}`, 300, 37, '#fff', 'bold 13px DV');
-    this.t('Speicher: 97 % frei', 405, 37, '#fff', 'bold 13px DV');
-    this.t('Bereit...', 566, 37, '#fff', 'bold 13px DV');
+    this.rect(0, 25, W, 24, this.acc.bg);
+    this.t(title, 3, 37, this.acc.fg, 'bold 13px DV');
+    this.t(`Anzahl: ${count}`, 300, 37, this.acc.fg, 'bold 13px DV');
+    this.t('Speicher: 97 % frei', 405, 37, this.acc.fg, 'bold 13px DV');
+    this.t('Bereit...', 566, 37, this.acc.fg, 'bold 13px DV');
   }
   private tableHead(cols: { x: number; w: number; label: string }[], y: number) {
     this.rect(0, y, W, 24, '#000');
