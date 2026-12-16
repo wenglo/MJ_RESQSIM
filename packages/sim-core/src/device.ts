@@ -930,7 +930,6 @@ export class Device {
   }
 
   // ── MenuUnit (device/menus.ts)
-  private openSubmenu(menu: string, item: string, t: number) { return this.menus.openSubmenu(menu, item, t); }
   softkeyLabels() { return this.menus.softkeyLabels(); }
   skCtxItems(which: SkList) { return this.menus.skCtxItems(which); }
   // ── DialogUnit (device/dialogs.ts)
@@ -938,8 +937,6 @@ export class Device {
   configValue(key: string) { return this.dialogs.configValue(key); }
   ctxRowsFor(o: Extract<Overlay, { k: 'ctx' }>) { return this.dialogs.ctxRowsFor(o); }
   ctxList(o: Extract<Overlay, { k: 'ctx' }>) { return this.dialogs.ctxList(o); }
-  private ctxPress(o: Extract<Overlay, { k: 'ctx' }>, t: number) { return this.dialogs.ctxPress(o, t); }
-  private applyView(v: ViewDef) { return this.dialogs.applyView(v); }
   // ── RekgUnit (device/rekg.ts)
   rekgValue(lead: Lead, ts: number) { return this.rekg.rekgValue(lead, ts); }
   rekgSnap(einsatzId: string, nr: number) { return this.rekg.rekgSnap(einsatzId, nr); }

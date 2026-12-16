@@ -451,7 +451,7 @@ export class PrinterView {
   /** Lage des Papieraustritts in CSS-Pixeln relativ zum Wrapper; mmToCss = CSS-Pixel je Papier-mm */
   private slot = { left: 0, top: 0, width: 0, mmToCss: 1, maxLen: 200 };
 
-  constructor(private wrap: HTMLElement, private dev: () => Device, private screen: HTMLCanvasElement) {
+  constructor(wrap: HTMLElement, private dev: () => Device, private screen: HTMLCanvasElement) {
     this.stub = document.createElement('canvas');
     this.stub.id = 'paper';
     this.stub.title = 'Ausdruck – antippen für Vorschau';

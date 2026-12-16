@@ -325,7 +325,7 @@ describe('Auto Kurve (GAN S. 168–171)', () => {
     const sim = boot();
     const d = sim.device;
     const v = d.view();
-    (d as any).applyView({ ...v, curves: ['II/DE', 'CO2'] });
+    d.dialogs.applyView({ ...v, curves: ['II/DE', 'CO2'] });
     d.monitor.setSensors({ spo2: false }, 6.3);
     run(sim, 6300, 8000);
     d.monitor.setSensors({ spo2: true }, 8);
@@ -366,7 +366,7 @@ describe('Review-Korrekturen Alarme', () => {
     expect(rows.map((r) => r.label)).toEqual(['HF', 'Alarm AUS', 'VT/VF-Alarm AUS', 'Auto.  Grenzen']);
     const o = { k: 'ctx', target: 'param:HF', idx: 2, editing: false } as any;
     d.s.overlay = o;
-    (d as any).ctxPress(o, 7000);
+    d.dialogs.ctxPress(o, 7000);
     expect(d.cfg.get('Alarme.Einstellungen.vtvf')).toBe(false);
     d.physio.set({ rhythm: 'VF', pulse: false } as any, 7);
     run(sim, 7000, 15000);
