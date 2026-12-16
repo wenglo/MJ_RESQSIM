@@ -2,6 +2,36 @@
 
 Stand: 2026-12-08 · Status: **Empfehlung, Entscheidung durch Markus & Jakob ausstehend** (siehe OPEN_QUESTIONS Q-030)
 
+> Abschnitte 1–7 sind die ursprüngliche Empfehlung vom 2026-12-08. Was tatsächlich gebaut wurde und wo es im Code
+> liegt, steht in **Abschnitt 0** (Ist-Stand); Abweichungen von der Empfehlung sind dort genannt.
+
+## 0. Ist-Stand der Umsetzung (2026-12-17)
+
+### Bausteine und Dateien
+
+| Komponente (Abschnitt 2) | Umsetzung |
+|---|---|
+| B Input Engine | `packages/sim-core/src/input.ts` (kurz/lang/halten, Drehrad) |
+| C Device State Engine | `packages/sim-core/src/device.ts` (Schnittstelle `Device`, Tastenverteilung, Bildaufbau-Zustand) mit Teilsystemen in `src/device/`: `menus`, `dialogs`, `lists`, `rekg`, `therapy`, `cpr`, `telemetry`, dazu `contextMenu`, `types`, `util` |
+| D/E Physiologie und Kurven | `physio.ts` (Rhythmen, 12 Ableitungen, Pleth, CO₂, IBD), `artifacts.ts`, `monitor.ts` (Sensoren und Messwerte, NIBD, Trends), `rekgAnalysis.ts` |
+| F Alarm Engine | `alarms.ts` |
+| H Event Engine | `events.ts`, `journal.ts` |
+| K Konfiguration | `config.ts` (Konfigurationsdialoge), `profile.ts` (belegte Gerätedaten mit Quelle), `comms.ts` (Telemetrie, Bluetooth) |
+| A Device UI | `apps/c3-device/src/device/`: `main.ts` (Seite, Bildtakt), `render.ts` (`ScreenRenderer`: Grundfunktionen und Bildaufbau) mit den Display-Bereichen in `screen/` (`status`, `params`, `curves`, `panels`, `overlays`, `style`), `front.ts` (Frontplatte), `panel.ts` (Testoberfläche `?dev=1`), `printout.ts` (Drucker und Ausdrucke) |
+| G Audio Engine | `apps/c3-device/src/device/audio.ts` (Synthese nach Aufnahmen, Sprachansagen aus `public/voice`) |
+| I Communication Layer | `apps/c3-device/src/control.ts` (Befehle, Zustandsmeldungen, Verbindung mit Wiederaufbau); Relay `/sim` im Hub (`relay.py`) bzw. in der Entwicklung in Vite (`relay.ts`) |
+| J Scenario Engine | in der Instruktor-App: `apps/c3-device/src/instructor/` – `scenarioModel.ts` (Ablauf, Auslöser), `scenarios.ts` (alle mitgelieferten Szenarien), `scenarioUi.ts`, `drugModel.ts` (Medikamentenwirkung), Debriefing (`debrief*.ts`), `instructor.ts` (Seite) |
+| Server | `apps/resqsim-hub` (Python/FastAPI): `app.py` (Aufbau), `context.py` (Dienste), `guard.py` (Zugangsprüfung), `routes/` (live, system, recordings, cameras), Kameras/Aufnahme/Export, Cloudflare-Tunnel |
+| Zentrale, Publikum, Kameras | `apps/c3-device/src/center/`, `src/av/` |
+
+### Abweichungen von der Empfehlung
+
+- **Server in Python statt Node.js:** FastAPI-Hub mit Kameras, Aufnahme (ffmpeg, MediaMTX), Export und Cloudflare-Tunnel. Für die Entwicklung gibt es weiter den Relay in Vite (`npm run dev`), beide mit demselben Protokoll.
+- **Kein SQLite:** Gerätezustand und Journal leben in der Geräteseite, Szenariostand und eigene Szenarien in der Instruktor-App (localStorage); der Hub legt Sitzung, Profile, Aufnahmen und Exporte als Dateien unter `apps/resqsim-hub/data/` ab.
+- **npm-Workspaces statt pnpm**, ein Paket `sim-core` statt getrennter Pakete `physio`, `waveform`, `c3-profile`, `protocol`.
+- **Instruktor-UI ohne Framework** (kleine DOM-Helfer in `src/dom.ts`).
+- **Tests:** Vitest für sim-core und c3-device, `unittest` für den Hub, Browser-Tests über Chrome DevTools Protocol (`apps/c3-device/e2e`, eigener Treiber statt Playwright). `npm run check` prüft Typen, Lint (ESLint, Ruff) und alle Unit-Tests, auch in der GitHub Action „Prüfung“.
+
 ## 1. Leitentscheidungen
 
 | # | Entscheidung | Begründung |
@@ -116,7 +146,7 @@ Netz: dedizierter WLAN-Router/Access Point für die Simulation (eigene SSID, kei
 
 **Architekturfolge:** Die Input Engine hat von Beginn an eine `source`-Abstraktion (`touch | mouse | keyboard | hid | net`). Die Device State Engine erzeugt `OutputEvents` (LED-Farben, Blinkmuster laut Tab. A-12) für die virtuelle Front *und* für Hardware.
 
-## 7. Repository-Struktur (Vorschlag)
+## 7. Repository-Struktur (ursprünglicher Vorschlag, umgesetzt siehe Abschnitt 0 und CLAUDE.md)
 
 ```
 MJ_RESQSIM/
