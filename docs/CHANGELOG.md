@@ -1,19 +1,23 @@
 # CHANGELOG
 
-## [Unreleased] – 2026-12-16 (Aufräumen)
+## [Unreleased]
 ### Hinzugefügt
-- Lint: ESLint (typescript-eslint) für TypeScript/JavaScript, Ruff für den Hub; `npm run check` prüft Typen, Lint und alle Unit-Tests (auch Python)
-- `CLAUDE.md` mit Aufbau, Befehlen und Projektregeln
-### Behoben
-- Hub: Hintergrund-Tasks (Export, Aufnahme fertigstellen, Tunnel-Ansage) halten eine Referenz und können nicht mehr vom Garbage Collector abgeräumt werden
-- Hub: MediaMTX-Neustart ließ jedes Mal einen Log-Datei-Handle offen
-- Browser-Test „scenario“: Nach dem Adrenalin-Test in der freien Übung wird die Übung abgeschlossen. Vorher begann die Bibliothek mit Tachykardie, und „Gerät vor dem Start unverändert“ schlug fehl. Zusätzlich wird jetzt geprüft, dass „Übung abschließen“ die Medikamentenwirkung zurücksetzt
-### Geändert
-- Herstellerunterlagen und Rohaufnahmen liegen nur noch unter `reference/` (nicht im Git); `.gitignore` bereinigt
-- Vite-Konfiguration nutzt `import.meta.dirname` statt `__dirname` (keine Warnung mehr bei Tests und Build)
-- Projekt-Skills für Claude Code unter `.claude/skills` (Fertig-Prüfung, Medizin-Check, Szenario erstellen)
+- GitHub Action „Prüfung“ (`.github/workflows/check.yml`): `npm run check` bei jedem Push und Pull Request auf Windows; Browser-Tests von Hand startbar
 
-## [Unreleased] – 2026-12-16
+## [0.1.0] – 2026-12-16
+Erster zusammengefasster Stand (Git-Tag `v0.1.0`).
+
+### Hinzugefügt
+- Phase 1.1 Referenzanalyse corpuls3: `DEVICE_REFERENCE.md`, `MENU_TREE.md`, `reference/ALARM_CATALOG.md`
+- `REQUIREMENTS.md`, `VALIDATION_MATRIX.md` (102 Anforderungen)
+- `ARCHITECTURE.md` (Empfehlung: TypeScript-Monorepo, Canvas 640 × 480, lokaler Node-Server, iPad- und Hardwarekonzept)
+- `OPEN_QUESTIONS.md`, `TEST_PLAN.md`, `PROJECT_STATE.md` inkl. Entwicklungsplan M0–M8
+- Monorepo mit `packages/sim-core` und `apps/c3-device`: Simulationskern, Renderer nach Original-Screenshots, Audio, Instruktor-/Testoberfläche
+- Instruktor-App mit Szenariotraining (mitgelieferte Bibliothek, Startseite, Ablauf, erwartete Maßnahmen nach Team RS/NFS/NKA/NKV, Medikamentenwirkung), Debriefing und Protokoll (PDF)
+- `apps/resqsim-hub`: Server für den Einsatz mit Relay, Zentrale, Publikumsansicht, Kameras, Aufnahme, Export und Cloudflare-Tunnel
+- Lint: ESLint (typescript-eslint) für TypeScript/JavaScript, Ruff für den Hub; `npm run check` prüft Typen, Lint und alle Unit-Tests (auch Python)
+- `CLAUDE.md` mit Aufbau, Befehlen und Projektregeln; Projekt-Skills für Claude Code unter `.claude/skills` (Fertig-Prüfung, Medizin-Check, Szenario erstellen)
+
 ### Geändert
 - Dunkles Farbschema: NIBD-Panel und alle blauen Menüflächen (Meldungszeile, Code-Eingabe, Dialogtitel, Übersichten, R-EKG-Leiste) im Cyan der Softkey-Leiste; Schrift dort und in der Leiste schwarz
 - Softkey-Leiste in AED/Manuell/Schrittmacher (rot/grün) auch im dunklen Farbschema mit weißer Schrift
@@ -24,14 +28,10 @@
 - [Analyse] und [Laden] wechseln nicht mehr den Modus – nur die Tasten AED und Manuell
 - Alarmunterdrückung (Alarm lang): unterdrückt alle Alarme (Ton, Drehrad-Leuchte, Alarmmeldung, Alarmfarbe der Felder); Anzeige „Alarm unterdrückt: … s“ mit durchgestrichenem Dreieck in der Statuszeile (Foto Mattsee), Schrift passt vor die Uhr, keine Meldung unten
 - Medikamentenwirkung auch in der freien Übung (bisher nur im laufenden Szenario)
+- Herstellerunterlagen und Rohaufnahmen liegen nur noch unter `reference/` (nicht im Git); `.gitignore` bereinigt
+- Vite-Konfiguration nutzt `import.meta.dirname` statt `__dirname` (keine Warnung mehr bei Tests und Build)
 
-## [Unreleased] – 2026-12-08 (Code)
-### Hinzugefügt
-- Monorepo mit `packages/sim-core` und `apps/c3-device`: Simulationskern, Renderer nach Original-Screenshots, Audio, Instruktor-/Testoberfläche, 24 Unit-Tests
-
-## [Unreleased] – 2026-12-08 (Doku)
-### Hinzugefügt
-- Phase 1.1 Referenzanalyse corpuls3: `DEVICE_REFERENCE.md`, `MENU_TREE.md`, `reference/ALARM_CATALOG.md`
-- `REQUIREMENTS.md`, `VALIDATION_MATRIX.md` (102 Anforderungen)
-- `ARCHITECTURE.md` (Empfehlung: TypeScript-Monorepo, Canvas 640 × 480, lokaler Node-Server, iPad- und Hardwarekonzept)
-- `OPEN_QUESTIONS.md`, `TEST_PLAN.md`, `PROJECT_STATE.md` inkl. Entwicklungsplan M0–M8
+### Behoben
+- Hub: Hintergrund-Tasks (Export, Aufnahme fertigstellen, Tunnel-Ansage) halten eine Referenz und können nicht mehr vom Garbage Collector abgeräumt werden
+- Hub: MediaMTX-Neustart ließ jedes Mal einen Log-Datei-Handle offen
+- Browser-Test „scenario“: Nach dem Adrenalin-Test in der freien Übung wird die Übung abgeschlossen. Vorher begann die Bibliothek mit Tachykardie, und „Gerät vor dem Start unverändert“ schlug fehl. Zusätzlich wird jetzt geprüft, dass „Übung abschließen“ die Medikamentenwirkung zurücksetzt
