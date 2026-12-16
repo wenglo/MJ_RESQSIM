@@ -3,6 +3,8 @@
 ## [Unreleased]
 ### Hinzugefügt
 - GitHub Action „Prüfung“ (`.github/workflows/check.yml`): `npm run check` bei jedem Push und Pull Request auf Windows; Browser-Tests von Hand startbar
+### Geändert
+- Hub: `app.py` (1166 Zeilen) aufgeteilt in `context.py` (gemeinsamer Zustand, Hintergrund-Schleifen), `guard.py` (Zugangsprüfung) und Router unter `routes/` (live, system, recordings, cameras); Routen und Verhalten unverändert
 
 ## [0.1.0] – 2026-12-16
 Erster zusammengefasster Stand (Git-Tag `v0.1.0`).
