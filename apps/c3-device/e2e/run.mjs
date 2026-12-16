@@ -57,13 +57,26 @@ if (suites.includes('built')) {
 
 console.log(`Server ${base} · ${suites.length} Suites\n`);
 const results = [];
+/** fehlgeschlagene Prüfungen je Suite (Zeilen mit ✗, FAIL, FEHLER) für die Zusammenfassung */
+const fails = new Map();
 for (const name of suites) {
   const t0 = Date.now();
   console.log(`── ${name}`);
   const code = await new Promise((res) => {
-    const p = spawn(process.execPath, [join(HERE, 'harness.mjs'), join(HERE, 'suites', `${name}.mjs`)], { env, stdio: 'inherit' });
-    const to = setTimeout(() => { console.log(`FAIL Zeitüberschreitung nach ${TIMEOUT_MS / 60_000} min`); p.kill(); }, TIMEOUT_MS);
-    p.on('exit', (c) => { clearTimeout(to); res(c ?? 1); });
+    const p = spawn(process.execPath, [join(HERE, 'harness.mjs'), join(HERE, 'suites', `${name}.mjs`)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const lines = [];
+    let rest = '';
+    const pass = (out) => (d) => {
+      out.write(d);
+      const parts = (rest + d).split('\n');
+      rest = parts.pop();
+      for (const l of parts) if (/✗|FAIL|FEHLER|JS-Fehler/.test(l)) lines.push(l.trim());
+    };
+    p.stdout.on('data', pass(process.stdout));
+    p.stderr.on('data', pass(process.stderr));
+    fails.set(name, lines);
+    const to = setTimeout(() => { const m = `FAIL Zeitüberschreitung nach ${TIMEOUT_MS / 60_000} min`; console.log(m); lines.push(m); p.kill(); }, TIMEOUT_MS);
+    p.on('exit', (c) => { clearTimeout(to); if (/✗|FAIL|FEHLER/.test(rest)) lines.push(rest.trim()); res(c ?? 1); });
   });
   results.push([name, code, Math.round((Date.now() - t0) / 1000)]);
   console.log(`   ${code === 0 ? 'bestanden' : 'FEHLGESCHLAGEN'} (${results.at(-1)[2]} s)\n`);
@@ -73,5 +86,12 @@ stop();
 const failed = results.filter((r) => r[1] !== 0);
 console.log('Ergebnis:');
 for (const [n, c, s] of results) console.log(`  ${c === 0 ? '✓' : '✗'} ${n.padEnd(12)} ${String(s).padStart(4)} s`);
+for (const [n] of failed) {
+  const l = fails.get(n) ?? [];
+  if (!l.length) continue;
+  console.log(`\n${n}:`);
+  for (const x of l.slice(0, 20)) console.log(`  ${x}`);
+  if (l.length > 20) console.log(`  … und ${l.length - 20} weitere`);
+}
 console.log(failed.length ? `\n${failed.length} von ${results.length} Suites fehlgeschlagen` : `\nAlle ${results.length} Suites bestanden`);
 process.exit(failed.length ? 1 : 0);

@@ -6,7 +6,7 @@
 ### Geändert
 - Hub: `app.py` (1166 Zeilen) aufgeteilt in `context.py` (gemeinsamer Zustand, Hintergrund-Schleifen), `guard.py` (Zugangsprüfung) und Router unter `routes/` (live, system, recordings, cameras); Routen und Verhalten unverändert
 - sim-core: `device.ts` (2596 Zeilen) aufgeteilt; `Device` bleibt die Schnittstelle (öffentliche Methoden unverändert), die Teilsysteme liegen unter `src/device/`: `menus` (Menüs, Softkeys), `dialogs` (Konfiguration, Kontextmenüs), `rekg` (Ruhe- und Langzeit-EKG), `therapy` (Defi, Schrittmacher), `cpr` (Metronom, CPR-Auswertung), `lists` (Listenfenster), `telemetry` (Telemetrie, Bluetooth, webMessage), dazu `types`, `contextMenu` und `util`
-
+- Browser-Tests: `finishExercise()` auf der Instruktor-Seite schließt die Übung aus jedem Zustand ab (kein Zustand wandert in den nächsten Abschnitt); die Zusammenfassung von `npm run e2e` listet die fehlgeschlagenen Prüfungen je Suite
 ### Behoben
 - Instruktor, Szenario-Startseite: Nach dem Antippen eines Szenarios standen bis zu 500 ms die Bibliothek bzw. die unverdichtete Ablaufliste mit Scrollbalken da, danach sprang die Seite um. Ursache: Umschalten und Einpassen liefen erst im nächsten Animationsbild, das der Browser im Hintergrund drosselt. Die Startseite wird jetzt sofort umgeschaltet und eingepasst; die Browser-Suite „fit“ misst direkt nach dem Antippen
 
