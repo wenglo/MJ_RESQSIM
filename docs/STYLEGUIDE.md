@@ -1,6 +1,6 @@
 # MJ_RESQSIM – Styleguide für Bedienoberflächen
 
-Vorbild ist die **Instruktor-Ansicht** (`apps/c3-device/instructor.html`, Branch `feature/instructor`).
+Vorbild ist die **Instruktor-Ansicht** (`apps/instructor/index.html`, Branch `feature/instructor`).
 Jede neue oder überarbeitete Bedienseite (Instruktor, Zentrale, Einrichtung, Dialoge …) folgt diesem Dokument.
 Ausnahmen: der **Monitor selbst** (bildet das echte corpuls C3 nach) und die **Publikums-/Bühnenansicht**
 (dunkle Videobühne) – sie haben eigene Vorgaben.

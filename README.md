@@ -18,7 +18,12 @@ npm run e2e       # Browser-Tests
 | Teil | Beschreibung |
 |---|---|
 | [packages/sim-core](packages/sim-core) | Simulationskern (Gerät, Physiologie, Alarme) |
-| [apps/c3-device](apps/c3-device/README.md) | Gerät und Instruktor-App |
+| [packages/web-shared](packages/web-shared) | gemeinsamer Browser-Code (Steuerprotokoll, Relay, Hub, Streams) |
+| [apps/monitor](apps/monitor/README.md) | corpuls3-Gerät |
+| [apps/instructor](apps/instructor/README.md) | Instruktor-App mit Szenarien und Debriefing |
+| [apps/center](apps/center) | Zentrale (Aufbau) |
+| [apps/audience](apps/audience) | Publikum und Kamera-Seite |
+| [e2e](e2e/README.md) | Browser-Systemtests |
 | [apps/resqsim-hub](apps/resqsim-hub/README.md) | Server für den Einsatz (Kameras, Aufnahme, Tunnel) |
 | [docs](docs) | Anforderungen, Gerätereferenz, Validierung, Changelog |
 
