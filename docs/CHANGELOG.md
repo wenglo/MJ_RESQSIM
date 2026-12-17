@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Hinzugefügt
+- `docs/CHECKLISTE_GERAETETERMIN.md`: Abhakliste für den Abgleich am Original (Screenshots unter den Namen der Suite `screens`, Zeiten, Verhalten, Töne, Ausdrucke) – jede Zeile mit der Simulator-Stelle, die sie belegt
 - Browser-Suite `screens`: Bildvergleich des Gerätebildschirms (11 Zustände: Monitor, Hauptmenü, AED, Manuell, Kinderpads, Schrittmacher, NIBD, Trend, Alarm) mit Sollbildern in `e2e/screens/`. Grundlage ist `__still` auf der Geräteseite: eigene Simulation mit fester Zeit und Uhr, daher pixelgenau wiederholbar. Optionaler Abgleich mit lokalen Original-Screenshots (`reference/gan-screenshots/`)
 - Szenario „Ballschuss gegen die Brust“ (`c-arrest`): Kinderreanimation, 7 Jahre/20 kg, Commotio cordis mit Kammerflimmern, nach AML II S. 18 (5 initiale Beatmungen, 15:2, Kinderpads, Adrenalin 0,2 mg und Amiodaron 100 mg nach dem 3. Schock); Life-Saver ROSC, Szenario-Saver Asystolie
 - Kinder-Klebeelektroden (corPatch easy Pediatric): im Instruktor als „Kinder-Pads“ wählbar, neue automatische Maßnahme „Kinder-Pads am Patienten“. Das Gerät erkennt sie (GAN S. 65) und begrenzt die Energie auf 100 J (S. 83): AED mit „Auto Energie AED Kind“, Manuell mit „Auto Energie Man. Kind“ und Softkeys 50/100 J (Tab. A-23); Wechsel der Elektroden im Einsatz stellt die Energie um
