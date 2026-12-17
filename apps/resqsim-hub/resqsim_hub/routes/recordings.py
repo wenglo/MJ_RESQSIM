@@ -121,7 +121,11 @@ def router(ctx: HubContext) -> APIRouter:
     async def export_delete(sid: str, name: str) -> dict[str, bool]:
         if not SAFE_FILE.match(name):
             raise HTTPException(400, "ungültiger Dateiname")
-        (recorder.dir(sid) / "exports" / name).unlink(missing_ok=True)
+        try:
+            d = recorder.dir(sid)
+        except Exception as e:
+            raise rec_error(e) from e
+        (d / "exports" / name).unlink(missing_ok=True)
         return {"ok": True}
 
     @r.post("/api/exports/{job_id}/cancel")

@@ -171,6 +171,16 @@ class TestGuard(unittest.TestCase):
         self.assertEqual(c.post("/api/stage", json={"banner": ""}).status_code, 403)
         self.assertEqual(c.get("/api/system").status_code, 403)  # Instruktor ist nicht Zentrale
 
+    def test_recording_api_rejects_unsafe_ids(self) -> None:
+        """Ungültige Aufnahme-Kennungen ergeben 400 (nicht 500) – auch beim Löschen eines Exports."""
+        c = self.client(LAPTOP)
+        self.assertEqual(c.get("/api/recordings/a.b").status_code, 400)
+        self.assertEqual(c.get("/api/recordings/gibtsnicht").status_code, 404)
+        self.assertEqual(c.get("/api/recordings/a.b/exports").status_code, 400)
+        self.assertEqual(c.delete("/api/recordings/a.b/exports/x.mp4").status_code, 400)
+        self.assertEqual(c.delete("/api/recordings/rec1/exports/x.mp4").status_code, 200)   # nicht vorhanden: egal
+        self.assertEqual(c.post("/api/recordings/gibtsnicht/export", json={"audio": ["cam9"]}).status_code, 404)
+
     def test_monitor_token(self) -> None:
         c = self.client()
         c.cookies.set(access.AUTH_COOKIE, self.tokens["monitor"])
