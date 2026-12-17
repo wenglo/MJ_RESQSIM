@@ -8,19 +8,11 @@
  */
 import { btn, h } from '@resqsim/web-shared/dom';
 import { NetInfo, SystemInfo } from '@resqsim/web-shared/hub';
+import { gwLevel } from './planModel';
 import { modal } from './ui';
 
-type Gw = NonNullable<NetInfo['gateway']>;
 type Dev = NonNullable<NetInfo['devices']>[number];
 
-/** Verbindung zum Router: 3 = gut, 2 = mittel, 1 = schwach, 0 = keine Antwort (Schwellen wie die Hinweise im Hub) */
-export function gwLevel(g: Gw | null | undefined): number | null {
-  if (!g || !g.samples) return null;
-  if (g.avg_ms == null) return 0;
-  if ((g.loss_pct ?? 0) >= 20 || g.avg_ms > 100) return 1;
-  if ((g.loss_pct ?? 0) > 0 || g.avg_ms > 30 || (g.jitter_ms ?? 0) > 25) return 2;
-  return 3;
-}
 /** WLAN-Signal in Prozent → 3/2/1 */
 const sigLevel = (p: number | null | undefined) => p == null ? null : p >= 65 ? 3 : p >= 40 ? 2 : 1;
 const LEVEL_TEXT = ['keine Antwort', 'schwach', 'mittel', 'gut'];

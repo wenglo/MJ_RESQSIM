@@ -25,6 +25,29 @@ function Ensure-Tool($name, $wingetId, $extra = @()) {
 
 Step 'Programme prüfen'
 if (-not (Have 'node')) { Ensure-Tool 'node' 'OpenJS.NodeJS.LTS' }
+# Node-Version: Vite/Rolldown/Vitest brauchen eine neuere als z. B. 20.0 (Mindestversion: engines.node in package.json)
+node scripts/check-node.mjs
+if ($LASTEXITCODE -ne 0) {
+  if (Have 'nvm') {
+    # nvm direkt an der Konsole starten: mit umgeleiteter Ausgabe (| Out-Host) meldet nvm-windows „should be run from a terminal“
+    # und tut nichts. Genaue Version, weil ältere nvm-windows-Versionen „22“ allein nicht kennen.
+    $all = Invoke-RestMethod 'https://nodejs.org/dist/index.json'   # erst zuweisen: PowerShell 5.1 reicht die Liste sonst als Ganzes weiter
+    $v = ($all | Where-Object { $_.version -like 'v22.*' } | Select-Object -First 1).version.TrimStart('v')
+    Write-Host "  Node zu alt – installiere Node $v über nvm …"
+    $nvm = (Get-Command nvm).Source
+    Start-Process $nvm -ArgumentList 'install', $v -NoNewWindow -Wait
+    Start-Process $nvm -ArgumentList 'use', $v -NoNewWindow -Wait   # fragt nach Administratorrechten (Verknüpfung unter Programme\nodejs)
+  } else {
+    Write-Host '  Node zu alt – aktualisiere (OpenJS.NodeJS.LTS) …'
+    winget upgrade --id OpenJS.NodeJS.LTS -e --silent --accept-source-agreements --accept-package-agreements | Out-Host
+    if ($LASTEXITCODE -ne 0) { winget install --id OpenJS.NodeJS.LTS -e --silent --accept-source-agreements --accept-package-agreements | Out-Host }
+    Refresh-Path
+  }
+  node scripts/check-node.mjs
+  if ($LASTEXITCODE -ne 0) {
+    throw 'Node ist zu alt. Bitte in einer PowerShell als Administrator "nvm install 22.12.0" und "nvm use 22.12.0" ausführen (ohne nvm: Node 22 von https://nodejs.org) und RESQSIM_starten.cmd neu starten.'
+  }
+}
 if (-not (Have 'python')) { Ensure-Tool 'python' 'Python.Python.3.12' }
 Ensure-Tool 'ffmpeg' 'Gyan.FFmpeg'
 Ensure-Tool 'mediamtx' 'bluenviron.mediamtx'

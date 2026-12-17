@@ -40,6 +40,8 @@ export function buildConnect() {
   let sys: SystemInfo | null = null;
   let scope: 'lan' | 'public' = 'lan';
   let lanBase = '';
+  /** Lageplan: nur dieses Gerät zeigen (null: alle, z. B. beim öffentlichen Zugang) */
+  let only: Role | null = null;
   let sel: Role = (localStorage.getItem('resqsim.qr') as Role | null) ?? 'monitor';
   if (!ROLES.some((r) => r.key === sel)) sel = 'monitor';
 
@@ -51,7 +53,8 @@ export function buildConnect() {
   segLan.title = 'Lokal: für Geräte im selben Netz wie dieser Laptop (WLAN oder Kabel)';
   segPub.title = 'Öffentlich: Link, der von überall funktioniert, z. B. über Mobilfunk (Cloudflare-Tunnel)';
   const seg = h('div', { class: 'seg' }, segLan, segPub);
-  const el = h('section', { id: 'verbinden' }, h('h2', {}, h('span', {}, 'Geräte verbinden'), h('span', { class: 'sp' }), seg));
+  const title = h('span', {}, 'Geräte verbinden');
+  const el = h('section', { id: 'verbinden' }, h('h2', {}, title, h('span', { class: 'sp' }), seg));
 
   // ── Ansichten ──
   const rows = new Map<Role, { row: HTMLElement; dot: HTMLElement; status: HTMLElement; copy: HTMLButtonElement; open: HTMLAnchorElement; ident: HTMLButtonElement | null }>();
@@ -70,7 +73,12 @@ export function buildConnect() {
     const row = h('div', { class: 'role', role: 'radio', tabindex: '0', 'data-role': r.key },
       icon(r.icon), h('div', { class: 'meta' }, h('b', {}, r.name), h('span', { class: 'st' }, dot, status)),
       h('div', { class: 'acts' }, ...(ident ? [ident] : []), copy, open));
-    const pick = () => { sel = r.key; localStorage.setItem('resqsim.qr', sel); render(); };
+    // Liste (öffentlicher Zugang): Klick wählt den QR-Code. Einzelansicht im Lageplan: die Zeile ist der Knopf zum Öffnen
+    // (in neuem Tab, wie ↗) – das kleine ↗ allein war schwer zu treffen und nicht naheliegend.
+    const pick = () => {
+      if (only === r.key) { if (open.href && !open.hasAttribute('aria-disabled')) window.open(open.href, '_blank', 'noopener'); return; }
+      sel = r.key; localStorage.setItem('resqsim.qr', sel); render();
+    };
     row.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.acts')) pick(); });
     row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
     rows.set(r.key, { row, dot, status, copy, open, ident });
@@ -277,11 +285,16 @@ export function buildConnect() {
         text = `${n === 1 ? 'verbunden' : `${n} verbunden`}${devices ? ` · ${devices}` : ''}${remote ? ` · ${remote} öffentlich` : ''}`;
         if (r.key === 'instructor' && n > 1) text += state?.control ? ` · es steuert ${state.control.device}` : ' · niemand steuert';
       } else text = 'nicht verbunden';
-      x.row.title = r.hint;
       x.dot.className = `dot ${level}`;
       if (x.status.textContent !== text) { x.status.textContent = text; x.status.title = text; }
-      x.row.classList.toggle('sel', sel === r.key);
-      x.row.setAttribute('aria-checked', String(sel === r.key));
+      x.row.hidden = only !== null && r.key !== only;
+      const solo = only === r.key;
+      x.row.classList.toggle('solo', solo);
+      x.row.setAttribute('role', solo ? 'link' : 'radio');
+      x.row.title = solo ? `${r.name} in neuem Tab öffnen` : r.hint;
+      if (solo) x.row.removeAttribute('aria-checked');
+      x.row.classList.toggle('sel', sel === r.key && only === null); // allein gezeigt: keine Auswahl
+      if (!solo) x.row.setAttribute('aria-checked', String(sel === r.key));
       const u = url(r.key);
       x.open.href = u || '#';
       x.open.toggleAttribute('aria-disabled', !u);
@@ -304,6 +317,9 @@ export function buildConnect() {
     if (!state || !info) return;
     const lan = info.lan;
     if (!lan.includes(lanBase)) lanBase = lan.find((u) => !u.includes('//192.168.56.')) ?? lan[0] ?? '';
+    const tt = !only ? 'Geräte verbinden' : only === 'center' ? 'Zentrale teilen' : `${ROLES.find((r) => r.key === only)!.name} verbinden`;
+    if (title.textContent !== tt) title.textContent = tt;
+    list.setAttribute('aria-label', only ? tt : 'Gerät für den QR-Code');
     segLan.classList.toggle('on', scope === 'lan');
     segPub.classList.toggle('on', scope === 'public');
     const t = state.tunnel;
@@ -318,5 +334,14 @@ export function buildConnect() {
     setInfo(i: HubInfo | null) { info = i; render(); },
     update(s: HubState) { state = s; render(); },
     setSystem(s: SystemInfo) { sys = s; render(); },
+    /** Lageplan: nur dieses Gerät zeigen und seinen QR-Code (Klick auf Monitor, Instruktor, Publikum bzw. Zentrale im Plan);
+     *  null: alle Geräte zur Auswahl (öffentlicher Zugang) */
+    focus(r: Role | null) {
+      only = r;
+      if (r) { sel = r; localStorage.setItem('resqsim.qr', sel); }
+      render();
+    },
+    /** Lageplan: Lokal bzw. Öffentlich (Klick auf „Internet“ im Plan) */
+    setScope(s: 'lan' | 'public') { scope = s; render(); },
   };
 }

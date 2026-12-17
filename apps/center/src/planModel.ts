@@ -1,0 +1,175 @@
+/**
+ * Zentrale · Lageplan: Zustand jeder Komponente des Aufbaus aus den Werten des Hubs – rein rechnend, ohne DOM (Unit-Tests).
+ * Die Seite (plan.ts) zeichnet daraus Karten, Leitungen und die Startklar-Leiste.
+ *  - Reihenfolge der Schritte: Netzwerk → Hub → Monitor → Instruktor → Kameras → Mikrofone → Aufnahme → Patient.
+ *  - Kameras und Mikrofone zählen nur, wenn welche eingerichtet sind; Publikum und Internet sind freiwillig.
+ *  - Der Patient ist nicht vernetzt: er gilt als bereit, wenn die Vorbereitung abgehakt ist (Puppe, Figurant).
+ */
+import type { NetInfo, ReachStats, SystemInfo } from '@resqsim/web-shared/hub';
+
+export type NodeId = 'patient' | 'monitor' | 'cams' | 'mics' | 'router' | 'hub' | 'tunnel' | 'instr' | 'beamer' | 'rec';
+/** ok = bereit · todo = noch einzurichten · warn = teilweise · bad = Störung · off = nicht genutzt (freiwillig) */
+export type Level = 'ok' | 'todo' | 'warn' | 'bad' | 'off';
+
+export interface PlanNode {
+  id: NodeId;
+  level: Level;
+  /** kurzer Zustand auf der Karte, z. B. „2/3 live“ */
+  pill: string;
+  /** was als Nächstes zu tun ist bzw. was gestört ist (leer, wenn bereit) */
+  todo: string;
+  /** Unterzeile der Karte, z. B. „2 fest · 1 Handy“ */
+  sub: string;
+  /** Anzahl der Geräte (gestapelte Karte ab 2) */
+  count: number;
+}
+export interface Plan {
+  nodes: Record<NodeId, PlanNode>;
+  /** Schritte, die zum Startklar-Check zählen, in Reihenfolge */
+  steps: NodeId[];
+  /** erster Schritt, der nicht bereit ist (null: alles bereit) */
+  next: NodeId | null;
+  done: number;
+}
+
+/** Vorbereitung des Patienten (Häkchen in der Zentrale, im Browser gespeichert) */
+export const PATIENT_CHECKS = [
+  'Puppe aufgebaut bzw. Darsteller geschminkt',
+  'Figurant eingewiesen (Rolle, Antworten, Codewort)',
+  'Attrappen-Kabel und Pads am Patienten',
+  'Monitor in Reichweite, Akku geladen',
+] as const;
+
+const ORDER: NodeId[] = ['router', 'hub', 'monitor', 'instr', 'cams', 'mics', 'rec', 'patient'];
+
+type Gw = NonNullable<NetInfo['gateway']>;
+/** Verbindung zum Router: 3 = gut, 2 = mittel, 1 = schwach, 0 = keine Antwort (Schwellen wie die Hinweise im Hub) */
+export function gwLevel(g: Gw | null | undefined): number | null {
+  if (!g || !g.samples) return null;
+  if (g.avg_ms == null) return 0;
+  if ((g.loss_pct ?? 0) >= 20 || g.avg_ms > 100) return 1;
+  if ((g.loss_pct ?? 0) > 0 || g.avg_ms > 30 || (g.jitter_ms ?? 0) > 25) return 2;
+  return 3;
+}
+
+/** Empfangsqualität aus Antwortzeit und Aussetzern: 3 = gut, 2 = mittel, 1 = schwach, 0 = keine Antwort */
+export function reachLevel(r: ReachStats | undefined): number | null {
+  if (!r || !r.samples) return null;
+  if (r.avg_ms == null) return 0;
+  const loss = r.loss_pct ?? 0;
+  if (loss >= 25 || r.avg_ms > 150) return 1;
+  if (loss > 0 || r.avg_ms > 40 || (r.max_ms ?? 0) > 200) return 2;
+  return 3;
+}
+
+/** Grobe Datenrate (kbit/s) einer Aufnahme, wenn sie noch nicht gemessen ist */
+const GUESS_KBPS = { monitor: 2500, cam: 4000, mic: 64 };
+
+/** Wie viele Stunden Aufnahme der freie Speicher bei den eingerichteten Quellen ungefähr reicht */
+export function recordHours(s: SystemInfo): number | null {
+  const free = s.disk?.free_gb;
+  if (free == null) return null;
+  let kbps = s.streams.monitor?.kbps ?? GUESS_KBPS.monitor;
+  for (const c of s.cameras) {
+    if (c.kind === 'mic') { kbps += GUESS_KBPS.mic; continue; }
+    // Aufnahme läuft aus dem Hauptstream (…_hq), sonst aus dem Live-Bild
+    const hq = s.streams[`${c.id}_hq`]?.kbps;
+    const live = s.streams[c.id]?.kbps;
+    kbps += hq ?? (c.rtsp_record && c.rtsp_record !== c.rtsp_live ? GUESS_KBPS.cam : live ?? GUESS_KBPS.cam);
+  }
+  return (free * 8e6) / kbps / 3600;
+}
+
+export const fmtHours = (x: number) => x >= 48 ? `${Math.round(x / 24)} Tage` : x >= 10 ? `${Math.round(x)} h` : `${x.toLocaleString('de-AT', { maximumFractionDigits: 1 })} h`;
+
+/** Unter so vielen Stunden Aufnahme ist der Speicher knapp (gelb) bzw. zu knapp für ein Training (rot) */
+export const REC_WARN_H = 3;
+export const REC_BAD_H = 1;
+
+const node = (id: NodeId, level: Level, pill: string, todo = '', sub = '', count = 1): PlanNode => ({ id, level, pill, todo, sub, count });
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Zustand aller Komponenten. s = null: noch keine Werte vom Hub; checks = Häkchen der Patienten-Vorbereitung */
+export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly boolean[]): Plan {
+  const n = (k: string) => s?.presence[k] ?? 0;
+  const nodes = {} as Record<NodeId, PlanNode>;
+
+  // Netzwerk
+  const net = s?.net;
+  const gl = gwLevel(net?.gateway);
+  const nbad = net?.hints?.find((x) => x.level === 'bad');
+  const nwarn = net?.hints?.find((x) => x.level === 'warn');
+  nodes.router = !net ? node('router', 'todo', 'prüfe …', 'Netzwerk wird geprüft …', 'eigenes Netz')
+    : !net.link ? node('router', 'bad', 'kein Router', 'Laptop ist mit keinem Router verbunden – WLAN oder Kabel prüfen.', 'eigenes Netz')
+    : gl === 0 ? node('router', 'bad', 'Router weg', 'Der Router antwortet nicht – Strom und Verbindung prüfen.', net.ssid ?? 'eigenes Netz')
+    : nbad ? node('router', 'bad', 'Störung', `${nbad.text} – ${nbad.fix}`, net.ssid ?? 'eigenes Netz')
+    : gl == null ? node('router', 'todo', 'prüfe …', 'Netzwerk wird geprüft …', net.ssid ?? 'eigenes Netz')
+    : node('router', nwarn || gl === 1 ? 'warn' : 'ok', net.gateway?.avg_ms != null ? `${Math.round(net.gateway.avg_ms)} ms` : 'verbunden',
+      nwarn ? `${nwarn.text} – ${nwarn.fix}` : gl === 1 ? 'Schwache Verbindung zum Router.' : '', net.ssid ?? 'Kabel');
+
+  // Hub (dieser Laptop)
+  nodes.hub = !hubUp ? node('hub', 'bad', 'getrennt', 'Keine Verbindung zum Hub – läuft das Programm auf dem Laptop?', 'Server')
+    : !s ? node('hub', 'todo', 'prüfe …', 'Werte vom Hub kommen …', 'Server')
+    : !s.media.available ? node('hub', 'bad', 'Fehler', 'Medienserver fehlt – Diagnose öffnen.', 'Server')
+    : !s.tools.ffmpeg ? node('hub', 'bad', 'Fehler', 'ffmpeg fehlt – Diagnose öffnen.', 'Server')
+    : !s.media.running ? node('hub', 'warn', 'startet …', 'Medienserver startet …', 'Server')
+    : node('hub', 'ok', 'läuft', '', 'Server');
+
+  // Monitor
+  nodes.monitor = !n('monitor') ? node('monitor', 'todo', 'verbinden', 'QR-Code „Monitor“ mit dem iPad scannen.', 'corpuls3 · iPad')
+    : !s?.streams.monitor?.ready ? node('monitor', 'warn', 'kein Bild', 'Der Monitor ist verbunden, sendet aber kein Bild – am iPad die Seite neu laden.', 'corpuls3 · iPad')
+    : node('monitor', 'ok', 'Bild live', '', 'corpuls3 · iPad');
+
+  // Instruktor
+  nodes.instr = n('instructor') ? node('instr', 'ok', 'verbunden', '', 'Szenario & Debriefing')
+    : node('instr', 'todo', 'verbinden', 'QR-Code „Instruktor“ mit Handy oder Tablet scannen.', 'Szenario & Debriefing');
+
+  // Kameras (feste, USB, Handy über Sende-Link) – gestapelt
+  const cams = s?.cameras.filter((c) => c.kind !== 'mic') ?? [];
+  const live = cams.filter((c) => s?.streams[c.id]?.ready);
+  const lost = cams.find((c) => c.kind !== 'test' && c.kind !== 'usb' && c.kind !== 'browser' && reachLevel(s?.reach[c.id]) === 0);
+  const off = cams.find((c) => !s?.streams[c.id]?.ready);
+  const handy = cams.filter((c) => c.kind === 'browser').length;
+  const camSub = !cams.length ? 'keine eingerichtet' : [cams.length - handy ? `${cams.length - handy} fest` : '', handy ? `${handy} Handy` : ''].filter(Boolean).join(' · ');
+  nodes.cams = !cams.length ? node('cams', 'off', 'keine', 'Kamera hinzufügen: feste Kamera im Netz oder ein Handy über den Sende-Link.', camSub, 0)
+    : node('cams', live.length === cams.length ? 'ok' : lost ? 'bad' : live.length ? 'warn' : 'todo', `${live.length}/${cams.length} live`,
+      lost ? `Kamera „${lost.name}“ antwortet nicht – Strom und Netzwerkkabel prüfen, oder „Neue Adresse suchen“.`
+        : off ? (off.kind === 'browser' ? `„${off.name}“ wartet auf das Gerät – den Sende-Link auf dem Handy öffnen.` : `Kamera „${off.name}“ liefert kein Bild – einige Sekunden warten, sonst Kamera neu starten.`) : '',
+      camSub, cams.length);
+
+  // Mikrofone – gestapelt
+  const mics = s?.cameras.filter((c) => c.kind === 'mic') ?? [];
+  const micLive = mics.filter((c) => s?.streams[c.id]?.ready);
+  const micOff = mics.find((c) => !s?.streams[c.id]?.ready);
+  nodes.mics = !mics.length ? node('mics', 'off', 'keine', 'Funkmikrofone über Empfänger und Audio-Interface anschließen und hinzufügen.', 'keine eingerichtet', 0)
+    : node('mics', micLive.length === mics.length ? 'ok' : micLive.length ? 'warn' : 'todo', `${micLive.length}/${mics.length} aktiv`,
+      micOff ? `Mikrofon „${micOff.name}“ ohne Signal – Empfänger angesteckt, Sender eingeschaltet?` : '', 'Empfänger · USB', mics.length);
+
+  // Publikum (freiwillig)
+  const aud = n('audience');
+  nodes.beamer = aud ? node('beamer', 'ok', plural(aud, 'Gerät', 'Geräte'), '', 'Beamer / TV', aud)
+    : node('beamer', 'off', 'niemand', 'Zum Mitschauen den QR-Code „Publikum“ am Beamer öffnen.', 'Beamer / TV');
+
+  // Internet (freiwillig)
+  const t = s?.tunnel;
+  nodes.tunnel = t?.url ? node('tunnel', 'ok', 'online', '', 'von außen')
+    : t?.error && t.enabled !== false ? node('tunnel', 'bad', 'gestört', `Öffentlicher Zugang gestört: ${t.error}`, 'von außen')
+    : node('tunnel', 'off', 'aus', 'Nur nötig für Geräte außerhalb des WLANs.', 'von außen');
+
+  // Aufnahme
+  const hrs = s ? recordHours(s) : null;
+  const rec = s?.recording;
+  nodes.rec = rec?.active ? node('rec', 'ok', 'nimmt auf', '', 'Speicher & Export')
+    : hrs == null ? node('rec', 'todo', 'prüfe …', 'Freier Speicher wird ermittelt …', 'Speicher & Export')
+    : hrs < REC_BAD_H ? node('rec', 'bad', 'Speicher voll', `Speicher reicht nur für ca. ${fmtHours(hrs)} – alte Aufnahmen exportieren und löschen.`, 'Speicher & Export')
+    : node('rec', hrs < REC_WARN_H ? 'warn' : 'ok', `${fmtHours(hrs)} frei`, hrs < REC_WARN_H ? `Speicher reicht nur für ca. ${fmtHours(hrs)} Aufnahme.` : '', 'Speicher & Export');
+
+  // Patient (nicht vernetzt)
+  const k = checks.filter(Boolean).length;
+  nodes.patient = k >= PATIENT_CHECKS.length ? node('patient', 'ok', 'bereit', '', 'Puppe oder Figurant')
+    : node('patient', 'todo', `${k}/${PATIENT_CHECKS.length} vorbereitet`, 'Patient vorbereiten: Puppe herrichten bzw. Figurant einweisen.', 'Puppe oder Figurant');
+
+  const steps = ORDER.filter((id) => nodes[id].level !== 'off');
+  const next = steps.find((id) => nodes[id].level !== 'ok') ?? null;
+  return { nodes, steps, next, done: steps.filter((id) => nodes[id].level === 'ok').length };
+}
