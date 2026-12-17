@@ -25,6 +25,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Start (`RESQSIM_starten.cmd`) brach mit Node 20.0 erst beim Bauen ab („does not provide an export named 'styleText'“). Das Startskript prüft jetzt die Mindestversion (`engines.node` in `package.json`, ≥ 22.12 für Vite/Rolldown/Vitest; `scripts/check-node.mjs`), holt Node 22 über nvm bzw. winget und nennt sonst klar, was zu tun ist
 - Schrittmacher-Intensität nach GAN statt Annahme: 0, dann 10 mA, danach 5-mA-Schritte (Tab. 3-2 „minimal 10 mA, Schrittweite 5 mA“, S. 89, Tab. A-24); vorher 1-mA-Schritte zwischen 0 und 10 mA
 - NIBD-Grenzwertalarm nach höchstens 1,5 s (GAN Tab. A-36) statt nach der allgemeinen Verzögerung von 5 s
 - Geräteuhr: `clockDate` rechnete bei jedem Aufruf mit `Date.now()` – liefen Simulation und Wanduhr verschieden schnell, verschoben sich Uhrzeiten vergangener Ereignisse (CPR summary: Beginn/Ende beim zweiten Ausdruck eine Minute anders; Test schlug je nach Uhrzeit fehl). Die Uhr wird jetzt beim ersten Takt einmal an die Wanduhr gebunden und läuft mit der Simulationszeit

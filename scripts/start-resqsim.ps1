@@ -25,6 +25,24 @@ function Ensure-Tool($name, $wingetId, $extra = @()) {
 
 Step 'Programme prüfen'
 if (-not (Have 'node')) { Ensure-Tool 'node' 'OpenJS.NodeJS.LTS' }
+# Node-Version: Vite/Rolldown/Vitest brauchen eine neuere als z. B. 20.0 (Mindestversion: engines.node in package.json)
+node scripts/check-node.mjs
+if ($LASTEXITCODE -ne 0) {
+  if (Have 'nvm') {
+    Write-Host '  Node zu alt – installiere Node 22 über nvm …'
+    nvm install 22 | Out-Host
+    nvm use 22 | Out-Host   # kann nach Administratorrechten fragen (Verknüpfung unter Programme\nodejs)
+  } else {
+    Write-Host '  Node zu alt – aktualisiere (OpenJS.NodeJS.LTS) …'
+    winget upgrade --id OpenJS.NodeJS.LTS -e --silent --accept-source-agreements --accept-package-agreements | Out-Host
+    if ($LASTEXITCODE -ne 0) { winget install --id OpenJS.NodeJS.LTS -e --silent --accept-source-agreements --accept-package-agreements | Out-Host }
+    Refresh-Path
+  }
+  node scripts/check-node.mjs
+  if ($LASTEXITCODE -ne 0) {
+    throw 'Node ist zu alt. Bitte Node 22 installieren (mit nvm: "nvm install 22" und "nvm use 22" in einer Administrator-Konsole, sonst https://nodejs.org) und das Fenster neu öffnen.'
+  }
+}
 if (-not (Have 'python')) { Ensure-Tool 'python' 'Python.Python.3.12' }
 Ensure-Tool 'ffmpeg' 'Gyan.FFmpeg'
 Ensure-Tool 'mediamtx' 'bluenviron.mediamtx'
