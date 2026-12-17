@@ -446,6 +446,16 @@ describe('Alarme (GAN S. 28–31, Tab. A-6)', () => {
     run(sim, 18200, 19000, 100);
     expect(sim.device.alarms.list().some((x) => x.type === 'physio')).toBe(false);
   });
+  it('NIBD unter der Grenze: Alarm nach höchstens 1,5 s (GAN Tab. A-36), nicht erst nach 5 s', () => {
+    const sim = on();
+    run(sim, 7000, 8000, 100);
+    sim.device.monitor.nibd.last = { sys: 70, dia: 40, map: 50, t: 8, quality: 1, clock: '10:00' };
+    run(sim, 8000, 9000, 100);
+    const nibdAlarm = () => sim.device.alarms.list().some((x) => x.type === 'physio' && x.text.startsWith('NIBD'));
+    expect(nibdAlarm()).toBe(false);
+    run(sim, 9000, 9700, 100);
+    expect(nibdAlarm()).toBe(true);
+  });
   it('Taste Alarm: 1. Druck Historie, 2. Druck bestätigt', () => {
     const sim = on();
     sim.device.monitor.setSensors({ spo2: false }, 7);
@@ -677,8 +687,12 @@ describe('Manuelle Defibrillation (GAN S. 77–84)', () => {
 });
 
 describe('Schrittmacher (GAN S. 85–92)', () => {
-  it('Intensität 0–10 mA, dann 5-mA-Schritte bis 150 mA', () => {
-    expect(stepIntensity(0, 10)).toBe(10);
+  it('Intensität 0, dann 10 mA, dann 5-mA-Schritte bis 150 mA (GAN Tab. 3-2: minimal 10 mA)', () => {
+    // Regression: vorher 1-mA-Schritte zwischen 0 und 10 mA (ANNAHME, widersprach Tab. 3-2)
+    expect(stepIntensity(0, 1)).toBe(10);
+    expect(stepIntensity(10, -1)).toBe(0);
+    expect(stepIntensity(15, -1)).toBe(10);
+    expect(stepIntensity(0, 2)).toBe(15);
     expect(stepIntensity(10, 1)).toBe(15);
     expect(stepIntensity(0, 100)).toBe(150);
   });
@@ -693,7 +707,7 @@ describe('Schrittmacher (GAN S. 85–92)', () => {
     rot(sim, 3, 7150);
     expect(sim.device.s.pacer.intensityMa).toBe(0); // ohne Auswahl ändert das Drehrad nichts
     press(sim, 'SK3', 7160); // Intens.
-    rot(sim, 18, 7200); // 10 mA + 8×5 = 50 mA
+    rot(sim, 9, 7200); // 0 → 10 mA, dann 8 × 5 = 50 mA (GAN Tab. 3-2)
     expect(sim.device.s.pacer.intensityMa).toBe(50);
     run(sim, 7300, 15000);
     const paced = sim.device.physio.beatsBetween(9, 15).filter((b) => b.kind === 'Paced');
@@ -726,7 +740,7 @@ describe('Schrittmacher (GAN S. 85–92)', () => {
     press(sim, 'PACER', 7000);
     press(sim, 'SK4', 7100);
     press(sim, 'SK3', 7160);
-    rot(sim, 18, 7200);
+    rot(sim, 9, 7200); // 50 mA
     run(sim, 7300, 15000);
     expect(d.monitor.autoLead()).toBe('II');
     const b = d.physio.beatsBetween(11, 15).find((x) => x.kind === 'Paced')!;

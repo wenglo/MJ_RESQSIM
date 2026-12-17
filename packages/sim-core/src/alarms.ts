@@ -93,9 +93,9 @@ const PHYSIO: Record<LimitKey, { prio: Priority; fmt: (op: string, v: number) =>
 };
 
 /** Maximale Alarmverzögerung (GAN S. 309): 5 s physiologisch (EKG, SpO2, NIBD, CO2), 30 s Temperatur und Pi,
- *  30 s lose Elektroden */
+ *  30 s lose Elektroden; NIBD nach Abschluss der Messung höchstens 1,5 s (GAN Tab. A-36, S. 319 – erfüllt auch S. 309) */
 /** apnea: ANNAHME – GAN nennt keine Zeit; übliche Kapnometer melden nach 20 s ohne Atemzug */
-export const ALARM_DELAY_S = { physio: 5, electrodes: 30, temperature: 30, perfusion: 30, apnea: 20 };
+export const ALARM_DELAY_S = { physio: 5, nibd: 1.5, electrodes: 30, temperature: 30, perfusion: 30, apnea: 20 };
 
 /** Akustik laut GAN Tab. A-12 */
 export const ALARM_SOUND: Record<Priority | 'reminder', { pulses: number; ms: number; gapMs: number; freqs: number[]; repeatS: number | null }> = {
@@ -213,11 +213,12 @@ export class AlarmEngine {
     const m = i.measured;
     // Im Defibrillationsmodus keine physiologischen Alarme (GAN S. 30)
     if (!i.defibMode) {
+      const delayOf = (k: LimitKey) => (k.startsWith('T') ? ALARM_DELAY_S.temperature : k.startsWith('NIBD') ? ALARM_DELAY_S.nibd : ALARM_DELAY_S.physio);
       const check = (k: LimitKey, v: number | null) => {
         const l = this.limits[k];
         if (!l.on || v === null) return;
-        if (l.low !== null && v < l.low) conds.push({ key: `${k}<`, text: PHYSIO[k].fmt('<', l.low), prio: PHYSIO[k].prio, type: 'physio', delay: k.startsWith('T') ? ALARM_DELAY_S.temperature : ALARM_DELAY_S.physio });
-        if (l.high !== null && v > l.high) conds.push({ key: `${k}>`, text: PHYSIO[k].fmt('>', l.high), prio: PHYSIO[k].prio, type: 'physio', delay: k.startsWith('T') ? ALARM_DELAY_S.temperature : ALARM_DELAY_S.physio });
+        if (l.low !== null && v < l.low) conds.push({ key: `${k}<`, text: PHYSIO[k].fmt('<', l.low), prio: PHYSIO[k].prio, type: 'physio', delay: delayOf(k) });
+        if (l.high !== null && v > l.high) conds.push({ key: `${k}>`, text: PHYSIO[k].fmt('>', l.high), prio: PHYSIO[k].prio, type: 'physio', delay: delayOf(k) });
       };
       check('HF', m.hfSource === 'EKG' ? m.hf : null);
       check('PP', m.pp);
@@ -326,7 +327,8 @@ export class AlarmEngine {
     return this.history.some((h) => h.active && (h.key === `${k}<` || h.key === `${k}>`));
   }
 
-  /** Auto. Grenzen: aus aktuellem Messwert (GAN S. 175) – Faktoren sind ANNAHME, Tabelle S. 175 auswerten */
+  /** Auto. Grenzen: „Ausgangswert ist der aktuelle Messwert“ (GAN S. 175, Produkttraining SW 3.1 Folie 86) – die Faktoren
+   *  nennen weder GAN (Bild 7-18 ohne Werte) noch Training: ANNAHME, am Original messen (Checkliste Gerätetermin) */
   autoLimits(m: Measured) {
     const set = (k: LimitKey, v: number | null, lo: number, hi: number) => {
       if (v === null) return;

@@ -56,8 +56,9 @@ export const DEFAULT_MANUAL_ENERGY_J = gan(200, 'S. 303 (Anhang D)');
 export const PACER = {
   defaults: gan({ mode: 'DEMAND' as const, intensityMa: 0, rate: 70 }, 'S. 86'),
   rate: gan({ min: 30, max: 150, step: 5 }, 'S. 89'),
-  /** 0–10 mA (Schrittweite 1 mA = ANNAHME), danach 5-mA-Schritte bis 150 mA */
-  intensityLowStepMa: assumption(1, 'Schrittweite 0–10 mA'),
+  /** 0, dann 10 mA, danach 5-mA-Schritte bis 150 mA: S. 89 und Tab. A-24 „0–10 mA, danach in Schritten von 5 mA“,
+   *  Tab. 3-2 (S. 22) „Intensität minimal 10 mA, maximal 150 mA, Schrittweite 5 mA“ – keine Werte zwischen 0 und 10 mA */
+  intensityLowStepMa: gan(10, 'S. 22 Tab. 3-2, S. 89, S. 316 Tab. A-24'),
   intensity: gan({ lowMax: 10, max: 150, highStep: 5 }, 'S. 89'),
 };
 

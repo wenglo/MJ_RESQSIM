@@ -998,7 +998,7 @@ export class Device {
   receiveWebMessage(text: string, t: number) { return this.telemetry.receiveWebMessage(text, t); }
 }
 
-/** 0–10 mA in 1-mA-Schritten (Annahme), darüber 5-mA-Schritte bis 150 mA (GAN S. 89). */
+/** 0 → 10 mA in einem Schritt, darüber 5-mA-Schritte bis 150 mA (GAN S. 22 Tab. 3-2, S. 89). */
 export function stepIntensity(mA: number, delta: number): number {
   const { lowMax, max, highStep } = PACER.intensity.value;
   const lowStep = PACER.intensityLowStepMa.value;

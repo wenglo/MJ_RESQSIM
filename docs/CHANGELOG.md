@@ -22,6 +22,8 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Schrittmacher-Intensität nach GAN statt Annahme: 0, dann 10 mA, danach 5-mA-Schritte (Tab. 3-2 „minimal 10 mA, Schrittweite 5 mA“, S. 89, Tab. A-24); vorher 1-mA-Schritte zwischen 0 und 10 mA
+- NIBD-Grenzwertalarm nach höchstens 1,5 s (GAN Tab. A-36) statt nach der allgemeinen Verzögerung von 5 s
 - Geräteuhr: `clockDate` rechnete bei jedem Aufruf mit `Date.now()` – liefen Simulation und Wanduhr verschieden schnell, verschoben sich Uhrzeiten vergangener Ereignisse (CPR summary: Beginn/Ende beim zweiten Ausdruck eine Minute anders; Test schlug je nach Uhrzeit fehl). Die Uhr wird jetzt beim ersten Takt einmal an die Wanduhr gebunden und läuft mit der Simulationszeit
 - Schrittmacher: Jede Bedienung ohne Stimulation (Wechsel in den Modus, Moduswahl bei 0 mA) plante den Eigenrhythmus neu – ein Schlag fiel aus, PP fiel für einige Sekunden auf ≈ 62/min bei HF 72
 - HF/PP kurz nach dem Start der Simulation: Ohne Schlaghistorie meldete die Detektion 0 (Asystolie); beim Einschalten direkt nach dem Laden stand ein HF-Wert 0 im Trend. Jetzt „kein Wert“, bis ein volles Messfenster (8 s) vorliegt

@@ -104,7 +104,7 @@ export class TherapyUnit {
         this.d.chargeStartedAt = t;
         this.d.log.add(t, 'defi.charge', { energyJ: this.d.energy() });
       }
-      if (el >= 8000) {
+      if (el >= 8000) { // Analysedauer 8–12 s (Produkttraining SW 3.1 Folie 85)
         d.analysisResult = shockable ? 'shock' : 'noShock';
         d.resultAt = t;
         this.d.log.add(t, 'aed.result', { result: d.analysisResult });
