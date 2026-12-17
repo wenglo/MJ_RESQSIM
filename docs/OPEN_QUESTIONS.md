@@ -2,6 +2,8 @@
 
 Stand: 2026-12-10. **Blocker** = blockiert die Festlegung des Referenzgeräts bzw. Phase 1.2.
 
+Für den Termin am Gerät: **[CHECKLISTE_GERAETETERMIN.md](CHECKLISTE_GERAETETERMIN.md)** – alle offenen Punkte und `ANNAHME`-Stellen als Abhakliste, mit Screenshot-Namen für den automatischen Bildvergleich (`npm run e2e -- screens`).
+
 ## A. Referenzgerät identifizieren (Blocker)
 
 | ID | Frage | Wie klären | Blockiert |

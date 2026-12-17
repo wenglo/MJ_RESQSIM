@@ -6,7 +6,7 @@ export default async ({ page, sleep }) => {
   await dev.eval(`const d = __sim.device, t = performance.now(); d.monitor.setSensors({ pads: 'corpatch', padsContact: true }, t/1000); d.physio.set({ rhythm: 'AVB3', hr: 35, pacingThresholdMa: 50 }, t/1000);`);
   await sleep(500);
   await key('PACER'); await sleep(400); await key('SK4'); await sleep(300); await key('SK3'); await sleep(300);
-  await dev.eval(`__sim.feed({kind:'rotate',delta:18,t:performance.now(),source:'mouse'})`);
+  await dev.eval(`__sim.feed({kind:'rotate',delta:9,t:performance.now(),source:'mouse'})`);
   await sleep(7000);
   const r = await dev.eval(`const d = __sim.device, t = performance.now()/1000; const b = d.physio.beatsBetween(t-6, t); return { mode: d.s.mode, pacer: d.s.pacer, kinds: b.map(x=>x.kind), spikes: d.physio.spikesBetween(t-6,t).length }`);
   console.log(JSON.stringify(r));

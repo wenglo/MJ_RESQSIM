@@ -122,6 +122,25 @@ describe('CRM-Leitsätze', () => {
 describe('Gesprächsthemen aus dem Verlauf', () => {
   const base = (o: Partial<DebriefData>): DebriefData => ({ title: 't', scId: 's', startedAt: T0, endedAt: T0 + 600_000, phases: [], checks: [], events: [], vitals: [], problem: '', goalsMed: [], goalsCrm: [], ...o });
   const arrest = (t: number, cpr: boolean, rhythm = 'VF') => vs(t, { pulse: false, cpr, rhythm, spo2: 0, sys: 0 });
+  it('Hypotonie nach Alter (ERC PLS): sys 88 beim Siebenjährigen normal, beim Erwachsenen Thema', () => {
+    // Regression: Grenze war fest 90 mmHg – beim Kind wurde ein normaler Blutdruck als Hypotonie besprochen
+    const v = Array.from({ length: 50 }, (_, i) => vs(i * 5000, { sys: 88, spo2: 97 }));
+    const has = (ageY: number | null) => topics(base({ vitals: v, ageY }), T0 + 600_000).some((x) => x.title === 'Hypotonie');
+    expect(has(7)).toBe(false);
+    expect(has(40)).toBe(true);
+    expect(has(null)).toBe(true);
+    expect(has(1)).toBe(false);
+    const low = Array.from({ length: 50 }, (_, i) => vs(i * 5000, { sys: 80, spo2: 97 }));
+    expect(topics(base({ vitals: low, ageY: 7 }), T0 + 600_000).find((x) => x.title === 'Hypotonie')?.see).toContain('unter 84 mmHg');
+  });
+  it('Alter aus der Alarmkarte, Grenzwerte nach ERC PLS', async () => {
+    const { ageYears, hypotensionSys } = await import('../src/instructor/scenarioModel');
+    expect(ageYears('männlich, 7 Jahre')).toBe(7);
+    expect(ageYears('weiblich, 3 Monate')).toBeCloseTo(0.25);
+    expect(ageYears('männlich, etwa 30 Jahre')).toBe(30);
+    expect(ageYears('')).toBeNull();
+    expect([hypotensionSys(5 / 365), hypotensionSys(0.5), hypotensionSys(7), hypotensionSys(12), hypotensionSys(null)]).toEqual([60, 70, 84, 90, 90]);
+  });
   it('höchstens drei, Verbesserbares zuerst, eines das gut lief', () => {
     // VF ab 0:00, HLW erst ab 1:00, dann lange Pause; kein Schock; zwei offene Maßnahmen; Marker „Gut gemacht“
     const v = [arrest(0, false), arrest(30_000, false), arrest(60_000, true), arrest(90_000, true), arrest(120_000, false), arrest(150_000, false), arrest(180_000, true), arrest(240_000, true)];

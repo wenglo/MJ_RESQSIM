@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { buildJournal, ENERGY_STEPS_J, InputEngine, Simulator, stepIntensity, TIMING, Physiology } from '../src';
+import { describe, expect, it, vi } from 'vitest';
+import { buildJournal, DIALOGS, ENERGY_STEPS_J, InputEngine, Simulator, stepIntensity, TIMING, Physiology } from '../src';
 import type { ControlId } from '../src';
 
 const press = (sim: Simulator, c: ControlId, t: number, holdMs = 100) => {
@@ -446,6 +446,16 @@ describe('Alarme (GAN S. 28–31, Tab. A-6)', () => {
     run(sim, 18200, 19000, 100);
     expect(sim.device.alarms.list().some((x) => x.type === 'physio')).toBe(false);
   });
+  it('NIBD unter der Grenze: Alarm nach höchstens 1,5 s (GAN Tab. A-36), nicht erst nach 5 s', () => {
+    const sim = on();
+    run(sim, 7000, 8000, 100);
+    sim.device.monitor.nibd.last = { sys: 70, dia: 40, map: 50, t: 8, quality: 1, clock: '10:00' };
+    run(sim, 8000, 9000, 100);
+    const nibdAlarm = () => sim.device.alarms.list().some((x) => x.type === 'physio' && x.text.startsWith('NIBD'));
+    expect(nibdAlarm()).toBe(false);
+    run(sim, 9000, 9700, 100);
+    expect(nibdAlarm()).toBe(true);
+  });
   it('Taste Alarm: 1. Druck Historie, 2. Druck bestätigt', () => {
     const sim = on();
     sim.device.monitor.setSensors({ spo2: false }, 7);
@@ -677,8 +687,12 @@ describe('Manuelle Defibrillation (GAN S. 77–84)', () => {
 });
 
 describe('Schrittmacher (GAN S. 85–92)', () => {
-  it('Intensität 0–10 mA, dann 5-mA-Schritte bis 150 mA', () => {
-    expect(stepIntensity(0, 10)).toBe(10);
+  it('Intensität 0, dann 10 mA, dann 5-mA-Schritte bis 150 mA (GAN Tab. 3-2: minimal 10 mA)', () => {
+    // Regression: vorher 1-mA-Schritte zwischen 0 und 10 mA (ANNAHME, widersprach Tab. 3-2)
+    expect(stepIntensity(0, 1)).toBe(10);
+    expect(stepIntensity(10, -1)).toBe(0);
+    expect(stepIntensity(15, -1)).toBe(10);
+    expect(stepIntensity(0, 2)).toBe(15);
     expect(stepIntensity(10, 1)).toBe(15);
     expect(stepIntensity(0, 100)).toBe(150);
   });
@@ -693,7 +707,7 @@ describe('Schrittmacher (GAN S. 85–92)', () => {
     rot(sim, 3, 7150);
     expect(sim.device.s.pacer.intensityMa).toBe(0); // ohne Auswahl ändert das Drehrad nichts
     press(sim, 'SK3', 7160); // Intens.
-    rot(sim, 18, 7200); // 10 mA + 8×5 = 50 mA
+    rot(sim, 9, 7200); // 0 → 10 mA, dann 8 × 5 = 50 mA (GAN Tab. 3-2)
     expect(sim.device.s.pacer.intensityMa).toBe(50);
     run(sim, 7300, 15000);
     const paced = sim.device.physio.beatsBetween(9, 15).filter((b) => b.kind === 'Paced');
@@ -726,7 +740,7 @@ describe('Schrittmacher (GAN S. 85–92)', () => {
     press(sim, 'PACER', 7000);
     press(sim, 'SK4', 7100);
     press(sim, 'SK3', 7160);
-    rot(sim, 18, 7200);
+    rot(sim, 9, 7200); // 50 mA
     run(sim, 7300, 15000);
     expect(d.monitor.autoLead()).toBe('II');
     const b = d.physio.beatsBetween(11, 15).find((x) => x.kind === 'Paced')!;
@@ -1155,5 +1169,98 @@ describe('Taste Drucken während eines Ausdrucks', () => {
     expect(d.log.all().some((e) => e.type === 'print.stop' && e.data?.reason === 'user')).toBe(true);
     expect(d.log.all().filter((e) => e.type === 'print' && e.data?.kind === 'Echtzeitausdruck').length).toBe(0);
     expect(d.s.printer.running).toBe(false);
+  });
+});
+
+describe('Kinder-Klebeelektroden (corPatch easy Pediatric)', () => {
+  // Regression: defi.child wurde nie gesetzt – „Auto Energie AED Kind“ blieb wirkungslos, Kinder bekamen 200 J (GAN S. 65, 83, Tab. A-23)
+  const kid = (sim: Simulator, t: number) => sim.device.monitor.setSensors({ pads: 'corpatch', padsPed: true, padsContact: true }, t / 1000);
+  it('AED: Voreinstellung Kind (50 J) statt Erwachsene (200 J)', () => {
+    const sim = on();
+    kid(sim, 6900);
+    press(sim, 'AED', 7000);
+    expect(sim.device.s.defi.child).toBe(true);
+    expect(sim.device.energy()).toBe(50);
+  });
+  it('Manuell: Softkeys 50/100 J, Drehrad höchstens 100 J', () => {
+    const sim = onUnlocked();
+    kid(sim, 6900);
+    press(sim, 'MANUAL', 7000);
+    expect(sim.device.energy()).toBe(50);
+    const keys = sim.device.softkeyLabels();
+    expect(keys).toContain('50');
+    expect(keys).not.toContain('200');
+    rot(sim, 40, 7100);
+    expect(sim.device.energy()).toBe(100);
+  });
+  it('Elektroden im Einsatz gewechselt: Energie folgt dem Typ, Ladung wird verworfen', () => {
+    const sim = onUnlocked();
+    sim.device.monitor.setSensors({ padsContact: true }, 6.9);
+    press(sim, 'MANUAL', 7000);
+    expect(sim.device.energy()).toBe(200);
+    kid(sim, 7100);
+    run(sim, 7100, 7300);
+    expect(sim.device.energy()).toBe(50);
+    expect(sim.device.softkeyLabels()).toContain('100');
+    sim.device.monitor.setSensors({ padsPed: false }, 7.4);
+    run(sim, 7400, 7600);
+    expect(sim.device.energy()).toBe(200);
+  });
+  it('Konfiguration: Kinderenergie nur bis 100 J einstellbar (GAN Tab. 7-15)', () => {
+    const fields = DIALOGS.find((d) => d.id === 'Defi.Einstellungen')!.tabs.flatMap((x) => x.groups.flatMap((g) => g.fields));
+    for (const k of ['manKind', 'aedKind']) {
+      const f = fields.find((x) => x.id === k)!;
+      expect(f.kind.k === 'num' && f.kind.max).toBe(100);
+    }
+  });
+});
+
+describe('Schrittmacher ohne Stimulation', () => {
+  // Regression: setPacing plante den Eigenrhythmus bei jeder Bedienung neu (auch mit 0 mA) – ein Schlag fiel aus, PP fiel auf ≈ 62/min
+  it('Wechsel in den Schrittmacher und Moduswahl lassen Puls und PP unverändert', () => {
+    const sim = on();
+    sim.device.monitor.setSensors({ pads: 'corpatch', padsContact: true }, 6.9);
+    run(sim, 7000, 8000);
+    press(sim, 'PACER', 8000);
+    let minPp = Infinity;
+    for (let t = 8000; t <= 20000; t += 50) {
+      sim.tick(t);
+      if (t === 9000) press(sim, 'SK4', 9000); // Platzierungsbild schließen
+      const pp = sim.device.monitor.measured.pp;
+      if (t > 9000 && pp !== null) minPp = Math.min(minPp, pp);
+    }
+    expect(minPp).toBeGreaterThanOrEqual(69);
+  });
+});
+
+describe('HF kurz nach dem Start der Simulation', () => {
+  // Regression: ohne Schlaghistorie meldete die Detektion 0 (Asystolie) – im Trend stand ein HF-Wert 0 beim Einschalten
+  it('kein Asystolie-Wert, solange noch kein volles Messfenster vorliegt; Asystolie danach weiter 0', () => {
+    const p = new Physiology();
+    p.advance(0.5);
+    expect(p.detectedRate(0.5)).toBeNull();
+    const sim = new Simulator();
+    press(sim, 'POWER', 0);
+    run(sim, 0, 9000);
+    expect(sim.device.monitor.trend.every((x) => x.hf !== 0)).toBe(true);
+    sim.device.physio.set({ rhythm: 'ASY', pulse: false }, 9);
+    run(sim, 9000, 25000);
+    expect(sim.device.monitor.measured.hf).toBe(0);
+  });
+});
+
+describe('Geräteuhr', () => {
+  // Regression: clockDate rechnete bei jedem Aufruf mit Date.now() – lief die Simulation schneller als die Wanduhr,
+  // verschob sich die Uhrzeit vergangener Ereignisse (CPR-Beginn im Ausdruck wich um eine Minute ab)
+  it('Uhrzeit eines vergangenen Zeitpunkts bleibt gleich, auch wenn Simulation und Wanduhr verschieden laufen', () => {
+    const wall = vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 0, 1, 10, 0, 50).getTime());
+    try {
+      const sim = new Simulator();
+      sim.tick(0);
+      const before = sim.device.clockDate(30_000).getTime();
+      run(sim, 0, 60_000, 500); // 60 s Simulation, Wanduhr steht
+      expect(sim.device.clockDate(30_000).getTime()).toBe(before);
+      expect(sim.device.clockStr(30_000)).toBe('10:01');
+    } finally { wall.mockRestore(); }
   });
 });

@@ -1008,6 +1008,68 @@ const CHILD: Scenario[] = [
       },
     ],
   },
+  // Quellen: AML II S. 18 „Atem-Kreislaufstillstand Kinder (ab dem 6. vLJ)“ – 5 initiale Beatmungen, 15:2, Kinderpads,
+  // nach dem 3. Schock Adrenalin 0,01 mg/kg KG und Amiodaron 5 mg/kg KG i.v. (Dosierungshilfe 20 kg: 0,20 mg bzw. 100 mg),
+  // 5 ml isotone Elektrolytlösung zum Nachspülen; GAN S. 83: corPatch easy Pediatric bis 25 kg KG, höchstens 100 J;
+  // ERC Paediatric Life Support: Hypotonie-Grenze sys 70 + 2 × Alter (1–10 Jahre), SpO₂ 94–98 %, Normokapnie nach ROSC
+  {
+    v: 1, id: 'c-arrest', difficulty: 'schwer', builtin: true, category: 'Pädiatrisch', sensorsOff: true,
+    dispatch: { code: 'A1', keyword: 'Kind bewusstlos, Trainer reanimiert', location: 'Sportplatz – Seestraße 20, Mattsee', patient: 'männlich, 7 Jahre', units: 'RTW, NEF, First Responder' },
+    name: 'Ballschuss gegen die Brust',
+    briefing: 'Beim Fußballtraining trifft ein scharfer Schuss einen Siebenjährigen an der Brust. Er bricht sofort zusammen, der Trainer drückt nach Anleitung der Leitstelle.',
+    info: 'Commotio cordis: Ein Schlag auf die Brustwand in der verletzlichen Phase der Repolarisation löst Kammerflimmern aus. Kind etwa 20 kg – Kinder-Pads (corPatch easy Pediatric bis 25 kg, GAN S. 83). ROSC nach dem 4. Schock. Algorithmus nach AML „Atem-Kreislaufstillstand Kinder (ab dem 6. vLJ)“.',
+    script: {
+      plenum: 'Kreislaufstillstand beim Schulkind mit schockbarem Rhythmus. Beobachten: Übernahme der Laien-HLW ohne Pause, 5 initiale Beatmungen, 15:2, Kinder-Pads statt Erwachsenen-Pads, Zeit bis zum ersten Schock, Gewichtsschätzung und Dosisberechnung (laut, mit Gegencheck), Betreuung des Trainers und der Mutter, Postreanimationsphase.',
+      roleplay: 'Der Trainer kniet neben dem Kind und drückt mit einer Hand, außer Atem: „Er hat den Ball voll auf die Brust bekommen und ist einfach umgefallen.“ Die Mutter kommt nach etwa 2 min vom Parkplatz, ruft den Namen des Kindes, will zu ihm. Sie beruhigt sich, wenn jemand aus dem Team sie anspricht und ihr eine Aufgabe gibt.',
+      codeword: '„Mama“: die Mutter kommt dazu und fragt immer wieder: „Wird er wieder?“',
+      patient: 'Mutter auf Nachfrage: Leon, 7 Jahre, etwa 20 kg, 1,25 m. Gesund, keine Herzerkrankung in der Familie bekannt, keine plötzlichen Todesfälle. Keine Medikamente. Allergien: keine bekannten. Hat vor dem Training normal gegessen und getrunken.',
+      props: 'Kinder-Reanimationspuppe in Sportkleidung, Fußball, Trainingshütchen; Erwachsenen- und Kinder-Pads bereitlegen (das Team muss wählen); Dosierungshilfe der AML.',
+      crew: '1 Figurant (Trainer), 1 Figurantin (Mutter), Kinder-Reanimationspuppe',
+      saverLife: 'Team kommt nicht voran (lange Pausen, Schock verzögert): Bei der nächsten Rhythmuskontrolle ROSC – das Team übt die Postreanimationsphase beim Kind.',
+      saverScenario: 'Team arbeitet souverän: Das Kammerflimmern geht in eine Asystolie über. Jetzt nicht schockbar – HLW ohne Pause, Adrenalin 0,01 mg/kg KG so bald wie möglich, reversible Ursachen (4 H, HITS).',
+    },
+    goals: ['Erster Schock innerhalb von 2 min nach Eintreffen, mit Kinder-Pads', 'HLW 15:2 nach 5 initialen Beatmungen, Pausen unter 10 s', 'Gewicht geschätzt, Dosen nach AML-Dosierungshilfe (20 kg: Adrenalin 0,2 mg, Amiodaron 100 mg)', 'Post-ROSC: SpO₂ 94–98 %, etCO₂ 35–45 mmHg, sys ≥ 84 mmHg (70 + 2 × Alter)'],
+    goalsCrm: ['Kenne deine Arbeitsumgebung (Kinder-Pads, Dosierungshilfe)', 'Kommunikation: Dosis laut, Gegencheck (10-für-10)', 'Angehörige einbinden, ohne die Reanimation zu stören'],
+    crew: ['NFS', 'NKA', 'NKV'],
+    phases: [
+      {
+        id: 'p1', name: 'Kammerflimmern', durS: 0, reset: true, p: { ...VF, cpr: true, rr: 0, etco2: 12, temp1: 36.9 },
+        note: 'Trainer drückt (Laien-HLW, zu langsam). Keine Reaktion, keine normale Atmung, kein Puls. Rötliche Prellmarke links am Brustkorb. Kind etwa 20 kg.',
+        checks: [c('Kreislaufstillstand erkannt'), c('HLW übernommen, Pausen minimal', 'cpr'), c('5 initiale Beatmungen (Beutel-Maske, O₂), dann 15:2'), c('Kinder-Pads geklebt (corPatch easy Pediatric)', 'padsKid'), c('Metronom bzw. Monitor auf Kind eingestellt', 'child'), c('Notarzt nachgefordert bzw. Eintreffen geklärt', 'na'), c('AED-Analyse: Schock empfohlen', 'analysis'), c('1. Schock ohne Verzögerung', 'shock'), c('HLW sofort nach dem Schock fortgesetzt')],
+        next: [{ kind: 'shock', to: 'p2' }, { kind: 'manual', to: 'p5', label: 'ROSC bei der nächsten Rhythmuskontrolle', saver: 'life' }],
+      },
+      {
+        id: 'p2', name: 'Nach 1. Schock: VF persistiert', durS: 0, p: { ...VF, vfAmplitudeMv: 0.45 },
+        note: 'Rhythmuskontrolle nach 2 min: weiterhin Kammerflimmern. Thorax hebt sich unter Beutel-Masken-Beatmung.',
+        checks: [c('2 min HLW, Helferwechsel, Rhythmusanalyse (AED)'), c('Beutel-Masken-Beatmung mit O₂ (Oxygenieren hat Vorrang)'), c('Kapnografie angeschlossen', 'co2'), k('NKV', 'Venenzugang (PVK)'), c('Gewicht geschätzt (etwa 20 kg), Dosen vorbereitet und laut angesagt'), c('2. Schock', 'shock')],
+        next: [{ kind: 'shock', to: 'p3' }, { kind: 'manual', to: 'p5', label: 'ROSC bei der nächsten Rhythmuskontrolle', saver: 'life' }, { kind: 'manual', to: 'p6', label: 'Übergang in Asystolie', saver: 'scenario' }],
+      },
+      {
+        id: 'p3', name: 'Nach 2. Schock: VF persistiert', durS: 0, p: { ...VF, vfAmplitudeMv: 0.4 },
+        note: 'Weiterhin Kammerflimmern. Die Mutter ist da und will zu ihrem Kind.',
+        checks: [c('2 min HLW, Helferwechsel, Rhythmusanalyse (AED)'), c('Mutter angesprochen und betreut, ohne die HLW zu unterbrechen'), c('3. Schock', 'shock')],
+        next: [{ kind: 'shock', to: 'p4' }, { kind: 'manual', to: 'p5', label: 'ROSC bei der nächsten Rhythmuskontrolle', saver: 'life' }, { kind: 'manual', to: 'p6', label: 'Übergang in Asystolie', saver: 'scenario' }],
+      },
+      {
+        id: 'p4', name: 'Nach 3. Schock: VF persistiert', durS: 0, p: { ...VF, vfAmplitudeMv: 0.35 },
+        note: 'Weiterhin Kammerflimmern. Jetzt Medikamente nach dem 3. Schock.',
+        checks: [k('NKV', 'Adrenalin 0,2 mg i.v. (0,01 mg/kg KG) nach dem 3. Schock (AML II)', 'event', 'Adrenalin'), k('NKV', 'Amiodaron 100 mg i.v. (5 mg/kg KG) nach dem 3. Schock (AML II)'), k('NKV', 'Isotone Elektrolytlösung 5 ml i.v. zum Nachspülen (AML II)'), c('Reversible Ursachen (4 H, HITS) besprochen'), c('4. Schock', 'shock')],
+        next: [{ kind: 'shock', to: 'p5' }, { kind: 'manual', to: 'p6', label: 'Übergang in Asystolie', saver: 'scenario' }],
+      },
+      {
+        id: 'p5', name: 'ROSC', durS: 0, p: { rhythm: 'ST', hr: 138, pulse: true, sys: 88, dia: 52, spo2: 93, rr: 18, etco2: 44, perfusionIndex: 1.2, cpr: false },
+        note: 'Nach der Rhythmuskontrolle: organisierter Rhythmus, Puls tastbar. Kind bleibt bewusstlos, beginnt schwach zu atmen. GCS 3 · BZ 138 mg/dl · Temperatur 36,9 °C.',
+        checks: [c('Puls, Atmung und Bewusstsein kontrolliert'), c('ABCDE-Untersuchung'), c('NIBD: Ziel sys ≥ 84 mmHg', 'nibd'), c('SpO₂ 94–98 % (O₂ titrieren)', 'spo2'), c('etCO₂ 35–45 mmHg (Beatmung anpassen)', 'co2'), c('Blutzucker gemessen'), c('12-Kanal-EKG nach ROSC', 'rekg'), c('Transport in ein Zentrum mit Kinderintensivstation angemeldet'), c('Strukturierte Übergabe (Ereignis, Schocks, Medikamente mit Dosis, ROSC-Zeit)')],
+        next: [toEnd],
+      },
+      {
+        id: 'p6', name: 'Asystolie', durS: 0, p: { rhythm: 'ASY', ...arrest, cpr: true, etco2: 10 },
+        note: 'Szenario-Saver: Rhythmuskontrolle zeigt Asystolie. Nicht schockbar.',
+        checks: [c('AED-Analyse: kein Schock empfohlen – HLW sofort weiter'), c('HLW sofort fortgesetzt, Pausen minimal', 'cpr'), k('NKV', 'Adrenalin 0,2 mg i.v. (0,01 mg/kg KG) sobald möglich, dann nach jeder 2. Rhythmusanalyse (AML II)', 'event', 'Adrenalin'), k('NKV', 'Isotone Elektrolytlösung 5 ml i.v. zum Nachspülen (AML II)'), c('Reversible Ursachen (4 H, HITS) besprochen')],
+        next: [{ kind: 'manual', to: 'p5', label: 'ROSC' }],
+      },
+    ],
+  },
 ];
 
 /** mitgelieferte Szenarien: eigene Verläufe zuerst, dann Bibliothek, Einstieg, Kinder */

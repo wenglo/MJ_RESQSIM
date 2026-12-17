@@ -18,9 +18,9 @@ export class TherapyUnit {
         this.d.log.add(t, 'defi.sync', { mode: d.sync });
         return;
       }
-      case '100': case '200':
+      case '50': case '100': case '200':
         if (d.phase === 'ready') this.discharge(t, 'energyChange');
-        d.energyIdx = idxOfEnergy(Number(label));
+        d.energyIdx = Math.min(idxOfEnergy(Number(label)), this.d.maxEnergyIdx());
         d.energyByWheel = false; // per Softkey gewählt = bestätigt (Feld rot hinterlegt)
         this.d.log.add(t, 'defi.energy', { energyJ: this.d.energy() });
         return;
@@ -104,7 +104,7 @@ export class TherapyUnit {
         this.d.chargeStartedAt = t;
         this.d.log.add(t, 'defi.charge', { energyJ: this.d.energy() });
       }
-      if (el >= 8000) {
+      if (el >= 8000) { // Analysedauer 8–12 s (Produkttraining SW 3.1 Folie 85)
         d.analysisResult = shockable ? 'shock' : 'noShock';
         d.resultAt = t;
         this.d.log.add(t, 'aed.result', { result: d.analysisResult });

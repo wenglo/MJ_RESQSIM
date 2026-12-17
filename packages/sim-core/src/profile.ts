@@ -43,6 +43,12 @@ export const ENERGY_STEPS_J: Sourced<number[]> = gan(
   'S. 315',
 );
 
+/** Höchste Energie mit corPatch easy Pediatric/Pediatric Extended: „höhere Energiewerte als 100 Joule durch Codierung der
+ *  Elektroden geräteseitig verhindert“ (GAN S. 83, S. 315 Tab. A-23) */
+export const CHILD_MAX_ENERGY_J = gan(100, 'S. 83, S. 315');
+/** Direktwahl der Energie per Softkey im manuellen Modus: Erwachsene 100/200 J, Kinder 50/100 J (GAN S. 315 Tab. A-23) */
+export const ENERGY_SOFTKEYS_J = gan({ adult: [100, 200], child: [50, 100] }, 'S. 315');
+
 /** Werkseinstellung Auto-Energie manuell, Erwachsene (Anhang D) */
 export const DEFAULT_MANUAL_ENERGY_J = gan(200, 'S. 303 (Anhang D)');
 
@@ -50,8 +56,9 @@ export const DEFAULT_MANUAL_ENERGY_J = gan(200, 'S. 303 (Anhang D)');
 export const PACER = {
   defaults: gan({ mode: 'DEMAND' as const, intensityMa: 0, rate: 70 }, 'S. 86'),
   rate: gan({ min: 30, max: 150, step: 5 }, 'S. 89'),
-  /** 0–10 mA (Schrittweite 1 mA = ANNAHME), danach 5-mA-Schritte bis 150 mA */
-  intensityLowStepMa: assumption(1, 'Schrittweite 0–10 mA'),
+  /** 0, dann 10 mA, danach 5-mA-Schritte bis 150 mA: S. 89 und Tab. A-24 „0–10 mA, danach in Schritten von 5 mA“,
+   *  Tab. 3-2 (S. 22) „Intensität minimal 10 mA, maximal 150 mA, Schrittweite 5 mA“ – keine Werte zwischen 0 und 10 mA */
+  intensityLowStepMa: gan(10, 'S. 22 Tab. 3-2, S. 89, S. 316 Tab. A-24'),
   intensity: gan({ lowMax: 10, max: 150, highStep: 5 }, 'S. 89'),
 };
 

@@ -14,7 +14,7 @@
  */
 import { RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { RhythmId, Sensors } from '@resqsim/sim-core';
-import { Command, connect, Optimistic, Snapshot } from '../control';
+import { Command, connect, Optimistic, PADS_CHOICES, padsChoice, padsCommand, Snapshot } from '../control';
 import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
 import {
@@ -983,7 +983,7 @@ const seg = (parent: HTMLElement, label: string, opts: [string, string][], get: 
 const group = (parent: HTMLElement, title: string) => { const g = h('div', { class: 'group' }, h('div', { class: 'sectionTitle' }, title)); parent.appendChild(g); return g; };
 const sen = h('div', {});
 const gDef = group(sen, 'Defibrillation');
-seg(gDef, '', [['none', 'keine'], ['corpatch', 'Klebe-Pads'], ['paddles', 'Paddles']], (s) => s.sensors.pads, (v) => ({ t: 'sensors', p: { pads: v as 'none' } }), (_, t) => `Therapieelektroden: ${t}`);
+seg(gDef, '', PADS_CHOICES, padsChoice, padsCommand, (_, t) => `Therapieelektroden: ${t}`);
 sw(gDef, 'Pads am Patienten (Hautkontakt)', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }), (v) => `Pads ${v ? 'angelegt' : 'entfernt'}`);
 const gEcg = group(sen, 'EKG');
 sw(gEcg, 'EKG-Kabel 4-polig', (s) => s.sensors.ecg4, (v) => ({ t: 'sensors', p: { ecg4: v } }), (v) => `EKG-Kabel 4-pol. ${v ? 'angeschlossen' : 'entfernt'}`);

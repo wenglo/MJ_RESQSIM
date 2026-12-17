@@ -15,13 +15,14 @@ import type { Snapshot } from '../control';
 
 // ───────── Datenmodell ─────────
 /** automatisch am Gerät erkennbare Maßnahmen */
-export type Auto = 'cpr' | 'ecg' | 'spo2' | 'co2' | 'pads' | 'nibd' | 'analysis' | 'shock' | 'sync' | 'pacer' | 'capture' | 'rekg' | 'event' | 'na' | 'child' | 'temp';
+export type Auto = 'cpr' | 'ecg' | 'spo2' | 'co2' | 'pads' | 'padsKid' | 'nibd' | 'analysis' | 'shock' | 'sync' | 'pacer' | 'capture' | 'rekg' | 'event' | 'na' | 'child' | 'temp';
 export const AUTO_LABEL: Record<Auto, string> = {
   cpr: 'HLW läuft (Instruktor schaltet „HLW“)',
   ecg: 'EKG-Kabel angelegt',
   spo2: 'SpO₂-Sensor angelegt',
   co2: 'CO₂-Sensor angeschlossen',
   pads: 'Pads am Patienten',
+  padsKid: 'Kinder-Pads am Patienten (corPatch easy Pediatric)',
   nibd: 'NIBD-Messung gestartet',
   analysis: 'Analyse gestartet (AED)',
   shock: 'Schock abgegeben',
@@ -191,7 +192,7 @@ export interface Scenario {
 export interface Obs {
   now: number;
   patient: P;
-  sensors: { ecg4: boolean; ecg6: boolean; spo2: boolean; co2: boolean; padsContact: boolean; temp?: boolean };
+  sensors: { ecg4: boolean; ecg6: boolean; spo2: boolean; co2: boolean; padsContact: boolean; /** Kinder-Klebeelektroden gesteckt */ padsPed?: boolean; temp?: boolean };
   pacer: { on: boolean; ma: number };
   /** Patientenkategorie Kind oder Neonat am Monitor eingestellt */
   child?: boolean;
@@ -250,6 +251,7 @@ export function autoDone(c: Check, o: Obs, since: number): boolean {
     case 'spo2': return o.sensors.spo2;
     case 'co2': return o.sensors.co2;
     case 'pads': return o.sensors.padsContact;
+    case 'padsKid': return o.sensors.padsContact && !!o.sensors.padsPed;
     case 'pacer': return o.pacer.on && o.pacer.ma > 0;
     case 'capture': return o.pacer.on && o.pacer.ma >= o.patient.pacingThresholdMa;
     case 'nibd': return countEv(o, since, (e) => e.type === 'nibd.start') > 0;
@@ -273,13 +275,14 @@ export function checkSensors(a: Auto | undefined, on: boolean, s: Snapshot['sens
     case 'spo2': return s.spo2 === on ? null : { spo2: on };
     case 'co2': return s.co2 === on ? null : { co2: on };
     case 'pads': return s.padsContact === on ? null : on ? { ...(s.pads === 'none' ? { pads: 'corpatch' as const } : {}), padsContact: true } : { padsContact: false };
+    case 'padsKid': { const has = s.padsContact && s.pads === 'corpatch' && s.padsPed; return on === has ? null : on ? { pads: 'corpatch', padsPed: true, padsContact: true } : { padsContact: false }; }
     // NIBD: abgehakt = Manschette angelegt; die Messung startet das Team am Gerät
     case 'nibd': return on && !s.nibdCuff ? { nibdCuff: true } : null;
     case 'temp': { const has = s.temp1 || s.temp2; return on === has ? null : on ? { temp1: true } : { temp1: false, temp2: false }; }
     default: return null;
   }
 }
-export const SENSOR_OF: Partial<Record<Auto, string>> = { ecg: 'EKG-Kabel', spo2: 'SpO₂-Sensor', co2: 'CO₂-Sensor', pads: 'Pads', nibd: 'NIBD-Manschette', temp: 'Temperatursonde' };
+export const SENSOR_OF: Partial<Record<Auto, string>> = { ecg: 'EKG-Kabel', spo2: 'SpO₂-Sensor', co2: 'CO₂-Sensor', pads: 'Pads', padsKid: 'Kinder-Pads', nibd: 'NIBD-Manschette', temp: 'Temperatursonde' };
 /** Fortschritt eines Auslösers: [erreicht, Soll] – manual: nie automatisch */
 export function triggerProgress(t: Trigger, o: Obs, since: number): [number, number] {
   const n = Math.max(1, t.n ?? 1);
@@ -599,6 +602,23 @@ export const CATEGORIES = ['Internistisch', 'Neurologisch', 'Traumatologisch', '
 /** mitgelieferte Szenarien (alle in scenarios.ts) */
 export { BUILTIN } from './scenarios';
 
+/** Alter in Jahren aus der Alarmkarte („männlich, 7 Jahre“, „3 Monate“, „5 Tage“); null = nicht angegeben */
+export function ageYears(patient: string | undefined): number | null {
+  const pt = patient ?? '';
+  const m = /(\d+)\s*(Jahr|Monat|Woche|Tag)/i.exec(pt);
+  if (!m) return /Neugeboren/i.test(pt) ? 0 : null;
+  const n = Number(m[1]);
+  return m[2].toLowerCase().startsWith('jahr') ? n : m[2].toLowerCase().startsWith('monat') ? n / 12 : m[2].toLowerCase().startsWith('woche') ? n / 52 : n / 365;
+}
+/** Untergrenze des systolischen Blutdrucks (Hypotonie) nach Alter, ERC Paediatric Life Support 2021:
+ *  Neugeborene (erster Monat) 60, Säuglinge 70, 1–10 Jahre 70 + 2 × Alter, sonst 90 mmHg */
+export function hypotensionSys(age: number | null): number {
+  if (age === null || age > 10) return 90;
+  if (age < 1 / 12) return 60;
+  if (age < 1) return 70;
+  return 70 + 2 * Math.floor(age);
+}
+
 /** Kinder bis zum Beginn der Pubertät (unter 14 Jahren) und Säuglinge; Jugendliche zählen wie Erwachsene (ERC) */
 export function isChildScenario(sc: Scenario): boolean {
   if (sc.category === 'Pädiatrisch') return true;
@@ -613,7 +633,7 @@ export function obsFrom(s: Snapshot, events: readonly FeedItem[], now: number): 
   return {
     now,
     patient: s.patient,
-    sensors: { ecg4: s.sensors.ecg4, ecg6: s.sensors.ecg6, spo2: s.sensors.spo2, co2: s.sensors.co2, padsContact: s.sensors.padsContact, temp: s.sensors.temp1 || s.sensors.temp2 },
+    sensors: { ecg4: s.sensors.ecg4, ecg6: s.sensors.ecg6, spo2: s.sensors.spo2, co2: s.sensors.co2, padsContact: s.sensors.padsContact, padsPed: s.sensors.pads === 'corpatch' && s.sensors.padsPed, temp: s.sensors.temp1 || s.sensors.temp2 },
     pacer: { on: s.display.power !== 'off' && s.display.mode === 'pacer' && s.display.pacer.on, ma: s.display.pacer.ma },
     child: s.display.patCat === 'Kind' || s.display.patCat === 'Neonat' || s.display.metronome.startsWith('Kind'),
     events,

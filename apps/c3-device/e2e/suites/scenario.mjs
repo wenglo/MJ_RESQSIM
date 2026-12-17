@@ -50,7 +50,7 @@ export default async ({ page, sleep }) => {
   ok(heads[0] === 'Internistisch' && heads.includes('Pädiatrisch') && heads.includes('Geriatrisch') && heads[heads.length - 1] === 'Eigene Szenarien', `Kategorien geordnet (${heads.join(' | ')})`);
   await ins.eval(`const s = document.querySelectorAll('.libFilter select')[0]; s.value = 'Pädiatrisch'; s.dispatchEvent(new Event('change'))`); await sleep(300);
   let rows = await visRows();
-  ok(rows.length === 11 && rows.includes('Bellender Husten in der Nacht') && !rows.some((r) => /^[A-ZÄ]{3}-\d/.test(r)), `Filter Kategorie: ${rows.length} Kinder-Szenarien, Titel ohne Kennung`);
+  ok(rows.length === 12 && rows.includes('Bellender Husten in der Nacht') && !rows.some((r) => /^[A-ZÄ]{3}-\d/.test(r)), `Filter Kategorie: ${rows.length} Kinder-Szenarien, Titel ohne Kennung`);
   await ins.eval(`const s = document.querySelectorAll('.libFilter select')[1]; s.value = 'B3'; s.dispatchEvent(new Event('change'))`); await sleep(300);
   rows = await visRows();
   ok(rows.length === 1 && rows[0] === 'Seit gestern nichts behalten', `Filter Kategorie + Code B3: ${rows.join()}`);

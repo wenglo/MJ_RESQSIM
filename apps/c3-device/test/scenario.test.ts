@@ -365,7 +365,7 @@ describe('Maßnahme ↔ Sensor', () => {
   it('Pads kleben, Sensor anlegen, 12-Kanal-EKG, Kapnografie: in allen Szenarien mit dem Gerät gekoppelt', () => {
     // sonst hakt das Gerät die Maßnahme nicht ab, wenn das Team sie tatsächlich ausführt
     // „Pads geklebt, Rhythmusanalyse“: die Analyse setzt geklebte Pads voraus, sie darf die Maßnahme abhaken
-    const RULES: [Check['auto'][], RegExp][] = [[['pads', 'analysis'], /^(Defi-)?Pads (geklebt|bei)/], [['rekg'], /^12-Kanal-EKG/], [['co2'], /^Kapnogra(f|ph)ie/],
+    const RULES: [Check['auto'][], RegExp][] = [[['pads', 'analysis'], /^(Defi-)?Pads (geklebt|bei)/], [['padsKid'], /^Kinder-Pads/], [['rekg'], /^12-Kanal-EKG/], [['co2'], /^Kapnogra(f|ph)ie/],
       [['spo2'], /^SpO₂ (gemessen|messen)$/], [['ecg'], /^EKG-(Monitoring|Kabel)/], [['temp'], /^(Körper)?[Tt]emperatur (gemessen|kontrolliert)/]];
     for (const sc of BUILTIN) for (const p of sc.phases) for (const c of p.checks) for (const [a, re] of RULES) {
       if (re.test(c.text)) expect(a, `${sc.name} ${p.id}: ${c.text} (auto ${c.auto ?? '–'})`).toContain(c.auto);
@@ -380,6 +380,9 @@ describe('Maßnahme ↔ Sensor', () => {
     expect(checkSensors('ecg', false, { ...S, ecg4: true })).toEqual({ ecg4: false, ecg6: false });
     expect(checkSensors('pads', true, S)).toEqual({ pads: 'corpatch', padsContact: true });
     expect(checkSensors('pads', true, { ...S, pads: 'paddles' })).toEqual({ padsContact: true });
+    expect(checkSensors('padsKid', true, S)).toEqual({ pads: 'corpatch', padsPed: true, padsContact: true });
+    expect(checkSensors('padsKid', true, { ...S, pads: 'corpatch', padsContact: true })).toEqual({ pads: 'corpatch', padsPed: true, padsContact: true });
+    expect(checkSensors('padsKid', false, { ...S, pads: 'corpatch', padsPed: true, padsContact: true })).toEqual({ padsContact: false });
     expect(checkSensors('nibd', true, S)).toEqual({ nibdCuff: true });
     expect(checkSensors('nibd', false, { ...S, nibdCuff: true })).toBeNull();
     expect(checkSensors('shock', true, S)).toBeNull();
@@ -390,6 +393,11 @@ describe('Maßnahme ↔ Sensor', () => {
       const o = { now: 0, patient: {}, sensors: { ...S, [k]: true }, pacer: { on: false, ma: 0 }, events: [] } as unknown as Obs;
       expect(autoDone({ text: '', auto: a }, o, 0)).toBe(true);
     }
+  });
+  it('Kinder-Pads: nur Kinder-Klebeelektroden haken ab, Erwachsenen-Pads nicht', () => {
+    const o = (padsPed: boolean) => ({ now: 0, patient: {}, sensors: { ...S, padsContact: true, padsPed }, pacer: { on: false, ma: 0 }, events: [] }) as unknown as Obs;
+    expect(autoDone({ text: '', auto: 'padsKid' }, o(true), 0)).toBe(true);
+    expect(autoDone({ text: '', auto: 'padsKid' }, o(false), 0)).toBe(false);
   });
 });
 
@@ -730,10 +738,22 @@ describe('Patientengruppe Erwachsen/Kind', () => {
   it('Kinder (unter 14 J., Säuglinge, Pädiatrie) werden erkannt, Jugendliche zählen als Erwachsene', async () => {
     const { isChildScenario } = await import('../src/instructor/scenarioModel');
     const kids = BUILTIN.filter(isChildScenario).map((s) => s.id);
-    expect(kids).toEqual(expect.arrayContaining(['c-head', 'c-allergy', 'c-scald', 'c-asthma', 'c-ingest', 'k-paed-01', 'k-paed-03', 'k-paed-06']));
+    expect(kids).toEqual(expect.arrayContaining(['c-head', 'c-allergy', 'c-scald', 'c-asthma', 'c-ingest', 'k-paed-01', 'k-paed-03', 'k-paed-06', 'c-arrest']));
     expect(kids).not.toContain('k-umw-01'); // 17 Jahre
     expect(kids).not.toContain('e-syn');
-    expect(BUILTIN.filter(isChildScenario).length).toBe(11);
+    expect(BUILTIN.filter(isChildScenario).length).toBe(12);
     for (const sc of BUILTIN.filter(isChildScenario)) expect(sc.phases[0].checks.some((c) => c.auto === 'child'), sc.name).toBe(true);
+  });
+});
+
+describe('Kinderreanimation (c-arrest)', () => {
+  // AML „Atem-Kreislaufstillstand Kinder (ab dem 6. vLJ)“, Dosierungshilfe 20 kg: Adrenalin 0,20 mg, Amiodaron 100 mg; Kinder-Pads bis 25 kg (GAN S. 83)
+  const sc = BUILTIN.find((x) => x.id === 'c-arrest')!;
+  const all = sc.phases.flatMap((p) => p.checks.map((c) => c.text));
+  it('Kinder-Pads mit Gerätekopplung, keine Erwachsenendosen', () => {
+    expect(sc.phases[0].checks.some((c) => c.auto === 'padsKid')).toBe(true);
+    expect(all.filter((t) => /^Adrenalin/.test(t)).every((t) => t.startsWith('Adrenalin 0,2 mg i.v.'))).toBe(true);
+    expect(all.filter((t) => /^Amiodaron/.test(t))).toEqual(['Amiodaron 100 mg i.v. (5 mg/kg KG) nach dem 3. Schock (AML II)']);
+    expect(all.some((t) => /15:2/.test(t) && /5 initiale Beatmungen/.test(t))).toBe(true);
   });
 });

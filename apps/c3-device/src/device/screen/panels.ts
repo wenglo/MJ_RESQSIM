@@ -200,18 +200,21 @@ export class PanelPainter {
     rows.forEach(([label, get, min, max, col], i) => {
       const top = y0 + i * h;
       if (i) this.r.rect(0, top - 1, W, 2, pal.sep);
+      // Kurvenname in der Kopfzeile, Skala darunter auf Höhe ihres Werts (vorher überdeckten sich Name und Höchstwert).
+      // ANNAHME: Layout der Trendgrafik (kein Original-Screenshot, GAN Kap. 6.10 ohne Abbildung der Skalen)
       this.r.t(label, 3, top + 10, col, F.curve);
-      this.r.t(String(max), 30, top + 16, col, '8px DV', 'right');
-      this.r.t(String(min), 30, top + h - 8, col, '8px DV', 'right');
-      const yOf = (v: number) => top + h - 8 - ((v - min) / (max - min)) * (h - 22);
+      const yMax = top + 26, yMin = top + h - 8;
+      this.r.t(String(max), 34, yMax, col, '8px DV', 'right');
+      this.r.t(String(min), 34, yMin, col, '8px DV', 'right');
+      const yOf = (v: number) => yMin - ((Math.max(min, Math.min(max, v)) - min) / (max - min)) * (yMin - yMax);
       this.r.ctx.fillStyle = col;
       for (const x of tr) {
         const v = get(x);
         if (v === null) continue;
-        const px = 40 + ((x.t - (tEnd - span)) / span) * 590;
+        const px = 40 + ((x.t - (tEnd - span)) / span) * 560; // rechts Platz für die Zeitspanne
         this.r.ctx.fillRect(px, yOf(v), 2, 2);
       }
-      this.r.t(`${Math.round(span / 60)} min`, 630, top + h - 8, col, '8px DV', 'right');
+      this.r.t(`${Math.round(span / 60)} min`, 636, top + 10, col, '8px DV', 'right');
     });
   }
 
