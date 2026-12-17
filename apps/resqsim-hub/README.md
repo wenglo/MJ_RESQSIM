@@ -66,7 +66,7 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
   Der nächste offene Schritt pulsiert. Der Plan wird als Ganzes auf die Breite skaliert.
 - **Detailbereich** (rechts, schmal darunter): Klick auf eine Karte zeigt Erklärung, offene Aufgabe und ihren Bereich –
   nur der Bereich dieser Komponente (die anderen haben links ihre eigene Karte). Monitor/Instruktor/Publikum: nur dieses Gerät
-  mit QR-Code und Link („Monitor verbinden“ …); Internet: alle Geräte auf *Öffentlich* zur Auswahl des QR-Codes;
+  mit QR-Code und Link („Monitor verbinden“ …), Klick auf die Gerätezeile öffnet es in einem neuen Tab; Internet: alle Geräte auf *Öffentlich* zur Auswahl des QR-Codes;
   Kameras, Mikrofone, Router (*Netzwerk*); Zentrale/Hub (Adresse, Medienserver, ffmpeg, Profil, System & Diagnose,
   Aufbau-Profile, darunter „Zentrale teilen“ für ein zweites Gerät);
   Aufnahme (Speicher, reicht für, Aufbewahrung); **Patient**: Abhakliste zum Herrichten der Puppe bzw. Einweisen des Figuranten

@@ -73,7 +73,12 @@ export function buildConnect() {
     const row = h('div', { class: 'role', role: 'radio', tabindex: '0', 'data-role': r.key },
       icon(r.icon), h('div', { class: 'meta' }, h('b', {}, r.name), h('span', { class: 'st' }, dot, status)),
       h('div', { class: 'acts' }, ...(ident ? [ident] : []), copy, open));
-    const pick = () => { sel = r.key; localStorage.setItem('resqsim.qr', sel); render(); };
+    // Liste (öffentlicher Zugang): Klick wählt den QR-Code. Einzelansicht im Lageplan: die Zeile ist der Knopf zum Öffnen
+    // (in neuem Tab, wie ↗) – das kleine ↗ allein war schwer zu treffen und nicht naheliegend.
+    const pick = () => {
+      if (only === r.key) { if (open.href && !open.hasAttribute('aria-disabled')) window.open(open.href, '_blank', 'noopener'); return; }
+      sel = r.key; localStorage.setItem('resqsim.qr', sel); render();
+    };
     row.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.acts')) pick(); });
     row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
     rows.set(r.key, { row, dot, status, copy, open, ident });
@@ -280,12 +285,16 @@ export function buildConnect() {
         text = `${n === 1 ? 'verbunden' : `${n} verbunden`}${devices ? ` · ${devices}` : ''}${remote ? ` · ${remote} öffentlich` : ''}`;
         if (r.key === 'instructor' && n > 1) text += state?.control ? ` · es steuert ${state.control.device}` : ' · niemand steuert';
       } else text = 'nicht verbunden';
-      x.row.title = r.hint;
       x.dot.className = `dot ${level}`;
       if (x.status.textContent !== text) { x.status.textContent = text; x.status.title = text; }
       x.row.hidden = only !== null && r.key !== only;
+      const solo = only === r.key;
+      x.row.classList.toggle('solo', solo);
+      x.row.setAttribute('role', solo ? 'link' : 'radio');
+      x.row.title = solo ? `${r.name} in neuem Tab öffnen` : r.hint;
+      if (solo) x.row.removeAttribute('aria-checked');
       x.row.classList.toggle('sel', sel === r.key && only === null); // allein gezeigt: keine Auswahl
-      x.row.setAttribute('aria-checked', String(sel === r.key));
+      if (!solo) x.row.setAttribute('aria-checked', String(sel === r.key));
       const u = url(r.key);
       x.open.href = u || '#';
       x.open.toggleAttribute('aria-disabled', !u);

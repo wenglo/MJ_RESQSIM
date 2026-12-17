@@ -142,6 +142,10 @@ code { font: 13px ui-monospace, Consolas, monospace; background: var(--col); pad
   border: 2px solid transparent; border-radius: 10px; background: var(--tile); cursor: pointer; }
 .role:hover { background: var(--col); }
 .role.sel { border-color: var(--amber); background: var(--amber2); }
+/* Einzelansicht im Lageplan: die ganze Zeile öffnet das Gerät (↗ als Hinweis, mit der Zeile hervorgehoben) */
+.role.solo { cursor: pointer; border-color: var(--line); }
+.role.solo:hover { background: #e8f0fc; border-color: var(--blue); }
+.role.solo:hover .acts a.icon { background: var(--blue); color: #fff; }
 .role .ico { width: 34px; height: 34px; color: var(--red); }
 .role .ico svg { width: 100%; height: 100%; display: block; }
 .role .meta { min-width: 0; }
