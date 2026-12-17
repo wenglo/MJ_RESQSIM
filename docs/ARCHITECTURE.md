@@ -20,7 +20,7 @@ Stand: 2026-12-08 · Status: **Empfehlung, Entscheidung durch Markus & Jakob aus
 | A Device UI | `apps/c3-device/src/device/`: `main.ts` (Seite, Bildtakt), `render.ts` (`ScreenRenderer`: Grundfunktionen und Bildaufbau) mit den Display-Bereichen in `screen/` (`status`, `params`, `curves`, `panels`, `overlays`, `style`), `front.ts` (Frontplatte), `panel.ts` (Testoberfläche `?dev=1`), `printout.ts` (Drucker und Ausdrucke) |
 | G Audio Engine | `apps/c3-device/src/device/audio.ts` (Synthese nach Aufnahmen, Sprachansagen aus `public/voice`) |
 | I Communication Layer | `apps/c3-device/src/control.ts` (Befehle, Zustandsmeldungen, Verbindung mit Wiederaufbau); Relay `/sim` im Hub (`relay.py`) bzw. in der Entwicklung in Vite (`relay.ts`) |
-| J Scenario Engine | in der Instruktor-App: `apps/c3-device/src/instructor/` – `scenarioModel.ts` (Ablauf, Auslöser), `scenarios.ts` (alle mitgelieferten Szenarien), `scenarioUi.ts`, `drugModel.ts` (Medikamentenwirkung), Debriefing (`debrief*.ts`), `instructor.ts` (Seite) |
+| J Scenario Engine | in der Instruktor-App: `apps/c3-device/src/instructor/` – `scenarioModel.ts` (Ablauf, Auslöser), `scenarios.ts` (alle mitgelieferten Szenarien), `scenarioUi.ts` (Bibliothek, Start, Ablauf), `scenarioEditor.ts` (Editor), `drugModel.ts` (Medikamentenwirkung), Debriefing (`debrief*.ts`), `instructor.ts` (Seite) |
 | Server | `apps/resqsim-hub` (Python/FastAPI): `app.py` (Aufbau), `context.py` (Dienste), `guard.py` (Zugangsprüfung), `routes/` (live, system, recordings, cameras), Kameras/Aufnahme/Export, Cloudflare-Tunnel |
 | Zentrale, Publikum, Kameras | `apps/c3-device/src/center/`, `src/av/` |
 

@@ -8,9 +8,9 @@
  * (2024). Erwartete Maßnahmen tragen die Kompetenz, die sie voraussetzen (RS ohne Angabe, NFS, NKA, NKV).
  * Jeder Phasenzustand geht durch presetTarget/normalizePatient – das Gerät übernimmt ihn unverändert.
  */
-import { normalizePatient, rhythmDef, RHYTHMS, type PatientState as P, type RhythmId } from '@resqsim/sim-core';
+import { DEFAULT_PATIENT, normalizePatient, rhythmDef, RHYTHMS, type PatientState as P, type RhythmId } from '@resqsim/sim-core';
 import { EVENTS_PRESET } from '@resqsim/sim-core';
-import { full, hrRange, isDoctorCall, mmss, perfused, presetTarget, type FeedItem } from './instructorModel';
+import { fmt, full, hrRange, isDoctorCall, mmss, perfused, presetTarget, type FeedItem } from './instructorModel';
 import type { Snapshot } from '../control';
 
 // ───────── Datenmodell ─────────
@@ -618,4 +618,17 @@ export function obsFrom(s: Snapshot, events: readonly FeedItem[], now: number): 
     child: s.display.patCat === 'Kind' || s.display.patCat === 'Neonat' || s.display.metronome.startsWith('Kind'),
     events,
   };
+}
+
+/** kurze Zusammenfassung eines Zustands: „VF · etCO₂ 14“, „SR 94 · RR 152/94 · SpO₂ 95 %“ */
+export function stateLine(st: P): string {
+  const r = rhythmDef(st.rhythm);
+  const parts = [`${r.label}${r.organized && st.rhythm !== 'ASY' ? ` ${st.hr}/min` : ''}`];
+  if (!st.pulse || !r.organized) parts.push('kein Puls');
+  else parts.push(`RR ${st.sys}/${st.dia}`, `SpO₂ ${st.spo2} %`);
+  parts.push(`etCO₂ ${st.etco2}`, `AF ${st.rr}`);
+  if (st.cpr) parts.push('HLW');
+  if (Math.abs(st.temp1 - DEFAULT_PATIENT.temp1) > 0.05) parts.push(`${fmt('temp1', st.temp1)} °C`);
+  if (st.stElevationMv) parts.push(`ST ${fmt('stElevationMv', st.stElevationMv)} mV`);
+  return parts.join(' · ');
 }

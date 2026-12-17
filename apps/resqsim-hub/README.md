@@ -242,7 +242,8 @@ jedem Medien-Endpunkt und jeder WebSocket-Anmeldung (ein reiner Passwort-Bildsch
   der den WLAN-Verkehr mitschneidet. Darum ein eigenes WLAN mit Passwort für das Training verwenden.
 - Schnittstellen: `POST /api/login` (`{pin}`), `POST /api/logout`, `POST /api/access/renew` (nur Zentrale);
   PIN und Schlüssel stehen für die Zentrale in `GET /api/system` unter `access` (nie im Diagnosepaket).
-- Tests: `.venv\Scripts\python -m unittest discover -s tests -v`
+- Tests: `npm run test:py` im Repo-Ordner (oder `.venv\Scripts\python -m unittest discover -s tests -v` hier), Lint: `npm run lint:py`.
+  Abgedeckt: Zugang und Rollen, Steuerung, Medienserver, Sender, Abgleich, USB-Kameras, Netzwerk-Auswertung, Kameraliste, Aufnahmen, Szenen und Export.
 
 ## Öffentlicher Zugang (Tunnel)
 Auf Knopfdruck (Zentrale → *Geräte verbinden* → *Öffentlich* → „Öffentlichen Zugang starten“; gleich beim Start mit `-Tunnel` bzw. `RESQSIM_TUNNEL=1`)
