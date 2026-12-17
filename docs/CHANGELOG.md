@@ -13,6 +13,7 @@
 - Instruktor: Dialoge und Toast (`instructor/modal.ts`) sowie Kurven-Vorschaubilder (`instructor/waveImage.ts`) aus `instructor.ts` herausgelöst
 - c3-device: `printout.ts` (1335 Zeilen) aufgeteilt: `device/print/paper.ts` (Papier, Raster, Schrift, Kurvenstücke, Seitenaufbau), `device/print/rekg.ts` (Ruhe-EKG-Ausdruck mit Glasgow/HES); `PrinterView` bleibt in `printout.ts`
 - `.gitattributes`: Zeilenenden LF, Windows-Skripte (`.cmd`, `.ps1`) CRLF
+- sim-core: belegte Werte nur noch an einer Stelle – Wiederholung der Alarmtöne aus `ALARM_SOUND` (GAN Tab. A-12) statt fester Zahlen, Werkseinstellung manuelle Energie aus `DEFAULT_MANUAL_ENERGY_J` (Anhang D), Metronom-Modi aus `METRONOME_MODES`; entfernt: ungenutzte `ctxItems`, `ALL_LEADS`, `REKG_LIMB/REKG_CHEST` und die veraltete Tabelle `SOFTKEYS` (die Belegung steht in `MenuUnit.softkeyLabels`, nach Fotos des Geräts). Test: Alarmtöne der Audio-Engine passen zu Tab. A-12
 - GitHub Action: Actions auf Node-24-Versionen (checkout v5, setup-node v5, setup-python v6)
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)

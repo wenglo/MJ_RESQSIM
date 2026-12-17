@@ -53,7 +53,6 @@ export interface RekgAnalysis {
   rhythm: string[]; findings: string[]; summary: string;
 }
 
-const LIMB: Lead[] = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF'];
 const CHEST: Lead[] = ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
 const INDEP: Lead[] = ['I', 'II', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
 
@@ -375,5 +374,3 @@ export function analyzeRekg(snap: RekgSnapData, patient: RekgPatient = {}): Rekg
   };
 }
 
-export const REKG_LIMB = LIMB;
-export const REKG_CHEST = CHEST;

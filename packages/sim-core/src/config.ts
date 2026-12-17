@@ -4,6 +4,7 @@
  * `locked` = Schloss-Symbol: nur Anwender BETREIBER darf ändern.
  */
 import { ETHNIES } from './comms';
+import { METRONOME_MODES } from './device/types';
 
 export type FieldKind =
   | { k: 'check' }
@@ -201,7 +202,7 @@ export const DIALOGS: DialogDef[] = [
         { title: 'Anwend.-Hinweis', locked: true, col: 1, fields: [chk('hint', 'Hinweis anzeigen', false)] },
         { title: 'Audio AAM', locked: true, col: 2, fields: [chk('aamAed', 'AED', true), chk('aamMon', 'CPR Feed. Monitor', true), chk('aamFAed', 'CPR Feed. AED', true), chk('aamFMan', 'CPR Feed. Man.', true), num('aamVol', 'Lautstärke', 0, 10, 1, 10)] },
         { title: 'Audio Metronom', locked: true, col: 2, fields: [num('compVol', 'Kompress.-Ton', 0, 10, 1, 10), num('ventVol', 'Beatm.-Ton', 0, 10, 1, 10)] },
-        { title: 'Autostart Metr.', locked: true, col: 2, fields: [en('autoAed', 'AED', ['Aus', 'Erw. 30:2', 'Erw. kont.', 'Kind 30:2', 'Kind 15:2', 'Kind kont.'], 'Aus'), en('autoMan', 'Man. Defi', ['Aus', 'Erw. 30:2', 'Erw. kont.', 'Kind 30:2', 'Kind 15:2', 'Kind kont.'], 'Aus')] },
+        { title: 'Autostart Metr.', locked: true, col: 2, fields: [en('autoAed', 'AED', METRONOME_MODES, 'Aus'), en('autoMan', 'Man. Defi', METRONOME_MODES, 'Aus')] },
       ],
     }],
   },

@@ -25,7 +25,7 @@ import { Cue } from '@resqsim/sim-core';
 const C5 = 523, E5 = 659, G5 = 784, C6 = 1047;
 /** Tonfolgen je Priorität: Frequenz, Dauer und Pause nach dem Ton in ms (hoch/mittel gemessen, s. o.) */
 const HIGH_BURST = { f: [C5, E5, G5, G5, C6], ms: [105, 120, 105, 105, 130], gapAfter: [28, 12, 158, 3, 360] };
-const ALARM_PATTERN: Record<'high' | 'medium' | 'low' | 'reminder', { f: number[]; ms: number[]; gapAfter: number[]; gain: number }> = {
+export const ALARM_PATTERN: Record<'high' | 'medium' | 'low' | 'reminder', { f: number[]; ms: number[]; gapAfter: number[]; gain: number }> = {
   high: { f: [...HIGH_BURST.f, ...HIGH_BURST.f], ms: [...HIGH_BURST.ms, ...HIGH_BURST.ms], gapAfter: [...HIGH_BURST.gapAfter.slice(0, 4), 360, ...HIGH_BURST.gapAfter.slice(0, 4), 0], gain: 0.24 },
   medium: { f: [C5, E5, G5], ms: [190, 190, 190], gapAfter: [185, 185, 0], gain: 0.24 },
   low: { f: [C5, E5], ms: [190, 190], gapAfter: [250, 0], gain: 0.24 }, // ANNAHME (nicht aufgenommen)
