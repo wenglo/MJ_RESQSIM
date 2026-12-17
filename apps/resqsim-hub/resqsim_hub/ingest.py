@@ -84,7 +84,7 @@ class WsIngest:
                 proc.stdin.close()
             try:
                 await asyncio.wait_for(proc.wait(), 3)
-            except TimeoutError:
+            except asyncio.TimeoutError:  # unter Python 3.10 nicht dasselbe wie TimeoutError
                 with contextlib.suppress(Exception):
                     proc.kill()
             log.close()

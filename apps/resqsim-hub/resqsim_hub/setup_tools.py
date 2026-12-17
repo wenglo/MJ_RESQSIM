@@ -193,7 +193,7 @@ class Snapshots:
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, creationflags=flags)
             try:
                 out, _ = await asyncio.wait_for(proc.communicate(), 8)
-            except TimeoutError:
+            except asyncio.TimeoutError:  # unter Python 3.10 nicht dasselbe wie TimeoutError
                 proc.kill()
                 return None
             if not out:

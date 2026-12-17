@@ -1,9 +1,11 @@
 """Ablage des Hubs: Kameraliste (cameras.py), Aufnahmen und Szenen (recorder.py), Export-Hilfen und Freigabe-Links."""
 from __future__ import annotations
 
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from resqsim_hub import recorder as recmod
 from resqsim_hub.cameras import MAX_CAMERAS, MAX_MICS, Camera, CameraStore, strip_credentials, with_credentials
@@ -121,6 +123,45 @@ class TestRecorderStore(unittest.TestCase):
         s.state = "ready"
         self.rec.ingest_snapshot({"events": [{**ev, "text": "danach", "at": 1_020_000}]})
         self.assertEqual(len(self.rec.load("rec1").markers), 1)               # nur während der Aufnahme
+
+    def test_stop_kills_hanging_ffmpeg(self) -> None:
+        """ffmpeg reagiert nicht auf „q“: nach der Wartezeit hart beenden – die Aufnahme muss trotzdem fertig werden.
+        (Unter Python 3.10 ist asyncio.TimeoutError nicht TimeoutError: die Aufnahme blieb für immer „finalizing“.)"""
+        s = self._session("rec1", 1_000_000)
+        s.state, s.stopped_ms = "recording", None
+        self.rec.current = s
+
+        class Hang:
+            returncode = None
+            stdin = None
+            killed = False
+
+            async def wait(self) -> int:
+                if not self.killed:
+                    await asyncio.sleep(3600)
+                return -9
+
+            def kill(self) -> None:
+                self.killed = True
+
+        proc = Hang()
+        self.rec._procs = {"monitor": recmod._Proc(proc, s.tracks[0].parts[0] if s.tracks[0].parts else recmod.Part("m.mp4"), Path("m"))}
+        done: list[str] = []
+
+        async def run() -> None:
+            async def fin(x: Session) -> None:
+                done.append(x.id)
+            async def timeout(aw, _t):  # wie asyncio.wait_for bei Zeitüberschreitung
+                aw.close()
+                raise asyncio.TimeoutError
+            with mock.patch.object(recmod.asyncio, "wait_for", side_effect=timeout), \
+                    mock.patch.object(self.rec, "_finalize", side_effect=fin):
+                await self.rec.stop()
+                await asyncio.sleep(0)
+        asyncio.run(run())
+        self.assertTrue(proc.killed)
+        self.assertEqual(done, ["rec1"])
+        self.assertEqual(self.rec.load("rec1").state, "finalizing")
 
     def test_expired_keeps_library(self) -> None:
         now = recmod.NOW_MS()

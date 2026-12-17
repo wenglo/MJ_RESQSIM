@@ -281,7 +281,7 @@ class Recorder:
         for p in procs:
             try:
                 await asyncio.wait_for(p.proc.wait(), 8)
-            except TimeoutError:
+            except asyncio.TimeoutError:  # unter Python 3.10 nicht dasselbe wie TimeoutError
                 p.proc.kill()
         self.save(s)
         await self.on_change()
