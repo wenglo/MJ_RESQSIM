@@ -258,12 +258,11 @@ main#main > #startklar { display: grid; grid-template-columns: minmax(0, 1fr) au
 .stage .band { background: var(--tile); } .stage .band.mid { background: var(--col); }
 .stage .blabel { font-size: 12px; font-weight: 700; letter-spacing: 1px; line-height: 16px; text-transform: uppercase; color: var(--muted); }
 .stage .lines { left: 0; top: 0; overflow: visible; pointer-events: none; }
-.stage .ln { stroke: #a9aeb4; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 3 7; }
-.stage .ln.bus { stroke: #8a929a; stroke-width: 3; stroke-dasharray: none; }
+.stage .ln { fill: none; stroke: #6f777f; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 11; }
 .stage .ln.lv-ok { stroke: #1f9d55; } .stage .ln.lv-warn { stroke: #e0a000; } .stage .ln.lv-bad { stroke: var(--red); stroke-dasharray: none; }
-.stage .ln.lv-off { stroke: #c9cdd2; }
-.stage .ln.flow { stroke-dasharray: 7 7; animation: flow 1.1s linear infinite; }
-@keyframes flow { to { stroke-dashoffset: -14; } }
+.stage .ln.lv-off { stroke: #c4c8cd; stroke-width: 4; }
+.stage .ln.flow { stroke-dasharray: 12 8; animation: flow 1s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -20; } }
 .stage .layer { background: #fff; border: 2px solid var(--line); border-radius: 14px; }
 .stage .node { box-sizing: border-box; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; padding: 10px 8px; font: inherit; color: var(--ink); background: #fff;
   border: 2px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.08); cursor: pointer; transition: box-shadow .2s, border-color .2s; }
@@ -290,8 +289,9 @@ main#main > #startklar { display: grid; grid-template-columns: minmax(0, 1fr) au
 .stage .node.lv-warn .pill { background: #fff1cc; color: #8a6a00; }
 .stage .legend { display: flex; flex-direction: column; font-size: 12px; line-height: 18px; color: var(--muted); }
 .stage .legend b { color: var(--ink); }
-.stage .legend .k::before { content: ""; display: inline-block; width: 22px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 3px solid; }
-.stage .legend .ok::before { border-color: #1f9d55; } .stage .legend .todo::before { border-color: #a9aeb4; border-top-style: dotted; }
+.stage .legend .k::before { content: ""; display: inline-block; width: 22px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 5px solid; }
+.stage .legend .ok::before { border-color: #1f9d55; } .stage .legend .todo::before { border-color: #6f777f; border-top-style: dotted; }
+.stage .legend .off::before { border-color: #c4c8cd; border-top-style: dotted; border-top-width: 4px; }
 .stage .legend .warn::before { border-color: #e0a000; } .stage .legend .bad::before { border-color: var(--red); }
 @media (prefers-reduced-motion: reduce) { .stage .ln.flow, .stage .node.pulse { animation: none; } }
 

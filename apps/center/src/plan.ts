@@ -50,12 +50,18 @@ const DESC: Record<NodeId, string> = {
   beamer: 'Freiwillig: Bühne für das Plenum – Monitor-Spiegel und Kameras live, im Debriefing die Wiederholung.',
   rec: 'Nimmt Monitorbild, Kameras und Mikrofone auf; Marker aus dem Training landen in der Zeitleiste.',
 };
-/** Leitungen: [Komponente | null (Sammelleitung), x1, y1, x2, y2] */
-const LINES: [NodeId | null, number, number, number, number][] = [
-  [null, 376, 316, 856, 316], [null, 496, 316, 496, 352], [null, 496, 448, 496, 484], [null, 256, 484, 736, 484],
-  ['monitor', 376, 260, 376, 316], ['cams', 616, 260, 616, 316], ['mics', 856, 260, 856, 316],
-  ['router', 304, 400, 396, 400], ['tunnel', 596, 400, 688, 400],
-  ['instr', 256, 484, 256, 540], ['beamer', 496, 484, 496, 540], ['rec', 736, 484, 736, 540],
+/** Leitungen: je Komponente eine eigene, mit eigenem Eintrittspunkt am Hub (Hub: x 396–596, y 352–448) – kein gemeinsamer
+ *  Strang, damit jeder Zustand für sich sichtbar bleibt. Punkte in Flussrichtung: Quellen → Hub, Hub → Empfänger.
+ *  Waagrechte Stücke auf verschiedenen Höhen, damit sich nichts überdeckt. */
+const LINES: [NodeId, [number, number][]][] = [
+  ['monitor', [[376, 260], [376, 306], [436, 306], [436, 352]]],
+  ['cams', [[616, 260], [616, 300], [506, 300], [506, 352]]],
+  ['mics', [[856, 260], [856, 318], [566, 318], [566, 352]]],
+  ['router', [[304, 400], [396, 400]]],
+  ['tunnel', [[596, 400], [688, 400]]],
+  ['instr', [[436, 448], [436, 494], [256, 494], [256, 540]]],
+  ['beamer', [[496, 448], [496, 540]]],
+  ['rec', [[556, 448], [556, 494], [736, 494], [736, 540]]],
 ];
 const PATIENT_KEY = 'resqsim.patient';
 const SEL_KEY = 'resqsim.plan';
@@ -114,14 +120,14 @@ export function buildPlanView(sec: PlanSections) {
     place(h('div', { class: 'blabel', 'aria-hidden': 'true' }, 'Instruktion & Publikum'), 20, 518));
   const svg = document.createElementNS(NS, 'svg');
   for (const [k, v] of [['viewBox', `0 0 ${W} ${H}`], ['width', W], ['height', H], ['class', 'lines'], ['aria-hidden', 'true']]) svg.setAttribute(String(k), String(v));
-  const lineOf = new Map<NodeId, SVGLineElement>();
-  const mkLine = (x1: number, y1: number, x2: number, y2: number, cls: string) => {
-    const l = document.createElementNS(NS, 'line');
-    for (const [k, v] of [['x1', x1], ['y1', y1], ['x2', x2], ['y2', y2], ['class', cls]]) l.setAttribute(String(k), String(v));
+  const lineOf = new Map<NodeId, SVGPathElement>();
+  for (const [id, pts] of LINES) {
+    const l = document.createElementNS(NS, 'path');
+    l.setAttribute('d', pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' '));
+    l.setAttribute('class', 'ln');
     svg.append(l);
-    return l;
-  };
-  for (const [id, x1, y1, x2, y2] of LINES) { const l = mkLine(x1, y1, x2, y2, id ? 'ln' : 'ln bus'); if (id) lineOf.set(id, l); }
+    lineOf.set(id, l);
+  }
   stage.append(svg);
 
   interface Card { btn: HTMLButtonElement; pill: HTMLElement; sub: HTMLElement; badge: HTMLElement | null; layers: HTMLElement[] }
@@ -140,7 +146,7 @@ export function buildPlanView(sec: PlanSections) {
     cards.set(id, { btn: b, pill, sub: subEl, badge, layers });
   }
   stage.append(place(h('div', { class: 'legend', 'aria-hidden': 'true' },
-    h('b', {}, 'Leitungen'), h('span', { class: 'k ok' }, 'Daten fließen'), h('span', { class: 'k todo' }, 'noch offen'),
+    h('b', {}, 'Leitungen'), h('span', { class: 'k ok' }, 'Daten fließen'), h('span', { class: 'k todo' }, 'noch offen'), h('span', { class: 'k off' }, 'nicht genutzt'),
     h('span', { class: 'k warn' }, 'teilweise'), h('span', { class: 'k bad' }, 'Störung')), 856, 560, 124));
 
   // Auf die verfügbare Breite skalieren (nie größer als gezeichnet)
