@@ -1,0 +1,131 @@
+"""Ablage des Hubs: Kameraliste (cameras.py), Aufnahmen und Szenen (recorder.py), Export-Hilfen und Freigabe-Links."""
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from resqsim_hub import recorder as recmod
+from resqsim_hub.cameras import MAX_CAMERAS, MAX_MICS, Camera, CameraStore, strip_credentials, with_credentials
+from resqsim_hub.exporter import _grid, _slug
+from resqsim_hub.recorder import Recorder, Session, Track
+from resqsim_hub.tunnel import share_links
+
+
+async def _nothing() -> None:
+    return None
+
+
+class TestCredentials(unittest.TestCase):
+    def test_insert_and_strip(self) -> None:
+        uri = "rtsp://192.168.0.80:554/stream1"
+        full = with_credentials(uri, "admin", "p@ss:1")
+        self.assertEqual(full, "rtsp://admin:p%40ss%3A1@192.168.0.80:554/stream1")
+        self.assertEqual(strip_credentials(full), uri)
+        self.assertEqual(with_credentials(full, "other", "x"), full)   # vorhandene Zugangsdaten bleiben
+        self.assertEqual(with_credentials(uri, "", "x"), uri)
+        self.assertEqual(strip_credentials(uri), uri)
+        self.assertEqual(strip_credentials(""), "")
+
+
+class TestCameraStore(unittest.TestCase):
+    def test_ids_limits_order_and_persistence(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "cameras.json"
+            st = CameraStore(path)
+            for _ in range(MAX_CAMERAS):
+                st.upsert(Camera(id=st.free_id(), name="K", kind="rtsp"))
+            self.assertEqual([c.id for c in st.cameras], [f"cam{i}" for i in range(1, MAX_CAMERAS + 1)])
+            with self.assertRaises(ValueError):
+                st.free_id()
+            with self.assertRaises(ValueError):
+                st.upsert(Camera(id="cam99", kind="rtsp"))
+            # Mikrofone zählen getrennt
+            st.upsert(Camera(id=st.free_id(mic=True), kind="mic"))
+            self.assertEqual(st.free_id(mic=True), "mic2")
+            self.assertEqual(MAX_MICS, 4)
+            # Ändern ersetzt an gleicher Stelle, Entfernen gibt die Kennung frei
+            st.upsert(Camera(id="cam2", name="Bett", kind="rtsp"))
+            self.assertEqual(st.cameras[1].name, "Bett")
+            st.remove("cam3")
+            self.assertEqual(st.free_id(), "cam3")
+            st.reorder(["mic1", "cam5"])
+            self.assertEqual([c.id for c in st.cameras][:2], ["mic1", "cam5"])
+            # Neu laden: gleiche Liste
+            self.assertEqual([c.id for c in CameraStore(path).cameras], [c.id for c in st.cameras])
+
+
+class TestRecorderStore(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.rec = Recorder(Path(self.tmp.name), None, 8554, _nothing)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def _session(self, sid: str, started_ms: int, **kw) -> Session:
+        s = Session(id=sid, title=f"Übung {sid}", started_ms=started_ms, stopped_ms=started_ms + 600_000, state="ready",
+                    tracks=[Track(id="monitor", name="Monitor", path="monitor")], **kw)
+        self.rec.save(s)
+        return s
+
+    def test_roundtrip_list_and_unsafe_ids(self) -> None:
+        self._session("rec1", 1_000_000)
+        self._session("rec2", 2_000_000)
+        s = self.rec.load("rec1")
+        self.assertEqual((s.title, s.tracks[0].id, s.state), ("Übung rec1", "monitor", "ready"))
+        self.assertEqual([x["id"] for x in self.rec.list()], ["rec2", "rec1"])      # neueste zuerst
+        self.assertEqual(self.rec.list()[0]["duration_s"], 600.0)
+        with self.assertRaises(KeyError):
+            self.rec.load("gibtsnicht")
+        for bad in ("../data", "a/b", ""):
+            with self.assertRaises(ValueError, msg=bad):
+                self.rec.dir(bad)
+        self.rec.delete("rec1")
+        self.assertEqual([x["id"] for x in self.rec.list()], ["rec2"])
+
+    def test_scenes(self) -> None:
+        self._session("rec1", 1_000_000)
+        a = self.rec.add_scene("rec1", "  Reanimation  ", 12.345, 70)
+        b = self.rec.add_scene("rec1", "", -5, 3)
+        self.assertEqual((a.title, a.start_s, a.end_s), ("Reanimation", 12.35, 70.0))
+        self.assertEqual((b.title, b.start_s), ("Szene 2", 0.0))              # Name ergänzt, Start nicht negativ
+        with self.assertRaises(ValueError):
+            self.rec.add_scene("rec1", "zu kurz", 10, 10.5)
+        self.rec.update_scene("rec1", a.id, {"title": "ROSC", "end_s": 90})
+        self.rec.order_scenes("rec1", [b.id, a.id])
+        s = self.rec.load("rec1")
+        self.assertEqual([(x.title, x.end_s) for x in s.scenes], [("Szene 2", 3.0), ("ROSC", 90.0)])
+        with self.assertRaises(KeyError):
+            self.rec.update_scene("rec1", "fehlt", {"title": "x"})
+        self.rec.delete_scene("rec1", b.id)
+        self.assertEqual([x.id for x in self.rec.load("rec1").scenes], [a.id])
+
+    def test_expired_keeps_library(self) -> None:
+        now = recmod.NOW_MS()
+        self._session("alt1", now - 10 * 86400_000)
+        self._session("vorzeige", now - 10 * 86400_000, library=True)
+        self._session("neu1", now - 86400_000)
+        self.assertEqual([s.id for s in self.rec.expired(7)], ["alt1"])
+        self.assertEqual(self.rec.expired(0), [])                             # 0 = nie löschen
+
+
+class TestHelpers(unittest.TestCase):
+    def test_export_names_and_grid(self) -> None:
+        self.assertEqual(_slug("Übung: Kammerflimmern – Gruppe 2"), "Uebung-Kammerflimmern-Gruppe-2")
+        self.assertEqual(_slug("???"), "export")
+        self.assertEqual([_grid(n) for n in (1, 2, 4, 5, 6)], [(1, 1), (2, 1), (2, 2), (3, 2), (3, 2)])
+
+    def test_share_links(self) -> None:
+        tok = {"admin": "A", "instructor": "I", "monitor": "M"}
+        self.assertEqual(share_links("https://x.trycloudflare.com", "KEY", tok), {
+            "audience": "https://x.trycloudflare.com/audience.html?key=KEY",
+            "center": "https://x.trycloudflare.com/?t=A",
+            "instructor": "https://x.trycloudflare.com/instructor.html?t=I",
+            "monitor": "https://x.trycloudflare.com/monitor?t=M",
+        })
+        self.assertEqual(share_links("http://192.168.0.23:8000", None, tok)["audience"], "http://192.168.0.23:8000/audience.html")
+
+
+if __name__ == "__main__":
+    unittest.main()

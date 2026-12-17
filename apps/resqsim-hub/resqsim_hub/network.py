@@ -20,6 +20,7 @@ import re
 import subprocess
 import time
 from collections import deque
+from collections.abc import Sequence
 from typing import Any
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -233,7 +234,7 @@ def net_label(ip: str | None, prefix: int | None) -> str:
 
 
 def hints(link: dict[str, Any] | None, wlan: dict[str, Any] | None, gw: dict[str, Any] | None, has_cams: bool,
-          foreign_cams: list[tuple[str, str]] = ()) -> list[dict[str, str]]:
+          foreign_cams: Sequence[tuple[str, str]] = ()) -> list[dict[str, str]]:
     """Konkrete Hinweise mit Abhilfe; level bad (rot), warn (gelb), info (grau)."""
     out: list[dict[str, str]] = []
 
