@@ -564,6 +564,36 @@ describe('Kompetenzstufen und Arzneimittellisten', () => {
     expect(t('k-paed-02')).toContain('Diazepam 5 mg rektal');
     for (const id of ['k-paed-03', 'k-paed-06']) expect(t(id)).not.toMatch(/Venenzugang|i\.v\./); // Säuglinge: kein PVK
   });
+  it('Altersgrenzen und Indikationen der Arzneimittellisten in allen Szenarien', () => {
+    /** Alter in Jahren aus der Alarmkarte („männlich, 2 Jahre“, „weiblich, 7 Monate“, „etwa 30 Jahre“) */
+    const age = (sc: (typeof BUILTIN)[number]) => {
+      const p = sc.dispatch?.patient ?? '';
+      const y = /(\d+)\s*Jahre/.exec(p), m = /(\d+)\s*Monate/.exec(p);
+      return y ? Number(y[1]) : m ? Number(m[1]) / 12 : null;
+    };
+    for (const sc of BUILTIN) {
+      const a = age(sc);
+      expect(a, `${sc.name}: Alter auf der Alarmkarte`).not.toBeNull();
+      const context = `${sc.briefing} ${sc.info} ${sc.dispatch?.keyword ?? ''}`;
+      for (const p of sc.phases) for (const c of p.checks) {
+        const where = `${sc.name} (${a} J.): ${c.text}`;
+        // AML I S. 11: Paracetamol Supp. nur bei „Fieber mit Krampfanfall bei Kindern“ (6. LM – 8. vLJ)
+        if (/Paracetamol Supp/.test(c.text)) {
+          expect(/Fieber/.test(context) && /Krampf|Anfall/.test(context), where).toBe(true);
+          expect(a! >= 0.5 && a! <= 8, where).toBe(true);
+        }
+        // AML II S. 14–23: Venenzugang und alles i.v. erst ab dem 6. vLJ
+        if (/Venenzugang|i\.v\./.test(c.text)) expect(a! >= 6, where).toBe(true);
+        // AML I S. 9 ASS, AML II S. 20 Urapidil, S. 22 Methoxyfluran: ab 18. vLJ
+        if (/\b(ASS|Urapidil|Methoxyfluran)\b/.test(c.text)) expect(a! >= 18, where).toBe(true);
+        // AML II S. 16, 19, 21–23: Erwachsenendosis (Glucose 20 g, 500 ml, Midazolam 2 mg, Paracetamol 1 g, Flumazenil 0,5 mg) ab 14. vLJ
+        if (/Glucose 33 % 20 g|500 ml|Midazolam 2 mg|Paracetamol 1 g|Flumazenil 0,5 mg|Prednisolon 500 mg/.test(c.text)) expect(a! >= 14, where).toBe(true);
+        // AML I S. 10: Berodualin 30 Tropfen ab 14. vLJ, 10 Tropfen 6.–14. vLJ, unter 6 kontraindiziert
+        if (/Berodualin 30 Tropfen/.test(c.text)) expect(a! >= 14, where).toBe(true);
+        if (/Berodualin 10 Tropfen/.test(c.text)) expect(a! >= 6 && a! <= 14, where).toBe(true);
+      }
+    }
+  });
 });
 
 describe('Monitor → Szenario: jede Gerätehandlung hakt die passende Maßnahme ab', () => {

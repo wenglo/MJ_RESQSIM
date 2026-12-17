@@ -14,6 +14,7 @@
 - GitHub Action: Actions auf Node-24-Versionen (checkout v5, setup-node v5, setup-python v6)
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Szenario „Heißer Tee vom Tisch gezogen“ (Kleinkind, 2 Jahre): erwartete Paracetamol Supp. gegen Schmerzen. Laut AML I (S. 11) nur bei Fieber mit Krampfanfall; Analgesie i.v. erst ab dem 6. vLJ (AML II S. 22). Jetzt: Schmerz kindgerecht erheben und ohne Arzneimittel lindern. Neuer Test prüft in allen Szenarien Altersgrenzen und Indikationen der AML (Paracetamol Supp., Venenzugang/i.v. ab 6, ASS/Urapidil/Methoxyfluran ab 18, Erwachsenendosen ab 14, Berodualin)
 - Instruktor, Szenario-Startseite: Nach dem Antippen eines Szenarios standen bis zu 500 ms die Bibliothek bzw. die unverdichtete Ablaufliste mit Scrollbalken da, danach sprang die Seite um. Ursache: Umschalten und Einpassen liefen erst im nächsten Animationsbild, das der Browser im Hintergrund drosselt. Die Startseite wird jetzt sofort umgeschaltet und eingepasst; die Browser-Suite „fit“ misst direkt nach dem Antippen
 - Hub-Tests (`test_access`) liefen nur, wenn vorher `npm run build:web` gelaufen war – in der GitHub Action (frischer Checkout) schlugen 7 Tests mit 404 fehl. Die Tests nehmen jetzt die Seiten aus den Quellen
 
