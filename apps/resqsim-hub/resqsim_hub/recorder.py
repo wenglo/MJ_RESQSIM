@@ -7,7 +7,9 @@
 - Bricht ein Stream ab, startet die Spur neu in einer weiteren Datei („Teil“); jeder Teil kennt seine Startzeit.
 - Zeitbasis: Unix-Zeit in ms. Startzeit eines Teils = Zeitpunkt, an dem ffmpeg die ersten Daten geschrieben hat,
   minus bereits geschriebene Dauer (aus -progress) → Spuren liegen auf ±0,2 s übereinander.
-- Marker: „device“ (Ereignisse vom Monitor, automatisch) und „manual“ (Instruktor).
+- Marker: „device“ (wichtige Aktionen am Monitor, automatisch: Schock, Analyse … – siehe KEY_EVENTS) und „manual“ (Instruktor).
+- Gerätezeit: Ereignisse und Instruktor-Marker tragen die Uhr des Geräts (Simulationsuhr des Monitors, kann gegen die
+  Hub-Uhr versetzt sein oder nachgehen). Session.clock hält Stützpunkte [Gerätezeit, Hub-Zeit] → dev_to_hub().
 - Ablage: data/recordings/<id>/session.json + <spur>-<n>.mp4
 """
 from __future__ import annotations
@@ -29,6 +31,11 @@ from typing import Any
 from .tasks import spawn
 
 NOW_MS = lambda: int(time.time() * 1000)  # noqa: E731
+# Geräteereignisse, die in der Aufnahme zu Markern werden (mit Symbol) – alles Übrige bleibt im Protokoll, damit die
+# Zeitleiste des Videos nicht überläuft. Gleiche Liste wie keyEvent() in packages/web-shared/src/control.ts.
+KEY_EVENTS = {"defi.shock": "shock", "aed.result": "analysis", "pacer.mode": "pacer", "rekg.start": "ecg12", "device.event": "event"}
+# neuer Stützpunkt der Uhrzuordnung, wenn sich der Versatz Gerät ↔ Hub um mehr als so viele ms geändert hat
+CLOCK_STEP_MS = 300
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 SAFE_FILE = re.compile(r"^[A-Za-z0-9_-]+\.mp4$")
 
@@ -56,6 +63,7 @@ class Marker:
     label: str
     kind: str = "manual"             # manual | device
     level: str = "info"              # info | therapy | alarm | good | improve | question
+    icon: str = ""                   # device: shock | analysis | pacer | ecg12 | event (KEY_EVENTS)
 
 
 @dataclass
@@ -64,6 +72,8 @@ class Scene:
     title: str
     start_s: float                   # Sekunden ab Aufnahmebeginn
     end_s: float
+    key: str = ""                    # Herkunft eines Vorschlags (Instruktor-Debriefing): dieselbe Szene nicht doppelt
+    tone: str = ""                   # neg | pos | dev
 
 
 @dataclass
@@ -78,6 +88,26 @@ class Session:
     scenes: list[Scene] = field(default_factory=list)
     library: bool = False            # Vorzeige-Szenario: nie automatisch löschen
     description: str = ""
+    clock: list[list[int]] = field(default_factory=list)  # Stützpunkte [Gerätezeit ms, Hub-Zeit ms], aufsteigend
+
+    def dev_to_hub(self, dev_ms: int) -> int:
+        """Gerätezeit → Hub-Zeit (ms): Versatz des letzten Stützpunkts davor (ohne Stützpunkt: gleiche Uhr)."""
+        off = self.clock[0][0] - self.clock[0][1] if self.clock else 0
+        for d, hb in self.clock:
+            if d > dev_ms:
+                break
+            off = d - hb
+        return int(dev_ms - off)
+
+    def dev_to_s(self, dev_ms: Any) -> float:
+        """Gerätezeit → Sekunden ab Aufnahmebeginn"""
+        try:
+            v = float(dev_ms)
+        except (TypeError, ValueError):
+            v = math.nan
+        if not math.isfinite(v):
+            raise ValueError("Zeitpunkt: Zahl erwartet.")
+        return (self.dev_to_hub(int(v)) - self.started_ms) / 1000
 
     @staticmethod
     def from_json(d: dict[str, Any]) -> Session:
@@ -281,7 +311,7 @@ class Recorder:
         for p in procs:
             try:
                 await asyncio.wait_for(p.proc.wait(), 8)
-            except TimeoutError:
+            except asyncio.TimeoutError:  # unter Python 3.10 nicht dasselbe wie TimeoutError
                 p.proc.kill()
         self.save(s)
         await self.on_change()
@@ -351,11 +381,14 @@ class Recorder:
                 await self._finalize(s)
 
     # ───────── Marker ─────────
-    async def add_marker(self, sid: str | None, label: str, level: str = "info", t: int | None = None) -> Marker:
+    async def add_marker(self, sid: str | None, label: str, level: str = "info", t: int | None = None,
+                         dev_t: int | None = None) -> Marker:
+        """t: Hub-Zeit, dev_t: Gerätezeit (Instruktor) – ohne beides jetzt"""
         s = self.current if sid is None else self.load(sid)
         if s is None or (sid is None and not self.active):
             raise RuntimeError("Keine laufende Aufnahme.")
-        m = Marker(id=secrets.token_hex(4), t=int(t if t is not None else NOW_MS()), label=label.strip()[:120] or "Marker",
+        at = s.dev_to_hub(int(dev_t)) if dev_t is not None else int(t if t is not None else NOW_MS())
+        m = Marker(id=secrets.token_hex(4), t=at, label=label.strip()[:120] or "Marker",
                    kind="manual", level=level if level in ("info", "good", "improve", "question", "alarm", "therapy") else "info")
         s.markers.append(m)
         s.markers.sort(key=lambda x: x.t)
@@ -380,10 +413,18 @@ class Recorder:
             raise ValueError("Eine Szene muss mindestens 1 s lang sein (Ende nach dem Start).")
         return a, b
 
-    def add_scene(self, sid: str, title: str, start: Any, end: Any) -> Scene:
+    def add_scene(self, sid: str, title: str, start: Any, end: Any, key: str = "", tone: str = "") -> Scene:
+        """Mit key (Vorschlag aus dem Debriefing): gibt es die Szene schon, wird sie aktualisiert statt verdoppelt."""
         s = self.load(sid)
         a, b = self._scene_range(start, end)
-        sc = Scene(id=secrets.token_hex(4), title=title.strip()[:80] or f"Szene {len(s.scenes) + 1}", start_s=a, end_s=b)
+        key, tone = str(key)[:120], tone if tone in ("neg", "pos", "dev") else ""
+        old = next((x for x in s.scenes if key and x.key == key), None)
+        if old:
+            old.title, old.start_s, old.end_s, old.tone = title.strip()[:80] or old.title, a, b, tone
+            self.save(s)
+            return old
+        sc = Scene(id=secrets.token_hex(4), title=title.strip()[:80] or f"Szene {len(s.scenes) + 1}", start_s=a, end_s=b,
+                   key=key, tone=tone)
         s.scenes.append(sc)
         self.save(s)
         return sc
@@ -416,7 +457,7 @@ class Recorder:
         s = self.current
         if not s or not self.active:
             return
-        added = False
+        added = self._note_clock(s, snap.get("now"))
         events = snap.get("events")
         # ein unbrauchbares Ereignis darf die Verbindung zum Gerät nicht abbrechen (Fehler im Relay-Empfang)
         for e in events if isinstance(events, list) else []:
@@ -432,14 +473,31 @@ class Recorder:
             if any(abs(at - x) < 1500 for x in seen):
                 continue
             seen.append(at)
-            if at < s.started_ms - 2000:  # Ereignisse vor Aufnahmebeginn ignorieren
+            icon = KEY_EVENTS.get(str(e.get("type")))
+            if not icon:  # nur wichtige Aktionen – sonst ist das Video mit Markern überladen
                 continue
-            s.markers.append(Marker(id=secrets.token_hex(4), t=at, label=str(e.get("text") or e.get("type")),
-                                    kind="device", level=str(e.get("level") or "info")))
+            t = s.dev_to_hub(at)
+            if t < s.started_ms - 2000:  # Ereignisse vor Aufnahmebeginn ignorieren
+                continue
+            s.markers.append(Marker(id=secrets.token_hex(4), t=t, label=str(e.get("text") or e.get("type")),
+                                    kind="device", level=str(e.get("level") or "info"), icon=icon))
             added = True
         if added:
             s.markers.sort(key=lambda x: x.t)
             self.save(s)
+
+    @staticmethod
+    def _note_clock(s: Session, now: Any) -> bool:
+        """Uhrzuordnung aus der Gerätezeit eines Snapshots: neuer Stützpunkt, wenn sich der Versatz geändert hat."""
+        if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now):
+            return False
+        dev, hub = int(now), NOW_MS()
+        if s.clock:
+            d0, h0 = s.clock[-1]
+            if dev <= d0 or abs((dev - hub) - (d0 - h0)) <= CLOCK_STEP_MS:
+                return False
+        s.clock.append([dev, hub])
+        return True
 
     def status(self) -> dict[str, Any] | None:
         s = self.current

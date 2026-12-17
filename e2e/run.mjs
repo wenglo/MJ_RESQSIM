@@ -19,7 +19,7 @@ const VITE = join(dirname(createRequire(join(APP, 'package.json')).resolve('vite
 
 /** Reihenfolge: schnelle Einzelprüfungen zuerst, lange Läufe am Ende. */
 const ALL = ['dial', 'mirror', 'keys', 'rekg', 'pacer', 'a11y', 'markers', 'jump', 'restart', 'two-devices', 'printouts', 'retarget', 'transitions',
-  'control', 'screens', 'scenario', 'debrief', 'layout', 'stable', 'fit', 'perf', 'monkey', 'built'];
+  'control', 'screens', 'scenario', 'debrief', 'video', 'layout', 'stable', 'fit', 'perf', 'monkey', 'built'];
 const TIMEOUT_MS = 10 * 60_000;
 
 const sel = process.argv.slice(2);

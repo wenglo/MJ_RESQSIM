@@ -150,7 +150,7 @@ export function timeBelow(v: readonly VitalSample[], f: (s: VitalSample) => bool
 export const noFlowMs = (v: readonly VitalSample[]) => timeBelow(v, (s) => !s.pulse && !s.cpr);
 
 /** Zeitachse für Analyse und Teilnehmeransicht: Phasen, erledigte Maßnahmen, relevante Ereignisse, Marker */
-export interface Moment { at: number; rel: string; kind: 'phase' | 'check' | 'therapy' | 'alarm' | 'marker' | 'instr' | 'info'; text: string }
+export interface Moment { at: number; rel: string; kind: 'phase' | 'check' | 'therapy' | 'alarm' | 'marker' | 'instr' | 'info'; text: string; /** Ereignisart (nur Ereignisse) */ type?: string }
 export function timeline(d: DebriefData, opts: { instr?: boolean; info?: boolean } = {}): Moment[] {
   const rel = (at: number) => mmss(Math.max(0, at - d.startedAt));
   const out: Moment[] = [];
@@ -160,7 +160,7 @@ export function timeline(d: DebriefData, opts: { instr?: boolean; info?: boolean
     // Phasenwechsel stehen schon oben; Instruktor-Eingriffe nur auf Wunsch
     if (e.level === 'instr' && (!opts.instr || e.text.startsWith('Szenario: Phase'))) continue;
     if (e.level === 'info' && !opts.info) continue;
-    out.push({ at: e.at, rel: rel(e.at), kind: e.level === 'marker' ? 'marker' : e.level, text: e.text });
+    out.push({ at: e.at, rel: rel(e.at), kind: e.level === 'marker' ? 'marker' : e.level, text: e.text, type: e.type });
   }
   const order: Record<Moment['kind'], number> = { phase: 0, instr: 1, info: 2, alarm: 3, therapy: 4, check: 5, marker: 6 };
   return out.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]);
@@ -187,8 +187,8 @@ export interface Topic {
   take: string;
 }
 type Cand = Topic & { w: number; cat: string };
-const SHOCKABLE = (s: VitalSample) => s.rhythm === 'VF' || (s.rhythm === 'VT' && !s.pulse);
-const ARREST = (s: VitalSample) => !s.pulse || s.rhythm === 'VF' || s.rhythm === 'ASY';
+export const SHOCKABLE = (s: VitalSample) => s.rhythm === 'VF' || (s.rhythm === 'VT' && !s.pulse);
+export const ARREST = (s: VitalSample) => !s.pulse || s.rhythm === 'VF' || s.rhythm === 'ASY';
 
 /** reproduzierbarer Zufall je Durchlauf: dasselbe Debriefing bleibt stabil, ein neuer Durchlauf klingt anders */
 function seeded(key: string) {
@@ -277,7 +277,7 @@ const SEE_OPEN = [
   (items: string, ph: string) => `Bis zum Ende von „${ph}“ blieb offen: ${items}.`,
 ];
 /** Maßnahme knapp für die Beobachtung: bis zur ersten Erläuterung („ – “, „(“, „:“ nach dem Stichwort bleibt) */
-const short = (t: string) => { const x = t.split(/ – | \(|, (?=[a-zäöü])/)[0].trim(); return x.length > 48 ? `${x.slice(0, 46).trimEnd()} …` : x; };
+export const short = (t: string) => { const x = t.split(/ – | \(|, (?=[a-zäöü])/)[0].trim(); return x.length > 48 ? `${x.slice(0, 46).trimEnd()} …` : x; };
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} und ${xs[xs.length - 1]}`);
 
 export function topics(d: DebriefData, now: number): Topic[] {

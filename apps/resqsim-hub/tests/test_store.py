@@ -1,9 +1,11 @@
 """Ablage des Hubs: Kameraliste (cameras.py), Aufnahmen und Szenen (recorder.py), Export-Hilfen und Freigabe-Links."""
 from __future__ import annotations
 
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from resqsim_hub import recorder as recmod
 from resqsim_hub.cameras import MAX_CAMERAS, MAX_MICS, Camera, CameraStore, strip_credentials, with_credentials
@@ -117,10 +119,98 @@ class TestRecorderStore(unittest.TestCase):
         self.rec.ingest_snapshot({"events": None})
         self.rec.ingest_snapshot({"events": "kaputt"})
         marks = self.rec.load("rec1").markers
-        self.assertEqual([(m.label, m.t, m.kind, m.level) for m in marks], [("Schock 200 J", 1_010_000, "device", "therapy")])
+        self.assertEqual([(m.label, m.t, m.kind, m.level, m.icon) for m in marks],
+                         [("Schock 200 J", 1_010_000, "device", "therapy", "shock")])
         s.state = "ready"
         self.rec.ingest_snapshot({"events": [{**ev, "text": "danach", "at": 1_020_000}]})
         self.assertEqual(len(self.rec.load("rec1").markers), 1)               # nur während der Aufnahme
+
+    def test_only_key_events_become_markers(self) -> None:
+        """Nicht jede Bedienung ins Video: Energie, Laden, Alarme bleiben im Protokoll; Schock, Analyse … mit Symbol."""
+        s = self._session("rec1", 1_000_000)
+        s.state = "recording"
+        self.rec.current = s
+        evs = [("defi.energy", "Energie gewählt: 200 J"), ("defi.charge", "Laden 200 J"), ("alarm.raise", "Alarm: HF"),
+               ("aed.result", "Analyse: Schock empfohlen"), ("device.event", "Ereignis: Adrenalin"), ("rekg.start", "12-Kanal-EKG aufgezeichnet")]
+        self.rec.ingest_snapshot({"events": [{"type": t, "text": x, "at": 1_010_000 + i * 5000} for i, (t, x) in enumerate(evs)]})
+        self.assertEqual([m.icon for m in self.rec.load("rec1").markers], ["analysis", "event", "ecg12"])
+
+    def test_device_clock_mapping(self) -> None:
+        """Gerätezeit (Simulationsuhr des Monitors) ↔ Hub-Uhr: Marker und Szenen landen an der richtigen Stelle im Video."""
+        s = self._session("rec1", 1_000_000)
+        s.state = "recording"
+        self.rec.current = s
+        with mock.patch.object(recmod, "NOW_MS", return_value=1_005_000):
+            # Gerät geht 3 s nach: zeigt 1 002 000, wenn der Hub 1 005 000 zeigt
+            self.rec.ingest_snapshot({"now": 1_002_000, "events": [{"type": "defi.shock", "text": "Schock 1: 200 J", "at": 1_001_000}]})
+        with mock.patch.object(recmod, "NOW_MS", return_value=1_060_000):
+            self.rec.ingest_snapshot({"now": 1_057_100})                          # 100 ms Schwankung: kein neuer Stützpunkt
+        with mock.patch.object(recmod, "NOW_MS", return_value=1_100_000):
+            self.rec.ingest_snapshot({"now": 1_095_000, "events": []})          # Gerät hing kurz: jetzt 5 s nach
+            self.rec.ingest_snapshot({"now": "kaputt"})
+        s = self.rec.load("rec1")
+        self.assertEqual(s.clock, [[1_002_000, 1_005_000], [1_095_000, 1_100_000]])
+        self.assertEqual(s.markers[0].t, 1_004_000)                             # Schock: 4 s nach Aufnahmebeginn
+        self.assertEqual((s.dev_to_hub(900_000), s.dev_to_hub(1_050_000), s.dev_to_hub(1_096_000)), (903_000, 1_053_000, 1_101_000))
+        self.assertEqual(s.dev_to_s(1_095_000), 100.0)
+        with self.assertRaises(ValueError):
+            s.dev_to_s(None)
+        # Marker des Instruktors in Gerätezeit
+        m = asyncio.run(self.rec.add_marker(None, "Nachbesprechen", "improve", dev_t=1_050_000))
+        self.assertEqual(m.t, 1_053_000)
+        # ohne Stützpunkte (ältere Aufnahme): gleiche Uhr
+        self.assertEqual(self._session("rec2", 2_000_000).dev_to_hub(2_000_500), 2_000_500)
+
+    def test_scene_keys_are_idempotent(self) -> None:
+        """Vorschläge aus dem Debriefing erneut speichern: dieselbe Szene wird aktualisiert, nicht verdoppelt."""
+        self._session("rec1", 1_000_000)
+        a = self.rec.add_scene("rec1", "Nicht gesehen: Pads", 10, 40, key="open:Phase 2", tone="neg")
+        b = self.rec.add_scene("rec1", "Nicht gesehen: Pads, HLW", 12, 45, key="open:Phase 2", tone="neg")
+        c = self.rec.add_scene("rec1", "Schock 1", 50, 70, tone="unsinn")
+        s = self.rec.load("rec1")
+        self.assertEqual(a.id, b.id)
+        self.assertEqual([(x.title, x.start_s, x.end_s, x.tone) for x in s.scenes],
+                         [("Nicht gesehen: Pads, HLW", 12.0, 45.0, "neg"), ("Schock 1", 50.0, 70.0, "")])
+        self.assertNotEqual(c.id, a.id)
+
+    def test_stop_kills_hanging_ffmpeg(self) -> None:
+        """ffmpeg reagiert nicht auf „q“: nach der Wartezeit hart beenden – die Aufnahme muss trotzdem fertig werden.
+        (Unter Python 3.10 ist asyncio.TimeoutError nicht TimeoutError: die Aufnahme blieb für immer „finalizing“.)"""
+        s = self._session("rec1", 1_000_000)
+        s.state, s.stopped_ms = "recording", None
+        self.rec.current = s
+
+        class Hang:
+            returncode = None
+            stdin = None
+            killed = False
+
+            async def wait(self) -> int:
+                if not self.killed:
+                    await asyncio.sleep(3600)
+                return -9
+
+            def kill(self) -> None:
+                self.killed = True
+
+        proc = Hang()
+        self.rec._procs = {"monitor": recmod._Proc(proc, s.tracks[0].parts[0] if s.tracks[0].parts else recmod.Part("m.mp4"), Path("m"))}
+        done: list[str] = []
+
+        async def run() -> None:
+            async def fin(x: Session) -> None:
+                done.append(x.id)
+            async def timeout(aw, _t):  # wie asyncio.wait_for bei Zeitüberschreitung
+                aw.close()
+                raise asyncio.TimeoutError
+            with mock.patch.object(recmod.asyncio, "wait_for", side_effect=timeout), \
+                    mock.patch.object(self.rec, "_finalize", side_effect=fin):
+                await self.rec.stop()
+                await asyncio.sleep(0)
+        asyncio.run(run())
+        self.assertTrue(proc.killed)
+        self.assertEqual(done, ["rec1"])
+        self.assertEqual(self.rec.load("rec1").state, "finalizing")
 
     def test_expired_keeps_library(self) -> None:
         now = recmod.NOW_MS()

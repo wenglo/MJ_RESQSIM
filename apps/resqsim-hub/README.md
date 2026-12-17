@@ -61,9 +61,8 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 | Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
 | Zentrale | `/` (auch `/center.html`) | Aufbau: Geräte verbinden, Kameras/Mikrofone einrichten, Systemstatus |
 
-> **Umbau:** Debriefer (`debrief.html`) und Review-Seite (`review.html`) sind entfernt. Aufnahme, Marker, Aufnahmeliste,
-> Wiederholung, Export, Bibliothek, Löschfrist und die Steuerung der Publikumsansicht wandern in die **Instruktor-Ansicht**.
-> Die Hub-Schnittstellen dafür bestehen weiter (siehe *Schnittstellen für Aufnahme und Publikum*).
+> Aufnahme, Marker, Szenen und Wiederholung am Beamer bedient die **Instruktor-Ansicht** (Fußleiste „Aufnahme“, Debriefing
+> → Video). Aufnahmeliste, Export, Bibliothek und Löschfrist liegen in der Zentrale (siehe *Schnittstellen für Aufnahme und Publikum*).
 
 ### Zentrale (`center.html`)
 Zum **Aufbau und Einrichten** zu Beginn – öffnet sich beim Start automatisch. Danach läuft das Training über die Instruktor-Ansicht.
@@ -130,11 +129,16 @@ Schnittstellen der Zentrale: `GET /api/system` (inkl. `events`, `profile`, `net`
 `GET`/`POST /api/profiles`, `POST /api/profiles/<id>/load`, `DELETE /api/profiles/<id>`.
 
 ## Schnittstellen für Aufnahme und Publikum
-Die Bedienung kommt in die Instruktor-Ansicht; der Hub bietet dafür (Typen in `packages/web-shared/src/hub.ts`):
+Bedient aus der Instruktor-Ansicht (`apps/instructor/src/recUi.ts`, `videoUi.ts`); Typen in `packages/web-shared/src/hub.ts`:
 - Aufnahme: `POST /api/recording/start` (`{title}`), `POST /api/recording/stop`, `GET /api/recording` (laufende Aufnahme + Marker),
-  `POST /api/recording/marker` (`{level, label}`); Status live über den WebSocket `/hub` (`recording`).
-  Geräte-Ereignisse (Schock, Analyse, Alarm, Moduswechsel …) kommen automatisch als Marker dazu.
-- Aufnahmen: `GET /api/recordings` (Liste, freier Speicher, Löschfrist), `PATCH`/`DELETE /api/recordings/<id>`, Szenen, Export
+  `POST /api/recording/marker` (`{level, label, dev_t}` – `dev_t`: Zeitpunkt in Gerätezeit); Status live über den WebSocket `/hub` (`recording`).
+  Wichtige Geräteaktionen (`KEY_EVENTS`: Schock, Analyse-Ergebnis, Schrittmacher, 12-Kanal-EKG, Ereignistaste) kommen
+  automatisch als Marker mit Symbol (`icon`) dazu – Energiewahl, Laden, Alarme nicht (sonst ist das Video überladen).
+- Gerätezeit: Ereignisse und Instruktor-Marker tragen die Simulationsuhr des Monitors. Jede Aufnahme hält Stützpunkte
+  `clock: [[Gerätezeit, Hub-Zeit], …]` (neuer Stützpunkt, wenn sich der Versatz um mehr als 300 ms ändert).
+- Aufnahmen: `GET /api/recordings` (Liste, freier Speicher, Löschfrist), `GET`/`PATCH`/`DELETE /api/recordings/<id>`,
+  Szenen `POST /api/recordings/<id>/scenes` (`{title, start_s, end_s}` oder in Gerätezeit `{dev_start, dev_end}`; mit `key`
+  wird eine vorhandene Szene gleicher Herkunft aktualisiert, `tone` neg/pos/dev), Export
   (`POST /api/recordings/<id>/export`, Fortschritt über `/hub` → `exports`).
 - Löschfrist: `GET`/`PATCH /api/settings` (`{retention_days}`).
 - Publikum: `POST /api/stage` (`layout` grid/focus, `focus`, `audio` – mehrere Quellen mit Komma, `banner`, `mode` live/replay mit `replay`).
@@ -333,6 +337,6 @@ Hub starten (Tunnel ist standardmäßig aus), dann `npm run dev` (Vite, Port 517
 
 ## Mögliche nächste Schritte
 - Fester Name für den öffentlichen Zugang (benannter Cloudflare-Tunnel mit eigener Domain)
-- Aufnahme, Marker, Wiederholung und Publikumssteuerung in der Instruktor-Ansicht (in Arbeit)
+- Aufnahmeliste und Export auch in der Instruktor-Ansicht; Vorschau der Szenen auf dem Tablet
 - PIN im lokalen Netz; Rollen (nur Zuschauen / Instruktor)
 - Sprechernotizen je Szene, Export als „Debriefing-Paket“ (Szenen + Marker als PDF)

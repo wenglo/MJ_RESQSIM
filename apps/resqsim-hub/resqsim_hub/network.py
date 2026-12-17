@@ -207,7 +207,7 @@ async def tcp_rtt(host: str, ports: tuple[int, ...] = (80, 443, 53), timeout: fl
             return (time.perf_counter() - t0) * 1000
         except ConnectionRefusedError:
             return (time.perf_counter() - t0) * 1000
-        except (TimeoutError, OSError):
+        except (asyncio.TimeoutError, OSError):  # 3.10: asyncio.TimeoutError ist kein OSError
             continue
     return None
 

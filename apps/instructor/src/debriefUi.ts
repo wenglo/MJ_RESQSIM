@@ -3,12 +3,15 @@
  * Take-Home-Message) mit Fragehilfen und Notizen, rechts die Daten aus dem Szenario (höchstens drei Gesprächsthemen
  * aus dem Verlauf, Kennzahlen, offene Maßnahmen, Zeitachse). Teilnehmeransicht im Vollbild, Debriefing-Uhr, Protokoll mit Notizen (PDF).
  */
-import { btn, h, setCls, setText } from './dom';
+import { keyEvent } from '@resqsim/web-shared/control';
+import { btn, h, icon, setCls, setText } from './dom';
 import { markerTone, mmss } from './instructorModel';
 import {
   CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, OBSERVERS, openChecks, STEPS, timeline, topics, type Topic,
   type DebriefData, type DebriefNotes, type Moment,
 } from './debriefModel';
+import type { Rec } from './recUi';
+import { initVideo } from './videoUi';
 
 export interface DebriefCtx {
   refreshers: (() => void)[];
@@ -19,10 +22,14 @@ export interface DebriefCtx {
   exportPdf(notes: { title: string; lines: string[] }[]): void;
   /** Übung abschließen (mit Rückfrage) */
   finish(): void;
+  /** Aufnahme und Wiedergabe über den Hub */
+  rec: Rec;
 }
 
 const NOTES_KEY = 'resqsim.instructor.debrief';
 const KIND_LABEL: Record<Moment['kind'], string> = { phase: 'Phase', check: 'Maßnahme', therapy: 'Gerät', alarm: 'Alarm', marker: 'Marker', instr: 'Instruktor', info: 'Gerät' };
+/** Art des Eintrags; wichtige Geräteaktionen mit Symbol (Blitz = Schock) wie auf der Zeitleiste des Videos */
+const tlLabel = (m: Moment) => { const k = m.type ? keyEvent(m.type) : null; return h('i', {}, ...(k ? [icon(k), ' '] : []), KIND_LABEL[m.kind]); };
 
 export function initDebrief(ctx: DebriefCtx) {
   const page = h('div', { class: 'page dbPage' });
@@ -59,8 +66,14 @@ export function initDebrief(ctx: DebriefCtx) {
   const tlBox = h('ol', { class: 'dbTimeline' });
   const instrSw = h('input', { type: 'checkbox' }) as HTMLInputElement;
   instrSw.addEventListener('change', () => { showInstr = instrSw.checked; dataKey = ''; refreshData(); });
+  // Video: Zeitleiste, Szenen, Wiedergabe am Beamer (Wahl der Szenen je Durchlauf in den Notizen)
+  const video = initVideo({
+    rec: ctx.rec,
+    choice: (k) => { const v = notes.text[`scene:${k}`]; return v === '+' || v === '-' ? v : ''; },
+    setChoice: (k, v) => { if (v) notes.text[`scene:${k}`] = v; else delete notes.text[`scene:${k}`]; persist(); },
+  });
   const empty = h('p', { class: 'dbEmpty' }, 'Noch keine Daten. Nach einem Szenario – oder einer freien Übung – stehen hier Phasen, Maßnahmen, Ereignisse des Geräts und der Vitalverlauf.');
-  const right = h('div', { class: 'dbRight' },
+  const right = h('div', { class: 'dbRight' }, video.el,
     h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Gerät und Ablauf')),
     empty, factBox, openBox,
     h('div', { class: 'secHead' }, h('b', {}, 'Zeitachse'), h('small', {}),
@@ -186,7 +199,12 @@ export function initDebrief(ctx: DebriefCtx) {
     fillTopics(d);
     const open = openChecks(d);
     if (open.length) openBox.append(h('div', { class: 'sectionTitle' }, 'Nicht erledigt', h('small', {}, `${open.length}`)), h('ul', {}, ...open.map((c) => h('li', {}, h('span', {}, c.text), h('small', {}, c.phase)))));
-    for (const m of timeline(d, { instr: showInstr })) tlBox.appendChild(h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), h('i', {}, KIND_LABEL[m.kind]), h('span', {}, m.text)));
+    // Zeile antippen: die Stelle am Beamer zeigen (wenn eine Aufnahme da ist)
+    for (const m of timeline(d, { instr: showInstr })) {
+      const li = h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), tlLabel(m), h('span', {}, m.text));
+      li.addEventListener('click', () => video.playAt(m.text, m.at));
+      tlBox.appendChild(li);
+    }
     if (!tlBox.children.length) tlBox.appendChild(h('li', { class: 'dbEmpty' }, 'keine Ereignisse'));
   }
   function refreshClock() {
@@ -201,7 +219,7 @@ export function initDebrief(ctx: DebriefCtx) {
     clockBtn.title = `Richtwert: mindestens doppelte Szenariodauer${target ? ` (${Math.round(target / 60_000)} min)` : ''}`;
   }
   // nur sichtbar aktualisieren (die Daten werden aus dem ganzen Verlauf aufbereitet)
-  ctx.refreshers.push(() => { if (page.hidden && dataKey !== '') return; refreshData(); refreshClock(); });
+  ctx.refreshers.push(() => { if (page.hidden && dataKey !== '') return; refreshData(); refreshClock(); video.refresh(ctx.data()); });
 
   // ── Teilnehmeransicht ──
   // im Debriefing-Reiter (kein eigenes Fenster), Kopf mit Zurück-Knopf wie im Szenarien-Reiter
@@ -218,7 +236,7 @@ export function initDebrief(ctx: DebriefCtx) {
       h('div', { class: 'prepHead presHead' }, btn('‹', 'backBtn', closePresent, 'Zurück'),
         h('div', { class: 'lt' }, h('b', { id: 'dbPresTitle' }, d.title), h('small', {}, `Für die Teilnehmer · Dauer ${mmss(durationMs(d, now))}`))),
       d.phases.length ? h('ol', { class: 'dbPresPhases' }, ...d.phases.map((p) => h('li', {}, h('time', {}, mmss(Math.max(0, p.at - d.startedAt))), h('b', {}, p.name)))) : '',
-      h('ol', { class: 'dbTimeline big' }, ...timeline(d).filter((m) => m.kind !== 'phase').map((m) => h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), h('i', {}, KIND_LABEL[m.kind]), h('span', {}, m.text)))),
+      h('ol', { class: 'dbTimeline big' }, ...timeline(d).filter((m) => m.kind !== 'phase').map((m) => h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), tlLabel(m), h('span', {}, m.text)))),
     );
     page.closest('#main')?.scrollTo({ top: 0 });
     pres.hidden = false;
@@ -254,6 +272,7 @@ export function initDebrief(ctx: DebriefCtx) {
       showInstr = false;
       instrSw.checked = false;
       dataKey = '';
+      video.reset();
       closePresent();
       renderStepper();
       renderStep();
