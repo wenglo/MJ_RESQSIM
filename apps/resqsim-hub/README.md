@@ -9,7 +9,9 @@ einen öffentlichen Zugang über einen Cloudflare-Tunnel.
 ## Starten
 Im Startmenü bzw. in der Taskleiste auf **RESQSIM** – oder Doppelklick auf **`RESQSIM_starten.cmd`** im Repo-Ordner (oder `npm start`).
 Das Skript
-1. öffnet nur die Zentrale, wenn RESQSIM schon läuft (zweiter Klick auf das Symbol),
+1. öffnet nur die Zentrale, wenn RESQSIM schon läuft (zweiter Klick auf das Symbol); sonst beendet es Reste eines früheren
+   Laufs (Fenster mit X geschlossen, Absturz): hängenden Hub, MediaMTX, Tunnel und Aufnahme-ffmpeg – nur die von RESQSIM
+   (`scripts/cleanup-resqsim.ps1`). Unterbrochene Aufnahmen schließt der Hub danach selbst ab,
 2. prüft Node (mindestens 22.12, sonst Node 22 über nvm bzw. winget), Python, ffmpeg, MediaMTX, cloudflared und installiert
    Fehlendes per `winget`,
 3. richtet `apps/resqsim-hub/.venv` ein (Python-Pakete aus `requirements.txt`),
@@ -26,7 +28,9 @@ Nach dem Verschieben des Repo-Ordners erneut ausführen.
 Optionen: `RESQSIM_starten.cmd -Tunnel` (Tunnel gleich mit starten), `-NoBrowser`, `-Port 8080`.
 
 ## Beenden
-Im Startfenster **Strg+C** – oder Startmenü **RESQSIM beenden** bzw. Doppelklick auf **`RESQSIM_beenden.cmd`** (bzw. `npm run stop`). Das Skript stoppt eine laufende
+Nicht nötig: Fenster schließen, Laptop herunterfahren oder einfach laufen lassen – der nächste Start räumt Reste auf und schließt
+unterbrochene Aufnahmen ab. Sofort freigeben (z. B. Laptop für anderes brauchen): im Startfenster **Strg+C** – oder Startmenü
+**RESQSIM beenden** bzw. Doppelklick auf **`RESQSIM_beenden.cmd`** (bzw. `npm run stop`). Das Skript stoppt eine laufende
 Aufnahme regulär (Dateien werden fertiggestellt) und beendet dann Hub, MediaMTX, Tunnel und die Aufnahme-ffmpeg von RESQSIM.
 Wichtig, wenn das Startfenster einfach geschlossen wurde: dann laufen MediaMTX und Tunnel sonst im Hintergrund weiter.
 

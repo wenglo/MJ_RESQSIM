@@ -1,6 +1,7 @@
 ﻿# MJ_RESQSIM starten: prüft/installiert alles Nötige, baut die Weboberfläche und startet den Hub
 # (Monitor, Instruktor, Publikum, Zentrale, Kameras; öffentlicher Tunnel bei Bedarf in der Zentrale).
 # Aufruf: Startmenü „RESQSIM“ (scripts/install-shortcut.ps1), Doppelklick auf "RESQSIM_starten.cmd" oder "npm start".
+# Reste eines früheren Laufs werden beim Start beendet – „RESQSIM beenden“ ist nur nötig, um den Laptop sofort freizugeben.
 # Optionen: -Tunnel (gleich öffentlich) -NoBrowser -Port 8000
 param([switch]$Tunnel, [switch]$NoTunnel, [switch]$NoBrowser, [int]$Port = 0)
 $ErrorActionPreference = 'Stop'
@@ -25,12 +26,23 @@ if (-not $Port -and -not $env:RESQSIM_PORT -and (Test-Path $envFile)) {
   $m = Select-String -Path $envFile -Pattern '^\s*RESQSIM_PORT\s*=\s*(\d+)' | Select-Object -First 1
   if ($m) { $HubPort = [int]$m.Matches[0].Groups[1].Value }
 }
-try {
-  Invoke-WebRequest "http://127.0.0.1:$HubPort/api/info" -UseBasicParsing -TimeoutSec 2 | Out-Null
-  Write-Host "RESQSIM läuft bereits – öffne die Zentrale."
-  if (-not $NoBrowser) { Start-Process "http://localhost:$HubPort/" }
-  exit 0
-} catch { }
+foreach ($try in 1..2) {   # zweimal fragen: ein gerade beschäftigter Hub soll nicht als „hängt“ gelten
+  try {
+    Invoke-WebRequest "http://127.0.0.1:$HubPort/api/info" -UseBasicParsing -TimeoutSec 4 | Out-Null
+    Write-Host "RESQSIM läuft bereits – öffne die Zentrale."
+    if (-not $NoBrowser) { Start-Process "http://localhost:$HubPort/" }
+    exit 0
+  } catch { }
+}
+
+# Reste eines früheren Laufs (Fenster mit X geschlossen, Absturz): hängender Hub, MediaMTX, Tunnel, Aufnahme-ffmpeg.
+# Unterbrochene Aufnahmen schließt der Hub beim Start selbst ab (recorder.recover) – „RESQSIM beenden“ ist nicht nötig.
+. (Join-Path $PSScriptRoot 'cleanup-resqsim.ps1')
+$left = @(Stop-ResqsimProcesses -Port $HubPort -DataDir (Join-Path $Hub 'data'))
+if ($left.Count) {
+  Write-Host ("Reste eines früheren Laufs beendet: " + (($left | Group-Object | ForEach-Object { if ($_.Count -gt 1) { "$($_.Name) ×$($_.Count)" } else { $_.Name } }) -join ', '))
+  Start-Sleep -Seconds 1   # Ports freigeben lassen
+}
 function Have($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
 function Find-Exe($name, $extra) {
