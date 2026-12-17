@@ -18,6 +18,7 @@ from starlette.websockets import WebSocketDisconnect
 from resqsim_hub import access
 from resqsim_hub import app as appmod
 from resqsim_hub.access import ADMIN, INSTRUCTOR, MONITOR, NONE, VIEWER, RateLimited, Sessions, required_level
+from resqsim_hub.routes.cameras import onvif_port
 from resqsim_hub.settings import REPO_DIR, load_settings
 
 LAN = ("192.168.77.50", 50000)       # ein Gerät im WLAN
@@ -181,7 +182,17 @@ class TestGuard(unittest.TestCase):
         self.assertEqual(c.delete("/api/recordings/rec1/exports/x.mp4").status_code, 200)   # nicht vorhanden: egal
         self.assertEqual(c.post("/api/recordings/gibtsnicht/export", json={"audio": ["cam9"]}).status_code, 404)
 
-    def test_monitor_token(self) -> None:
+    def test_camera_port_checked(self) -> None:
+        """Ein ungültiger ONVIF-Port ergibt 400, bevor eine Kamera im Netz abgefragt wird."""
+        c = self.client(LAPTOP)
+        for port in ("abc", 0, 70000, [1]):
+            r = c.post("/api/cameras/probe", json={"ip": "192.168.77.9", "port": port})
+            self.assertEqual(r.status_code, 400, port)
+            self.assertIn("Port", r.json()["detail"])
+        self.assertEqual(onvif_port("", 80), 80)
+        self.assertEqual(onvif_port(None, 8080), 8080)
+        self.assertEqual(onvif_port("8000", 80), 8000)
+
         c = self.client()
         c.cookies.set(access.AUTH_COOKIE, self.tokens["monitor"])
         self.assertEqual(c.get("/monitor").status_code, 200)

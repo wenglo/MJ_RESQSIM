@@ -18,6 +18,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Hub, Kameras: ein ungültiger ONVIF-Port (Text, 0, über 65535) gab einen Serverfehler bzw. wurde ungeprüft verwendet; jetzt 400 mit Hinweis. Blitz-Abgleich mit ungültiger Dauer nimmt 10 s
 - Hub: Löschen eines Exports mit ungültiger Aufnahme-Kennung gab einen Serverfehler (500) statt 400; Test für ungültige Kennungen in der Aufnahme-API
 - Hub, Export: eine unbekannte Tonspur in der Auswahl des Clients brach den Export mit leerer Fehlermeldung ab (`StopIteration`); jetzt zählen nur Spuren der Aufnahme. Neue Tests für den Export (Auftrag, Wahl der Spurteile, Filtergraph)
 - Szenarien „Druck hinter dem Brustbein“, „Langsamer Puls und Schwäche“, „Herzrasen an der Bushaltestelle“: „Pads geklebt“ war nicht mit dem Gerät gekoppelt – geklebte Pads hakten die Maßnahme nicht ab. Test: Pads, Sensoren, 12-Kanal-EKG und Kapnografie sind in allen Szenarien gekoppelt

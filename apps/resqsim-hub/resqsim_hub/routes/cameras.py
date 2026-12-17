@@ -17,6 +17,19 @@ from ..context import HubContext
 from ..setup_tools import own_ip_ok, relocate, with_host
 
 
+def onvif_port(v: Any, default: int) -> int:
+    """ONVIF-Port aus der Anfrage: leer = Standard, sonst 1–65535 (sonst 400 statt Serverfehler)."""
+    if v in (None, ""):
+        return default
+    try:
+        p = int(v)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Port: ganze Zahl 1–65535") from None
+    if not 1 <= p <= 65535:
+        raise HTTPException(400, "Port: ganze Zahl 1–65535")
+    return p
+
+
 def router(ctx: HubContext) -> APIRouter:
     r = APIRouter()
     settings, store, hub, events, only_laptop = ctx.settings, ctx.store, ctx.hub, ctx.events, ctx.only_laptop
@@ -80,7 +93,7 @@ def router(ctx: HubContext) -> APIRouter:
         ip = str(body.get("ip", "")).strip()
         if not ip:
             raise HTTPException(400, "IP-Adresse fehlt")
-        port = int(body.get("port") or 80)
+        port = onvif_port(body.get("port"), 80)
         user, pw = str(body.get("user", "")), str(body.get("password", ""))
         if not pw and body.get("id"):  # bestehende Kamera erneut abfragen: gespeichertes Passwort verwenden
             old = store.get(str(body["id"]))
@@ -110,7 +123,7 @@ def router(ctx: HubContext) -> APIRouter:
         pw = str(body.get("password") or (old.password if old else ""))
         user = str(body.get("user") or "")
         cam = Camera(id=cam_id, name=str(body.get("name") or (old.name if old else "") or f"Kamera {cam_id[3:]}"),
-                     kind=kind, ip=str(body.get("ip") or ""), onvif_port=int(body.get("port") or 80), user=user, password=pw,
+                     kind=kind, ip=str(body.get("ip") or ""), onvif_port=onvif_port(body.get("port"), 80), user=user, password=pw,
                      delay_ms=old.delay_ms if old else 0)
         try:
             if kind == "onvif":
@@ -258,7 +271,7 @@ def router(ctx: HubContext) -> APIRouter:
         if not own_ip_ok(ip):
             raise HTTPException(400, "Ungültige IP-Adresse")
         old = cam.ip
-        cam.ip, cam.onvif_port = ip, int(body.get("port") or cam.onvif_port)
+        cam.ip, cam.onvif_port = ip, onvif_port(body.get("port"), cam.onvif_port)
         cam.rtsp_live, cam.rtsp_record = with_host(cam.rtsp_live, ip), with_host(cam.rtsp_record, ip)
         store.save()
         await ctx.apply_cameras()
