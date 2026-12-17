@@ -9,7 +9,7 @@ import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructo
 import { protocolPages } from '../src/instructor/debrief';
 import {
   autoDone, BUILTIN, markerFits, MARKER_LINKS, normTeam, teamText, regular as isRegular, checkScenario, checkSensors, regular, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
-  sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, type Check, type Level, type Obs, type Scenario,
+  expected, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, type Check, type Level, type Obs, type Scenario,
 } from '../src/instructor/scenarioModel';
 
 let T = 0;
@@ -362,6 +362,15 @@ describe('Einsatzmeldung und Briefing', () => {
 });
 
 describe('Maßnahme ↔ Sensor', () => {
+  it('Pads kleben, Sensor anlegen, 12-Kanal-EKG, Kapnografie: in allen Szenarien mit dem Gerät gekoppelt', () => {
+    // sonst hakt das Gerät die Maßnahme nicht ab, wenn das Team sie tatsächlich ausführt
+    // „Pads geklebt, Rhythmusanalyse“: die Analyse setzt geklebte Pads voraus, sie darf die Maßnahme abhaken
+    const RULES: [Check['auto'][], RegExp][] = [[['pads', 'analysis'], /^(Defi-)?Pads (geklebt|bei)/], [['rekg'], /^12-Kanal-EKG/], [['co2'], /^Kapnogra(f|ph)ie/],
+      [['spo2'], /^SpO₂ (gemessen|messen)$/], [['ecg'], /^EKG-(Monitoring|Kabel)/], [['temp'], /^(Körper)?[Tt]emperatur (gemessen|kontrolliert)/]];
+    for (const sc of BUILTIN) for (const p of sc.phases) for (const c of p.checks) for (const [a, re] of RULES) {
+      if (re.test(c.text)) expect(a, `${sc.name} ${p.id}: ${c.text} (auto ${c.auto ?? '–'})`).toContain(c.auto);
+    }
+  });
   const S = { ecg4: false, ecg6: false, spo2: false, co2: false, pads: 'none', padsContact: false, nibdCuff: false } as unknown as Parameters<typeof checkSensors>[2];
   it('abhaken legt an, zurücknehmen nimmt ab; schon so: nichts', () => {
     expect(checkSensors('spo2', true, S)).toEqual({ spo2: true });
@@ -563,6 +572,59 @@ describe('Kompetenzstufen und Arzneimittellisten', () => {
     expect(t('k-paed-02')).toContain('Paracetamol Supp. 250 mg'); // 2 Jahre
     expect(t('k-paed-02')).toContain('Diazepam 5 mg rektal');
     for (const id of ['k-paed-03', 'k-paed-06']) expect(t(id)).not.toMatch(/Venenzugang|i\.v\./); // Säuglinge: kein PVK
+  });
+  it('keine doppelte Gabe: je Phase und Teamstufe nur eine Alternative (AML I bzw. II) einer Wirkstoffgruppe', () => {
+    // AML I S. 7 „KEINE Wiederholung der Adrenalingabe via Autoinjektor“, S. 12 „KEINE Wiederholung der Benzodiazepingabe“:
+    // die AML-II-Gabe ersetzt die AML-I-Gabe, sie kommt nicht dazu
+    const GROUPS: [string, RegExp][] = [['Adrenalin i.m.', /Adrenalin-Autoinjektor|Adrenalin [\d,]+ mg i\.m\./], ['Benzodiazepin', /Diazepam|Midazolam/]];
+    for (const sc of BUILTIN) for (const p of sc.phases) for (const top of [[], ['NFS'], ['NKA'], ['NKV']] as Level[][]) {
+      const team = normTeam(top);
+      for (const [name, re] of GROUPS) {
+        const n = p.checks.filter((c) => expected(c, team) && re.test(c.text)).length;
+        expect(n, `${sc.name} ${p.id} [${team.join(',') || 'RS'}]: ${name}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+  it('Obergrenze „bis“: Maßnahme entfällt, sobald eine höhere Stufe mitspielt', () => {
+    const c: Check = { text: 'Adrenalin-Autoinjektor 0,3 mg i.m. (AML I)', lv: 'NFS', bis: 'NFS' };
+    expect(expected(c, normTeam([]))).toBe(false);
+    expect(expected(c, normTeam(['NFS']))).toBe(true);
+    expect(expected(c, normTeam(['NKA']))).toBe(false);
+    expect(expected({ ...c, bis: 'NKA' }, normTeam(['NKA']))).toBe(true);
+    expect(expected({ ...c, bis: 'NKA' }, normTeam(['NKV']))).toBe(false);
+    // bleibt beim Speichern erhalten, ungültige Werte fallen weg
+    const sc = sanitizeScenario({ ...BUILTIN[0], builtin: undefined, phases: [{ ...BUILTIN[0].phases[0], checks: [c, { text: 'x', bis: 'NKZ' }] }] })!;
+    expect(sc.phases[0].checks.map((x) => x.bis)).toEqual(['NFS', undefined]);
+  });
+  it('Altersgrenzen und Indikationen der Arzneimittellisten in allen Szenarien', () => {
+    /** Alter in Jahren aus der Alarmkarte („männlich, 2 Jahre“, „weiblich, 7 Monate“, „etwa 30 Jahre“) */
+    const age = (sc: (typeof BUILTIN)[number]) => {
+      const p = sc.dispatch?.patient ?? '';
+      const y = /(\d+)\s*Jahre/.exec(p), m = /(\d+)\s*Monate/.exec(p);
+      return y ? Number(y[1]) : m ? Number(m[1]) / 12 : null;
+    };
+    for (const sc of BUILTIN) {
+      const a = age(sc);
+      expect(a, `${sc.name}: Alter auf der Alarmkarte`).not.toBeNull();
+      const context = `${sc.briefing} ${sc.info} ${sc.dispatch?.keyword ?? ''}`;
+      for (const p of sc.phases) for (const c of p.checks) {
+        const where = `${sc.name} (${a} J.): ${c.text}`;
+        // AML I S. 11: Paracetamol Supp. nur bei „Fieber mit Krampfanfall bei Kindern“ (6. LM – 8. vLJ)
+        if (/Paracetamol Supp/.test(c.text)) {
+          expect(/Fieber/.test(context) && /Krampf|Anfall/.test(context), where).toBe(true);
+          expect(a! >= 0.5 && a! <= 8, where).toBe(true);
+        }
+        // AML II S. 14–23: Venenzugang und alles i.v. erst ab dem 6. vLJ
+        if (/Venenzugang|i\.v\./.test(c.text)) expect(a! >= 6, where).toBe(true);
+        // AML I S. 9 ASS, AML II S. 20 Urapidil, S. 22 Methoxyfluran: ab 18. vLJ
+        if (/\b(ASS|Urapidil|Methoxyfluran)\b/.test(c.text)) expect(a! >= 18, where).toBe(true);
+        // AML II S. 16, 19, 21–23: Erwachsenendosis (Glucose 20 g, 500 ml, Midazolam 2 mg, Paracetamol 1 g, Flumazenil 0,5 mg) ab 14. vLJ
+        if (/Glucose 33 % 20 g|500 ml|Midazolam 2 mg|Paracetamol 1 g|Flumazenil 0,5 mg|Prednisolon 500 mg/.test(c.text)) expect(a! >= 14, where).toBe(true);
+        // AML I S. 10: Berodualin 30 Tropfen ab 14. vLJ, 10 Tropfen 6.–14. vLJ, unter 6 kontraindiziert
+        if (/Berodualin 30 Tropfen/.test(c.text)) expect(a! >= 14, where).toBe(true);
+        if (/Berodualin 10 Tropfen/.test(c.text)) expect(a! >= 6 && a! <= 14, where).toBe(true);
+      }
+    }
   });
 });
 

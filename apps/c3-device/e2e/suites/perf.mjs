@@ -1,3 +1,4 @@
+// Bildrate und Speicher des Geräts (dpr 2): Sinus, VF mit HLW und Artefakten, während und nach dem Echtzeitausdruck
 export default async ({ page, sleep }) => {
   const dev = await page('/monitor', { w: 1180, h: 820, dpr: 2 });
   await dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);

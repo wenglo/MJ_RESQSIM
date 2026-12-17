@@ -1,3 +1,4 @@
+// Schrittmacher am Gerät: Demand-Modus, Spikes im EKG, Capture an der Reizschwelle (AV-Block III)
 export default async ({ page, sleep }) => {
   const dev = await page('/monitor', { w: 1180, h: 820 });
   const key = (c) => dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'${c}',t,source:'mouse'}); __sim.feed({kind:'up',control:'${c}',t:t+120,source:'mouse'});`);

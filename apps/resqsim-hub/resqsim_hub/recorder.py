@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import secrets
 import shutil
@@ -371,7 +372,10 @@ class Recorder:
     # ───────── Szenen ─────────
     @staticmethod
     def _scene_range(start: Any, end: Any) -> tuple[float, float]:
-        a, b = round(max(0.0, float(start)), 2), round(max(0.0, float(end)), 2)
+        fa, fb = float(start), float(end)
+        if not (math.isfinite(fa) and math.isfinite(fb)):  # sonst „Infinity“/„NaN“ in session.json (kein gültiges JSON)
+            raise ValueError("Start und Ende: Sekunden als Zahl.")
+        a, b = round(max(0.0, fa), 2), round(max(0.0, fb), 2)
         if b - a < 1:
             raise ValueError("Eine Szene muss mindestens 1 s lang sein (Ende nach dem Start).")
         return a, b
@@ -413,8 +417,15 @@ class Recorder:
         if not s or not self.active:
             return
         added = False
-        for e in snap.get("events") or []:
-            at = int(e.get("at") or 0)
+        events = snap.get("events")
+        # ein unbrauchbares Ereignis darf die Verbindung zum Gerät nicht abbrechen (Fehler im Relay-Empfang)
+        for e in events if isinstance(events, list) else []:
+            if not isinstance(e, dict):
+                continue
+            try:
+                at = int(e.get("at") or 0)
+            except (TypeError, ValueError, OverflowError):
+                continue
             # „at“ rechnet das Gerät bei jedem Snapshot neu aus (±ms) → gleiche Art+Text innerhalb 1,5 s = dasselbe Ereignis
             key = (str(e.get("type")), str(e.get("text")))
             seen = self._seen_events.setdefault(key, [])

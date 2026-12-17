@@ -160,7 +160,6 @@ export function normalizePatient(p: PatientState): PatientState {
 export const LIMB_LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', '-aVR'] as const;
 export const CHEST_LEADS = ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'] as const;
 export type Lead = (typeof LIMB_LEADS)[number] | (typeof CHEST_LEADS)[number] | 'DE';
-export const ALL_LEADS: Lead[] = [...LIMB_LEADS, ...CHEST_LEADS, 'DE'];
 
 const LEAD_ANGLE: Record<string, number> = { I: 0, II: 60, III: 120, aVF: 90, aVL: -30, aVR: -150, '-aVR': 30 };
 /** R/S-Progression der Brustwandableitungen (relativ), normale Erregung */

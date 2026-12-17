@@ -1,3 +1,4 @@
+// Zwei Geräteseiten am Relay: der Instruktor bleibt bei einem Gerät, Hinweis auf das zweite, Befehle wirken nur dort
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };

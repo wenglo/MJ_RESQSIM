@@ -85,7 +85,7 @@ export class CurvePainter {
         this.r.ctx.strokeStyle = pal.ecg; this.r.ctx.lineWidth = 1;
         this.r.ctx.beginPath(); this.r.ctx.moveTo(1, lo + 0.5); this.r.ctx.lineTo(4.5, lo + 0.5); this.r.ctx.lineTo(4.5, hi + 0.5); this.r.ctx.lineTo(13.5, hi + 0.5); this.r.ctx.lineTo(13.5, lo + 0.5); this.r.ctx.lineTo(17, lo + 0.5); this.r.ctx.stroke();
         this.r.t('1mV', 2, lo + 7, pal.ecg, '8px DV');
-        if (i === 0) this.drawHeartAndMarkers(d, pal, top, h, tMs, def.label);
+        if (i === 0) this.drawHeartAndMarkers(d, pal, top, tMs, def.label);
       }
       if (def.depth) {
         const yOf = (val: number) => top + h - 4 - ((-val - def.min) / (def.max - def.min)) * (h - 8);
@@ -108,7 +108,7 @@ export class CurvePainter {
     });
   }
 
-  drawHeartAndMarkers(d: Device, pal: Pal, top: number, h: number, tMs: number, label: string) {
+  drawHeartAndMarkers(d: Device, pal: Pal, top: number, tMs: number, label: string) {
     // Herz rechts neben der Ableitungsbeschriftung (GAN Bild 4-2), nie darüber
     this.r.ctx.font = F.curve;
     const hx = Math.max(38, 3 + this.r.ctx.measureText(label).width + 12);

@@ -151,7 +151,7 @@ describe('Konfigurationsdialoge: jedes Feld jedes Reiters', () => {
   it('Alarmgrenzen: untere Grenze kann die obere nicht überholen; [OK] übernimmt', () => {
     const sim = boot();
     const d = sim.device;
-    (d as any).openSubmenu('Alarme', 'Grenzen', T);
+    d.menus.openSubmenu('Alarme', 'Grenzen', T);
     const o = d.s.overlay as any;
     const fields = d.configFields(o);
     o.field = fields.findIndex((f) => f.key === 'limit.HF.low');
@@ -164,7 +164,7 @@ describe('Konfigurationsdialoge: jedes Feld jedes Reiters', () => {
     expect(d.s.overlay).toBeNull();
     expect(d.alarms.limits.HF.low).toBe(low);
     // ganz nach unten: Grenze aus („--“)
-    (d as any).openSubmenu('Alarme', 'Grenzen', T);
+    d.menus.openSubmenu('Alarme', 'Grenzen', T);
     const o2 = d.s.overlay as any;
     o2.field = d.configFields(o2).findIndex((f) => f.key === 'limit.SpO2.low');
     press(sim, 'ENC');
@@ -183,8 +183,8 @@ describe('Kontextmenüs: jeder Parameter und jede Kurve, jede Zeile', () => {
       d.monitor.setSensors({ ibp: ['art', 'cvp', 'icp', 'art'], cprSensor: true, temp1: true, temp2: true }, T / 1000);
       // Feld in die Ansicht bringen
       const v = d.view();
-      if (kind === 'param' && !v.params.includes(id)) (d as any).applyView({ ...v, params: [id, ...v.params.filter((x) => x !== id).slice(1)] });
-      if (kind === 'curve' && !v.curves.includes(id)) (d as any).applyView({ ...v, curves: [v.curves[0] === id ? v.curves[0] : id, ...v.curves.filter((x) => x !== id).slice(1)] });
+      if (kind === 'param' && !v.params.includes(id)) d.dialogs.applyView({ ...v, params: [id, ...v.params.filter((x) => x !== id).slice(1)] });
+      if (kind === 'curve' && !v.curves.includes(id)) d.dialogs.applyView({ ...v, curves: [v.curves[0] === id ? v.curves[0] : id, ...v.curves.filter((x) => x !== id).slice(1)] });
       const target = `${kind}:${id}`;
       const rows = ctxRows({ kind, id }, d.cfg, d.alarms, d.ibpLabels);
       expect(rows.length).toBeGreaterThan(0);

@@ -1,3 +1,4 @@
+// Barrierefreiheit: Drehregler im Instruktor per Tastatur (Pfeile, Bild auf/ab, Pos1/Ende) bedienbar, mit Rolle und Wertangaben
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };

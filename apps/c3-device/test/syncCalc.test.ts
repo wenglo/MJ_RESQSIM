@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateLag, flashPattern, GridSample, holdBack, LumaSample } from './syncCalc';
+import { estimateLag, flashPattern, GridSample, holdBack, LumaSample } from '../src/av/syncCalc';
 
 /** Helligkeit des Blinkmusters zum Zeitpunkt t (Start schwarz) */
 function level(pattern: number[], t: number): number {

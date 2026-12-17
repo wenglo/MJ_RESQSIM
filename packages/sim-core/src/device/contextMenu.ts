@@ -49,9 +49,6 @@ export function ctxRows(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngine
     r(cfg.get('EKG.Einstellungen.f20') ? '20-Hz-Filter Aus' : '20-Hz-Filter Ein', 'f20'),
   ];
 }
-export function ctxItems(target: FocusItem, cfg: ConfigStore, alarms: AlarmEngine): string[] {
-  return ctxRows(target, cfg, alarms).map((x) => x.label);
-}
 export function paramLimitKey(id: string): LimitKey | null {
   return ({ HF: 'HF', SpO2: 'SpO2', PP: 'PP', CO2: 'CO2', AF: 'AF', NIBD: 'NIBDsys', T1: 'T1', T2: 'T2', P1: 'P1sys', P2: 'P2sys', P3: 'P3sys', P4: 'P4sys' } as Record<string, LimitKey>)[id] ?? null;
 }

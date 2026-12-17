@@ -641,7 +641,7 @@ describe('Instruktor: Funknetz, Bluetooth-Reichweite, Systemalarme (GAN 9.4.2, 9
 });
 
 describe('CPR-Qualität: Kompressionstiefe vom Instruktor (ERC 2021: 5–6 cm)', () => {
-  const peak = (sim: Simulator, f: (t: number) => number | null) => { let m = 0; for (let t = T / 1000 - 3; t < T / 1000; t += 0.01) m = Math.max(m, f(t) ?? 0); return m; };
+  const peak = (f: (t: number) => number | null) => { let m = 0; for (let t = T / 1000 - 3; t < T / 1000; t += 0.01) m = Math.max(m, f(t) ?? 0); return m; };
   it('flache Kompressionen senken auch das etCO₂ (weniger Auswurf); leitliniengerecht 10–20 mmHg', () => {
     const sim = boot();
     const d = sim.device;
@@ -666,14 +666,14 @@ describe('CPR-Qualität: Kompressionstiefe vom Instruktor (ERC 2021: 5–6 cm)',
     d.monitor.setSensors({ cprSensor: true, ibp: ['art', 'none', 'none', 'none'] }, T / 1000);
     d.physio.set({ rhythm: 'VF', pulse: false, rr: 0, cpr: true, cprDepthCm: 5.5 }, T / 1000);
     tick(sim, 4000, 50);
-    const deep = peak(sim, (t) => d.monitor.cprDepth(t));
-    const artDeep = peak(sim, (t) => d.physio.art(t));
+    const deep = peak((t) => d.monitor.cprDepth(t));
+    const artDeep = peak((t) => d.physio.art(t));
     expect(deep).toBeGreaterThan(5.0);
     expect(deep).toBeLessThan(6.1);
     d.physio.set({ cprDepthCm: 3 }, T / 1000);
     tick(sim, 4000, 50);
-    const flat = peak(sim, (t) => d.monitor.cprDepth(t));
-    const artFlat = peak(sim, (t) => d.physio.art(t));
+    const flat = peak((t) => d.monitor.cprDepth(t));
+    const artFlat = peak((t) => d.physio.art(t));
     expect(flat).toBeGreaterThan(2.5);
     expect(flat).toBeLessThan(3.6);
     expect(artFlat).toBeLessThan(artDeep * 0.7);

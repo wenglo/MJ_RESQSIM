@@ -29,7 +29,6 @@ export class ReplayView {
   readonly T: number;
   private tvs: TV[];
   private focus: string | null = null;
-  private audio: string | null = null;
   private micBar: HTMLElement;
   private soundOn = true;
   private last = { g: 0, playing: false, rate: 1 };
@@ -72,7 +71,6 @@ export class ReplayView {
 
   /** Welche Spuren zu hören sind ("monitor,mic1"); soundOn = Ton überhaupt erlaubt (Autoplay-Regeln) */
   setAudio(ids: string | null, soundOn = this.soundOn) {
-    this.audio = ids;
     this.soundOn = soundOn;
     const on = audioIds(ids);
     for (const tv of this.tvs) {

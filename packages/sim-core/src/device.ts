@@ -6,7 +6,7 @@
  * Annahmen sind mit ANNAHME markiert und in OPEN_QUESTIONS geführt.
  * Zeiten: ms (Gerät), Physiologie arbeitet in s.
  */
-import { ALARM_CATALOG, AlarmEngine, AlarmRecord, LimitKey } from './alarms';
+import { ALARM_CATALOG, ALARM_SOUND, AlarmEngine, AlarmRecord, LimitKey } from './alarms';
 import { Comms, EMPTY_PATIENT } from './comms';
 import { ConfigStore, EVENTS_PRESET, VIEWS, VIEW_DEFI, VIEW_PACER, ViewDef } from './config';
 import { ibpChannel, paramLimitKey } from './device/contextMenu';
@@ -25,7 +25,7 @@ import { Monitor, NIBD_INITIAL, NibdMode } from './monitor';
 import type { TrendSample } from './monitor';
 import { Physiology, RhythmId } from './physio';
 import type { Lead } from './physio';
-import { PACER, TIMING } from './profile';
+import { DEFAULT_MANUAL_ENERGY_J, PACER, TIMING } from './profile';
 export * from './device/types';
 export * from './device/contextMenu';
 
@@ -171,7 +171,7 @@ export class Device {
       power: 'off', bootUntil: 0, shutdownUntil: 0, mode: 'monitor', poweredOnAt: 0, colors: 'Standard', user: 'STANDARD', locked: null, unlocked: { manDefi: false, pacer: false }, demo: false,
       view: 0, focus: null, overlay: null, panel: null, nibdView: 'big', message: null, qrsVolume: 0, stopwatch: { running: false, startedAt: 0, accMs: 0 },
       patientName: '', patient: EMPTY_PATIENT(), einsatzNr: 1,
-      defi: { energyIdx: idxOfEnergy(200), phase: 'idle', phaseSince: 0, analysisResult: null, resultAt: null, shocks: 0, lastShockAt: null, cprTimerStart: null, sync: 'auto', syncArmedAt: null, shockLocked: false, reminderAt: null, energyByWheel: true, child: false },
+      defi: { energyIdx: idxOfEnergy(DEFAULT_MANUAL_ENERGY_J.value), phase: 'idle', phaseSince: 0, analysisResult: null, resultAt: null, shocks: 0, lastShockAt: null, cprTimerStart: null, sync: 'auto', syncArmedAt: null, shockLocked: false, reminderAt: null, energyByWheel: true, child: false },
       pacer: { ...PACER.defaults.value, adjust: null, on: false, paused: false, shownPlacement: false, modeMenu: false },
       metronome: { mode: 'Aus', startedAt: 0, lastIdx: -1 },
       modules: { pbox: 'ir', defi: 'ir', batt: { mon: 99, pbox: 88, defi: 95 }, mains: false, adhoc: false }, // Akkubetrieb (Einsatz), Netz über den Instruktor
@@ -352,7 +352,7 @@ export class Device {
     if (top && !this.cfg.get('Alarme.Einstellungen.covert')) {
       // Eine Tonfolge zur Zeit: Wiederholung im Takt der höchsten Priorität; ein neuer Alarm ertönt sofort,
       // wenn gerade keine Folge läuft oder er eine höhere Priorität hat (die laufende wird dann abgebrochen).
-      const rep = top.priority === 'high' ? 10_000 : top.priority === 'medium' ? 20_000 : Infinity;
+      const rep = (ALARM_SOUND[top.priority].repeatS ?? Infinity) * 1000; // GAN Tab. A-12: hoch 10 s, mittel 20 s, niedrig einmal
       const rank = ({ high: 3, medium: 2, low: 1, reminder: 0 } as const)[top.priority];
       const busy = t - this.alarmSoundAt < ALARM_SOUND_MS;
       const isNew = !this.lastAlarmSound.has(top.key);
@@ -418,7 +418,7 @@ export class Device {
     this.cprStats = Device.emptyCprStats();
     this.trendView = null;
     this.codeAfterBoot = askCode;
-    this.s.defi.energyIdx = idxOfEnergy(Number(this.cfg.get('Defi.Einstellungen.manErw')) || 200);
+    this.s.defi.energyIdx = idxOfEnergy(Number(this.cfg.get('Defi.Einstellungen.manErw')) || DEFAULT_MANUAL_ENERGY_J.value);
     this.monitor.nibd.mode = String(this.cfg.get('NIBD.Einstellungen.patient')) as NibdMode;
     this.monitor.nibd.initial = NIBD_INITIAL[this.monitor.nibd.mode].def;
     this.monitor.nibd.intervalMin = parseInt(String(this.cfg.get('NIBD.Einstellungen.interval'))) || 5;
@@ -632,7 +632,7 @@ export class Device {
     if (m === 'manual') {
       // zurück nach Manuell: zuletzt eingestellte Energie, bestätigt (rot hinterlegt); erstes Mal: Voreinstellung, Wahl per Drehrad
       const saved = this.manualEnergyIdx;
-      s.defi.energyIdx = saved ?? idxOfEnergy(Number(this.cfg.get('Defi.Einstellungen.manErw')) || 200);
+      s.defi.energyIdx = saved ?? idxOfEnergy(Number(this.cfg.get('Defi.Einstellungen.manErw')) || DEFAULT_MANUAL_ENERGY_J.value);
       s.defi.energyByWheel = saved === null;
       const auto = String(this.cfg.get('Defi.CPR.autoMan'));
       if (auto !== 'Aus') this.cpr.setMetronome(auto as MetronomeMode, t);
@@ -930,7 +930,6 @@ export class Device {
   }
 
   // ── MenuUnit (device/menus.ts)
-  private openSubmenu(menu: string, item: string, t: number) { return this.menus.openSubmenu(menu, item, t); }
   softkeyLabels() { return this.menus.softkeyLabels(); }
   skCtxItems(which: SkList) { return this.menus.skCtxItems(which); }
   // ── DialogUnit (device/dialogs.ts)
@@ -938,8 +937,6 @@ export class Device {
   configValue(key: string) { return this.dialogs.configValue(key); }
   ctxRowsFor(o: Extract<Overlay, { k: 'ctx' }>) { return this.dialogs.ctxRowsFor(o); }
   ctxList(o: Extract<Overlay, { k: 'ctx' }>) { return this.dialogs.ctxList(o); }
-  private ctxPress(o: Extract<Overlay, { k: 'ctx' }>, t: number) { return this.dialogs.ctxPress(o, t); }
-  private applyView(v: ViewDef) { return this.dialogs.applyView(v); }
   // ── RekgUnit (device/rekg.ts)
   rekgValue(lead: Lead, ts: number) { return this.rekg.rekgValue(lead, ts); }
   rekgSnap(einsatzId: string, nr: number) { return this.rekg.rekgSnap(einsatzId, nr); }

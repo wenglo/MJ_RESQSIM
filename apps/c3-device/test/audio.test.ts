@@ -107,3 +107,17 @@ describe('Sprachansagen', () => {
     expect(played).toEqual(['kein-schock.wav']);
   });
 });
+
+describe('Alarmtöne passen zur Tabelle A-12 (sim-core ALARM_SOUND)', () => {
+  it('Zahl der Töne und Frequenzen je Priorität', async () => {
+    const { ALARM_PATTERN } = await import('../src/device/audio');
+    const { ALARM_SOUND } = await import('@resqsim/sim-core');
+    for (const k of ['high', 'medium', 'low', 'reminder'] as const) {
+      const p = ALARM_PATTERN[k], ref = ALARM_SOUND[k];
+      expect(p.f.length, k).toBe(ref.pulses);
+      expect(p.ms.length, k).toBe(ref.pulses);
+      expect(p.gapAfter.length, k).toBe(ref.pulses);
+      expect(new Set(p.f), k).toEqual(new Set(ref.freqs));
+    }
+  });
+});

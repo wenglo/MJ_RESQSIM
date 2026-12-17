@@ -1,3 +1,4 @@
+// Offline-Einzeldatei (dist/index.html, file://): startet, zeichnet und läuft ohne Server
 export default async ({ page, sleep }) => {
   const dev = await page(process.env.BUILT_URL || '/', { w: 1180, h: 820 }); // Einzeldatei aus dist (file://), wie offline genutzt
   await dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);

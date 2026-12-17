@@ -76,15 +76,3 @@ export const MAIN_MENU: Sourced<{ label: string; children: string[] }[]> = {
   verified: false,
 };
 
-/**
- * Softkey-Belegung je Modus. Die BESCHRIFTUNGEN sind belegt, die POSITIONEN sind teils Annahme
- * (V-SK-01). Leerer String = Softkey unbelegt.
- */
-export const SOFTKEYS = {
-  monitor: gan(['QRS/PT', 'Ansichten', 'Trend', 'LZ-EKG', 'R-EKG', 'NIBD', ''], 'S. 52 Bild 4-17 (7. Softkey offen)'),
-  aed: assumption(['', 'Metronom', '', '', '', '', 'Abbr.'], 'Positionen V-SK-01 (GAN S. 70 Bild 5-3)'),
-  manual: assumption(['Sync', 'Metronom', '', '', 'CPR fort.', '', 'Abbr.'], 'Positionen V-SK-01 (GAN S. 77 Bild 5-8)'),
-  pacer: assumption(['Modus', 'Freq.', 'Intens.', '', 'Pause', '', 'Aus'], 'Positionen V-SK-01 (GAN S. 89 Bild 5-15)'),
-  confirmOkCancel: gan(['OK', '', '', '', '', '', 'Abbr.'], 'S. 48 Bild 4-10 (Positionen offen)'),
-  confirmYesNo: gan(['Ja', '', '', '', '', '', 'Nein'], 'S. 90 (Positionen offen)'),
-};

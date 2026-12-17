@@ -84,9 +84,9 @@ class Exporter:
 
     # ───────── Auftrag ─────────
     def start(self, sid: str, scene_id: str | None, tracks: list[str] | None, audio: list[str] | None) -> ExportJob:
+        s = self.rec.load(sid)          # zuerst: unbekannte Aufnahme → 404, auch ohne ffmpeg
         if not self.ffmpeg:
             raise RuntimeError("ffmpeg nicht gefunden.")
-        s = self.rec.load(sid)
         if s.state != "ready":
             raise RuntimeError("Die Aufnahme ist noch nicht fertiggestellt.")
         if scene_id:
@@ -99,8 +99,9 @@ class Exporter:
         sel = [t for t in s.tracks if not t.audio_only and (not tracks or t.id in tracks)]
         if not sel:
             raise ValueError("Keine Bildspur gewählt.")
-        if audio is None:  # Standard: Monitor + alle Mikrofone
-            audio = [t.id for t in s.tracks if t.id == "monitor" or t.audio_only]
+        # Standard: Monitor + alle Mikrofone; eine Auswahl kommt vom Client: nur Spuren dieser Aufnahme
+        wanted = audio
+        audio = [t.id for t in s.tracks if ((t.id == "monitor" or t.audio_only) if wanted is None else t.id in wanted)]
         name = f"{_slug(s.title)}_{_slug(label)}_{'kacheln' if len(sel) > 1 else _slug(sel[0].name)}_{secrets.token_hex(2)}.mp4"
         job = ExportJob(id=secrets.token_hex(4), rec=sid, title=f"{s.title} – {label}", file=name, start_s=a, end_s=b,
                         created=time.time())
@@ -110,7 +111,9 @@ class Exporter:
 
     def _take(self, s: Session, track_id: str, a: float, b: float) -> tuple[Path, float, float, float] | None:
         """Teil einer Spur mit der größten Überdeckung von [a, b]: (Datei, Start in der Datei, Versatz, Länge)."""
-        t = next(x for x in s.tracks if x.id == track_id)
+        t = next((x for x in s.tracks if x.id == track_id), None)
+        if t is None:
+            return None
         best = None
         for p in t.parts:
             if p.start_ms is None:

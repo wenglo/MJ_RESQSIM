@@ -149,7 +149,10 @@ def router(ctx: HubContext) -> APIRouter:
     async def sync_flash(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         """Abgleich: der Monitor blinkt einige Sekunden schwarz/weiß in unregelmäßigem Takt – auf dem Display (die Kamera
         filmt es) und im Spiegelbild. Die Zentrale vergleicht beide Bilder und misst so, wie viel später die Kamera ist."""
-        secs = max(4, min(20, int(body.get("s") or 10)))
+        try:
+            secs = max(4, min(20, int(body.get("s") or 10)))
+        except (TypeError, ValueError):
+            secs = 10
         n = await relay.send_devices({"flash": {"s": secs, "seed": secrets.randbelow(1 << 30)}})
         if not n:
             raise HTTPException(409, "Kein Monitor verbunden.")

@@ -11,6 +11,7 @@ description: Erstellt oder überarbeitet ein mitgeliefertes Trainingsszenario f�
 - **Reihenfolge der Bibliothek:** `CORE` (Grundszenarien) → `LIBRARY` (CRM-Szenarien Mattsee) → `EASY` (Einstieg) → `CHILD` (Kinder). Ein neues Szenario kommt in das passende Array. `BUILTIN` fasst alle zusammen.
 - **Ohne Notarzt lösbar:** RS und NFS müssen jedes Szenario allein bewältigen können. Der NA darf nachgefordert werden, ärztliche Maßnahmen werden aber nie erwartet.
 - **Kompetenzstufen sind kumulativ:** keine Angabe = RS. `k('NFS', …)` = AML I. `k('NKA', …)` = AML II ohne Venenzugang. `k('NKV', …)` = Venenzugang, Infusion, alles i.v. Es gibt keine Stufen NKI oder NA.
+- **Alternativen nicht doppelt erwarten:** Ersetzt eine AML-II-Gabe die AML-I-Gabe derselben Wirkstoffgruppe (Adrenalin-Autoinjektor → Adrenalin i.m., Diazepam rektal/Midazolam bukkal → Midazolam i.v.), bekommt die AML-I-Maßnahme die Obergrenze `bis` (`bis: 'NFS'` bzw. `bis: 'NKA'`). Sonst würde ein höheres Team zwei Gaben erwarten, obwohl die AML „keine Wiederholung“ vorschreibt. Der Test „keine doppelte Gabe“ prüft das.
 - **Kein Team vorausgewählt:** `crew` ist nur ein Hinweis. Der Instruktor wählt das „Niveau“ jedes Mal selbst.
 - **Gerätezeit:** Zeit-Auslöser beziehen sich auf die Gerätezeit (`Snapshot.now`), nie auf die iPad-Uhr.
 
@@ -28,7 +29,7 @@ Orientiere dich am Szenario `b-vf` am Anfang von `scenarios.ts` und nutze dessen
    - `note`: Befunde, die der Instruktor auf Nachfrage nennt (GCS, BZ, Haut, Lunge, Schmerz …)
    - `checks`: erwartete Maßnahmen, mit `auto` (z. B. `'ecg'`, `'pads'`, `'shock'`, `'rekg'`), wo das Gerät sie selbst erkennt
    - `next`: Auslöser (`manual`, `time`, `shock`, `analysis`, `event` …) und bei Bedarf Saver-Auslöser mit `saver: 'life' | 'scenario'`
-7. **Kinder:** `monitorKid` als Maßnahme, altersgerechte Normwerte, Dosen nach Alter/Gewicht genau aus der AML.
+7. **Kinder:** `monitorKid` als Maßnahme, altersgerechte Normwerte, Dosen nach Alter/Gewicht genau aus der AML. Die Indikation gilt genauso: Paracetamol Supp. (AML I) nur bei Fieber mit Krampfanfall, nie als Schmerzmittel; Venenzugang und alles i.v. erst ab dem 6. vLJ. Der Test „Altersgrenzen und Indikationen“ liest das Alter aus `dispatch.patient`.
 
 ## Formulierung der Maßnahmen
 

@@ -2,7 +2,7 @@
 import type { Device } from '../device';
 import { COMMS_TIMING, EMPTY_PATIENT } from '../comms';
 import { DIALOGS, dialogById } from '../config';
-import { MetronomeMode, Overlay, SkList } from './types';
+import { METRONOME_MODES, MetronomeMode, Overlay, SkList } from './types';
 import { LZ_SPEEDS, lzRowS } from './rekg';
 import { QRS_STEPS, SK_LISTS, SK_LIST_TIMEOUT_MS, wrap } from './util';
 import { NIBD_INITIAL, NibdMode } from '../monitor';
@@ -266,7 +266,7 @@ export class MenuUnit {
     if (which === 'QRS') return [...QRS_STEPS].reverse().map((v) => (v ? String(v) : 'Aus'));
     if (which === 'Ansichten') return this.d.views.map((v) => v.name);
     if (which === 'Trend') return ['Grafik', 'Tabelle'];
-    return ['Kind kont.', 'Kind 15:2', 'Kind 30:2', 'Erw. kont.', 'Erw. 30:2', 'Aus'];
+    return [...METRONOME_MODES].reverse(); // Metronom: oben „Kind kont.“, unten „Aus“
   }
 
   skCtxPress(o: Extract<Overlay, { k: 'skCtx' }>, t: number) {

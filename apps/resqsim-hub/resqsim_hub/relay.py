@@ -281,7 +281,10 @@ class SimRelay:
                 if m.get("snapshot") is not None:
                     self.last_snapshot = m["snapshot"]
                     if self.on_snapshot and isinstance(m["snapshot"], dict):
-                        self.on_snapshot(m["snapshot"])
+                        try:  # Aufnahme-Marker; ein Fehler dort (z. B. Platte voll) darf das Gerät nicht trennen
+                            self.on_snapshot(m["snapshot"])
+                        except Exception as e:
+                            print(f"[relay] Snapshot nicht übernommen: {e}")
                     await self._send(("instructor", "viewer"), {"snapshot": m["snapshot"]})
                 # Spiegelbild des Monitors für die Monitoransicht des Instruktors (nur auf Anforderung)
                 if isinstance(m.get("screen"), str):

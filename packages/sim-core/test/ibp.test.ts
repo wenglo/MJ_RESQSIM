@@ -75,7 +75,7 @@ describe('IBD am Gerät', () => {
     const d = sim.device;
     d.physio.set({ rhythm: 'SR', hr: 72, sys: 124, dia: 78 }, 6.3);
     d.monitor.setSensors({ ibp: ['art', 'none', 'none', 'none'] }, 6.3);
-    (d as any).openSubmenu('IBD', 'Kalibrierung P1', 6400);
+    d.menus.openSubmenu('IBD', 'Kalibrierung P1', 6400);
     run(sim, 6400, 9000);
     expect(d.monitor.ibpStatus(1)).toBe('cal');
     run(sim, 9000, 16000);

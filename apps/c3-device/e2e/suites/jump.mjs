@@ -1,3 +1,4 @@
+// Entwurf und Übergang: geänderte Werte springen nicht auf den alten Gerätewert zurück; „Gerät: …“ zeigt den laufenden Wert
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };

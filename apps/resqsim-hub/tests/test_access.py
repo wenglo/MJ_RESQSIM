@@ -6,6 +6,7 @@ Läuft mit einem eigenen, leeren Datenordner – der echte data/-Ordner bleibt u
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 import time
 import unittest
@@ -17,7 +18,9 @@ from starlette.websockets import WebSocketDisconnect
 from resqsim_hub import access
 from resqsim_hub import app as appmod
 from resqsim_hub.access import ADMIN, INSTRUCTOR, MONITOR, NONE, VIEWER, RateLimited, Sessions, required_level
-from resqsim_hub.settings import load_settings
+from resqsim_hub.cameras import Camera, CameraStore
+from resqsim_hub.routes.cameras import onvif_port
+from resqsim_hub.settings import REPO_DIR, load_settings
 
 LAN = ("192.168.77.50", 50000)       # ein Gerät im WLAN
 LAPTOP = ("127.0.0.1", 50000)        # der Laptop selbst
@@ -105,8 +108,15 @@ class TestGuard(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.tmp = tempfile.TemporaryDirectory()
-        cls._data = appmod.DATA_DIR
+        cls._data, cls._web = appmod.DATA_DIR, appmod.WEB_DIR
         appmod.DATA_DIR = Path(cls.tmp.name)
+        # Seiten aus den Quellen statt aus dist-web: die Tests laufen auch ohne vorheriges npm run build:web (CI)
+        web = Path(cls.tmp.name) / "web"
+        web.mkdir()
+        for page in (REPO_DIR / "apps" / "c3-device").glob("*.html"):
+            shutil.copy(page, web / page.name)
+        appmod.WEB_DIR = web
+        CameraStore(Path(cls.tmp.name) / "cameras.json").upsert(Camera(id="cam1", name="Bett", kind="rtsp"))
         cls.settings = load_settings()
         cls.settings.access_key = "KEY123"
         cls.app = appmod.create_app(cls.settings)
@@ -115,7 +125,7 @@ class TestGuard(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
-        appmod.DATA_DIR = cls._data
+        appmod.DATA_DIR, appmod.WEB_DIR = cls._data, cls._web
         cls.tmp.cleanup()
 
     def client(self, addr=LAN) -> TestClient:
@@ -164,7 +174,33 @@ class TestGuard(unittest.TestCase):
         self.assertEqual(c.post("/api/stage", json={"banner": ""}).status_code, 403)
         self.assertEqual(c.get("/api/system").status_code, 403)  # Instruktor ist nicht Zentrale
 
-    def test_monitor_token(self) -> None:
+    def test_recording_api_rejects_unsafe_ids(self) -> None:
+        """Ungültige Aufnahme-Kennungen ergeben 400 (nicht 500) – auch beim Löschen eines Exports."""
+        c = self.client(LAPTOP)
+        self.assertEqual(c.get("/api/recordings/a.b").status_code, 400)
+        self.assertEqual(c.get("/api/recordings/gibtsnicht").status_code, 404)
+        self.assertEqual(c.get("/api/recordings/a.b/exports").status_code, 400)
+        self.assertEqual(c.delete("/api/recordings/a.b/exports/x.mp4").status_code, 400)
+        self.assertEqual(c.delete("/api/recordings/rec1/exports/x.mp4").status_code, 200)   # nicht vorhanden: egal
+        self.assertEqual(c.post("/api/recordings/gibtsnicht/export", json={"audio": ["cam9"]}).status_code, 404)
+
+    def test_camera_port_checked(self) -> None:
+        """Ein ungültiger ONVIF-Port ergibt 400, bevor eine Kamera im Netz abgefragt wird."""
+        c = self.client(LAPTOP)
+        for port in ("abc", 0, 70000, [1]):
+            r = c.post("/api/cameras/probe", json={"ip": "192.168.77.9", "port": port})
+            self.assertEqual(r.status_code, 400, port)
+            self.assertIn("Port", r.json()["detail"])
+        self.assertEqual(onvif_port("", 80), 80)
+        self.assertEqual(onvif_port(None, 8080), 8080)
+        self.assertEqual(onvif_port("8000", 80), 8000)
+        # Abgleich: Text oder „Infinity“ → 400 (unbekannte Kamera vorher 404)
+        self.assertEqual(c.patch("/api/cameras/cam9", json={"delay_ms": 5}).status_code, 404)
+        for bad in ('"x"', "Infinity", "NaN", "1e400"):    # roh gesendet: Pythons JSON liest Infinity/NaN
+            r = c.patch("/api/cameras/cam1", content=f'{{"delay_ms": {bad}}}', headers={"content-type": "application/json"})
+            self.assertEqual(r.status_code, 400, bad)
+        self.assertEqual(c.patch("/api/cameras/cam1", json={"delay_ms": 9999}).json()["delay_ms"], 5000)
+
         c = self.client()
         c.cookies.set(access.AUTH_COOKIE, self.tokens["monitor"])
         self.assertEqual(c.get("/monitor").status_code, 200)
