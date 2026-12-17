@@ -7,16 +7,26 @@ einen öffentlichen Zugang über einen Cloudflare-Tunnel.
 ⚠ Ausbildungssimulation, kein Medizinprodukt. Aufnahmen/Übertragungen von Personen nur mit deren Einwilligung.
 
 ## Starten
-Doppelklick auf **`RESQSIM_starten.cmd`** im Repo-Ordner (oder `npm start`). Das Skript
-1. prüft Node, Python, ffmpeg, MediaMTX, cloudflared und installiert Fehlendes per `winget`,
-2. richtet `apps/resqsim-hub/.venv` ein (Python-Pakete aus `requirements.txt`),
-3. baut die Weboberfläche (`npm run build:web` → `dist/web`),
-4. startet den Hub und öffnet die Zentrale. Der öffentliche Tunnel startet erst per Knopf in der Zentrale (oder mit `-Tunnel`).
+Im Startmenü bzw. in der Taskleiste auf **RESQSIM** – oder Doppelklick auf **`RESQSIM_starten.cmd`** im Repo-Ordner (oder `npm start`).
+Das Skript
+1. öffnet nur die Zentrale, wenn RESQSIM schon läuft (zweiter Klick auf das Symbol),
+2. prüft Node (mindestens 22.12, sonst Node 22 über nvm bzw. winget), Python, ffmpeg, MediaMTX, cloudflared und installiert
+   Fehlendes per `winget`,
+3. richtet `apps/resqsim-hub/.venv` ein (Python-Pakete aus `requirements.txt`),
+4. baut die Weboberfläche nach `dist/web` – **nur wenn sich seit dem letzten Bau etwas geändert hat** (`scripts/build-web.mjs`,
+   Stempel `dist/web/.build-stamp`; erzwingen: `npm run build:web`),
+5. startet den Hub und öffnet die Zentrale. Der öffentliche Tunnel startet erst per Knopf in der Zentrale (oder mit `-Tunnel`).
+Fehler beim Start erscheinen als Meldungsfenster (wichtig, weil das Fenster beim Start über das Startmenü minimiert läuft).
+
+**Startmenü und Taskleiste** (einmalig): `npm run shortcut` (bzw. `scripts\install-shortcut.ps1`, mit `-Desktop` auch auf dem
+Desktop, `-Remove` entfernt die Einträge). Legt **RESQSIM** (startet alles, Fenster minimiert) und **RESQSIM beenden** mit dem
+MJ-Symbol (`scripts/resqsim.ico`) an. An die Taskleiste: im Startmenü Rechtsklick auf „RESQSIM“ → „An Taskleiste anheften“.
+Nach dem Verschieben des Repo-Ordners erneut ausführen.
 
 Optionen: `RESQSIM_starten.cmd -Tunnel` (Tunnel gleich mit starten), `-NoBrowser`, `-Port 8080`.
 
 ## Beenden
-Im Startfenster **Strg+C** – oder Doppelklick auf **`RESQSIM_beenden.cmd`** (bzw. `npm run stop`). Das Skript stoppt eine laufende
+Im Startfenster **Strg+C** – oder Startmenü **RESQSIM beenden** bzw. Doppelklick auf **`RESQSIM_beenden.cmd`** (bzw. `npm run stop`). Das Skript stoppt eine laufende
 Aufnahme regulär (Dateien werden fertiggestellt) und beendet dann Hub, MediaMTX, Tunnel und die Aufnahme-ffmpeg von RESQSIM.
 Wichtig, wenn das Startfenster einfach geschlossen wurde: dann laufen MediaMTX und Tunnel sonst im Hintergrund weiter.
 

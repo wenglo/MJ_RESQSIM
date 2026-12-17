@@ -5,7 +5,7 @@ Ausbildungssimulation eines corpuls3 (Monitor/Defibrillator) mit Instruktor-App,
 ⚠ Kein Medizinprodukt.
 
 ## Starten (Monitor, Instruktor, Publikum, Zentrale, Kameras)
-Doppelklick auf **`RESQSIM_starten.cmd`** (oder `npm start`), beenden mit **`RESQSIM_beenden.cmd`** (oder `npm run stop`) – Details: [apps/resqsim-hub/README.md](apps/resqsim-hub/README.md)
+Im Startmenü bzw. in der Taskleiste auf **RESQSIM** (einmalig anlegen: `npm run shortcut`) oder Doppelklick auf **`RESQSIM_starten.cmd`** (oder `npm start`), beenden mit **RESQSIM beenden** bzw. **`RESQSIM_beenden.cmd`** (oder `npm run stop`) – Details: [apps/resqsim-hub/README.md](apps/resqsim-hub/README.md)
 
 ## Entwickeln
 ```
