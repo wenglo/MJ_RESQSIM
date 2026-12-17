@@ -19,6 +19,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Hub, Export: unbekannte Aufnahme ergibt 404 auch ohne installiertes ffmpeg (vorher 409 „ffmpeg nicht gefunden“; GitHub Action rot, weil der Runner kein ffmpeg hat)
 - Hub, Relay: scheiterte die Übernahme eines Gerätezustands in die laufende Aufnahme (Platte voll, unbrauchbares Ereignis), brach die Verbindung zum Gerät ab – mitten im Training. Jetzt wird der Fehler protokolliert, das Gerät bleibt verbunden; unbrauchbare Ereignisse werden übergangen
 - Hub: Szene mit Start/Ende „inf“ oder NaN schrieb `Infinity` in `session.json` – die Aufnahme ließ sich danach nicht mehr laden (Serverfehler bei jeder Abfrage). Kamera-Abgleich mit `Infinity` gab 500. Beides jetzt 400
 - Hub, Kameras: ein ungültiger ONVIF-Port (Text, 0, über 65535) gab einen Serverfehler bzw. wurde ungeprüft verwendet; jetzt 400 mit Hinweis. Blitz-Abgleich mit ungültiger Dauer nimmt 10 s

@@ -84,9 +84,9 @@ class Exporter:
 
     # ───────── Auftrag ─────────
     def start(self, sid: str, scene_id: str | None, tracks: list[str] | None, audio: list[str] | None) -> ExportJob:
+        s = self.rec.load(sid)          # zuerst: unbekannte Aufnahme → 404, auch ohne ffmpeg
         if not self.ffmpeg:
             raise RuntimeError("ffmpeg nicht gefunden.")
-        s = self.rec.load(sid)
         if s.state != "ready":
             raise RuntimeError("Die Aufnahme ist noch nicht fertiggestellt.")
         if scene_id:

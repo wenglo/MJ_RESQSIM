@@ -59,6 +59,8 @@ class TestExporter(unittest.TestCase):
         self.ex.ffmpeg = None
         with self.assertRaises(RuntimeError):
             self.ex.start("rec1", None, None, None)
+        with self.assertRaises(KeyError):                  # unbekannte Aufnahme: 404, auch ohne ffmpeg (GitHub-Runner)
+            self.ex.start("rec9", None, None, None)
         self.assertEqual(self.spawned, [])
 
     def test_start_scene_default_audio_and_name(self) -> None:
