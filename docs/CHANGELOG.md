@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Hinzugefügt
+- Browser-Suite `screens`: Bildvergleich des Gerätebildschirms (11 Zustände: Monitor, Hauptmenü, AED, Manuell, Kinderpads, Schrittmacher, NIBD, Trend, Alarm) mit Sollbildern in `e2e/screens/`. Grundlage ist `__still` auf der Geräteseite: eigene Simulation mit fester Zeit und Uhr, daher pixelgenau wiederholbar. Optionaler Abgleich mit lokalen Original-Screenshots (`reference/gan-screenshots/`)
 - Szenario „Ballschuss gegen die Brust“ (`c-arrest`): Kinderreanimation, 7 Jahre/20 kg, Commotio cordis mit Kammerflimmern, nach AML II S. 18 (5 initiale Beatmungen, 15:2, Kinderpads, Adrenalin 0,2 mg und Amiodaron 100 mg nach dem 3. Schock); Life-Saver ROSC, Szenario-Saver Asystolie
 - Kinder-Klebeelektroden (corPatch easy Pediatric): im Instruktor als „Kinder-Pads“ wählbar, neue automatische Maßnahme „Kinder-Pads am Patienten“. Das Gerät erkennt sie (GAN S. 65) und begrenzt die Energie auf 100 J (S. 83): AED mit „Auto Energie AED Kind“, Manuell mit „Auto Energie Man. Kind“ und Softkeys 50/100 J (Tab. A-23); Wechsel der Elektroden im Einsatz stellt die Energie um
 - GitHub Action „Prüfung“ (`.github/workflows/check.yml`): `npm run check` bei jedem Push und Pull Request auf Windows; Browser-Tests von Hand startbar
@@ -21,6 +22,10 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Geräteuhr: `clockDate` rechnete bei jedem Aufruf mit `Date.now()` – liefen Simulation und Wanduhr verschieden schnell, verschoben sich Uhrzeiten vergangener Ereignisse (CPR summary: Beginn/Ende beim zweiten Ausdruck eine Minute anders; Test schlug je nach Uhrzeit fehl). Die Uhr wird jetzt beim ersten Takt einmal an die Wanduhr gebunden und läuft mit der Simulationszeit
+- Schrittmacher: Jede Bedienung ohne Stimulation (Wechsel in den Modus, Moduswahl bei 0 mA) plante den Eigenrhythmus neu – ein Schlag fiel aus, PP fiel für einige Sekunden auf ≈ 62/min bei HF 72
+- HF/PP kurz nach dem Start der Simulation: Ohne Schlaghistorie meldete die Detektion 0 (Asystolie); beim Einschalten direkt nach dem Laden stand ein HF-Wert 0 im Trend. Jetzt „kein Wert“, bis ein volles Messfenster (8 s) vorliegt
+- Trendgrafik: Kurvenname und Höchstwert der Skala überdeckten sich, der jüngste Wert überschrieb die Zeitspanne „30 min“
 - Debriefing: Das Gesprächsthema „Hypotonie“ galt fest ab sys < 90 mmHg – bei Kindern wurde ein normaler Blutdruck als Hypotonie besprochen. Jetzt nach Alter aus der Alarmkarte (ERC PLS 2021: Neugeborene 60, Säuglinge 70, 1–10 Jahre 70 + 2 × Alter, sonst 90 mmHg)
 - Gerät: „Auto Energie AED Kind“ war wirkungslos – das Kind-Kennzeichen des Defibrillators wurde nie gesetzt, Kinder wurden mit der Erwachsenen-Energie (200 J) defibrilliert. Konfiguration „Auto Energie Kind“ (AED und Manuell) ließ bis 200 J zu, laut GAN Tab. 7-15 nur bis 100 J
 - Hub, Export: unbekannte Aufnahme ergibt 404 auch ohne installiertes ffmpeg (vorher 409 „ffmpeg nicht gefunden“; GitHub Action rot, weil der Runner kein ffmpeg hat)

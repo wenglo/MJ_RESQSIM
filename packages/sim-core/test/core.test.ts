@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildJournal, DIALOGS, ENERGY_STEPS_J, InputEngine, Simulator, stepIntensity, TIMING, Physiology } from '../src';
 import type { ControlId } from '../src';
 
@@ -1198,5 +1198,55 @@ describe('Kinder-Klebeelektroden (corPatch easy Pediatric)', () => {
       const f = fields.find((x) => x.id === k)!;
       expect(f.kind.k === 'num' && f.kind.max).toBe(100);
     }
+  });
+});
+
+describe('Schrittmacher ohne Stimulation', () => {
+  // Regression: setPacing plante den Eigenrhythmus bei jeder Bedienung neu (auch mit 0 mA) – ein Schlag fiel aus, PP fiel auf ≈ 62/min
+  it('Wechsel in den Schrittmacher und Moduswahl lassen Puls und PP unverändert', () => {
+    const sim = on();
+    sim.device.monitor.setSensors({ pads: 'corpatch', padsContact: true }, 6.9);
+    run(sim, 7000, 8000);
+    press(sim, 'PACER', 8000);
+    let minPp = Infinity;
+    for (let t = 8000; t <= 20000; t += 50) {
+      sim.tick(t);
+      if (t === 9000) press(sim, 'SK4', 9000); // Platzierungsbild schließen
+      const pp = sim.device.monitor.measured.pp;
+      if (t > 9000 && pp !== null) minPp = Math.min(minPp, pp);
+    }
+    expect(minPp).toBeGreaterThanOrEqual(69);
+  });
+});
+
+describe('HF kurz nach dem Start der Simulation', () => {
+  // Regression: ohne Schlaghistorie meldete die Detektion 0 (Asystolie) – im Trend stand ein HF-Wert 0 beim Einschalten
+  it('kein Asystolie-Wert, solange noch kein volles Messfenster vorliegt; Asystolie danach weiter 0', () => {
+    const p = new Physiology();
+    p.advance(0.5);
+    expect(p.detectedRate(0.5)).toBeNull();
+    const sim = new Simulator();
+    press(sim, 'POWER', 0);
+    run(sim, 0, 9000);
+    expect(sim.device.monitor.trend.every((x) => x.hf !== 0)).toBe(true);
+    sim.device.physio.set({ rhythm: 'ASY', pulse: false }, 9);
+    run(sim, 9000, 25000);
+    expect(sim.device.monitor.measured.hf).toBe(0);
+  });
+});
+
+describe('Geräteuhr', () => {
+  // Regression: clockDate rechnete bei jedem Aufruf mit Date.now() – lief die Simulation schneller als die Wanduhr,
+  // verschob sich die Uhrzeit vergangener Ereignisse (CPR-Beginn im Ausdruck wich um eine Minute ab)
+  it('Uhrzeit eines vergangenen Zeitpunkts bleibt gleich, auch wenn Simulation und Wanduhr verschieden laufen', () => {
+    const wall = vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 0, 1, 10, 0, 50).getTime());
+    try {
+      const sim = new Simulator();
+      sim.tick(0);
+      const before = sim.device.clockDate(30_000).getTime();
+      run(sim, 0, 60_000, 500); // 60 s Simulation, Wanduhr steht
+      expect(sim.device.clockDate(30_000).getTime()).toBe(before);
+      expect(sim.device.clockStr(30_000)).toBe('10:01');
+    } finally { wall.mockRestore(); }
   });
 });

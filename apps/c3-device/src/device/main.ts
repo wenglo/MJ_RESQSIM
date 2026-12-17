@@ -392,6 +392,42 @@ function frameBody() {
 
 (window as unknown as { __sim: Simulator }).__sim = sim; // für automatisierte Tests
 (window as unknown as { __printer: PrinterView }).__printer = printer; // für automatisierte Tests (Ausdrucke)
+/**
+ * Für die Bildvergleichs-Suite (e2e/suites/screens.mjs): Gerätebild eines festen Ablaufs, unabhängig von Wanduhr und
+ * Bildrate. Eigener Simulator auf einer eigenen Canvas; Simulationszeit, performance.now() und Uhrzeit stehen fest
+ * (1. Jänner 2026, 10:00:00 + t), gezeichnet wird alle 1000/30 ms wie im Betrieb. Liefert ein PNG (Data-URL, 640 × 480).
+ */
+type StillStep = [number, string | ((s: Simulator) => void)];
+(window as unknown as { __still: (steps: StillStep[], endMs: number) => string }).__still = (steps, endMs) => {
+  const s2 = new Simulator();
+  const cv = document.createElement('canvas');
+  const r2 = new ScreenRenderer(cv, () => s2.device);
+  const epoch = new Date(2026, 0, 1, 10, 0, 0).getTime();
+  const RealDate = Date, realPerf = performance.now.bind(performance);
+  let cur = 0;
+  class FixedDate extends RealDate {
+    constructor(...a: unknown[]) { if (a.length) super(...(a as [number])); else super(epoch + cur); }
+    static override now() { return epoch + cur; }
+  }
+  (globalThis as unknown as { Date: DateConstructor }).Date = FixedDate as unknown as DateConstructor;
+  performance.now = () => cur;
+  try {
+    const todo = [...steps].sort((a, b) => a[0] - b[0]);
+    for (cur = 0; cur <= endMs; cur += 1000 / 30) {
+      while (todo.length && todo[0][0] <= cur) {
+        const [at, what] = todo.shift()!;
+        if (typeof what === 'function') what(s2);
+        else { s2.feed({ kind: 'down', control: what as ControlId, t: at, source: 'test' }); s2.feed({ kind: 'up', control: what as ControlId, t: at + 120, source: 'test' }); }
+      }
+      s2.tick(cur);
+      r2.draw(cur);
+    }
+    return cv.toDataURL('image/png');
+  } finally {
+    (globalThis as unknown as { Date: DateConstructor }).Date = RealDate;
+    performance.now = realPerf;
+  }
+};
 loadFonts().finally(() => {
   layout();
   started = true;

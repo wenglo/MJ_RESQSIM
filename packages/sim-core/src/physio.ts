@@ -344,6 +344,9 @@ export class Physiology {
   setPacing(p: { active: boolean; rate: number; ma: number; demand: boolean }, t: number) {
     const was = this.pacing.active && this.pacing.ma > 0;
     this.pacing = p;
+    // Ohne Stimulation vorher und nachher (Schrittmacher an mit 0 mA, Modus gewählt …) bleibt der Eigenrhythmus
+    // unberührt – sonst fiel beim Neuplanen ein Schlag aus und die Pulsfrequenz brach kurz ein
+    if (!was && !(p.active && p.ma > 0)) return;
     if (p.active && p.ma > 0 && !was) this.nextPace = t + 0.05;
     this.beats = this.beats.filter((b) => b.t <= t);
     this.spikes = this.spikes.filter((s) => s <= t);
@@ -731,7 +734,9 @@ export class Physiology {
     // GAN Anhang (Tab. A-19): arithmetisches Mittel von 6 ausgewählten R-R-Intervallen aus den letzten 9 Schlägen –
     // ANNAHME „ausgewählt“: längstes und kürzestes der 8 Intervalle werden verworfen
     const bs = this.beatsBetween(t - Math.max(windowS, 30), t).filter((b) => b.kind !== 'Pblocked' && (!perfusingOnly || b.perfusing)).slice(-9);
-    if (bs.length === 0) return 0;
+    // kein Schlag im Fenster: Asystolie – aber erst, wenn die Simulation ein volles Fenster lang läuft (davor fehlen
+    // die Schläge nur, weil es sie noch nicht gibt: sonst „HF 0“ und ein Asystolie-Wert im Trend kurz nach dem Start)
+    if (bs.length === 0) return t >= windowS ? 0 : null;
     const rr = bs.slice(1).map((b, i) => b.t - bs[i].t).filter((x) => x > 0);
     if (rr.length === 0) return t - bs[0].t > windowS ? 0 : null;
     const sel = rr.length >= 8 ? [...rr].sort((a, b) => a - b).slice(1, -1) : rr;
@@ -752,7 +757,7 @@ export class Physiology {
     if (!this.circulation()) return 0;
     const s = this.state;
     const bs = this.beatsBetween(t - 30, t).filter((b) => b.kind !== 'Pblocked' && b.perfusing).slice(-8);
-    if (bs.length < 2) return bs.length ? null : 0;
+    if (bs.length < 2) return bs.length || t < 8 ? null : 0; // vor 8 s Laufzeit: noch keine Schläge, kein Pulsverlust
     // feste Pseudo-Zufallsfolge je Schlag (reproduzierbar), Atemmodulation mit der eingestellten AF
     const jit = (x: number) => { const v = Math.sin(Math.round(x * 1000) * 12.9898) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
     const resp = Math.max(4, s.rr || 12);

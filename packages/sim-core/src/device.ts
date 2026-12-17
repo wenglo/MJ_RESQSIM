@@ -55,6 +55,8 @@ export class Device {
   private alarmSoundAt = -Infinity;
   private alarmSoundRank = 0;
   private clockOffset = 0;
+  /** Wanduhr (ms) zur Simulationszeit 0, beim ersten Takt festgelegt */
+  private clockBase: number | null = null;
   /** zuletzt im manuellen Modus eingestellte Energie (Sitzung, bis zum Ausschalten) */
   private manualEnergyIdx: number | null = null;
   /** Drucker gibt gerade einen Ausdruck aus (vom Druckermodul gemeldet, wie ein Hardwarestatus) */
@@ -182,7 +184,11 @@ export class Device {
 
   /** Uhrzeit des Geräts zum Simulationszeitpunkt tMs */
   clockDate(tMs: number) {
-    return new Date(Date.now() + this.clockOffset + (tMs - this.nowMs));
+    // Die Geräteuhr läuft mit der Simulationszeit; an die Wanduhr gebunden wird sie nur einmal (erster Takt). Früher
+    // Date.now() bei jedem Aufruf: Uhrzeiten vergangener Ereignisse (CPR-Beginn im Ausdruck) verschoben sich, sobald
+    // Simulations- und Wanduhr nicht gleich schnell liefen (Zeitraffer, gedrosselter Tab)
+    const base = this.clockBase ?? Date.now() - this.nowMs;
+    return new Date(base + this.clockOffset + tMs);
   }
   clockStr(tMs: number) {
     const d = this.clockDate(tMs);
@@ -250,6 +256,7 @@ export class Device {
   // ════════════════════ Zeit ════════════════════
   tick(t: number) {
     this.nowMs = t;
+    if (this.clockBase === null) this.clockBase = Date.now() - t;
     const s = this.s;
     const ts = t / 1000;
     this.physio.advance(ts);
