@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Hinzugefügt
+- Zentrale: **Lageplan** statt Startklar-Kacheln und vier Bereichen nebeneinander – der Aufbau (Trainingsraum · Laptop & Netz · Instruktion & Publikum) mit einer Karte je Komponente, Leitungen zum Hub in den Zustandsfarben, gestapelten Kameras und Mikrofonen; Klick öffnet daneben den passenden Bereich (Geräte verbinden, Kameras, Mikrofone, Netzwerk, Hub, Aufnahme). Neu: Schritt **Patient** mit Abhakliste (Puppe herrichten bzw. Figurant einweisen). Die Startklar-Leiste führt durch alle Schritte; Zustände rein in `apps/center/src/planModel.ts` (Unit-Tests in `apps/center/test`)
 - `docs/CHECKLISTE_GERAETETERMIN.md`: Abhakliste für den Abgleich am Original (Screenshots unter den Namen der Suite `screens`, Zeiten, Verhalten, Töne, Ausdrucke) – jede Zeile mit der Simulator-Stelle, die sie belegt
 - Browser-Suite `screens`: Bildvergleich des Gerätebildschirms (11 Zustände: Monitor, Hauptmenü, AED, Manuell, Kinderpads, Schrittmacher, NIBD, Trend, Alarm) mit Sollbildern in `e2e/screens/`. Grundlage ist `__still` auf der Geräteseite: eigene Simulation mit fester Zeit und Uhr, daher pixelgenau wiederholbar. Optionaler Abgleich mit lokalen Original-Screenshots (`reference/gan-screenshots/`)
 - Szenario „Ballschuss gegen die Brust“ (`c-arrest`): Kinderreanimation, 7 Jahre/20 kg, Commotio cordis mit Kammerflimmern, nach AML II S. 18 (5 initiale Beatmungen, 15:2, Kinderpads, Adrenalin 0,2 mg und Amiodaron 100 mg nach dem 3. Schock); Life-Saver ROSC, Szenario-Saver Asystolie

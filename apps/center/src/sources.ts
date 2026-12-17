@@ -6,8 +6,9 @@
  * oder Testbild; max. 5. Sortieren, umbenennen, entfernen.
  */
 import { btn, h } from '@resqsim/web-shared/dom';
-import { api, CameraInfo, HubInfo, ReachStats, StreamStats, SystemInfo } from '@resqsim/web-shared/hub';
+import { api, CameraInfo, HubInfo, StreamStats, SystemInfo } from '@resqsim/web-shared/hub';
 import { askText, confirmDo, modal, toast } from './ui';
+import { reachLevel } from './planModel';
 import { openSync } from './sync';
 
 const MAX_CAMS = 5;
@@ -56,15 +57,6 @@ export function fmtSince(iso: string | number | null | undefined) {
   return hh < 48 ? `${hh} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(hh / 24)} Tage`;
 }
 
-/** Empfangsqualität aus Antwortzeit und Aussetzern: 3 = gut, 2 = mittel, 1 = schwach, 0 = keine Antwort */
-export function reachLevel(r: ReachStats | undefined): number | null {
-  if (!r || !r.samples) return null;
-  if (r.avg_ms == null) return 0;
-  const loss = r.loss_pct ?? 0;
-  if (loss >= 25 || r.avg_ms > 150) return 1;
-  if (loss > 0 || r.avg_ms > 40 || (r.max_ms ?? 0) > 200) return 2;
-  return 3;
-}
 const REACH_TEXT = ['keine Antwort', 'schwach', 'mittel', 'gut'];
 
 const videoText = (s: StreamStats | undefined) => {

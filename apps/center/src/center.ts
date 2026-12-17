@@ -1,9 +1,8 @@
 /**
  * Zentrale (center.html): das Training aufbauen – danach läuft alles über die Instruktor-Ansicht.
- *  - Startklar-Check: hakt sich selbst ab und nennt den nächsten Schritt
- *  - Geräte verbinden: Monitor, Instruktor, Publikum mit Live-Status und QR-Code (WLAN oder Internet, Beamer-Vollbild)
- *  - Kameras (Standbilder) und Mikrofone (Live-Pegel) einrichten
- *  - Netzwerk: Router, Verbindung des Laptops, Geräte im Netz, Hinweise
+ *  - Startklar-Leiste: hakt sich selbst ab, nennt den nächsten Schritt, alle Schritte zum Antippen
+ *  - Lageplan (plan.ts): jede Komponente an ihrer Stelle im Aufbau, Leitungen zum Hub; Klick öffnet daneben ihren Bereich:
+ *    Geräte verbinden (Monitor, Instruktor, Publikum, öffentlicher Zugang), Kameras, Mikrofone, Netzwerk, Hub, Aufnahme, Patient
  *  - Kopfzeile: Aufbau-Profile und Systemzustand (Klick: System & Diagnose)
  * Jede Information steht genau einmal da.
  */
@@ -18,8 +17,8 @@ import { openDiagnose } from './diagnose';
 import { buildMics } from './mics';
 import { buildNetwork } from './network';
 import { listProfiles, openProfiles } from './profiles';
+import { buildPlanView } from './plan';
 import { buildRails } from './rails';
-import { buildReady } from './ready';
 import { buildSources } from './sources';
 
 const main = document.getElementById('main')!;
@@ -76,21 +75,21 @@ const showProfiles = () => void openProfiles({
 });
 profBtn.addEventListener('click', showProfiles);
 
-// ───────── Aufbau: Startklar-Leiste, links Geräte verbinden, rechts Kameras und Mikrofone ─────────
-const ready = buildReady();
+// ───────── Aufbau: Startklar-Leiste, Lageplan, daneben der Bereich der gewählten Komponente ─────────
 const connect = buildConnect();
 const sources = buildSources(showProfiles);
 sources.setRefresh(refreshSystem);
 const mics = buildMics();
 const net = buildNetwork();
-main.append(ready.el, net.el, connect.el, h('div', { class: 'col' }, sources.el, mics.el));
+const plan = buildPlanView({ connect, sources, mics, net, onDiagnose: () => openDiagnose(() => sys, () => hubUp), onProfiles: showProfiles });
+main.append(plan.strip, plan.el);
 const rails = buildRails();
 // Logo als Signatur unten in der Mitte: bei kurzem Inhalt am unteren Bildschirmrand, sonst nach dem letzten Bereich
 const brand = h('footer', { class: 'brand' }, h('img', { src: logoUrl, alt: 'MJ_RESQSIM' }));
 document.body.append(brand, ...rails.els);
-// EKG-Linie der Ränder auf Höhe der dunklen Bereichsköpfe – die Startklar-Leiste und das Netzwerk-Band sind verschieden hoch
-const head = connect.el.querySelector('h2');
+// EKG-Linie der Ränder auf Höhe des dunklen Kopfs im Detailbereich
 const alignRails = () => {
+  const head = plan.head();
   if (!head) return;
   const y = head.getBoundingClientRect().top + window.scrollY + head.offsetHeight / 2;
   document.documentElement.style.setProperty('--ecg-top', `${Math.round(y - 60 - 70)}px`); // Rand beginnt unter der Kopfzeile; Grundlinie bei 70
@@ -109,8 +108,8 @@ async function refreshSystem() {
   sources.update(sys);
   connect.setSystem(sys);
   net.update(sys);
-  ready.update(sys, hubUp);
-  rails.setReady(ready.el.classList.contains('ready'));
+  plan.update(sys, hubUp);
+  rails.setReady(plan.ready);
   renderHeader();
 }
 
@@ -127,7 +126,8 @@ async function start() {
   connectHub(applyHub, (ok) => {
     hubUp = ok;
     renderHeader();
-    if (sys) ready.update(sys, hubUp);
+    plan.update(sys, hubUp);
+    rails.setReady(plan.ready);
     if (ok) void refreshSystem();
   }, 'center');
   await Promise.all([refreshSystem(), refreshProfiles()]);

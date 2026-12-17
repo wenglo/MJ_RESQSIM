@@ -8,7 +8,7 @@
  */
 import { btn, h } from '@resqsim/web-shared/dom';
 import { api, HubEvent, NetCheck, SystemInfo } from '@resqsim/web-shared/hub';
-import { fmtHours, recordHours } from './ready';
+import { fmtHours, recordHours } from './planModel';
 import { fmtSince } from './sources';
 import { confirmDo, modal, toast } from './ui';
 

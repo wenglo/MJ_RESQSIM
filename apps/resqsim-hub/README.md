@@ -52,14 +52,23 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 
 ### Zentrale (`center.html`)
 Zum **Aufbau und Einrichten** zu Beginn – öffnet sich beim Start automatisch. Danach läuft das Training über die Instruktor-Ansicht.
-Jede Information genau einmal; jeder Bereich so groß wie sein Inhalt, mittig in einer Spalte von max. 1320 px (ab 1180 px Breite
-zweispaltig). Das Logo steht unten in der Mitte (bei kurzem Inhalt am unteren Bildschirmrand). Auf sehr breiten Bildschirmen
-zeigen die Ränder eine EKG-Linie, die hinter dem Inhalt durchläuft und rechts im Herz endet; der Lichtimpuls darauf wird grün, sobald der Startklar-Check vollständig ist.
-- **Startklar-Check** (Leiste oben): hakt Monitor verbunden, Bild vom Monitor, Instruktor verbunden, Kameras live und
-  Mikrofone live selbst ab und nennt den nächsten Schritt. Nicht eingerichtete Kameras/Mikrofone zählen nicht.
-  Ist alles erfüllt, wird „Instruktor-Ansicht öffnen“ zum Hauptknopf und die Leiste zeigt statt der Punkte **Kacheln mit dem
-  Zustand jeder Komponente** (Monitor, Instruktor, Publikum, Kameras, Mikrofone, öffentlicher Zugang) – bis zum Neuladen.
-  Fällt danach etwas aus, wird die Kachel rot und die Überschrift nennt das Problem mit Lösung.
+Jede Information genau einmal, mittig in einer Spalte von max. 1320 px. Das Logo steht unten in der Mitte (bei kurzem Inhalt am
+unteren Bildschirmrand). Auf sehr breiten Bildschirmen zeigen die Ränder eine EKG-Linie, die hinter dem Inhalt durchläuft und rechts
+im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt sind.
+- **Startklar-Leiste** (oben): Stand (erledigt/Schritte), der nächste Schritt mit Abhilfe, „Zum nächsten Schritt“ und alle Schritte
+  zum Antippen in fester Reihenfolge: Netzwerk, Hub, Monitor, Instruktor, Kameras, Mikrofone, Aufnahme, Patient. Was nicht genutzt
+  wird (keine Kameras/Mikrofone eingerichtet, Publikum, Internet), zählt nicht. Ist alles erledigt, wird „Instruktor-Ansicht öffnen“
+  zum Hauptknopf; fällt danach etwas aus, wird der Schritt wieder offen bzw. rot.
+- **Lageplan** (`apps/center/src/plan.ts`, Zustände in `planModel.ts`): der Aufbau in drei Bändern – *Trainingsraum* (Patient,
+  Monitor, Kameras, Funkmikrofone), *Laptop & Netz* (WLAN-Router, RESQSIM-Hub, Internet), *Instruktion & Publikum* (Instruktor,
+  Publikum, Aufnahme) – mit einer Karte je Komponente (Symbol, Zustand) und Leitungen zum Hub (grün fließend: Daten kommen an,
+  gelb: teilweise, rot: Störung, grau gestrichelt: noch offen). Mehrere Kameras bzw. Mikrofone erscheinen als Stapel mit Anzahl.
+  Der nächste offene Schritt pulsiert. Der Plan wird als Ganzes auf die Breite skaliert.
+- **Detailbereich** (rechts, schmal darunter): Klick auf eine Karte zeigt Erklärung, offene Aufgabe und ihren Bereich –
+  Monitor/Instruktor/Publikum: *Geräte verbinden* mit diesem Gerät gewählt; Internet: *Geräte verbinden* auf *Öffentlich*;
+  Kameras, Mikrofone, Router (*Netzwerk*); Hub (Adresse, Medienserver, ffmpeg, Profil, System & Diagnose, Aufbau-Profile);
+  Aufnahme (Speicher, reicht für, Aufbewahrung); **Patient**: Abhakliste zum Herrichten der Puppe bzw. Einweisen des Figuranten
+  (bleibt im Browser gespeichert, Knopf zum Zurücksetzen für die nächste Übung).
 - **Geräte verbinden**: Monitor, Instruktor, Publikum mit Live-Status (verbunden, auf welchem Gerät, Bild des Monitors live –
   lokal oder über den öffentlichen Link). Eine Ansicht antippen → großer QR-Code daneben; ⧉ kopiert den Link, ↗ öffnet ihn.
   - **Am Beamer zeigen** (oder Klick auf den QR-Code): QR-Code bildschirmfüllend mit kurzer Anleitung und WLAN-Name –

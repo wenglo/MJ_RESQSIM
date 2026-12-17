@@ -318,5 +318,9 @@ export function buildConnect() {
     setInfo(i: HubInfo | null) { info = i; render(); },
     update(s: HubState) { state = s; render(); },
     setSystem(s: SystemInfo) { sys = s; render(); },
+    /** Lageplan: Gerät für den QR-Code wählen (Klick auf Monitor, Instruktor bzw. Publikum im Plan) */
+    select(r: Role) { sel = r; localStorage.setItem('resqsim.qr', sel); render(); },
+    /** Lageplan: Lokal bzw. Öffentlich (Klick auf „Internet“ im Plan) */
+    setScope(s: 'lan' | 'public') { scope = s; render(); },
   };
 }

@@ -1,0 +1,285 @@
+/**
+ * Zentrale · Lageplan: der ganze Aufbau als Plan (Trainingsraum · Laptop & Netz · Instruktion & Publikum) mit einer Karte je
+ * Komponente und Leitungen zum Hub; daneben der Detailbereich der gewählten Komponente mit dem bestehenden Bereich
+ * (Geräte verbinden, Kameras, Mikrofone, Netzwerk) bzw. Hub, Aufnahme und Patienten-Vorbereitung.
+ * Darüber die Startklar-Leiste: Stand, nächster Schritt, alle Schritte zum Antippen. Der nächste offene Schritt pulsiert im Plan.
+ * Zustände kommen aus planModel.ts. Gezeichnet wird in festen Maßen (992 × 740) und als Ganzes auf die Breite skaliert;
+ * neu geschrieben wird nur, was sich geändert hat (kein Flackern, ein laufender Klick geht nicht verloren).
+ */
+import { btn, h } from '@resqsim/web-shared/dom';
+import type { SystemInfo } from '@resqsim/web-shared/hub';
+import { fmtHours, Level, NodeId, Plan, PATIENT_CHECKS, PlanNode, buildPlan, recordHours } from './planModel';
+
+const W = 992, H = 740;
+const NS = 'http://www.w3.org/2000/svg';
+
+type Shape = 'col' | 'row';
+interface Spec { x: number; y: number; w: number; h: number; shape: Shape; title: string; group: string; step: string; color: string; icon: string; dark?: boolean; stack?: boolean }
+const SPECS: Record<NodeId, Spec> = {
+  patient: { x: 52, y: 112, w: 168, h: 148, shape: 'col', title: 'Patient', group: 'Trainingsraum', step: 'Patient', color: '#5a6168',
+    icon: '<circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>' },
+  monitor: { x: 292, y: 112, w: 168, h: 148, shape: 'col', title: 'Monitor', group: 'Trainingsraum', step: 'Monitor', color: '#d6283a',
+    icon: '<rect x="2" y="4" width="20" height="15" rx="2"/><path d="M5 12h3l2-4 3 8 2-4h4"/>' },
+  cams: { x: 532, y: 112, w: 168, h: 148, shape: 'col', title: 'Kameras', group: 'Trainingsraum', step: 'Kameras', color: '#2f6fd6', stack: true,
+    icon: '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>' },
+  mics: { x: 772, y: 112, w: 168, h: 148, shape: 'col', title: 'Funkmikrofone', group: 'Trainingsraum', step: 'Mikrofone', color: '#7a4fc9', stack: true,
+    icon: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/>' },
+  router: { x: 136, y: 352, w: 168, h: 96, shape: 'row', title: 'WLAN-Router', group: 'Laptop & Netz', step: 'Netzwerk', color: '#0f8a8a',
+    icon: '<rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 17h.01M11 17h.01M8.5 10.5a5 5 0 0 1 7 0M5.5 7.5a9.5 9.5 0 0 1 13 0"/>' },
+  hub: { x: 396, y: 352, w: 200, h: 96, shape: 'row', title: 'RESQSIM-Hub', group: 'Laptop & Netz', step: 'Hub', color: '#ffffff', dark: true,
+    icon: '<rect x="4" y="4" width="16" height="11" rx="1"/><path d="M2 19h20"/>' },
+  tunnel: { x: 688, y: 352, w: 168, h: 96, shape: 'row', title: 'Internet', group: 'Laptop & Netz', step: 'Internet', color: '#0f8a8a',
+    icon: '<path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z"/>' },
+  instr: { x: 166, y: 540, w: 180, h: 140, shape: 'col', title: 'Instruktor', group: 'Instruktion & Publikum', step: 'Instruktor', color: '#e07a00',
+    icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h4"/>' },
+  beamer: { x: 406, y: 540, w: 180, h: 140, shape: 'col', title: 'Publikum', group: 'Instruktion & Publikum', step: 'Beamer', color: '#1f7f45',
+    icon: '<rect x="2" y="8" width="20" height="9" rx="2"/><circle cx="16" cy="12.5" r="2.5"/><path d="M6 17v2M18 17v2M6 12.5h5"/>' },
+  rec: { x: 646, y: 540, w: 180, h: 140, shape: 'col', title: 'Aufnahme', group: 'Instruktion & Publikum', step: 'Aufnahme', color: '#d6283a',
+    icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>' },
+};
+/** Erklärung im Detailbereich: was die Komponente ist und wofür */
+const DESC: Record<NodeId, string> = {
+  patient: 'Nicht vernetzt, aber Teil des Aufbaus: Puppe herrichten oder den Figuranten einweisen. Rolle, Antworten und Codewort stehen im Szenario unter „Figurant“ (Instruktor-Ansicht).',
+  monitor: 'corpuls3-Simulation auf dem iPad im Gehäuse. Sendet sein Bild und seine Töne an den Hub.',
+  cams: 'Feste Kameras im Raum oder ein Handy bzw. Tablet als zusätzliche Kamera: das Gerät öffnet den Sende-Link aus der Zentrale und schickt Bild und Ton an den Hub – praktisch für einen beweglichen Blickwinkel oder ein Training außer Haus.',
+  mics: 'Funkmikrofone über Empfänger und Audio-Interface am Laptop. Jeder Sender bekommt eine Rolle (z. B. Instruktor, Figurant).',
+  router: 'Eigenes Netz für Hub, iPad, Instruktor und Beamer. Funktioniert ohne Internet.',
+  hub: 'Dieser Laptop: liefert alle Seiten aus, verbindet Instruktor und Monitor, nimmt auf und exportiert.',
+  tunnel: 'Freiwillig: öffentlicher Zugang über einen Cloudflare-Tunnel, z. B. für Geräte außerhalb des WLANs oder ein Handy als Kamera über Mobilfunk. Die Adresse ist öffentlich, solange der Tunnel läuft.',
+  instr: 'Tablet des Instruktors: Patient steuern, Szenarien, Debriefing. Nach dem Aufbau läuft alles dort.',
+  beamer: 'Freiwillig: Bühne für das Plenum – Monitor-Spiegel und Kameras live, im Debriefing die Wiederholung.',
+  rec: 'Nimmt Monitorbild, Kameras und Mikrofone auf; Marker aus dem Training landen in der Zeitleiste.',
+};
+/** Leitungen: [Komponente | null (Sammelleitung), x1, y1, x2, y2] */
+const LINES: [NodeId | null, number, number, number, number][] = [
+  [null, 376, 316, 856, 316], [null, 496, 316, 496, 352], [null, 496, 448, 496, 484], [null, 256, 484, 736, 484],
+  ['monitor', 376, 260, 376, 316], ['cams', 616, 260, 616, 316], ['mics', 856, 260, 856, 316],
+  ['router', 304, 400, 396, 400], ['tunnel', 596, 400, 688, 400],
+  ['instr', 256, 484, 256, 540], ['beamer', 496, 484, 496, 540], ['rec', 736, 484, 736, 540],
+];
+const PATIENT_KEY = 'resqsim.patient';
+const SEL_KEY = 'resqsim.plan';
+
+export interface PlanSections {
+  connect: { el: HTMLElement; select(r: 'monitor' | 'instructor' | 'audience'): void; setScope(s: 'lan' | 'public'): void };
+  sources: { el: HTMLElement };
+  mics: { el: HTMLElement };
+  net: { el: HTMLElement };
+  onDiagnose(): void;
+  onProfiles(): void;
+}
+
+const setText = (el: Element, t: string) => { if (el.textContent !== t) el.textContent = t; };
+const setCls = (el: Element, c: string) => { if (el.getAttribute('class') !== c) el.setAttribute('class', c); };
+const icon = (paths: string, size: number, color: string) => {
+  const s = document.createElementNS(NS, 'svg');
+  for (const [k, v] of [['width', size], ['height', size], ['viewBox', '0 0 24 24'], ['aria-hidden', 'true']]) s.setAttribute(String(k), String(v));
+  s.innerHTML = paths;
+  s.style.color = color;
+  return s;
+};
+const place = (el: HTMLElement, x: number, y: number, w?: number, hh?: number) => {
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+  if (w != null) el.style.width = `${w}px`;
+  if (hh != null) el.style.height = `${hh}px`;
+  return el;
+};
+
+export function buildPlanView(sec: PlanSections) {
+  let sel: NodeId = (localStorage.getItem(SEL_KEY) as NodeId | null) ?? 'monitor';
+  if (!(sel in SPECS)) sel = 'monitor';
+  let checks: boolean[] = (() => {
+    try { const v = JSON.parse(localStorage.getItem(PATIENT_KEY) ?? '[]'); return PATIENT_CHECKS.map((_, i) => !!v[i]); }
+    catch { return PATIENT_CHECKS.map(() => false); }
+  })();
+  let sys: SystemInfo | null = null;
+  let hubUp = false;
+  let plan: Plan = buildPlan(null, false, checks);
+
+  // ───────── Startklar-Leiste ─────────
+  const ring = h('div', { class: 'ring' });
+  const title = h('b');
+  const sub = h('span');
+  const chips = h('ul', { class: 'chips', 'aria-label': 'Schritte' });
+  const goNext = btn('Zum nächsten Schritt', () => { if (plan.next) pick(plan.next, true); }, 'btn primary go');
+  const goInstr = h('a', { class: 'btn go', href: '/instructor.html', target: '_blank', rel: 'noopener' }, 'Instruktor-Ansicht öffnen');
+  const strip = h('section', { id: 'startklar', 'aria-label': 'Startklar' }, h('div', { class: 'head' }, ring, h('div', { class: 'txt', 'aria-live': 'polite' }, title, sub)), goNext, goInstr, chips);
+
+  // ───────── Plan ─────────
+  const stage = h('div', { class: 'stage', role: 'group', 'aria-label': 'Lageplan des Aufbaus' });
+  const wrap = h('div', { class: 'planwrap' }, stage);
+  for (const [y, hh, cls] of [[0, 296, 'band top'], [336, 128, 'band mid'], [504, 236, 'band bottom']] as const) stage.append(place(h('div', { class: cls, 'aria-hidden': 'true' }), 0, y, W, hh));
+  stage.append(place(h('div', { class: 'blabel', 'aria-hidden': 'true' }, 'Trainingsraum'), 20, 14),
+    place(h('div', { class: 'blabel', 'aria-hidden': 'true' }, 'Laptop & Netz'), 20, 346),
+    place(h('div', { class: 'blabel', 'aria-hidden': 'true' }, 'Instruktion & Publikum'), 20, 518));
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of [['viewBox', `0 0 ${W} ${H}`], ['width', W], ['height', H], ['class', 'lines'], ['aria-hidden', 'true']]) svg.setAttribute(String(k), String(v));
+  const lineOf = new Map<NodeId, SVGLineElement>();
+  const mkLine = (x1: number, y1: number, x2: number, y2: number, cls: string) => {
+    const l = document.createElementNS(NS, 'line');
+    for (const [k, v] of [['x1', x1], ['y1', y1], ['x2', x2], ['y2', y2], ['class', cls]]) l.setAttribute(String(k), String(v));
+    svg.append(l);
+    return l;
+  };
+  for (const [id, x1, y1, x2, y2] of LINES) { const l = mkLine(x1, y1, x2, y2, id ? 'ln' : 'ln bus'); if (id) lineOf.set(id, l); }
+  stage.append(svg);
+
+  interface Card { btn: HTMLButtonElement; pill: HTMLElement; sub: HTMLElement; badge: HTMLElement | null; layers: HTMLElement[] }
+  const cards = new Map<NodeId, Card>();
+  for (const id of Object.keys(SPECS) as NodeId[]) {
+    const s = SPECS[id];
+    const layers = s.stack ? [12, 6].map((d) => { const l = place(h('div', { class: 'layer', 'aria-hidden': 'true', hidden: '' }), s.x + d, s.y - d, s.w, s.h); stage.append(l); return l; }) : [];
+    const pill = h('span', { class: 'pill' });
+    const subEl = h('span', { class: 'sub' });
+    const badge = s.stack ? h('span', { class: 'badge', hidden: '' }) : null;
+    const b = h('button', { type: 'button', class: `node ${s.shape}${s.dark ? ' dark' : ''}`, 'data-node': id }) as HTMLButtonElement;
+    b.append(...(badge ? [badge] : []), icon(s.icon, s.shape === 'col' ? 34 : 32, s.color), h('span', { class: 'txt' }, h('b', {}, s.title), subEl, pill));
+    b.addEventListener('click', () => pick(id, true));
+    place(b, s.x, s.y, s.w, s.h);
+    stage.append(b);
+    cards.set(id, { btn: b, pill, sub: subEl, badge, layers });
+  }
+  stage.append(place(h('div', { class: 'legend', 'aria-hidden': 'true' },
+    h('b', {}, 'Leitungen'), h('span', { class: 'k ok' }, 'Daten fließen'), h('span', { class: 'k todo' }, 'noch offen'),
+    h('span', { class: 'k warn' }, 'teilweise'), h('span', { class: 'k bad' }, 'Störung')), 856, 560, 124));
+
+  // Auf die verfügbare Breite skalieren (nie größer als gezeichnet)
+  const fit = () => {
+    const k = Math.min(1, wrap.clientWidth / W) || 1;
+    stage.style.transform = `scale(${k})`;
+    wrap.style.height = `${Math.round(H * k)}px`;
+  };
+  new ResizeObserver(fit).observe(wrap);
+
+  // ───────── Detailbereich ─────────
+  const dGroup = h('small');
+  const dPill = h('span', { class: 'pill' });
+  const dTitle = h('h3');
+  const dTodo = h('p', { class: 'todo' });
+  const dDesc = h('p', { class: 'desc' });
+  const dHead = h('div', { class: 'dhead' }, h('div', { class: 'row' }, h('div', { class: 'tt' }, dGroup, dTitle), dPill), dTodo, dDesc);
+  const dBody = h('div', { class: 'dbody' });
+  const detail = h('aside', { class: 'detail', 'aria-label': 'Ausgewählte Komponente' }, dHead, dBody);
+
+  // Hub
+  const hubRows = h('dl', { class: 'kv' });
+  const hubSec = h('section', { id: 'hubinfo' }, h('h2', {}, 'RESQSIM-Hub'), hubRows,
+    h('div', { class: 'row' }, btn('System & Diagnose', () => sec.onDiagnose(), 'btn'), btn('Aufbau-Profile', () => sec.onProfiles(), 'btn')));
+  // Aufnahme
+  const recRows = h('dl', { class: 'kv' });
+  const recSec = h('section', { id: 'aufnahme' }, h('h2', {}, 'Aufnahme'), recRows,
+    h('p', { class: 'hint' }, 'Aufnahmen starten und Marker setzen: in der Instruktor-Ansicht. Ältere Aufnahmen exportieren oder löschen: System & Diagnose.'),
+    h('div', { class: 'row' }, btn('System & Diagnose', () => sec.onDiagnose(), 'btn')));
+  // Patient
+  const boxes = PATIENT_CHECKS.map((label, i) => {
+    const cb = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    cb.checked = checks[i];
+    cb.addEventListener('change', () => { checks[i] = cb.checked; saveChecks(); });
+    return { cb, row: h('label', { class: 'check' }, cb, h('span', {}, label)) };
+  });
+  const patSec = h('section', { id: 'patient' }, h('h2', {}, 'Patient vorbereiten'), h('div', { class: 'checks' }, ...boxes.map((b) => b.row)),
+    h('div', { class: 'row' }, btn('Für die nächste Übung zurücksetzen', () => { checks = checks.map(() => false); boxes.forEach((b) => { b.cb.checked = false; }); saveChecks(); }, 'btn')));
+  const saveChecks = () => { localStorage.setItem(PATIENT_KEY, JSON.stringify(checks)); render(); };
+
+  const kv = (dl: HTMLElement, rows: [string, string][]) => {
+    const k = JSON.stringify(rows);
+    if (dl.dataset.k === k) return;
+    dl.dataset.k = k;
+    dl.replaceChildren(...rows.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
+  };
+
+  let mounted: NodeId | null = null;
+  const body = (id: NodeId): HTMLElement => {
+    switch (id) {
+      case 'monitor': case 'instr': case 'beamer': case 'tunnel': return sec.connect.el;
+      case 'cams': return sec.sources.el;
+      case 'mics': return sec.mics.el;
+      case 'router': return sec.net.el;
+      case 'hub': return hubSec;
+      case 'rec': return recSec;
+      case 'patient': return patSec;
+    }
+  };
+  function pick(id: NodeId, user = false) {
+    sel = id;
+    localStorage.setItem(SEL_KEY, id);
+    if (id === 'monitor') sec.connect.select('monitor');
+    if (id === 'instr') sec.connect.select('instructor');
+    if (id === 'beamer') sec.connect.select('audience');
+    if (user) sec.connect.setScope(id === 'tunnel' ? 'public' : 'lan');
+    render();
+    // gestapelt (schmaler Bildschirm): den Detailbereich zeigen
+    if (user && detail.getBoundingClientRect().top > window.innerHeight - 80) detail.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  const LV_TEXT: Record<Level, string> = { ok: 'bereit', todo: 'offen', warn: 'teilweise', bad: 'Störung', off: 'nicht genutzt' };
+  function render() {
+    plan = buildPlan(sys, hubUp, checks);
+    const { nodes, steps, next, done } = plan;
+    // Leiste
+    const open = steps.length - done;
+    setText(ring, `${done}/${steps.length}`);
+    setText(title, !hubUp ? 'Keine Verbindung zum Hub' : next ? (open === 1 ? 'Noch 1 Punkt offen' : `Noch ${open} Punkte offen`) : 'Bereit für das Training');
+    setText(sub, next ? `Nächster Schritt: ${nodes[next].todo}` : 'Alles bereit – weiter in der Instruktor-Ansicht.');
+    strip.classList.toggle('ready', !next);
+    goNext.hidden = !next;
+    goInstr.hidden = !!next;
+    const ck = JSON.stringify(steps.map((id) => [id, nodes[id].level, id === next]));
+    if (chips.dataset.k !== ck) {
+      chips.dataset.k = ck;
+      chips.replaceChildren(...steps.map((id) => h('li', {}, btn('', () => pick(id, true), `chip lv-${nodes[id].level}${id === next ? ' next' : ''}`))));
+      chips.querySelectorAll('button').forEach((b, i) => { const id = steps[i]; b.append(h('i', { class: 'dot' }), SPECS[id].step); b.title = nodes[id].todo || `${SPECS[id].title}: ${nodes[id].pill}`; });
+    }
+    // Karten und Leitungen
+    for (const [id, c] of cards) {
+      const n: PlanNode = nodes[id];
+      setCls(c.btn, `node ${SPECS[id].shape}${SPECS[id].dark ? ' dark' : ''} lv-${n.level}${id === sel ? ' sel' : ''}${id === next && id !== sel ? ' pulse' : ''}`);
+      c.btn.setAttribute('aria-pressed', String(id === sel));
+      const label = `${SPECS[id].title}: ${n.pill}${n.count > 1 ? `, ${n.count} Geräte` : ''}`;
+      if (c.btn.getAttribute('aria-label') !== label) c.btn.setAttribute('aria-label', label);
+      setText(c.pill, n.pill);
+      setText(c.sub, n.sub);
+      if (c.badge) { c.badge.hidden = n.count < 2; setText(c.badge, `×${n.count}`); }
+      c.layers.forEach((l, i) => { l.hidden = n.count < 3 - i; });
+      const l = lineOf.get(id);
+      if (l) setCls(l, `ln lv-${n.level}${n.level === 'ok' || n.level === 'warn' ? ' flow' : ''}`);
+    }
+    // Detail
+    const n = nodes[sel];
+    setText(dGroup, SPECS[sel].group);
+    setText(dTitle, SPECS[sel].title);
+    setText(dPill, n.level === 'ok' || n.level === 'off' ? n.pill : `${LV_TEXT[n.level]} · ${n.pill}`);
+    setCls(dPill, `pill lv-${n.level}`);
+    setText(dTodo, n.todo);
+    dTodo.hidden = !n.todo || n.level === 'ok';
+    setCls(dTodo, `todo lv-${n.level}`);
+    setText(dDesc, DESC[sel]);
+    if (mounted !== sel || dBody.firstChild !== body(sel)) { dBody.replaceChildren(body(sel)); mounted = sel; }
+    if (sys) {
+      kv(hubRows, [
+        ['Programm', hubUp ? 'läuft' : 'getrennt'],
+        ['Adresse', sys.hub.lan.length ? sys.hub.lan.map((u) => u.replace(/^https?:\/\//, '')).join(', ') : `Port ${sys.hub.port}`],
+        ['Medienserver', !sys.media.available ? 'fehlt' : sys.media.running ? 'läuft' : 'startet …'],
+        ['ffmpeg', sys.tools.ffmpeg ? 'vorhanden' : 'fehlt'],
+        ['Aufbau-Profil', sys.profile?.name ?? 'keins'],
+      ]);
+      const hrs = recordHours(sys);
+      kv(recRows, [
+        ['Zustand', sys.recording?.active ? `nimmt auf${sys.recording.title ? ` – ${sys.recording.title}` : ''}` : 'bereit'],
+        ['Freier Speicher', `${sys.disk.free_gb.toLocaleString('de-AT')} GB`],
+        ['Reicht für', hrs == null ? 'unbekannt' : `ca. ${fmtHours(hrs)} Aufnahme`],
+        ['Aufbewahrung', `${sys.settings.retention_days} Tage`],
+      ]);
+    }
+  }
+  pick(sel);
+
+  return {
+    strip,
+    el: h('div', { class: 'planrow' }, wrap, detail),
+    /** dunkler Kopf des Detailbereichs (Höhe der EKG-Ränder) */
+    head: () => dBody.querySelector('h2'),
+    get ready() { return !plan.next; },
+    update(s: SystemInfo | null, up: boolean) { sys = s; hubUp = up; render(); },
+  };
+}
