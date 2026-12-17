@@ -1,3 +1,4 @@
+// Neuladen von Gerät und Instruktor: Ausgangszustand, Abschließen auch ohne verbundenes Gerät
 export default async ({ page, sleep }) => {
   let dev = await page('/monitor', { w: 1180, h: 820 });
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });

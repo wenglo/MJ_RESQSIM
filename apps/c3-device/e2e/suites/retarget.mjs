@@ -1,3 +1,4 @@
+// Neues Ziel während eines laufenden Übergangs: geht vom aktuellen Stand weiter und erreicht das neue Ziel
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };

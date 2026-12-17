@@ -1,3 +1,4 @@
+// Übergänge mit Übergangszeit: Werte laufen linear, mehrere Entwürfe hintereinander, EKG ohne Lücke
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };

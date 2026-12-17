@@ -362,6 +362,15 @@ describe('Einsatzmeldung und Briefing', () => {
 });
 
 describe('Maßnahme ↔ Sensor', () => {
+  it('Pads kleben, Sensor anlegen, 12-Kanal-EKG, Kapnografie: in allen Szenarien mit dem Gerät gekoppelt', () => {
+    // sonst hakt das Gerät die Maßnahme nicht ab, wenn das Team sie tatsächlich ausführt
+    // „Pads geklebt, Rhythmusanalyse“: die Analyse setzt geklebte Pads voraus, sie darf die Maßnahme abhaken
+    const RULES: [Check['auto'][], RegExp][] = [[['pads', 'analysis'], /^(Defi-)?Pads (geklebt|bei)/], [['rekg'], /^12-Kanal-EKG/], [['co2'], /^Kapnogra(f|ph)ie/],
+      [['spo2'], /^SpO₂ (gemessen|messen)$/], [['ecg'], /^EKG-(Monitoring|Kabel)/], [['temp'], /^(Körper)?[Tt]emperatur (gemessen|kontrolliert)/]];
+    for (const sc of BUILTIN) for (const p of sc.phases) for (const c of p.checks) for (const [a, re] of RULES) {
+      if (re.test(c.text)) expect(a, `${sc.name} ${p.id}: ${c.text} (auto ${c.auto ?? '–'})`).toContain(c.auto);
+    }
+  });
   const S = { ecg4: false, ecg6: false, spo2: false, co2: false, pads: 'none', padsContact: false, nibdCuff: false } as unknown as Parameters<typeof checkSensors>[2];
   it('abhaken legt an, zurücknehmen nimmt ab; schon so: nichts', () => {
     expect(checkSensors('spo2', true, S)).toEqual({ spo2: true });

@@ -1,3 +1,4 @@
+// Ausdrucke: Gerät druckt, der Instruktor bekommt den Ausdruck mit Badge „neu“, nach dem Ansehen ist das Badge leer
 export default async ({ page, sleep }) => {
   let fails = 0;
   const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
