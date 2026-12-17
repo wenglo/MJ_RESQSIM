@@ -18,6 +18,10 @@ import httpx
 from .tasks import spawn
 
 URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+# Normal steht eine neue Adresse nach 10–40 s im DNS. Bei Störungen legt Cloudflare manche Quick Tunnels nur halb an: cloudflared ist
+# verbunden, aber die Adresse bekommt nie einen DNS-Eintrag (NXDOMAIN, über die Edge 530) – warten hilft dann nicht, nur eine neue Adresse.
+DNS_WAIT_S = 60
+DNS_TRIES = 3   # so viele Adressen nacheinander, dann Fehler in der Zentrale
 
 
 def share_links(base: str, key: str | None, tokens: dict[str, str]) -> dict[str, str]:
@@ -31,7 +35,7 @@ def share_links(base: str, key: str | None, tokens: dict[str, str]) -> dict[str,
     }
 
 
-async def wait_resolvable(url: str, max_s: float = 120) -> bool:
+async def wait_resolvable(url: str, max_s: float = DNS_WAIT_S) -> bool:
     """Warten, bis die neue trycloudflare-Adresse im DNS steht.
 
     Wer die Adresse zu früh aufruft, bekommt „gibt es nicht“ (NXDOMAIN) – und Browser, Handy und Router merken sich
@@ -82,6 +86,8 @@ class Tunnel:
         self._stop = False
         self._manual = False
         self.restarts = 0
+        self._dns_fails = 0               # Adressen in Folge ohne DNS-Eintrag
+        self._note: str | None = None     # Meldung für den nächsten Neustart
         self._task: asyncio.Task | None = None
 
     def _cmd(self) -> list[str] | None:
@@ -121,7 +127,8 @@ class Tunnel:
                 await self.on_url(None, None)
                 break
             self.restarts += 1
-            await self.on_url(None, "Tunnel wird neu gestartet …" if self._manual else "Tunnel beendet – Neustart …")
+            note, self._note = self._note, None
+            await self.on_url(None, note or ("Tunnel wird neu gestartet …" if self._manual else "Tunnel beendet – Neustart …"))
             if not self._stop:
                 if self._manual:  # von Hand neu gestartet: gleich wieder hoch
                     self._manual = False
@@ -136,7 +143,22 @@ class Tunnel:
         if self.proc is not proc or proc.returncode is not None or self.url == url:  # inzwischen neu gestartet
             return
         if not ok:
-            print("[tunnel] DNS-Prüfung ohne Ergebnis – Adresse wird trotzdem weitergegeben")
+            # Adresse nicht weitergeben – sie würde nie funktionieren (Zentrale zeigte sonst eine tote Adresse)
+            self._dns_fails += 1
+            if self._dns_fails < DNS_TRIES:
+                print(f"[tunnel] {url} nach {DNS_WAIT_S} s nicht im DNS – Cloudflare hat sie nicht eingerichtet; "
+                      f"neuer Versuch mit neuer Adresse ({self._dns_fails + 1}/{DNS_TRIES})")
+                self._note = (f"Cloudflare hat die Adresse nicht eingerichtet – neuer Versuch mit neuer Adresse "
+                              f"({self._dns_fails + 1}/{DNS_TRIES}) …")
+                self.restart()
+            else:
+                self._dns_fails = 0
+                print(f"[tunnel] {DNS_TRIES} Adressen ohne DNS-Eintrag – vermutlich eine Störung bei Cloudflare")
+                await self.on_url(None, f"Cloudflare hat nach {DNS_TRIES} Versuchen keine öffentliche Adresse eingerichtet – "
+                                        "vermutlich eine Störung bei Cloudflare (cloudflarestatus.com). Später erneut versuchen "
+                                        "oder im lokalen WLAN arbeiten.")
+            return
+        self._dns_fails = 0
         self.url = url
         self.url_file.write_text(url, encoding="utf-8")
         await self.on_url(url, None)
