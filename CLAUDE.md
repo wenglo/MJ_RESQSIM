@@ -1,7 +1,7 @@
 # MJ_RESQSIM
 
 Ausbildungssimulation eines corpuls3-Defibrillators/Monitors mit Instruktor-App, Szenariotraining und Debriefing
-für den Rettungsdienst (ÖRK, Salzburg). Kein Medizinprodukt. Sprache im Code, in Kommentaren, Commits und Doku: Deutsch.
+für den Rettungsdienst (ÖRK, Salzburg). Kein Medizinprodukt. Sprache im Code, in Kommentaren und Doku: Deutsch; Branch-Namen und Commits: Englisch.
 
 ## Aufbau
 
@@ -38,4 +38,4 @@ Python läuft immer aus `apps/resqsim-hub/.venv` (über `scripts/hub-py.mjs`); L
 - **Szenarien:** alle mitgelieferten Szenarien in `apps/instructor/src/scenarios.ts`, keine weiteren Dateien.
 - **Instruktor-Oberfläche:** kein Scrollen, kein Header, nichts verschiebt sich beim Antippen, Schalter flackern nicht.
 - **Fehler:** Ein bemerkter Fehler wird an der Ursache behoben und mit einem Regressionstest abgesichert, nicht nur gemeldet.
-- **Commits:** `feat(c3sim): …`, `fix(c3sim): …`, `chore: …`, `docs: …`, Beschreibung auf Deutsch. Vorher `npm run check`.
+- **Commits:** `feat(c3sim): …`, `fix(c3sim): …`, `chore: …`, `docs: …`, Beschreibung auf Englisch (Branch-Namen ebenso, z. B. `refactor/split-apps`). Vorher `npm run check`.
