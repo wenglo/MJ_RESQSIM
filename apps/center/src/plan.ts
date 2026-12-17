@@ -67,7 +67,7 @@ const PATIENT_KEY = 'resqsim.patient';
 const SEL_KEY = 'resqsim.plan';
 
 export interface PlanSections {
-  connect: { el: HTMLElement; select(r: 'monitor' | 'instructor' | 'audience'): void; setScope(s: 'lan' | 'public'): void };
+  connect: { el: HTMLElement; focus(r: 'monitor' | 'instructor' | 'audience' | 'center' | null): void; setScope(s: 'lan' | 'public'): void };
   sources: { el: HTMLElement };
   mics: { el: HTMLElement };
   net: { el: HTMLElement };
@@ -200,23 +200,23 @@ export function buildPlanView(sec: PlanSections) {
   };
 
   let mounted: NodeId | null = null;
-  const body = (id: NodeId): HTMLElement => {
+  /** Bereiche im Detail: nur die der gewählten Komponente (alle anderen haben links ihre eigene Karte) */
+  const body = (id: NodeId): HTMLElement[] => {
     switch (id) {
-      case 'monitor': case 'instr': case 'beamer': case 'tunnel': return sec.connect.el;
-      case 'cams': return sec.sources.el;
-      case 'mics': return sec.mics.el;
-      case 'router': return sec.net.el;
-      case 'hub': return hubSec;
-      case 'rec': return recSec;
-      case 'patient': return patSec;
+      case 'monitor': case 'instr': case 'beamer': case 'tunnel': return [sec.connect.el];
+      case 'cams': return [sec.sources.el];
+      case 'mics': return [sec.mics.el];
+      case 'router': return [sec.net.el];
+      case 'hub': return [hubSec, sec.connect.el]; // Zentrale: Server und die Zentrale auf einem zweiten Gerät
+      case 'rec': return [recSec];
+      case 'patient': return [patSec];
     }
   };
+  const FOCUS: Partial<Record<NodeId, 'monitor' | 'instructor' | 'audience' | 'center'>> = { monitor: 'monitor', instr: 'instructor', beamer: 'audience', hub: 'center' };
   function pick(id: NodeId, user = false) {
     sel = id;
     localStorage.setItem(SEL_KEY, id);
-    if (id === 'monitor') sec.connect.select('monitor');
-    if (id === 'instr') sec.connect.select('instructor');
-    if (id === 'beamer') sec.connect.select('audience');
+    sec.connect.focus(FOCUS[id] ?? null);
     if (user) sec.connect.setScope(id === 'tunnel' ? 'public' : 'lan');
     render();
     // gestapelt (schmaler Bildschirm): den Detailbereich zeigen
@@ -265,7 +265,8 @@ export function buildPlanView(sec: PlanSections) {
     dTodo.hidden = !n.todo || n.level === 'ok';
     setCls(dTodo, `todo lv-${n.level}`);
     setText(dDesc, DESC[sel]);
-    if (mounted !== sel || dBody.firstChild !== body(sel)) { dBody.replaceChildren(body(sel)); mounted = sel; }
+    const parts = body(sel);
+    if (mounted !== sel || parts.some((p, i) => dBody.children[i] !== p)) { dBody.replaceChildren(...parts); mounted = sel; }
     if (sys) {
       kv(hubRows, [
         ['Programm', hubUp ? 'läuft' : 'getrennt'],

@@ -65,8 +65,10 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
   gelb: teilweise, rot: Störung, dunkel gepunktet: noch offen, hell gepunktet: nicht genutzt). Mehrere Kameras bzw. Mikrofone erscheinen als Stapel mit Anzahl.
   Der nächste offene Schritt pulsiert. Der Plan wird als Ganzes auf die Breite skaliert.
 - **Detailbereich** (rechts, schmal darunter): Klick auf eine Karte zeigt Erklärung, offene Aufgabe und ihren Bereich –
-  Monitor/Instruktor/Publikum: *Geräte verbinden* mit diesem Gerät gewählt; Internet: *Geräte verbinden* auf *Öffentlich*;
-  Kameras, Mikrofone, Router (*Netzwerk*); Hub (Adresse, Medienserver, ffmpeg, Profil, System & Diagnose, Aufbau-Profile);
+  nur der Bereich dieser Komponente (die anderen haben links ihre eigene Karte). Monitor/Instruktor/Publikum: nur dieses Gerät
+  mit QR-Code und Link („Monitor verbinden“ …); Internet: alle Geräte auf *Öffentlich* zur Auswahl des QR-Codes;
+  Kameras, Mikrofone, Router (*Netzwerk*); Zentrale/Hub (Adresse, Medienserver, ffmpeg, Profil, System & Diagnose,
+  Aufbau-Profile, darunter „Zentrale teilen“ für ein zweites Gerät);
   Aufnahme (Speicher, reicht für, Aufbewahrung); **Patient**: Abhakliste zum Herrichten der Puppe bzw. Einweisen des Figuranten
   (bleibt im Browser gespeichert, Knopf zum Zurücksetzen für die nächste Übung).
 - **Geräte verbinden**: Monitor, Instruktor, Publikum mit Live-Status (verbunden, auf welchem Gerät, Bild des Monitors live –
