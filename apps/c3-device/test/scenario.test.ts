@@ -9,7 +9,7 @@ import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructo
 import { protocolPages } from '../src/instructor/debrief';
 import {
   autoDone, BUILTIN, markerFits, MARKER_LINKS, normTeam, teamText, regular as isRegular, checkScenario, checkSensors, regular, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
-  sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, type Check, type Level, type Obs, type Scenario,
+  expected, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, type Check, type Level, type Obs, type Scenario,
 } from '../src/instructor/scenarioModel';
 
 let T = 0;
@@ -563,6 +563,29 @@ describe('Kompetenzstufen und Arzneimittellisten', () => {
     expect(t('k-paed-02')).toContain('Paracetamol Supp. 250 mg'); // 2 Jahre
     expect(t('k-paed-02')).toContain('Diazepam 5 mg rektal');
     for (const id of ['k-paed-03', 'k-paed-06']) expect(t(id)).not.toMatch(/Venenzugang|i\.v\./); // Säuglinge: kein PVK
+  });
+  it('keine doppelte Gabe: je Phase und Teamstufe nur eine Alternative (AML I bzw. II) einer Wirkstoffgruppe', () => {
+    // AML I S. 7 „KEINE Wiederholung der Adrenalingabe via Autoinjektor“, S. 12 „KEINE Wiederholung der Benzodiazepingabe“:
+    // die AML-II-Gabe ersetzt die AML-I-Gabe, sie kommt nicht dazu
+    const GROUPS: [string, RegExp][] = [['Adrenalin i.m.', /Adrenalin-Autoinjektor|Adrenalin [\d,]+ mg i\.m\./], ['Benzodiazepin', /Diazepam|Midazolam/]];
+    for (const sc of BUILTIN) for (const p of sc.phases) for (const top of [[], ['NFS'], ['NKA'], ['NKV']] as Level[][]) {
+      const team = normTeam(top);
+      for (const [name, re] of GROUPS) {
+        const n = p.checks.filter((c) => expected(c, team) && re.test(c.text)).length;
+        expect(n, `${sc.name} ${p.id} [${team.join(',') || 'RS'}]: ${name}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+  it('Obergrenze „bis“: Maßnahme entfällt, sobald eine höhere Stufe mitspielt', () => {
+    const c: Check = { text: 'Adrenalin-Autoinjektor 0,3 mg i.m. (AML I)', lv: 'NFS', bis: 'NFS' };
+    expect(expected(c, normTeam([]))).toBe(false);
+    expect(expected(c, normTeam(['NFS']))).toBe(true);
+    expect(expected(c, normTeam(['NKA']))).toBe(false);
+    expect(expected({ ...c, bis: 'NKA' }, normTeam(['NKA']))).toBe(true);
+    expect(expected({ ...c, bis: 'NKA' }, normTeam(['NKV']))).toBe(false);
+    // bleibt beim Speichern erhalten, ungültige Werte fallen weg
+    const sc = sanitizeScenario({ ...BUILTIN[0], builtin: undefined, phases: [{ ...BUILTIN[0].phases[0], checks: [c, { text: 'x', bis: 'NKZ' }] }] })!;
+    expect(sc.phases[0].checks.map((x) => x.bis)).toEqual(['NFS', undefined]);
   });
   it('Altersgrenzen und Indikationen der Arzneimittellisten in allen Szenarien', () => {
     /** Alter in Jahren aus der Alarmkarte („männlich, 2 Jahre“, „weiblich, 7 Monate“, „etwa 30 Jahre“) */

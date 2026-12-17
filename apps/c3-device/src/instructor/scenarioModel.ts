@@ -44,6 +44,8 @@ export const LEVEL_LABEL: Record<Level, string> = {
   NKV: 'NFS mit Notfallkompetenz Venenzugang – Venenzugang, Infusion und alle Arzneimittel i.v.',
 };
 export const LEVEL_SHORT: Record<Level, string> = { NFS: 'NFS', NKA: 'NKA', NKV: 'NKV' };
+/** Stufe mit Obergrenze (Check.bis) für Alternativen: AML I bis NFS bzw. NKA, AML II ohne Venenzugang bis NKA */
+export const LEVEL_RANGES: [Level, Level][] = [['NFS', 'NFS'], ['NFS', 'NKA'], ['NKA', 'NKA']];
 /** Teamauswahl normalisieren: Kompetenzen bauen aufeinander auf (NKV setzt NKA voraus, NKA setzt NFS voraus) –
  *  die höchste gewählte Stufe zählt mit allen darunter */
 export const normTeam = (t: readonly unknown[] | undefined): Level[] => {
@@ -53,9 +55,13 @@ export const normTeam = (t: readonly unknown[] | undefined): Level[] => {
 export interface Check {
   text: string; auto?: Auto; /** bei auto 'event': Ereignisart (Adrenalin, Intubation …) */ ev?: string;
   /** vorausgesetzte Kompetenz (ohne: RS, immer erwartet) */ lv?: Level;
+  /** höchste Stufe, bei der die Maßnahme noch erwartet wird: Spielt eine höhere mit, gilt deren Alternative
+   *  (z. B. Adrenalin-Autoinjektor AML I nur bis NFS – ab NKA Adrenalin 0,5 mg i.m. nach AML II, nicht zusätzlich) */
+  bis?: Level;
 }
 /** Wird die Maßnahme von diesem Team erwartet? */
-export const expected = (c: Check, team: readonly Level[]) => !c.lv || team.includes(c.lv);
+export const expected = (c: Check, team: readonly Level[]) =>
+  (!c.lv || team.includes(c.lv)) && (!c.bis || !team.some((l) => LEVELS.indexOf(l) > LEVELS.indexOf(c.bis!)));
 /** „RS + NFS (NKA, NKV)“ */
 export function teamText(team: readonly Level[]): string {
   const nk = team.filter((x) => x !== 'NFS');
@@ -515,6 +521,7 @@ export function sanitizeScenario(x: unknown): Scenario | null {
         ...(AUTOS.includes(c?.auto as Auto) ? { auto: c.auto } : {}),
         ...(typeof c?.ev === 'string' ? { ev: str(c.ev, 40) } : {}),
         ...(LEVELS.includes(c?.lv as Level) ? { lv: c.lv } : {}),
+        ...(LEVELS.includes(c?.bis as Level) ? { bis: c.bis } : {}),
       })).filter((c) => c.text),
       next: (Array.isArray(ph.next) ? ph.next : []).slice(0, 10).filter((t) => KINDS.includes(t?.kind as TriggerKind) && typeof t.to === 'string').map((t) => ({
         kind: t.kind, to: str(t.to, 40),

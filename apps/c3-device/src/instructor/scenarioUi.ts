@@ -7,7 +7,7 @@ import type { Command, Snapshot } from '../control';
 import { btn, h, setText } from '../dom';
 import { diffState, Draft, EventStore, fmt, full, mmss, NumKey, Preset, SPEC, type FeedItem } from './instructorModel';
 import {
-  AUTO_LABEL, BUILTIN, isChildScenario, CATEGORIES, DIFFICULTIES, type Difficulty, expected, LEVEL_LABEL, LEVEL_SHORT, LEVELS, normTeam, teamText, type Level, DISPATCH_CODES, dispatchCode, checkScenario, copyScenario, emptyPhase, emptyScenario, EVENT_KINDS, exportScenarios, importScenarios, loadScenarios, newId,
+  AUTO_LABEL, BUILTIN, isChildScenario, CATEGORIES, DIFFICULTIES, type Difficulty, expected, LEVEL_LABEL, LEVEL_RANGES, LEVEL_SHORT, LEVELS, normTeam, teamText, type Level, DISPATCH_CODES, dispatchCode, checkScenario, copyScenario, emptyPhase, emptyScenario, EVENT_KINDS, exportScenarios, importScenarios, loadScenarios, newId,
   obsFrom, phaseShockOutcome, regular, sanitizeScenario, saveScenarios, SCENARIO_KEY, SCRIPT_FIELDS, ScenarioRun, TRIGGER_LABEL, triggerProgress, triggerText,
   type Auto, type Saver, type Check, type Issue, type Obs, type Phase, type RunState, type Scenario, type Trigger, type TriggerKind,
 } from './scenarioModel';
@@ -1142,8 +1142,15 @@ export function initScenarios(ctx: ScenarioCtx) {
         t.value = c.text;
         t.addEventListener('input', () => { c.text = t.value; });
         const a = select(autoOpts, c.auto ?? '', (v) => { if (v) c.auto = v as Auto; else delete c.auto; if (v === 'event' && !c.ev) c.ev = EVENT_KINDS[1]; render(); });
-        const lv = select([['', 'RS'], ...LEVELS.map((l) => [l, LEVEL_SHORT[l]] as [string, string])], c.lv ?? '', (v) => { if (v) c.lv = v as Level; else delete c.lv; });
-        lv.title = 'Kompetenz: Maßnahme wird nur erwartet, wenn sie im Team mitspielt';
+        // Stufe und Obergrenze in einer Auswahl: „NFS bis NFS“ = Alternative, die ab NKA durch die AML-II-Gabe ersetzt wird
+        const lvOpts: [string, string][] = [['', 'RS'], ...LEVELS.map((l) => [l, LEVEL_SHORT[l]] as [string, string]),
+          ...LEVEL_RANGES.map(([a, b]) => [`${a}|${b}`, a === b ? `nur ${LEVEL_SHORT[a]}` : `${LEVEL_SHORT[a]}–${LEVEL_SHORT[b]}`] as [string, string])];
+        const lv = select(lvOpts, c.bis ? `${c.lv ?? ''}|${c.bis}` : c.lv ?? '', (v) => {
+          const [a, b] = v.split('|');
+          if (a) c.lv = a as Level; else delete c.lv;
+          if (b) c.bis = b as Level; else delete c.bis;
+        });
+        lv.title = 'Kompetenz: Maßnahme wird nur erwartet, wenn sie im Team mitspielt; „nur …“ bzw. „…–…“: entfällt, wenn eine höhere Stufe mitspielt (deren Alternative gilt)';
         lv.setAttribute('aria-label', 'Kompetenz');
         const row = h('div', { class: 'edRow' }, t, lv, a);
         if (c.auto === 'event') row.appendChild(select(EVENT_KINDS.map((e) => [e, e] as [string, string]), c.ev ?? '', (v) => { c.ev = v; }));
