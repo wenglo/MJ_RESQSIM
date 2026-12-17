@@ -11,11 +11,11 @@
 ## Implementierungsstand (`main`, 2026-12-16)
 - **Referenzbasis:** 26 native 640×480-Screenshots und 37 weitere Bildschirmabbildungen aus der GAN, lokal in `reference/` (nicht im Git). Die Gerätesoftware nutzt DejaVu Sans; die Schrift ist eingebettet.
 - **sim-core:** `physio.ts` (14 Rhythmen, 12 Ableitungen + DE, PEA, VES, ST, Artefakte, CPR, Pacing/Capture), `monitor.ts` (Sensoren, HF/PP, SpO₂-Mittelung, NIBD-Ablauf, Trends), `alarms.ts` (Tab. A-6/A-12, Kap. 11.1), `config.ts` (17 Konfigurationsdialoge als Daten), `device.ts` mit Teilsystemen in `device/` (Menüs, Kontextmenüs, Dialoge, Anwenderebenen, AED nach Anhang H, Manuell/Sync, Pacer, Metronom, CPR-Timer, Module, Drucker, Einsatz, Demo).
-- **c3-device:** Renderer nach vermessenen Screenshots, Audio Engine (Alarmtöne nach Tab. A-12, Sprachansagen aus Geräteaufnahmen), Testoberfläche mit Referenz-Overlay, Ausdrucke (Drucker, R-EKG).
+- **monitor** (`apps/monitor`): Renderer nach vermessenen Screenshots, Audio Engine (Alarmtöne nach Tab. A-12, Sprachansagen aus Geräteaufnahmen), Testoberfläche mit Referenz-Overlay, Ausdrucke (Drucker, R-EKG).
 - **Instruktor-App:** Patientensteuerung, Szenariotraining (Bibliothek in `scenarios.ts`, Startseite, Ablauf mit Phasen und Auslösern nach Gerätezeit, erwartete Maßnahmen nach Team RS/NFS/NKA/NKV, Medikamentenwirkung nach AML I/II), Debriefing mit Protokoll (PDF).
 - **resqsim-hub:** Python/FastAPI-Server für den Einsatz: Relay, Zentrale, Publikumsansicht, IP-Kameras und Mikrofone, Aufnahme, Export, Cloudflare-Tunnel, Zugangsstufen.
 - **Qualität:** `npm run check` (Typen, ESLint, Ruff, Unit-Tests) lokal und als GitHub Action bei jedem Push.
-- **Tests:** Stand 2026-12-17: 682 Vitest-Tests (sim-core 345, c3-device 337), 71 Hub-Tests, 23 Browser-Suites in `apps/c3-device/e2e` (darunter `screens`: Bildvergleich mit Sollbildern); alles zusammen mit `npm run check` und `npm run e2e`.
+- **Tests:** Stand 2026-12-17: 682 Vitest-Tests (sim-core 345, instructor 312, web-shared 20, monitor 5), 71 Hub-Tests, 23 Browser-Suites in `e2e/` (darunter `screens`: Bildvergleich mit Sollbildern); alles zusammen mit `npm run check` und `npm run e2e`.
 - **Bekannte Lücken / Annahmen:** Startbildschirm, Tonklang außer Alarmtönen, Sprachaufnahmen, Originalsymbole, Rastung des Drehrads, Softkey-Positionen im Pacer-Modusmenü, Auto-Grenzen-Algorithmus, NIBD-Messdauer, Layouts nicht abgebildeter Dialoge (Oximetrie, CO2, Defi, System, Patient). Alle im Code als ANNAHME markiert.
 - **Nächste Schritte:** M8 – Abgleich am Originalgerät nach [CHECKLISTE_GERAETETERMIN.md](CHECKLISTE_GERAETETERMIN.md) (Verhalten, Timing, Töne, Screenshots für die Bildvergleichs-Suite `screens`), fachliche Abnahme der Rhythmen, iPad-Hardwaretest.
 

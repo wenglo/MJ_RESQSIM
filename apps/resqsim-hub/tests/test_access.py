@@ -102,6 +102,16 @@ class TestSessions(unittest.TestCase):
         self.assertEqual(s.level_of(tok), NONE)
 
 
+# Adresse → Seite im Repo, wie in vite.config.ts (PAGES)
+PAGES = {
+    "index.html": "apps/monitor/index.html",
+    "instructor.html": "apps/instructor/index.html",
+    "center.html": "apps/center/index.html",
+    "audience.html": "apps/audience/index.html",
+    "camera.html": "apps/audience/camera.html",
+}
+
+
 class TestGuard(unittest.TestCase):
     """Ganze App mit eigenem Datenordner; ohne Lifespan (kein Medienserver, kein Tunnel)."""
 
@@ -113,8 +123,8 @@ class TestGuard(unittest.TestCase):
         # Seiten aus den Quellen statt aus dist-web: die Tests laufen auch ohne vorheriges npm run build:web (CI)
         web = Path(cls.tmp.name) / "web"
         web.mkdir()
-        for page in (REPO_DIR / "apps" / "c3-device").glob("*.html"):
-            shutil.copy(page, web / page.name)
+        for name, page in PAGES.items():
+            shutil.copy(REPO_DIR / page, web / name)
         appmod.WEB_DIR = web
         CameraStore(Path(cls.tmp.name) / "cameras.json").upsert(Camera(id="cam1", name="Bett", kind="rtsp"))
         cls.settings = load_settings()

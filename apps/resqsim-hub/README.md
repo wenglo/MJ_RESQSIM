@@ -10,7 +10,7 @@ einen öffentlichen Zugang über einen Cloudflare-Tunnel.
 Doppelklick auf **`RESQSIM_starten.cmd`** im Repo-Ordner (oder `npm start`). Das Skript
 1. prüft Node, Python, ffmpeg, MediaMTX, cloudflared und installiert Fehlendes per `winget`,
 2. richtet `apps/resqsim-hub/.venv` ein (Python-Pakete aus `requirements.txt`),
-3. baut die Weboberfläche (`npm run build:web` → `apps/c3-device/dist-web`),
+3. baut die Weboberfläche (`npm run build:web` → `dist/web`),
 4. startet den Hub und öffnet die Zentrale. Der öffentliche Tunnel startet erst per Knopf in der Zentrale (oder mit `-Tunnel`).
 
 Optionen: `RESQSIM_starten.cmd -Tunnel` (Tunnel gleich mit starten), `-NoBrowser`, `-Port 8080`.
@@ -104,7 +104,7 @@ Schnittstellen der Zentrale: `GET /api/system` (inkl. `events`, `profile`, `net`
 `GET`/`POST /api/profiles`, `POST /api/profiles/<id>/load`, `DELETE /api/profiles/<id>`.
 
 ## Schnittstellen für Aufnahme und Publikum
-Die Bedienung kommt in die Instruktor-Ansicht; der Hub bietet dafür (Typen in `apps/c3-device/src/av/hub.ts`):
+Die Bedienung kommt in die Instruktor-Ansicht; der Hub bietet dafür (Typen in `packages/web-shared/src/hub.ts`):
 - Aufnahme: `POST /api/recording/start` (`{title}`), `POST /api/recording/stop`, `GET /api/recording` (laufende Aufnahme + Marker),
   `POST /api/recording/marker` (`{level, label}`); Status live über den WebSocket `/hub` (`recording`).
   Geräte-Ereignisse (Schock, Analyse, Alarm, Moduswechsel …) kommen automatisch als Marker dazu.
@@ -150,7 +150,7 @@ richtet sich nach der spätesten Kamera, Monitor und Instruktor-Ansicht selbst b
 
 - **Abgleich je Kamera** (Zentrale → Kamera-Kachel → ⏱): Kamera auf das Monitor-iPad richten → „Automatisch messen“.
   Der Monitor blinkt 10 s schwarz/weiß in unregelmäßigem Takt (höchstens 2,5 Wechsel/s), die Zentrale vergleicht die
-  Helligkeit im Monitorbild mit einem Raster im Kamerabild und findet die Verschiebung (`src/av/syncCalc.ts`). Oder von
+  Helligkeit im Monitorbild mit einem Raster im Kamerabild und findet die Verschiebung (`packages/web-shared/src/syncCalc.ts`). Oder von
   Hand mit dem Regler, die Vorschau zeigt den Takt schon so wie das Publikum. Gespeichert als `delay_ms` der Kamera
   (auch im Aufbau-Profil).
 - **Publikum im WLAN (WebRTC):** jede Quelle wird über den Empfangspuffer des Browsers verzögert (`jitterBufferTarget`,
@@ -290,13 +290,13 @@ cloudflared ──► öffentlicher Zugang zum Hub
 - `resqsim_hub/routes/` – Routen nach Bereichen: `live.py` (WebSockets, Medien-Proxy), `system.py` (Info, Zugang, Zentrale, Tunnel), `recordings.py` (Aufnahme, Szenen, Export), `cameras.py` (Kameras, Mikrofone, Profile)
 - `resqsim_hub/guard.py` – Zugangsprüfung jeder Anfrage (`AccessGuard`)
 - `resqsim_hub/access.py` – Zugangsstufen, Sitzung (PIN, Schlüssel), welche Adresse welche Stufe braucht
-- `resqsim_hub/relay.py` – `/sim` (wie `apps/c3-device/relay.ts`, + Rolle `viewer`) und `/hub` (Bühnenzustand, Kamera-/Stream-/Tunnelstatus)
+- `resqsim_hub/relay.py` – `/sim` (wie `packages/web-shared/src/relay.ts`, + Rolle `viewer`) und `/hub` (Bühnenzustand, Kamera-/Stream-/Tunnelstatus)
 - `resqsim_hub/cameras.py` – Kameraliste `data/cameras.json`, ONVIF-Abfrage, Suche
 - `resqsim_hub/media.py` – MediaMTX-Konfiguration (`data/mediamtx.json`, wird bei Änderungen automatisch neu geladen) und Prozess
 - `resqsim_hub/tunnel.py` – cloudflared, Adresse auslesen und weitergeben
 - `resqsim_hub/recorder.py` – Aufnahme (ffmpeg je Spur), Marker, Fertigstellen/Wiederherstellen
 - `resqsim_hub/exporter.py` – MP4-Export (Kachelbild/Einzelspur) im Hintergrund
-- Web: `apps/c3-device/audience.html`, `center.html`, `src/av/*`, `src/center/*`
+- Web: `apps/audience` (Publikum, Kamera-Seite), `apps/center` (Zentrale), `apps/monitor/src/mirror.ts` (Spiegelung), `packages/web-shared` (Hub-Verbindung, Streams)
 
 `data/` (Kameras inkl. Passwörter, Schlüssel, Logs) ist lokal und nicht im Repo.
 

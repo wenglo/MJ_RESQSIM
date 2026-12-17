@@ -10,7 +10,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/dist-web/**',
-      'apps/c3-device/e2e/out/**',
+      'e2e/out/**',
       'apps/resqsim-hub/**',
       'reference/**',
     ],

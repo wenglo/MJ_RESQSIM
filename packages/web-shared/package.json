@@ -1,0 +1,23 @@
+{
+  "name": "@resqsim/web-shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./assets/*": "./src/assets/*",
+    "./*.css": "./src/*.css",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@resqsim/sim-core": "0.1.0",
+    "hls.js": "^1.7.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.12",
+    "ws": "^8.18.0"
+  }
+}

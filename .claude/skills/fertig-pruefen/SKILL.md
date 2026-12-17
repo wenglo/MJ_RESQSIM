@@ -1,6 +1,6 @@
 ---
 name: fertig-pruefen
-description: Abschluss-Check für RESQSIM, bevor eine Änderung als fertig gemeldet oder committet wird. Verwenden nach jeder Code-Änderung in sim-core, c3-device oder resqsim-hub und immer, wenn der Nutzer „fertig?“, „prüf das“, „commit“ oder Ähnliches sagt.
+description: Abschluss-Check für RESQSIM, bevor eine Änderung als fertig gemeldet oder committet wird. Verwenden nach jeder Code-Änderung in sim-core, web-shared, apps/* oder resqsim-hub und immer, wenn der Nutzer „fertig?“, „prüf das“, „commit“ oder Ähnliches sagt.
 ---
 
 # Fertig prüfen
@@ -15,11 +15,11 @@ Im Projektordner:
 npm run check
 ```
 
-`npm run check` führt Typecheck, ESLint, Ruff, die Vitest-Tests von `sim-core` und `c3-device` und die Hub-Tests aus. Lint-Fehler werden behoben, nicht per `eslint-disable`/`noqa` stummgeschaltet (Ausnahme: begründet im Kommentar).
+`npm run check` führt Typecheck, ESLint, Ruff, die Vitest-Tests aller Workspaces (`sim-core`, `web-shared`, `monitor`, `instructor`) und die Hub-Tests aus. Lint-Fehler werden behoben, nicht per `eslint-disable`/`noqa` stummgeschaltet (Ausnahme: begründet im Kommentar).
 
 ## 2. Browser-Tests (je nach Änderung)
 
-Im Ordner `apps/c3-device`. Die Suites laufen nacheinander in Headless-Chrome mit eigenem Server:
+Im Repo-Ordner (`e2e/`). Die Suites laufen nacheinander in Headless-Chrome mit eigenem Server:
 
 | Geändert | Suites |
 |---|---|
@@ -38,7 +38,7 @@ Browser-Tests legen nie Dateien im Download-Ordner des Nutzers ab.
 - **Medizin:** Wurden Medikamente, Werte oder Maßnahmen geändert, ist der Skill `medizin-check` gelaufen.
 - **Gerätetreue:** Jeder Menüpunkt hat seine Funktion laut GAN, kein „nicht nachgebildet“. Die Sprachansagen bleiben männlich, der Drucker bleibt leiser als Alarm- und Ladetöne.
 - **Instruktor:** Kein Scrollen, kein Header, nichts verschiebt sich beim Antippen, Schalter springen nicht zurück, keine Emojis.
-- **Szenarien:** Nur in `apps/c3-device/src/instructor/scenarios.ts`.
+- **Szenarien:** Nur in `apps/instructor/src/scenarios.ts`.
 - Unbelegte Details sind im Code als `ANNAHME` markiert.
 
 ## 4. Fehler

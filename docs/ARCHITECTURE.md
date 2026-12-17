@@ -17,20 +17,22 @@ Stand: 2026-12-08 · Status: **Empfehlung, Entscheidung durch Markus & Jakob aus
 | F Alarm Engine | `alarms.ts` |
 | H Event Engine | `events.ts`, `journal.ts` |
 | K Konfiguration | `config.ts` (Konfigurationsdialoge), `profile.ts` (belegte Gerätedaten mit Quelle), `comms.ts` (Telemetrie, Bluetooth) |
-| A Device UI | `apps/c3-device/src/device/`: `main.ts` (Seite, Bildtakt), `render.ts` (`ScreenRenderer`: Grundfunktionen und Bildaufbau) mit den Display-Bereichen in `screen/` (`status`, `params`, `curves`, `panels`, `overlays`, `style`), `front.ts` (Frontplatte), `panel.ts` (Testoberfläche `?dev=1`), `printout.ts` (Drucker und Ausdrucke) |
-| G Audio Engine | `apps/c3-device/src/device/audio.ts` (Synthese nach Aufnahmen, Sprachansagen aus `public/voice`) |
-| I Communication Layer | `apps/c3-device/src/control.ts` (Befehle, Zustandsmeldungen, Verbindung mit Wiederaufbau); Relay `/sim` im Hub (`relay.py`) bzw. in der Entwicklung in Vite (`relay.ts`) |
-| J Scenario Engine | in der Instruktor-App: `apps/c3-device/src/instructor/` – `scenarioModel.ts` (Ablauf, Auslöser), `scenarios.ts` (alle mitgelieferten Szenarien), `scenarioUi.ts` (Bibliothek, Start, Ablauf), `scenarioEditor.ts` (Editor), `drugModel.ts` (Medikamentenwirkung), Debriefing (`debrief*.ts`), `instructor.ts` (Seite) |
+| A Device UI | `apps/monitor/src/`: `main.ts` (Seite, Bildtakt), `render.ts` (`ScreenRenderer`: Grundfunktionen und Bildaufbau) mit den Display-Bereichen in `screen/` (`status`, `params`, `curves`, `panels`, `overlays`, `style`), `front.ts` (Frontplatte), `panel.ts` (Testoberfläche `?dev=1`), `printout.ts` (Drucker und Ausdrucke) |
+| G Audio Engine | `apps/monitor/src/audio.ts` (Synthese nach Aufnahmen, Sprachansagen aus `apps/monitor/public/voice`) |
+| I Communication Layer | `packages/web-shared/src/control.ts` (Befehle, Zustandsmeldungen, Verbindung mit Wiederaufbau); Relay `/sim` im Hub (`relay.py`) bzw. in der Entwicklung in Vite (`packages/web-shared/src/relay.ts`) |
+| J Scenario Engine | in der Instruktor-App: `apps/instructor/src/` – `scenarioModel.ts` (Ablauf, Auslöser), `scenarios.ts` (alle mitgelieferten Szenarien), `scenarioUi.ts` (Bibliothek, Start, Ablauf), `scenarioEditor.ts` (Editor), `drugModel.ts` (Medikamentenwirkung), Debriefing (`debrief*.ts`), `instructor.ts` (Seite) |
 | Server | `apps/resqsim-hub` (Python/FastAPI): `app.py` (Aufbau), `context.py` (Dienste), `guard.py` (Zugangsprüfung), `routes/` (live, system, recordings, cameras), Kameras/Aufnahme/Export, Cloudflare-Tunnel |
-| Zentrale, Publikum, Kameras | `apps/c3-device/src/center/`, `src/av/` |
+| Zentrale, Publikum, Kameras | `apps/center/src/` (Zentrale), `apps/audience/src/` (Publikum, Bühne, Wiedergabe, Kamera-Seite), `apps/monitor/src/mirror.ts` und `flash.ts` (Spiegelung, Abgleich), `packages/web-shared/src/` (Hub-Verbindung `hub.ts`, Streams `stream.ts`, Abgleich `syncCalc.ts`, Ton `sound.ts`) |
+| Seiten und Build | eine `vite.config.ts` im Repo-Ordner baut alle Apps; feste Adressen `/` (Monitor), `/instructor.html`, `/center.html`, `/audience.html`, `/camera.html`; `npm run build` → `dist/monitor` (Offline-Einzeldatei), `npm run build:web` → `dist/web` (Hub) |
 
 ### Abweichungen von der Empfehlung
 
 - **Server in Python statt Node.js:** FastAPI-Hub mit Kameras, Aufnahme (ffmpeg, MediaMTX), Export und Cloudflare-Tunnel. Für die Entwicklung gibt es weiter den Relay in Vite (`npm run dev`), beide mit demselben Protokoll.
 - **Kein SQLite:** Gerätezustand und Journal leben in der Geräteseite, Szenariostand und eigene Szenarien in der Instruktor-App (localStorage); der Hub legt Sitzung, Profile, Aufnahmen und Exporte als Dateien unter `apps/resqsim-hub/data/` ab.
 - **npm-Workspaces statt pnpm**, ein Paket `sim-core` statt getrennter Pakete `physio`, `waveform`, `c3-profile`, `protocol`.
-- **Instruktor-UI ohne Framework** (kleine DOM-Helfer in `src/dom.ts`).
-- **Tests:** Vitest für sim-core und c3-device, `unittest` für den Hub, Browser-Tests über Chrome DevTools Protocol (`apps/c3-device/e2e`, eigener Treiber statt Playwright). `npm run check` prüft Typen, Lint (ESLint, Ruff) und alle Unit-Tests, auch in der GitHub Action „Prüfung“.
+- **Instruktor-UI ohne Framework** (kleine DOM-Helfer in `apps/instructor/src/dom.ts`).
+- **Eine App je Bestandteil** (`apps/monitor`, `instructor`, `center`, `audience`) mit gemeinsamem Browser-Code in `packages/web-shared`; Apps importieren sich nicht gegenseitig.
+- **Tests:** Vitest für sim-core, web-shared, monitor und instructor, `unittest` für den Hub, Browser-Tests über Chrome DevTools Protocol (`e2e/`, eigener Treiber statt Playwright). `npm run check` prüft Typen, Lint (ESLint, Ruff) und alle Unit-Tests, auch in der GitHub Action „Prüfung“.
 
 ## 1. Leitentscheidungen
 

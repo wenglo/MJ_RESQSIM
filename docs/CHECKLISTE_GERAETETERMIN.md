@@ -18,7 +18,7 @@ Regressionstest dazu.
 
 Mit **Drucken lang (≥ 3 s)** auf die CF-Karte, danach mit corpuls.manager auslesen. Die Dateien unter genau diesen Namen nach
 `reference/gan-screenshots/` legen (nie committen). `npm run e2e -- screens` misst dann die Abweichung jedes Simulatorbilds zum
-Original und schreibt Differenzbilder nach `apps/c3-device/e2e/out/screens/`.
+Original und schreibt Differenzbilder nach `e2e/out/screens/`.
 
 | Datei | Zustand am Gerät |
 |---|---|

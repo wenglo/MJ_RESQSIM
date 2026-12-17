@@ -1,13 +1,13 @@
 ---
 name: szenario-erstellen
-description: Erstellt oder überarbeitet ein mitgeliefertes Trainingsszenario für die RESQSIM-Instruktor-App (apps/c3-device/src/instructor/scenarios.ts). Verwenden, wenn der Nutzer ein neues Szenario, einen Fall, ein Kinder- oder Einstiegsszenario will oder Phasen, Maßnahmen, Auslöser, Skript oder Debriefing eines Szenarios ändern möchte.
+description: Erstellt oder überarbeitet ein mitgeliefertes Trainingsszenario für die RESQSIM-Instruktor-App (apps/instructor/src/scenarios.ts). Verwenden, wenn der Nutzer ein neues Szenario, einen Fall, ein Kinder- oder Einstiegsszenario will oder Phasen, Maßnahmen, Auslöser, Skript oder Debriefing eines Szenarios ändern möchte.
 ---
 
 # Szenario erstellen
 
 ## Feste Regeln
 
-- **Eine Datei:** Alle mitgelieferten Szenarien stehen in `apps/c3-device/src/instructor/scenarios.ts`. Lege nie eine neue Szenario-Datei an.
+- **Eine Datei:** Alle mitgelieferten Szenarien stehen in `apps/instructor/src/scenarios.ts`. Lege nie eine neue Szenario-Datei an.
 - **Reihenfolge der Bibliothek:** `CORE` (Grundszenarien) → `LIBRARY` (CRM-Szenarien Mattsee) → `EASY` (Einstieg) → `CHILD` (Kinder). Ein neues Szenario kommt in das passende Array. `BUILTIN` fasst alle zusammen.
 - **Ohne Notarzt lösbar:** RS und NFS müssen jedes Szenario allein bewältigen können. Der NA darf nachgefordert werden, ärztliche Maßnahmen werden aber nie erwartet.
 - **Kompetenzstufen sind kumulativ:** keine Angabe = RS. `k('NFS', …)` = AML I. `k('NKA', …)` = AML II ohne Venenzugang. `k('NKV', …)` = Venenzugang, Infusion, alles i.v. Es gibt keine Stufen NKI oder NA.
@@ -44,6 +44,6 @@ Orientiere dich am Szenario `b-vf` am Anfang von `scenarios.ts` und nutze dessen
 1. Kläre mit dem Nutzer Fallidee, Zielgruppe (Erwachsen/Kind), Schwierigkeit und Lernziele, sofern er sie nicht genannt hat.
 2. Schreib das Szenario nach dem Aufbau oben.
 3. Führe den Skill **`medizin-check`** für alle Medikamente, Werte und Maßnahmen aus. Lies dazu die AML-Seiten.
-4. Prüfe mit `npm test` (im Ordner `apps/c3-device`): `test/scenario.test.ts` lässt `checkScenario()` über alle `BUILTIN` laufen und prüft eindeutige IDs.
-5. Prüfe, ob alles ohne Scrollen sichtbar ist: `npm run e2e -- scenario fit` im Ordner `apps/c3-device` (alle Phasen bei 1180×820 und 820×1180).
+4. Prüfe mit `npm test` (im Repo-Ordner): `apps/instructor/test/scenario.test.ts` lässt `checkScenario()` über alle `BUILTIN` laufen und prüft eindeutige IDs.
+5. Prüfe, ob alles ohne Scrollen sichtbar ist: `npm run e2e -- scenario fit` im Repo-Ordner (alle Phasen bei 1180×820 und 820×1180).
 6. Danach folgt der Skill **`fertig-pruefen`**.
