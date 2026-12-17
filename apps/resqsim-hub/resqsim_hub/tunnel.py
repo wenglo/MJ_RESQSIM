@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import random
 import re
 import shutil
+import socket
+import struct
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -20,7 +23,8 @@ from .tasks import spawn
 URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 # Normal steht eine neue Adresse nach 10–40 s im DNS. Bei Störungen legt Cloudflare manche Quick Tunnels nur halb an: cloudflared ist
 # verbunden, aber die Adresse bekommt nie einen DNS-Eintrag (NXDOMAIN, über die Edge 530) – warten hilft dann nicht, nur eine neue Adresse.
-DNS_WAIT_S = 60
+DNS_WAIT_S = 90
+DOH = "https://cloudflare-dns.com/dns-query"
 DNS_TRIES = 3   # so viele Adressen nacheinander, dann Fehler in der Zentrale
 
 
@@ -35,27 +39,91 @@ def share_links(base: str, key: str | None, tokens: dict[str, str]) -> dict[str,
     }
 
 
+def dns_query(host: str, tid: int) -> bytes:
+    """DNS-Anfrage (A-Eintrag, ohne Rekursion) für einen zuständigen Nameserver."""
+    qname = b"".join(bytes([len(p)]) + p.encode("ascii") for p in host.split(".")) + b"\0"
+    return struct.pack(">HHHHHH", tid, 0, 1, 0, 0, 0) + qname + struct.pack(">HH", 1, 1)
+
+
+def dns_exists(resp: bytes, tid: int) -> bool | None:
+    """Antwort auswerten: True = Eintrag da, False = gibt es (noch) nicht, None = unbrauchbar."""
+    if len(resp) < 12:
+        return None
+    rid, flags, _qd, ancount = struct.unpack(">HHHH", resp[:8])
+    if rid != tid or not flags & 0x8000:  # andere Anfrage bzw. keine Antwort
+        return None
+    rcode = flags & 0xF
+    if rcode == 0:
+        return ancount > 0
+    return False if rcode == 3 else None
+
+
+def _ask_authoritative(host: str, ips: list[str]) -> bool | None:
+    for ip in ips:
+        tid = random.randrange(65536)
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.settimeout(2)
+                s.sendto(dns_query(host, tid), (ip, 53))
+                r = dns_exists(s.recv(1500), tid)
+            if r is not None:
+                return r
+        except OSError:
+            continue
+    return None
+
+
+async def _authoritative_ips(cl: httpx.AsyncClient, zone: str) -> list[str]:
+    """IPv4-Adressen der zuständigen Nameserver (z. B. kevin/marjory.ns.cloudflare.com)."""
+    try:
+        r = await cl.get(DOH, params={"name": zone, "type": "NS"}, headers={"accept": "application/dns-json"})
+        names = [a["data"].rstrip(".") for a in r.json().get("Answer", []) if a.get("type") == 2]
+        ips: list[str] = []
+        for n in names:
+            infos = await asyncio.get_running_loop().getaddrinfo(n, 53, family=socket.AF_INET, type=socket.SOCK_DGRAM)
+            ips += [i[4][0] for i in infos if i[4][0] not in ips]
+        return ips
+    except Exception:
+        return []
+
+
 async def wait_resolvable(url: str, max_s: float = DNS_WAIT_S) -> bool:
     """Warten, bis die neue trycloudflare-Adresse im DNS steht.
 
-    Wer die Adresse zu früh aufruft, bekommt „gibt es nicht“ (NXDOMAIN) – und Browser, Handy und Router merken sich
-    das für einige Minuten, auch wenn der Tunnel längst läuft. Geprüft wird per DNS-over-HTTPS bei Cloudflare,
-    damit der Laptop selbst kein „gibt es nicht“ zwischenspeichert.
+    Wer die Adresse zu früh aufruft, bekommt „gibt es nicht“ (NXDOMAIN) – und Browser, Handy, Router und auch öffentliche
+    DNS-Server merken sich das (bei trycloudflare.com 60 s, SOA). Gefragt wird deshalb direkt bei den zuständigen Nameservern
+    von Cloudflare: die merken sich nichts und wissen sofort, wann die Adresse steht.
+    Früher wurde bei 1.1.1.1 gefragt – die erste Antwort „gibt es nicht“ blieb dort 60 s stehen, so lange wie das Zeitfenster,
+    und jede Adresse galt als gescheitert. Rückfall (UDP 53 gesperrt): 1.1.1.1, aber nach „gibt es nicht“ erst nach Ablauf
+    der Merkzeit wieder fragen.
     """
     host = url.split("//", 1)[-1].split("/", 1)[0]
+    zone = host.split(".", 1)[1]
     loop = asyncio.get_running_loop()
     end = loop.time() + max_s
     async with httpx.AsyncClient(timeout=5) as cl:
+        ips = await _authoritative_ips(cl, zone)
         while loop.time() < end:
+            found = await asyncio.to_thread(_ask_authoritative, host, ips) if ips else None
+            if found:
+                await asyncio.sleep(2)  # alle zuständigen Server nachziehen lassen
+                return True
+            if found is False:
+                await asyncio.sleep(2)
+                continue
+            # Rückfall über DNS-over-HTTPS
+            wait = 2.0
             try:
-                r = await cl.get("https://cloudflare-dns.com/dns-query", params={"name": host, "type": "A"},
-                                 headers={"accept": "application/dns-json"})
-                if r.status_code == 200 and r.json().get("Answer"):
-                    await asyncio.sleep(3)  # andere DNS-Server fragen beim ersten Aufruf direkt bei Cloudflare nach
+                r = await cl.get(DOH, params={"name": host, "type": "A"}, headers={"accept": "application/dns-json"})
+                d = r.json()
+                if r.status_code == 200 and d.get("Answer"):
+                    await asyncio.sleep(3)
                     return True
+                if d.get("Status") == 3:  # gemerkt: erst nach Ablauf wieder fragen
+                    wait = 1.0 + min(60, max([a.get("TTL", 0) for a in d.get("Authority", [])] or [0]))
             except Exception:
                 pass
-            await asyncio.sleep(2)
+            await asyncio.sleep(max(0.0, min(wait, end - loop.time())))
     return False
 
 
