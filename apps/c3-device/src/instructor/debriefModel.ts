@@ -5,7 +5,7 @@
  */
 import type { FeedItem } from './instructorModel';
 import { isDoctorCall, markerTone, mmss } from './instructorModel';
-import type { ScenarioRun } from './scenarioModel';
+import { ageYears, hypotensionSys, type ScenarioRun } from './scenarioModel';
 
 /** Vitalwerte im Abstand weniger Sekunden während des Szenarios (Patientenzustand der Simulation) */
 export interface VitalSample { t: number; hr: number; sys: number; dia: number; spo2: number; etco2: number; rr: number; pulse: boolean; cpr: boolean; rhythm: string }
@@ -26,6 +26,8 @@ export interface DebriefData {
   problem: string;
   goalsMed: string[];
   goalsCrm: string[];
+  /** Alter des Patienten in Jahren (Alarmkarte), für altersabhängige Grenzwerte; fehlt bei freier Übung */
+  ageY?: number | null;
 }
 
 /** Notizen und abgehakte Punkte des Instruktors zu einem Debriefing (je Szenariodurchlauf) */
@@ -81,7 +83,7 @@ export function fromRun(run: ScenarioRun, events: readonly FeedItem[], vitals: r
     phases, checks,
     events: events.filter((e) => e.at >= st.startedAt - 2000 && e.at <= to + 2000).slice().sort((a, b) => a.at - b.at),
     vitals: vitals.filter((v) => v.t >= st.startedAt - 1000 && v.t <= to + 1000),
-    problem: sc.info, goalsMed: sc.goals, goalsCrm: sc.goalsCrm ?? [],
+    problem: sc.info, goalsMed: sc.goals, goalsCrm: sc.goalsCrm ?? [], ageY: ageYears(sc.dispatch?.patient),
   };
 }
 
@@ -376,11 +378,13 @@ export function topics(d: DebriefData, now: number): Topic[] {
       see: `Die SpO₂ lag ab ${rel(at.t)} insgesamt ${mmss(hypox)} unter 90 % (niedrigster Wert ${min} %).`, judge: 'Anhaltende Hypoxie schädigt Gehirn und Herz und kann in einen Kreislaufstillstand münden.',
       ask: pick(['Wann habt ihr die Hypoxie bemerkt – und welche Maßnahmen habt ihr in welcher Reihenfolge ergriffen?', 'Welche Ursachen der Hypoxie habt ihr in Betracht gezogen?'], 'h'), take: 'SpO₂ < 90 %: Atemweg, Sauerstoff, Beatmung – und die Ursache suchen.' });
   }
-  const hypot = timeBelow(v, (s) => !ARREST(s) && s.sys < 90);
+  // Grenze nach Alter: beim Kind ist ein systolischer Druck unter 90 mmHg oft normal (ERC PLS: 70 + 2 × Alter)
+  const lowSys = hypotensionSys(d.ageY ?? null);
+  const hypot = timeBelow(v, (s) => !ARREST(s) && s.sys < lowSys);
   if (hypot >= 120_000) {
     const min = Math.min(...v.filter((s) => !ARREST(s)).map((s) => s.sys));
     neg.push({ tone: 'neg', cat: 'hypot', w: 60 + Math.min(20, hypot / 60_000), title: 'Hypotonie',
-      see: `Der systolische Blutdruck lag ${mmss(hypot)} unter 90 mmHg (niedrigster Wert ${min} mmHg).`, judge: 'Ein niedriger Blutdruck gefährdet die Durchblutung der Organe – Ursache und Verlauf entscheiden über die Therapie.',
+      see: `Der systolische Blutdruck lag ${mmss(hypot)} unter ${lowSys} mmHg (niedrigster Wert ${min} mmHg).`, judge: 'Ein niedriger Blutdruck gefährdet die Durchblutung der Organe – Ursache und Verlauf entscheiden über die Therapie.',
       ask: pick(['Welche Ursache habt ihr vermutet – und wie habt ihr den Kreislauf überwacht?', 'Wie oft habt ihr den Blutdruck kontrolliert, und was hat sich daraus ergeben?'], 'b'), take: 'Hypotonie: Ursache suchen, engmaschig messen, Lagerung und Nachforderung prüfen.' });
   }
   // je Bereich nur ein Thema; zwei zum Verbessern und eines, das gut lief (sonst auffüllen); bei gleichem Gewicht wechselt die Wahl

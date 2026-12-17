@@ -21,6 +21,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Debriefing: Das Gesprächsthema „Hypotonie“ galt fest ab sys < 90 mmHg – bei Kindern wurde ein normaler Blutdruck als Hypotonie besprochen. Jetzt nach Alter aus der Alarmkarte (ERC PLS 2021: Neugeborene 60, Säuglinge 70, 1–10 Jahre 70 + 2 × Alter, sonst 90 mmHg)
 - Gerät: „Auto Energie AED Kind“ war wirkungslos – das Kind-Kennzeichen des Defibrillators wurde nie gesetzt, Kinder wurden mit der Erwachsenen-Energie (200 J) defibrilliert. Konfiguration „Auto Energie Kind“ (AED und Manuell) ließ bis 200 J zu, laut GAN Tab. 7-15 nur bis 100 J
 - Hub, Export: unbekannte Aufnahme ergibt 404 auch ohne installiertes ffmpeg (vorher 409 „ffmpeg nicht gefunden“; GitHub Action rot, weil der Runner kein ffmpeg hat)
 - Hub, Relay: scheiterte die Übernahme eines Gerätezustands in die laufende Aufnahme (Platte voll, unbrauchbares Ereignis), brach die Verbindung zum Gerät ab – mitten im Training. Jetzt wird der Fehler protokolliert, das Gerät bleibt verbunden; unbrauchbare Ereignisse werden übergangen

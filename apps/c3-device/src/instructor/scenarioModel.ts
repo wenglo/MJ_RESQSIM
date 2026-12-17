@@ -602,6 +602,23 @@ export const CATEGORIES = ['Internistisch', 'Neurologisch', 'Traumatologisch', '
 /** mitgelieferte Szenarien (alle in scenarios.ts) */
 export { BUILTIN } from './scenarios';
 
+/** Alter in Jahren aus der Alarmkarte („männlich, 7 Jahre“, „3 Monate“, „5 Tage“); null = nicht angegeben */
+export function ageYears(patient: string | undefined): number | null {
+  const pt = patient ?? '';
+  const m = /(\d+)\s*(Jahr|Monat|Woche|Tag)/i.exec(pt);
+  if (!m) return /Neugeboren/i.test(pt) ? 0 : null;
+  const n = Number(m[1]);
+  return m[2].toLowerCase().startsWith('jahr') ? n : m[2].toLowerCase().startsWith('monat') ? n / 12 : m[2].toLowerCase().startsWith('woche') ? n / 52 : n / 365;
+}
+/** Untergrenze des systolischen Blutdrucks (Hypotonie) nach Alter, ERC Paediatric Life Support 2021:
+ *  Neugeborene (erster Monat) 60, Säuglinge 70, 1–10 Jahre 70 + 2 × Alter, sonst 90 mmHg */
+export function hypotensionSys(age: number | null): number {
+  if (age === null || age > 10) return 90;
+  if (age < 1 / 12) return 60;
+  if (age < 1) return 70;
+  return 70 + 2 * Math.floor(age);
+}
+
 /** Kinder bis zum Beginn der Pubertät (unter 14 Jahren) und Säuglinge; Jugendliche zählen wie Erwachsene (ERC) */
 export function isChildScenario(sc: Scenario): boolean {
   if (sc.category === 'Pädiatrisch') return true;
