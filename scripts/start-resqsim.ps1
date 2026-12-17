@@ -1,13 +1,51 @@
 ﻿# MJ_RESQSIM starten: prüft/installiert alles Nötige, baut die Weboberfläche und startet den Hub
 # (Monitor, Instruktor, Publikum, Zentrale, Kameras; öffentlicher Tunnel bei Bedarf in der Zentrale).
-# Aufruf: Doppelklick auf "RESQSIM_starten.cmd" oder "npm start". Optionen: -Tunnel (gleich öffentlich) -NoBrowser -Port 8000
+# Aufruf: Startmenü „RESQSIM“ (scripts/install-shortcut.ps1), Doppelklick auf "RESQSIM_starten.cmd" oder "npm start".
+# Reste eines früheren Laufs werden beim Start beendet – „RESQSIM beenden“ ist nur nötig, um den Laptop sofort freizugeben.
+# Optionen: -Tunnel (gleich öffentlich) -NoBrowser -Port 8000
 param([switch]$Tunnel, [switch]$NoTunnel, [switch]$NoBrowser, [int]$Port = 0)
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Hub = Join-Path $Root 'apps\resqsim-hub'
 Set-Location $Root
+$Host.UI.RawUI.WindowTitle = 'MJ_RESQSIM'
 
 function Step($t) { Write-Host "`n» $t" -ForegroundColor Cyan }
+# Fehler auch zeigen, wenn das Fenster minimiert läuft (Start über das Startmenü): Meldungsfenster statt nur Text
+trap {
+  Write-Host "`nFEHLER: $_" -ForegroundColor Red
+  Add-Type -AssemblyName PresentationFramework
+  [void][System.Windows.MessageBox]::Show("RESQSIM konnte nicht starten:`n`n$_", 'MJ_RESQSIM', 'OK', 'Error')
+  exit 1
+}
+
+# Läuft RESQSIM schon? Dann nur die Zentrale öffnen (zweiter Klick auf das Symbol in der Taskleiste)
+$HubPort = if ($Port) { $Port } elseif ($env:RESQSIM_PORT) { [int]$env:RESQSIM_PORT } else { 8000 }
+$envFile = Join-Path $Hub '.env'
+if (-not $Port -and -not $env:RESQSIM_PORT -and (Test-Path $envFile)) {
+  $m = Select-String -Path $envFile -Pattern '^\s*RESQSIM_PORT\s*=\s*(\d+)' | Select-Object -First 1
+  if ($m) { $HubPort = [int]$m.Matches[0].Groups[1].Value }
+}
+foreach ($try in 1..2) {   # zweimal fragen: ein gerade beschäftigter Hub soll nicht als „hängt“ gelten
+  try {
+    Invoke-WebRequest "http://127.0.0.1:$HubPort/api/info" -UseBasicParsing -TimeoutSec 4 | Out-Null
+    Write-Host "RESQSIM läuft bereits – öffne die Zentrale."
+    if (-not $NoBrowser) { Start-Process "http://localhost:$HubPort/" }
+    exit 0
+  } catch { }
+}
+
+# Startmenü-Eintrag „RESQSIM“ anlegen bzw. auf diesen Ordner richten, falls er fehlt (nicht nach -Remove)
+try { & (Join-Path $PSScriptRoot 'install-shortcut.ps1') -IfMissing } catch { Write-Host "  Startmenü-Eintrag nicht angelegt: $_" }
+
+# Reste eines früheren Laufs (Fenster mit X geschlossen, Absturz): hängender Hub, MediaMTX, Tunnel, Aufnahme-ffmpeg.
+# Unterbrochene Aufnahmen schließt der Hub beim Start selbst ab (recorder.recover) – „RESQSIM beenden“ ist nicht nötig.
+. (Join-Path $PSScriptRoot 'cleanup-resqsim.ps1')
+$left = @(Stop-ResqsimProcesses -Port $HubPort -DataDir (Join-Path $Hub 'data'))
+if ($left.Count) {
+  Write-Host ("Reste eines früheren Laufs beendet: " + (($left | Group-Object | ForEach-Object { if ($_.Count -gt 1) { "$($_.Name) ×$($_.Count)" } else { $_.Name } }) -join ', '))
+  Start-Sleep -Seconds 1   # Ports freigeben lassen
+}
 function Have($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
 function Find-Exe($name, $extra) {
@@ -69,9 +107,9 @@ if (-not (Test-Path $Stamp) -or (Get-Content $Stamp) -ne $hash) {
   Set-Content $Stamp $hash
 }
 
-Step 'Weboberfläche bauen'
-npm run build:web --silent | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Build fehlgeschlagen (npm run build:web)' }
+Step 'Weboberfläche'
+node scripts/build-web.mjs   # baut nur, wenn sich seit dem letzten Bau etwas geändert hat
+if ($LASTEXITCODE -ne 0) { throw 'Build fehlgeschlagen (node scripts/build-web.mjs)' }
 
 Step 'Hub starten (Beenden mit Strg+C)'
 $hubArgs = @('-m', 'resqsim_hub')

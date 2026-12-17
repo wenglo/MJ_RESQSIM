@@ -19,17 +19,9 @@ try {
   }
 } catch { }
 
-# 2) Hub (Python-Prozess auf dem Port)
-$hubPids = Get-NetTCPConnection -LocalPort $Port -State Listen -EA SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
-foreach ($procId in $hubPids) { Stop-Process -Id $procId -Force -EA SilentlyContinue; Write-Host "  Hub beendet (PID $procId)" }
-
-# 3) Hilfsprogramme – nur die von RESQSIM (MediaMTX/Tunnel ganz, ffmpeg nur mit RESQSIM-Daten/-Streams)
-$dataDir = (Resolve-Path $Hub).Path
-foreach ($name in 'mediamtx', 'cloudflared') {
-  Get-Process $name -EA SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force; Write-Host "  $name beendet" }
-}
-Get-CimInstance Win32_Process -Filter "Name='ffmpeg.exe'" -EA SilentlyContinue |
-  Where-Object { $_.CommandLine -match '127\.0\.0\.1:8554' -or $_.CommandLine -like "*$dataDir*" } |
-  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA SilentlyContinue; Write-Host '  ffmpeg beendet' }
+# 2) Hub und Hilfsprogramme – nur die von RESQSIM (gemeinsam mit dem Start: cleanup-resqsim.ps1)
+. (Join-Path $PSScriptRoot 'cleanup-resqsim.ps1')
+$done = @(Stop-ResqsimProcesses -Port $Port -DataDir (Join-Path $Hub 'data'))
+foreach ($n in $done) { Write-Host "  $n beendet" }
 
 Write-Host 'Fertig – alles beendet.' -ForegroundColor Green

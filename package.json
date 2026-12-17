@@ -13,7 +13,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "build:web": "vite build --mode web",
+    "build:web": "node scripts/build-web.mjs --force",
     "test": "npm run test --workspaces --if-present",
     "test:py": "node scripts/hub-py.mjs -m unittest discover -s tests",
     "typecheck": "tsc -p packages/sim-core && tsc -p packages/web-shared && tsc -p apps/monitor && tsc -p apps/instructor && tsc -p apps/center && tsc -p apps/audience && tsc -p .",
@@ -23,7 +23,8 @@
     "e2e": "node e2e/run.mjs",
     "tunnel": "npx --yes cloudflared tunnel --url http://localhost:5173",
     "start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-resqsim.ps1",
-    "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-resqsim.ps1"
+    "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-resqsim.ps1",
+    "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-shortcut.ps1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
