@@ -417,8 +417,15 @@ class Recorder:
         if not s or not self.active:
             return
         added = False
-        for e in snap.get("events") or []:
-            at = int(e.get("at") or 0)
+        events = snap.get("events")
+        # ein unbrauchbares Ereignis darf die Verbindung zum Gerät nicht abbrechen (Fehler im Relay-Empfang)
+        for e in events if isinstance(events, list) else []:
+            if not isinstance(e, dict):
+                continue
+            try:
+                at = int(e.get("at") or 0)
+            except (TypeError, ValueError, OverflowError):
+                continue
             # „at“ rechnet das Gerät bei jedem Snapshot neu aus (±ms) → gleiche Art+Text innerhalb 1,5 s = dasselbe Ereignis
             key = (str(e.get("type")), str(e.get("text")))
             seen = self._seen_events.setdefault(key, [])

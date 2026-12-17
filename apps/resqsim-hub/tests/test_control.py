@@ -8,13 +8,16 @@ import json
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
 from resqsim_hub import access
 from resqsim_hub import app as appmod
+from resqsim_hub import recorder as recmod
 from resqsim_hub import relay as relaymod
 from resqsim_hub.settings import load_settings
 
@@ -162,6 +165,24 @@ class TestControl(unittest.TestCase):
         c = self.instructor(self.client(), C)
         self.assertTrue(recv(c, "control")["mine"])  # nächstes Gerät übernimmt automatisch
         b.close(); c.close()
+
+    def test_snapshot_error_keeps_device_connected(self) -> None:
+        """Scheitert die Übernahme in die Aufnahme (z. B. Platte voll), bleibt das Gerät verbunden und der Instruktor
+        bekommt weiter jeden Zustand."""
+        with mock.patch.object(recmod.Recorder, "ingest_snapshot", side_effect=OSError("Platte voll")):
+            self.app = appmod.create_app(load_settings())
+            d = json.loads((Path(self.tmp.name) / "session.json").read_text())
+            self.tokens = d["tokens"]
+            a = self.instructor(self.client(), A)
+            pool = ThreadPoolExecutor(1)
+            self.addCleanup(pool.shutdown, wait=False, cancel_futures=True)
+            with self.client("monitor").websocket_connect("/sim") as dev:
+                dev.send_text(json.dumps({"hello": "device"}))
+                for n in (1, 2):
+                    dev.send_text(json.dumps({"snapshot": {"n": n, "events": []}}))
+                    got = pool.submit(recv, a, "snapshot", lambda x, n=n: x.get("n") == n)
+                    self.assertEqual(got.result(timeout=5)["n"], n)   # ohne Absicherung: Gerät getrennt, nichts kommt
+            a.close()
 
 
 if __name__ == "__main__":

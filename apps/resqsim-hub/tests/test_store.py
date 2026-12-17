@@ -105,6 +105,23 @@ class TestRecorderStore(unittest.TestCase):
         self.rec.delete_scene("rec1", b.id)
         self.assertEqual([x.id for x in self.rec.load("rec1").scenes], [a.id])
 
+    def test_device_events_become_markers(self) -> None:
+        """Ereignisse vom Monitor während der Aufnahme: einmal je Ereignis, nichts vor dem Beginn, Unbrauchbares übergangen."""
+        s = self._session("rec1", 1_000_000)
+        s.state = "recording"
+        self.rec.current = s
+        ev = {"type": "defi.shock", "text": "Schock 200 J", "at": 1_010_000, "level": "therapy"}
+        self.rec.ingest_snapshot({"events": [ev, "kaputt", {"at": "bald"}, {"at": None, "text": "ohne Zeit"},
+                                             {"type": "x", "text": "vorher", "at": 900_000}]})
+        self.rec.ingest_snapshot({"events": [{**ev, "at": 1_010_400}]})       # derselbe Schock, Zeit neu berechnet
+        self.rec.ingest_snapshot({"events": None})
+        self.rec.ingest_snapshot({"events": "kaputt"})
+        marks = self.rec.load("rec1").markers
+        self.assertEqual([(m.label, m.t, m.kind, m.level) for m in marks], [("Schock 200 J", 1_010_000, "device", "therapy")])
+        s.state = "ready"
+        self.rec.ingest_snapshot({"events": [{**ev, "text": "danach", "at": 1_020_000}]})
+        self.assertEqual(len(self.rec.load("rec1").markers), 1)               # nur während der Aufnahme
+
     def test_expired_keeps_library(self) -> None:
         now = recmod.NOW_MS()
         self._session("alt1", now - 10 * 86400_000)
