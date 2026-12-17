@@ -258,6 +258,12 @@ main#main > #startklar { display: grid; grid-template-columns: minmax(0, 1fr) au
 .stage .band { background: var(--tile); } .stage .band.mid { background: var(--col); }
 .stage .blabel { font-size: 12px; font-weight: 700; letter-spacing: 1px; line-height: 16px; text-transform: uppercase; color: var(--muted); }
 .stage .lines { left: 0; top: 0; overflow: visible; pointer-events: none; }
+.stage .zframe { box-sizing: border-box; border: 2px solid #9fb0c3; border-radius: 16px; background: #dde6f0; padding: 6px 10px; }
+.stage .zhead { display: flex; align-items: flex-start; gap: 5px; color: #3b4a5a; }
+.stage .zhead > div { display: flex; flex-direction: column; }
+.stage .zhead b { font-size: 14px; line-height: 17px; color: var(--bar); }
+.stage .zhead span { font-size: 11px; line-height: 13px; }
+.stage .zhead svg { flex: none; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .stage .ln { fill: none; stroke: #6f777f; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 11; }
 .stage .ln.lv-ok { stroke: #1f9d55; } .stage .ln.lv-warn { stroke: #e0a000; } .stage .ln.lv-bad { stroke: var(--red); stroke-dasharray: none; }
 .stage .ln.lv-off { stroke: #c4c8cd; stroke-width: 4; }

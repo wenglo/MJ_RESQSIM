@@ -60,7 +60,7 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
   wird (keine Kameras/Mikrofone eingerichtet, Publikum, Internet), zählt nicht. Ist alles erledigt, wird „Instruktor-Ansicht öffnen“
   zum Hauptknopf; fällt danach etwas aus, wird der Schritt wieder offen bzw. rot.
 - **Lageplan** (`apps/center/src/plan.ts`, Zustände in `planModel.ts`): der Aufbau in drei Bändern – *Trainingsraum* (Patient,
-  Monitor, Kameras, Funkmikrofone), *Laptop & Netz* (WLAN-Router, RESQSIM-Hub, Internet), *Instruktion & Publikum* (Instruktor,
+  Monitor, Kameras, Funkmikrofone), *Zentrale & Netz* (WLAN-Router, die Zentrale – dieser Laptop – als Rahmen, darin der RESQSIM-Hub als Server, Internet), *Instruktion & Publikum* (Instruktor,
   Publikum, Aufnahme) – mit einer Karte je Komponente (Symbol, Zustand) und je einer eigenen Leitung zum Hub (grün fließend: Daten kommen an,
   gelb: teilweise, rot: Störung, dunkel gepunktet: noch offen, hell gepunktet: nicht genutzt). Mehrere Kameras bzw. Mikrofone erscheinen als Stapel mit Anzahl.
   Der nächste offene Schritt pulsiert. Der Plan wird als Ganzes auf die Breite skaliert.

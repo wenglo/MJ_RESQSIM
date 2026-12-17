@@ -1,5 +1,5 @@
 /**
- * Zentrale · Lageplan: der ganze Aufbau als Plan (Trainingsraum · Laptop & Netz · Instruktion & Publikum) mit einer Karte je
+ * Zentrale · Lageplan: der ganze Aufbau als Plan (Trainingsraum · Zentrale & Netz · Instruktion & Publikum) mit einer Karte je
  * Komponente und Leitungen zum Hub; daneben der Detailbereich der gewählten Komponente mit dem bestehenden Bereich
  * (Geräte verbinden, Kameras, Mikrofone, Netzwerk) bzw. Hub, Aufnahme und Patienten-Vorbereitung.
  * Darüber die Startklar-Leiste: Stand, nächster Schritt, alle Schritte zum Antippen. Der nächste offene Schritt pulsiert im Plan.
@@ -24,11 +24,11 @@ const SPECS: Record<NodeId, Spec> = {
     icon: '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>' },
   mics: { x: 772, y: 112, w: 168, h: 148, shape: 'col', title: 'Funkmikrofone', group: 'Trainingsraum', step: 'Mikrofone', color: '#7a4fc9', stack: true,
     icon: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/>' },
-  router: { x: 136, y: 352, w: 168, h: 96, shape: 'row', title: 'WLAN-Router', group: 'Laptop & Netz', step: 'Netzwerk', color: '#0f8a8a',
+  router: { x: 136, y: 352, w: 168, h: 96, shape: 'row', title: 'WLAN-Router', group: 'Zentrale & Netz', step: 'Netzwerk', color: '#0f8a8a',
     icon: '<rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 17h.01M11 17h.01M8.5 10.5a5 5 0 0 1 7 0M5.5 7.5a9.5 9.5 0 0 1 13 0"/>' },
-  hub: { x: 396, y: 352, w: 200, h: 96, shape: 'row', title: 'RESQSIM-Hub', group: 'Laptop & Netz', step: 'Hub', color: '#ffffff', dark: true,
-    icon: '<rect x="4" y="4" width="16" height="11" rx="1"/><path d="M2 19h20"/>' },
-  tunnel: { x: 688, y: 352, w: 168, h: 96, shape: 'row', title: 'Internet', group: 'Laptop & Netz', step: 'Internet', color: '#0f8a8a',
+  hub: { x: 396, y: 360, w: 200, h: 80, shape: 'row', title: 'RESQSIM-Hub', group: 'Zentrale · dieser Laptop', step: 'Hub', color: '#ffffff', dark: true,
+    icon: '<rect x="3" y="3" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="7" rx="1.5"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6"/>' },
+  tunnel: { x: 688, y: 352, w: 168, h: 96, shape: 'row', title: 'Internet', group: 'Zentrale & Netz', step: 'Internet', color: '#0f8a8a',
     icon: '<path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z"/>' },
   instr: { x: 166, y: 540, w: 180, h: 140, shape: 'col', title: 'Instruktor', group: 'Instruktion & Publikum', step: 'Instruktor', color: '#e07a00',
     icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h4"/>' },
@@ -44,24 +44,24 @@ const DESC: Record<NodeId, string> = {
   cams: 'Feste Kameras im Raum oder ein Handy bzw. Tablet als zusätzliche Kamera: das Gerät öffnet den Sende-Link aus der Zentrale und schickt Bild und Ton an den Hub – praktisch für einen beweglichen Blickwinkel oder ein Training außer Haus.',
   mics: 'Funkmikrofone über Empfänger und Audio-Interface am Laptop. Jeder Sender bekommt eine Rolle (z. B. Instruktor, Figurant).',
   router: 'Eigenes Netz für Hub, iPad, Instruktor und Beamer. Funktioniert ohne Internet.',
-  hub: 'Dieser Laptop: liefert alle Seiten aus, verbindet Instruktor und Monitor, nimmt auf und exportiert.',
+  hub: 'Der Server, der in der Zentrale läuft – auf diesem Laptop, auf dem diese Seite offen ist. Er liefert alle Seiten aus, verbindet Instruktor und Monitor, nimmt Kameras und Mikrofone an, nimmt auf und exportiert. Gesteuert wird er von hier aus.',
   tunnel: 'Freiwillig: öffentlicher Zugang über einen Cloudflare-Tunnel, z. B. für Geräte außerhalb des WLANs oder ein Handy als Kamera über Mobilfunk. Die Adresse ist öffentlich, solange der Tunnel läuft.',
   instr: 'Tablet des Instruktors: Patient steuern, Szenarien, Debriefing. Nach dem Aufbau läuft alles dort.',
   beamer: 'Freiwillig: Bühne für das Plenum – Monitor-Spiegel und Kameras live, im Debriefing die Wiederholung.',
   rec: 'Nimmt Monitorbild, Kameras und Mikrofone auf; Marker aus dem Training landen in der Zeitleiste.',
 };
-/** Leitungen: je Komponente eine eigene, mit eigenem Eintrittspunkt am Hub (Hub: x 396–596, y 352–448) – kein gemeinsamer
+/** Leitungen: je Komponente eine eigene, mit eigenem Eintrittspunkt am Hub (Hub: x 396–596, y 360–440, im Rahmen der Zentrale) – kein gemeinsamer
  *  Strang, damit jeder Zustand für sich sichtbar bleibt. Punkte in Flussrichtung: Quellen → Hub, Hub → Empfänger.
  *  Waagrechte Stücke auf verschiedenen Höhen, damit sich nichts überdeckt. */
 const LINES: [NodeId, [number, number][]][] = [
-  ['monitor', [[376, 260], [376, 306], [436, 306], [436, 352]]],
-  ['cams', [[616, 260], [616, 300], [506, 300], [506, 352]]],
-  ['mics', [[856, 260], [856, 318], [566, 318], [566, 352]]],
+  ['monitor', [[376, 260], [376, 288], [476, 288], [476, 360]]],
+  ['cams', [[616, 260], [616, 280], [526, 280], [526, 360]]],
+  ['mics', [[856, 260], [856, 296], [576, 296], [576, 360]]],
   ['router', [[304, 400], [396, 400]]],
   ['tunnel', [[596, 400], [688, 400]]],
-  ['instr', [[436, 448], [436, 494], [256, 494], [256, 540]]],
-  ['beamer', [[496, 448], [496, 540]]],
-  ['rec', [[556, 448], [556, 494], [736, 494], [736, 540]]],
+  ['instr', [[436, 440], [436, 490], [256, 490], [256, 540]]],
+  ['beamer', [[496, 440], [496, 540]]],
+  ['rec', [[556, 440], [556, 490], [736, 490], [736, 540]]],
 ];
 const PATIENT_KEY = 'resqsim.patient';
 const SEL_KEY = 'resqsim.plan';
@@ -114,10 +114,15 @@ export function buildPlanView(sec: PlanSections) {
   // ───────── Plan ─────────
   const stage = h('div', { class: 'stage', role: 'group', 'aria-label': 'Lageplan des Aufbaus' });
   const wrap = h('div', { class: 'planwrap' }, stage);
-  for (const [y, hh, cls] of [[0, 296, 'band top'], [336, 128, 'band mid'], [504, 236, 'band bottom']] as const) stage.append(place(h('div', { class: cls, 'aria-hidden': 'true' }), 0, y, W, hh));
+  for (const [y, hh, cls] of [[0, 272, 'band top'], [308, 170, 'band mid'], [504, 236, 'band bottom']] as const) stage.append(place(h('div', { class: cls, 'aria-hidden': 'true' }), 0, y, W, hh));
   stage.append(place(h('div', { class: 'blabel', 'aria-hidden': 'true' }, 'Trainingsraum'), 20, 14),
-    place(h('div', { class: 'blabel', 'aria-hidden': 'true' }, 'Laptop & Netz'), 20, 346),
+    place(h('div', { class: 'blabel', 'aria-hidden': 'true' }, 'Zentrale & Netz'), 20, 322),
     place(h('div', { class: 'blabel', 'aria-hidden': 'true' }, 'Instruktion & Publikum'), 20, 518));
+  // Zentrale = dieser Laptop; darin läuft der RESQSIM-Hub (Server). Rahmen hinter den Leitungen, die bis zum Hub durchlaufen;
+  // die Beschriftung oben links liegt neben den Eintrittspunkten (x ≥ 476), damit keine Leitung sie kreuzt.
+  stage.append(place(h('div', { class: 'zframe', 'aria-hidden': 'true' },
+    h('div', { class: 'zhead' }, icon('<rect x="4" y="4" width="16" height="11" rx="1"/><path d="M2 19h20"/>', 18, '#0f1c2b'),
+      h('div', {}, h('b', {}, 'Zentrale'), h('span', {}, 'dieser Laptop')))), 356, 318, 280, 140));
   const svg = document.createElementNS(NS, 'svg');
   for (const [k, v] of [['viewBox', `0 0 ${W} ${H}`], ['width', W], ['height', H], ['class', 'lines'], ['aria-hidden', 'true']]) svg.setAttribute(String(k), String(v));
   const lineOf = new Map<NodeId, SVGPathElement>();

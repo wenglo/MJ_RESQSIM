@@ -108,12 +108,12 @@ export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly
       nwarn ? `${nwarn.text} – ${nwarn.fix}` : gl === 1 ? 'Schwache Verbindung zum Router.' : '', net.ssid ?? 'Kabel');
 
   // Hub (dieser Laptop)
-  nodes.hub = !hubUp ? node('hub', 'bad', 'getrennt', 'Keine Verbindung zum Hub – läuft das Programm auf dem Laptop?', 'dieser Laptop')
-    : !s ? node('hub', 'todo', 'prüfe …', 'Werte vom Hub kommen …', 'dieser Laptop')
-    : !s.media.available ? node('hub', 'bad', 'Fehler', 'Medienserver fehlt – Diagnose öffnen.', 'dieser Laptop')
-    : !s.tools.ffmpeg ? node('hub', 'bad', 'Fehler', 'ffmpeg fehlt – Diagnose öffnen.', 'dieser Laptop')
-    : !s.media.running ? node('hub', 'warn', 'startet …', 'Medienserver startet …', 'dieser Laptop')
-    : node('hub', 'ok', 'läuft', '', 'dieser Laptop');
+  nodes.hub = !hubUp ? node('hub', 'bad', 'getrennt', 'Keine Verbindung zum Hub – läuft das Programm auf dem Laptop?', 'Server')
+    : !s ? node('hub', 'todo', 'prüfe …', 'Werte vom Hub kommen …', 'Server')
+    : !s.media.available ? node('hub', 'bad', 'Fehler', 'Medienserver fehlt – Diagnose öffnen.', 'Server')
+    : !s.tools.ffmpeg ? node('hub', 'bad', 'Fehler', 'ffmpeg fehlt – Diagnose öffnen.', 'Server')
+    : !s.media.running ? node('hub', 'warn', 'startet …', 'Medienserver startet …', 'Server')
+    : node('hub', 'ok', 'läuft', '', 'Server');
 
   // Monitor
   nodes.monitor = !n('monitor') ? node('monitor', 'todo', 'verbinden', 'QR-Code „Monitor“ mit dem iPad scannen.', 'corpuls3 · iPad')
