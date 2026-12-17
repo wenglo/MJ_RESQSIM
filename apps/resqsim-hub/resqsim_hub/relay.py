@@ -1,6 +1,6 @@
 """WebSocket-Relays.
 
-/sim  – gleiche Logik wie apps/c3-device/relay.ts: Befehle Instruktor → Gerät, Zustand, Spiegelbild und Ausdrucke
+/sim  – gleiche Logik wie packages/web-shared/src/relay.ts: Befehle Instruktor → Gerät, Zustand, Spiegelbild und Ausdrucke
         Gerät → Instruktoren, Lebenszeichen alle 4 s.
         Neu: Rolle 'viewer' (Publikum) bekommt den Zustand, darf aber keine Befehle senden.
         Steuerung: es steuert immer nur EIN Instruktor-Gerät (das erste); weitere sehen nur zu. Übernehmen nur mit der
@@ -63,7 +63,7 @@ READ_ONLY_CMDS = {"mirror"}
 
 
 class SimRelay:
-    """Gleiche Logik wie apps/c3-device/relay.ts (Vite-Dev-Server), dazu die Rolle 'viewer' und die Anmeldeliste."""
+    """Gleiche Logik wie packages/web-shared/src/relay.ts (Vite-Dev-Server), dazu die Rolle 'viewer' und die Anmeldeliste."""
 
     def __init__(self, on_snapshot: Callable[[Any], None] | None = None, heartbeat_s: float = HEARTBEAT_S,
                  check_pin: Callable[[str, str], bool] | None = None, control_grace_s: float | None = None) -> None:

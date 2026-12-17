@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2a2e33" />
+  <title>MJ_RESQSIM – Kamera senden</title>
+  <style>
+    :root {
+      --bar: #2a2e33; --bg: #e4e6e9; --tile: #f4f5f6; --tile2: #ffffff; --line: #d5d8dc;
+      --ink: #23272b; --muted: #5a6168; --red: #d6283a; --amber2: #fff3cc; --green: #1f7f45;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink);
+      font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top));
+      background: var(--bar); color: #fff; }
+    header img { height: 22px; width: auto; display: block; }
+    header .ttl { font-weight: 600; }
+    header .name { margin-left: auto; color: #b8bec5; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    main { max-width: 760px; margin: 0 auto; padding: 14px; display: grid; gap: 12px; }
+    .view { position: relative; aspect-ratio: 16 / 9; background: #111; border-radius: 12px; overflow: hidden; }
+    .view video { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .view .ph { position: absolute; inset: 0; display: grid; place-items: center; color: #aeb4bb; text-align: center; padding: 20px; }
+    .tag { position: absolute; top: 10px; left: 10px; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700;
+      letter-spacing: .04em; background: #8a8f95; color: #fff; }
+    .tag.live { background: var(--red); }
+    .panel { background: var(--tile); border-radius: 12px; padding: 12px; display: grid; gap: 10px; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 520px) { .pair { grid-template-columns: 1fr; } }
+    label span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--tile2); color: var(--ink); font: inherit; }
+    button { min-height: 52px; border: 0; border-radius: 10px; font: inherit; font-weight: 600; font-size: 17px; cursor: pointer;
+      background: var(--red); color: #fff; }
+    button.stop { background: #d5d9dd; color: var(--ink); }
+    button:disabled { opacity: .5; cursor: default; }
+    .state { font-weight: 600; }
+    .state.ok { color: var(--green); }
+    .state.err { color: #a3121f; }
+    .note { color: var(--muted); font-size: 14px; margin: 0; }
+    .warn { background: var(--amber2); color: #6b5300; border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+    .fail { background: #fbe3e5; color: #a3121f; border-radius: 12px; padding: 16px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="/packages/web-shared/src/assets/resqsim-logo-dark.png" alt="MJ_RESQSIM" width="137" height="22" />
+    <span class="ttl">Kamera senden</span>
+    <span class="name" id="name"></span>
+  </header>
+  <main id="main"></main>
+  <script type="module" src="/apps/audience/src/camera.ts"></script>
+</body>
+</html>

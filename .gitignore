@@ -23,9 +23,8 @@ __pycache__/
 # --- Node / Build ---
 node_modules/
 dist/
-apps/c3-device/dist-web/
 # Bildschirmfotos der Browsertests
-apps/c3-device/e2e/out/
+e2e/out/
 
 # --- Claude Code: lokale Einstellungen ---
 .claude/settings.local.json

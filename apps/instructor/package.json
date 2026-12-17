@@ -1,0 +1,13 @@
+{
+  "name": "@resqsim/instructor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@resqsim/sim-core": "0.1.0",
+    "@resqsim/web-shared": "0.1.0"
+  }
+}

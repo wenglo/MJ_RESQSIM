@@ -60,5 +60,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: e2e-bildschirmfotos
-          path: apps/c3-device/e2e/out/
+          path: e2e/out/
           if-no-files-found: ignore

@@ -9,7 +9,7 @@ from pathlib import Path
 
 HUB_DIR = Path(__file__).resolve().parent.parent           # apps/resqsim-hub
 REPO_DIR = HUB_DIR.parent.parent                              # Repo-Wurzel
-WEB_DIR = REPO_DIR / "apps" / "c3-device" / "dist-web"        # gebaute Seiten (npm run build:web)
+WEB_DIR = REPO_DIR / "dist" / "web"        # gebaute Seiten (npm run build:web)
 DATA_DIR = HUB_DIR / "data"                                   # lokal, nicht im Repo (Kameras, Zugangsdaten, Aufnahmen)
 
 

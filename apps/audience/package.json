@@ -1,0 +1,9 @@
+{
+  "name": "@resqsim/audience",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@resqsim/web-shared": "0.1.0"
+  }
+}
