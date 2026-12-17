@@ -11,6 +11,8 @@
 - Browser-Tests: `finishExercise()` auf der Instruktor-Seite schließt die Übung aus jedem Zustand ab (kein Zustand wandert in den nächsten Abschnitt); die Zusammenfassung von `npm run e2e` listet die fehlgeschlagenen Prüfungen je Suite
 - TypeScript: strengere Prüfungen (`noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`); ungenutzter Code entfernt
 - Instruktor: Dialoge und Toast (`instructor/modal.ts`) sowie Kurven-Vorschaubilder (`instructor/waveImage.ts`) aus `instructor.ts` herausgelöst
+- c3-device: `printout.ts` (1335 Zeilen) aufgeteilt: `device/print/paper.ts` (Papier, Raster, Schrift, Kurvenstücke, Seitenaufbau), `device/print/rekg.ts` (Ruhe-EKG-Ausdruck mit Glasgow/HES); `PrinterView` bleibt in `printout.ts`
+- `.gitattributes`: Zeilenenden LF, Windows-Skripte (`.cmd`, `.ps1`) CRLF
 - GitHub Action: Actions auf Node-24-Versionen (checkout v5, setup-node v5, setup-python v6)
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
