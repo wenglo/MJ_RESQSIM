@@ -10,7 +10,7 @@ Stand: 2026-12-08 · Status: Entwurf
 |---|---|---|---|
 | Unit sim-core | Vitest | Gerät, Menüs, Dialoge, Alarme, Physiologie, Messwerte, R-EKG, Ausdrucke, Journal (337 Tests) | `npm test` |
 | Unit c3-device | Vitest | Steuerprotokoll, Relay, Instruktor-Modell, Szenarien (Ablauf, Auslöser, **Altersgrenzen und Indikationen der AML**, keine doppelte Gabe, Gerätekopplung), Debriefing, Medikamentenwirkung, PDF, Audio (330 Tests) | `npm test` |
-| Unit Hub | unittest | Zugang und Rollen, Steuerung, Medienserver, Sender, Abgleich, USB-Kameras, Netzwerk-Auswertung, Kameraliste, Aufnahmen, Szenen, Export und Eingabeprüfung der API (69 Tests) | `npm run test:py` |
+| Unit Hub | unittest | Zugang und Rollen, Steuerung, Medienserver, Sender, Abgleich, USB-Kameras, Netzwerk-Auswertung, Kameraliste, Aufnahmen, Szenen, Export und Eingabeprüfung der API, Relay-Robustheit (71 Tests) | `npm run test:py` |
 | Statisch | TypeScript strict (+ `noUnused*`), ESLint, Ruff | ganzes Repo | `npm run check` |
 | Browser | eigener Treiber über Chrome DevTools Protocol (`apps/c3-device/e2e`), headless Chrome | 22 Suites, gut 30 min | `npm run e2e`, einzeln `npm run e2e -- scenario fit` |
 | CI | GitHub Action „Prüfung“ (Windows) | `npm run check` bei jedem Push; Browser-Tests von Hand (workflow_dispatch) | `.github/workflows/check.yml` |
