@@ -178,10 +178,10 @@ export const DIALOGS: DialogDef[] = [
     id: 'Defi.Einstellungen', title: 'Defi - Einstellungen', source: 'GAN S. 180–182, Anhang D (Layout nicht abgebildet → Anordnung geschätzt)',
     tabs: [{
       label: 'Einst.', groups: [
-        { title: 'Auto Energie Man.', locked: true, col: 0, fields: [num('manErw', 'Erw.', 2, 200, 5, 200, 'J'), num('manKind', 'Kind', 2, 200, 5, 50, 'J')] },
+        { title: 'Auto Energie Man.', locked: true, col: 0, fields: [num('manErw', 'Erw.', 2, 200, 5, 200, 'J'), num('manKind', 'Kind', 2, 100, 5, 50, 'J')] },
         { title: 'Erinnerung Man.', locked: true, col: 0, fields: [chk('reminder', 'Analyse', true)] },
         { title: 'Sync-Modus', locked: true, col: 0, fields: [chk('autoSync', 'Auto Sync.', true)] },
-        { title: 'Auto Energie AED', locked: true, col: 1, fields: [num('aedErw', 'Erw.', 2, 200, 5, 200, 'J'), num('aedKind', 'Kind', 2, 200, 5, 50, 'J'), chk('aedLocked', 'Gesperrt', true)] },
+        { title: 'Auto Energie AED', locked: true, col: 1, fields: [num('aedErw', 'Erw.', 2, 200, 5, 200, 'J'), num('aedKind', 'Kind', 2, 100, 5, 50, 'J'), chk('aedLocked', 'Gesperrt', true)] },
         { title: 'Analyse AED', locked: true, col: 1, fields: [chk('autostart', 'Autostart', false)] },
         { title: 'Schock-Protokoll', locked: true, col: 1, fields: [chk('shockPrint', 'Aktiv', true)] },
         { title: 'Hochladeton', locked: true, col: 2, fields: [chk('chargeToneAed', 'AED', true), chk('chargeToneMan', 'Man. Defi.', true)] /* Gerät Mattsee: Hochladeton an (Aufnahme) */ },

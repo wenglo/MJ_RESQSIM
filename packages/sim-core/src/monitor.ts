@@ -27,6 +27,9 @@ export interface Sensors {
   pads: PadsType;
   /** Therapieelektroden am Patienten angelegt, mit Hautkontakt (Instruktor hakt an). Das Therapiekabel ist immer gesteckt. */
   padsContact: boolean;
+  /** corPatch easy Pediatric bzw. Pediatric Extended (nur mit pads 'corpatch'): Das Gerät erkennt sie an der Codierung und
+   *  begrenzt die Energie auf 100 J (GAN S. 65, S. 83, Tab. A-23) */
+  padsPed: boolean;
   spo2: boolean;
   /** starkes Umgebungslicht auf dem Oxi-Sensor (Sonne, OP-Leuchte; GAN Tab. 11-7) */
   spo2Light: boolean;
@@ -46,7 +49,7 @@ export interface Sensors {
 }
 
 export const DEFAULT_SENSORS: Sensors = {
-  ecg4: true, electrodesOff: [], electrodesPoor: [], ecg6: false, pads: 'corpatch', padsContact: false,
+  ecg4: true, electrodesOff: [], electrodesPoor: [], ecg6: false, pads: 'corpatch', padsContact: false, padsPed: false,
   spo2: true, spo2Light: false, co2: true, nibdCuff: false, temp1: false, temp2: false, cprSensor: false,
   ibp: ['none', 'none', 'none', 'none'], ibpHeightCm: [0, 0, 0, 0], ibpCalFail: false,
 };
@@ -268,6 +271,10 @@ export class Monitor {
   /** Therapieelektroden gesteckt und am Patienten angelegt */
   padsOn() {
     return this.sensors.pads !== 'none' && this.sensors.padsContact;
+  }
+  /** Kinder-Klebeelektroden (corPatch easy Pediatric) gesteckt: Kinderenergien, höchstens 100 J */
+  padsChild() {
+    return this.sensors.pads === 'corpatch' && this.sensors.padsPed;
   }
   /** Meldung, wenn die Therapieelektroden fehlen (null = angelegt) */
   padsProblem(): string | null {

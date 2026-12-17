@@ -18,9 +18,9 @@ export class TherapyUnit {
         this.d.log.add(t, 'defi.sync', { mode: d.sync });
         return;
       }
-      case '100': case '200':
+      case '50': case '100': case '200':
         if (d.phase === 'ready') this.discharge(t, 'energyChange');
-        d.energyIdx = idxOfEnergy(Number(label));
+        d.energyIdx = Math.min(idxOfEnergy(Number(label)), this.d.maxEnergyIdx());
         d.energyByWheel = false; // per Softkey gewählt = bestätigt (Feld rot hinterlegt)
         this.d.log.add(t, 'defi.energy', { energyJ: this.d.energy() });
         return;

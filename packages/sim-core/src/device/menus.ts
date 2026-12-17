@@ -7,6 +7,7 @@ import { LZ_SPEEDS, lzRowS } from './rekg';
 import { QRS_STEPS, SK_LISTS, SK_LIST_TIMEOUT_MS, wrap } from './util';
 import { NIBD_INITIAL, NibdMode } from '../monitor';
 import { Physiology } from '../physio';
+import { ENERGY_SOFTKEYS_J } from '../profile';
 
 export class MenuUnit {
   constructor(private readonly d: Device) {}
@@ -172,7 +173,11 @@ export class MenuUnit {
       const energy = !this.d.cfg.get('Defi.Einstellungen.aedLocked') ? 'Energie' : '';
       return ['Metronom', energy, '', '', '', this.d.cfg.get('Bluetooth.Einstellungen.aed') ? 'Verbinden' : '', 'Abbr.'];
     }
-    if (s.mode === 'manual') return ['Metronom', 'Sync', '100', '200', '', this.d.cfg.get('Bluetooth.Einstellungen.man') ? 'Verbinden' : '', 'CPR fort.'];
+    if (s.mode === 'manual') {
+      // Direktwahl: Erwachsene 100/200 J, mit Kinder-Klebeelektroden 50/100 J (GAN Tab. A-23)
+      const [lo, hi] = ENERGY_SOFTKEYS_J.value[s.defi.child ? 'child' : 'adult'];
+      return ['Metronom', 'Sync', String(lo), String(hi), '', this.d.cfg.get('Bluetooth.Einstellungen.man') ? 'Verbinden' : '', 'CPR fort.'];
+    }
     // Schrittmacher (GAN Bild 5-15/5-16/5-17)
     if (s.pacer.modeMenu) return ['FIX', 'DEMAND', 'OVR', s.pacer.paused ? 'Fortsetzen' : 'Pause', 'Aus', '', 'Zurück'];
     return ['', '', 'Intens.', 'Modus', 'Freq.', '', '']; // Foto Mattsee: mittig, ohne OK

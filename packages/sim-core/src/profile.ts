@@ -43,6 +43,12 @@ export const ENERGY_STEPS_J: Sourced<number[]> = gan(
   'S. 315',
 );
 
+/** Höchste Energie mit corPatch easy Pediatric/Pediatric Extended: „höhere Energiewerte als 100 Joule durch Codierung der
+ *  Elektroden geräteseitig verhindert“ (GAN S. 83, S. 315 Tab. A-23) */
+export const CHILD_MAX_ENERGY_J = gan(100, 'S. 83, S. 315');
+/** Direktwahl der Energie per Softkey im manuellen Modus: Erwachsene 100/200 J, Kinder 50/100 J (GAN S. 315 Tab. A-23) */
+export const ENERGY_SOFTKEYS_J = gan({ adult: [100, 200], child: [50, 100] }, 'S. 315');
+
 /** Werkseinstellung Auto-Energie manuell, Erwachsene (Anhang D) */
 export const DEFAULT_MANUAL_ENERGY_J = gan(200, 'S. 303 (Anhang D)');
 

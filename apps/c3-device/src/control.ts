@@ -143,6 +143,7 @@ export function describe(type: string, d: Record<string, unknown> = {}): { text:
     case 'aed.analysisStart': return { text: 'AED-Analyse gestartet', level: 'therapy' };
     case 'aed.result': return { text: d.result === 'shock' ? 'Analyse: Schock empfohlen' : d.result === 'noShock' ? 'Analyse: kein Schock empfohlen' : `Analyse: ${d.result}`, level: 'therapy' };
     case 'defi.energy': return { text: `Energie gewählt: ${d.energyJ} J`, level: 'therapy' };
+    case 'defi.padsType': return { text: d.child ? 'Kinder-Klebeelektroden erkannt (höchstens 100 J)' : 'Erwachsenen-Klebeelektroden erkannt', level: 'therapy' };
     case 'defi.charge': return { text: `Laden ${d.energyJ} J`, level: 'therapy' };
     case 'defi.ready': return { text: 'Schockbereit', level: 'therapy' };
     case 'defi.shock': return { text: `Schock ${d.n}: ${d.energyJ} J${d.synced ? ' (synchronisiert)' : ''}`, level: 'therapy' };
@@ -218,6 +219,12 @@ const LINKS = ['ir', 'radio', 'none'];
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 /** Befehle kommen unauthentisiert über das LAN (oder aus Szenario-Dateien): jeder Wert wird hier geprüft,
  *  Ungültiges verworfen – der Gerätezustand bleibt immer gültig */
+/** Therapieelektroden als eine Auswahl: corPatch für Erwachsene und für Kinder (corPatch easy Pediatric) getrennt */
+export type PadsChoice = 'none' | 'corpatch' | 'corpatchPed' | 'paddles';
+export const PADS_CHOICES: [PadsChoice, string][] = [['none', 'keine'], ['corpatch', 'Klebe-Pads'], ['corpatchPed', 'Kinder-Pads'], ['paddles', 'Paddles']];
+export const padsChoice = (s: Snapshot): PadsChoice => (s.sensors.pads === 'corpatch' && s.sensors.padsPed ? 'corpatchPed' : s.sensors.pads);
+export const padsCommand = (v: string): Command => ({ t: 'sensors', p: v === 'corpatchPed' ? { pads: 'corpatch', padsPed: true } : { pads: v as 'none', padsPed: false } });
+
 export function applyCommand(dev: Device, c: Command, tMs: number) {
   const ts = tMs / 1000;
   if (!isObj(c)) return;

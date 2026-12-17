@@ -4,6 +4,7 @@
  */
 import { RHYTHMS, RhythmId } from '@resqsim/sim-core';
 import type { Command, Snapshot } from '../control';
+import { padsChoice, padsCommand } from '../control';
 
 export interface PanelApi {
   get(): Snapshot | null;
@@ -119,7 +120,7 @@ export function buildPanel(root: HTMLElement, api: PanelApi, opts: { compact?: b
   check(sen, 'Elektrode F schlechter Kontakt', (s) => s.sensors.electrodesPoor.includes('F'), (v) => ({ t: 'sensors', p: { electrodesPoor: v ? ['F'] : [] } }));
   check(sen, 'SpO2 Umgebungslicht', (s) => s.sensors.spo2Light, (v) => ({ t: 'sensors', p: { spo2Light: v } }));
   check(sen, 'EKG 6-polig (V1–V6)', (s) => s.sensors.ecg6, (v) => ({ t: 'sensors', p: { ecg6: v } }));
-  select(sen, 'Therapieelektroden', [['none', 'keine'], ['corpatch', 'corPatch'], ['paddles', 'Schockpaddles']], (s) => s.sensors.pads, (v) => ({ t: 'sensors', p: { pads: v as 'none' } }));
+  select(sen, 'Therapieelektroden', [['none', 'keine'], ['corpatch', 'corPatch'], ['corpatchPed', 'corPatch Pediatric'], ['paddles', 'Schockpaddles']], padsChoice, padsCommand);
   check(sen, 'Pads angelegt', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }));
   check(sen, 'SpO2-Sensor', (s) => s.sensors.spo2, (v) => ({ t: 'sensors', p: { spo2: v } }));
   check(sen, 'CO2-Sensor', (s) => s.sensors.co2, (v) => ({ t: 'sensors', p: { co2: v } }));

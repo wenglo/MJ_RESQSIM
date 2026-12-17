@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Hinzugefügt
+- Szenario „Ballschuss gegen die Brust“ (`c-arrest`): Kinderreanimation, 7 Jahre/20 kg, Commotio cordis mit Kammerflimmern, nach AML II S. 18 (5 initiale Beatmungen, 15:2, Kinderpads, Adrenalin 0,2 mg und Amiodaron 100 mg nach dem 3. Schock); Life-Saver ROSC, Szenario-Saver Asystolie
+- Kinder-Klebeelektroden (corPatch easy Pediatric): im Instruktor als „Kinder-Pads“ wählbar, neue automatische Maßnahme „Kinder-Pads am Patienten“. Das Gerät erkennt sie (GAN S. 65) und begrenzt die Energie auf 100 J (S. 83): AED mit „Auto Energie AED Kind“, Manuell mit „Auto Energie Man. Kind“ und Softkeys 50/100 J (Tab. A-23); Wechsel der Elektroden im Einsatz stellt die Energie um
 - GitHub Action „Prüfung“ (`.github/workflows/check.yml`): `npm run check` bei jedem Push und Pull Request auf Windows; Browser-Tests von Hand startbar
 ### Geändert
 - Hub: `app.py` (1166 Zeilen) aufgeteilt in `context.py` (gemeinsamer Zustand, Hintergrund-Schleifen), `guard.py` (Zugangsprüfung) und Router unter `routes/` (live, system, recordings, cameras); Routen und Verhalten unverändert
@@ -19,6 +21,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Gerät: „Auto Energie AED Kind“ war wirkungslos – das Kind-Kennzeichen des Defibrillators wurde nie gesetzt, Kinder wurden mit der Erwachsenen-Energie (200 J) defibrilliert. Konfiguration „Auto Energie Kind“ (AED und Manuell) ließ bis 200 J zu, laut GAN Tab. 7-15 nur bis 100 J
 - Hub, Export: unbekannte Aufnahme ergibt 404 auch ohne installiertes ffmpeg (vorher 409 „ffmpeg nicht gefunden“; GitHub Action rot, weil der Runner kein ffmpeg hat)
 - Hub, Relay: scheiterte die Übernahme eines Gerätezustands in die laufende Aufnahme (Platte voll, unbrauchbares Ereignis), brach die Verbindung zum Gerät ab – mitten im Training. Jetzt wird der Fehler protokolliert, das Gerät bleibt verbunden; unbrauchbare Ereignisse werden übergangen
 - Hub: Szene mit Start/Ende „inf“ oder NaN schrieb `Infinity` in `session.json` – die Aufnahme ließ sich danach nicht mehr laden (Serverfehler bei jeder Abfrage). Kamera-Abgleich mit `Infinity` gab 500. Beides jetzt 400

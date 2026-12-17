@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildJournal, ENERGY_STEPS_J, InputEngine, Simulator, stepIntensity, TIMING, Physiology } from '../src';
+import { buildJournal, DIALOGS, ENERGY_STEPS_J, InputEngine, Simulator, stepIntensity, TIMING, Physiology } from '../src';
 import type { ControlId } from '../src';
 
 const press = (sim: Simulator, c: ControlId, t: number, holdMs = 100) => {
@@ -1155,5 +1155,48 @@ describe('Taste Drucken während eines Ausdrucks', () => {
     expect(d.log.all().some((e) => e.type === 'print.stop' && e.data?.reason === 'user')).toBe(true);
     expect(d.log.all().filter((e) => e.type === 'print' && e.data?.kind === 'Echtzeitausdruck').length).toBe(0);
     expect(d.s.printer.running).toBe(false);
+  });
+});
+
+describe('Kinder-Klebeelektroden (corPatch easy Pediatric)', () => {
+  // Regression: defi.child wurde nie gesetzt – „Auto Energie AED Kind“ blieb wirkungslos, Kinder bekamen 200 J (GAN S. 65, 83, Tab. A-23)
+  const kid = (sim: Simulator, t: number) => sim.device.monitor.setSensors({ pads: 'corpatch', padsPed: true, padsContact: true }, t / 1000);
+  it('AED: Voreinstellung Kind (50 J) statt Erwachsene (200 J)', () => {
+    const sim = on();
+    kid(sim, 6900);
+    press(sim, 'AED', 7000);
+    expect(sim.device.s.defi.child).toBe(true);
+    expect(sim.device.energy()).toBe(50);
+  });
+  it('Manuell: Softkeys 50/100 J, Drehrad höchstens 100 J', () => {
+    const sim = onUnlocked();
+    kid(sim, 6900);
+    press(sim, 'MANUAL', 7000);
+    expect(sim.device.energy()).toBe(50);
+    const keys = sim.device.softkeyLabels();
+    expect(keys).toContain('50');
+    expect(keys).not.toContain('200');
+    rot(sim, 40, 7100);
+    expect(sim.device.energy()).toBe(100);
+  });
+  it('Elektroden im Einsatz gewechselt: Energie folgt dem Typ, Ladung wird verworfen', () => {
+    const sim = onUnlocked();
+    sim.device.monitor.setSensors({ padsContact: true }, 6.9);
+    press(sim, 'MANUAL', 7000);
+    expect(sim.device.energy()).toBe(200);
+    kid(sim, 7100);
+    run(sim, 7100, 7300);
+    expect(sim.device.energy()).toBe(50);
+    expect(sim.device.softkeyLabels()).toContain('100');
+    sim.device.monitor.setSensors({ padsPed: false }, 7.4);
+    run(sim, 7400, 7600);
+    expect(sim.device.energy()).toBe(200);
+  });
+  it('Konfiguration: Kinderenergie nur bis 100 J einstellbar (GAN Tab. 7-15)', () => {
+    const fields = DIALOGS.find((d) => d.id === 'Defi.Einstellungen')!.tabs.flatMap((x) => x.groups.flatMap((g) => g.fields));
+    for (const k of ['manKind', 'aedKind']) {
+      const f = fields.find((x) => x.id === k)!;
+      expect(f.kind.k === 'num' && f.kind.max).toBe(100);
+    }
   });
 });

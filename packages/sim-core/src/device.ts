@@ -25,7 +25,7 @@ import { Monitor, NIBD_INITIAL, NibdMode } from './monitor';
 import type { TrendSample } from './monitor';
 import { Physiology, RhythmId } from './physio';
 import type { Lead } from './physio';
-import { DEFAULT_MANUAL_ENERGY_J, PACER, TIMING } from './profile';
+import { CHILD_MAX_ENERGY_J, DEFAULT_MANUAL_ENERGY_J, PACER, TIMING } from './profile';
 export * from './device/types';
 export * from './device/contextMenu';
 
@@ -198,6 +198,33 @@ export class Device {
   energy() {
     return ENERGY[this.s.defi.energyIdx];
   }
+  /** höchste Energiestufe (Index) für die gesteckten Therapieelektroden: mit corPatch easy Pediatric 100 J (GAN S. 83) */
+  maxEnergyIdx() {
+    return this.s.defi.child ? idxOfEnergy(CHILD_MAX_ENERGY_J.value) : ENERGY.length - 1;
+  }
+  /** Voreinstellung „Auto Energie“ (Defi ► Einstellungen) für Modus und Elektrodentyp (Erwachsene oder Kind, GAN Tab. 7-15) */
+  presetEnergyIdx(mode: 'aed' | 'manual') {
+    const key = `Defi.Einstellungen.${mode === 'aed' ? 'aed' : 'man'}${this.s.defi.child ? 'Kind' : 'Erw'}`;
+    const fallback = this.s.defi.child ? CHILD_MAX_ENERGY_J.value : mode === 'aed' ? 200 : DEFAULT_MANUAL_ENERGY_J.value;
+    return Math.min(this.maxEnergyIdx(), idxOfEnergy(Number(this.cfg.get(key)) || fallback));
+  }
+  /** Elektrodenerkennung: Das Gerät erkennt Kinder-Klebeelektroden an der Codierung und stellt die Energie darauf ein
+   *  (GAN S. 65). Wechsel des Elektrodentyps während Laden/Schockbereitschaft entlädt intern (ANNAHME). */
+  private syncPadsType(t: number) {
+    const d = this.s.defi;
+    const child = this.monitor.padsChild();
+    if (child === d.child) return;
+    d.child = child;
+    this.log.add(t, 'defi.padsType', { child });
+    if (d.phase === 'charging' || d.phase === 'ready') this.therapy.discharge(t, 'energyChange');
+    if (this.s.mode === 'aed') d.energyIdx = this.presetEnergyIdx('aed');
+    if (this.s.mode === 'manual') {
+      // ANNAHME: neue Elektroden = neue Voreinstellung, die im Einsatz gewählte Energie gilt für den anderen Typ nicht
+      this.manualEnergyIdx = null;
+      d.energyIdx = this.presetEnergyIdx('manual');
+      d.energyByWheel = true;
+    }
+  }
   view(): ViewDef {
     if (this.s.mode === 'aed' || this.s.mode === 'manual') return this.viewDefi;
     if (this.s.mode === 'pacer') return this.viewPacer;
@@ -248,6 +275,7 @@ export class Device {
     this.monitor.tick(ts);
     this.autoCurves(ts, t);
     this.tickPrinter(t);
+    this.syncPadsType(t);
     this.therapy.tickDefi(t);
     this.therapy.tickPacer(t);
     this.cpr.tickMetronome(t);
@@ -632,7 +660,8 @@ export class Device {
     if (m === 'manual') {
       // zurück nach Manuell: zuletzt eingestellte Energie, bestätigt (rot hinterlegt); erstes Mal: Voreinstellung, Wahl per Drehrad
       const saved = this.manualEnergyIdx;
-      s.defi.energyIdx = saved ?? idxOfEnergy(Number(this.cfg.get('Defi.Einstellungen.manErw')) || DEFAULT_MANUAL_ENERGY_J.value);
+      s.defi.child = this.monitor.padsChild();
+      s.defi.energyIdx = saved === null ? this.presetEnergyIdx('manual') : Math.min(saved, this.maxEnergyIdx());
       s.defi.energyByWheel = saved === null;
       const auto = String(this.cfg.get('Defi.CPR.autoMan'));
       if (auto !== 'Aus') this.cpr.setMetronome(auto as MetronomeMode, t);
@@ -654,7 +683,8 @@ export class Device {
 
   private enterAed(t: number) {
     const s = this.s;
-    s.defi.energyIdx = idxOfEnergy(Number(this.cfg.get(s.defi.child ? 'Defi.Einstellungen.aedKind' : 'Defi.Einstellungen.aedErw')) || 200);
+    s.defi.child = this.monitor.padsChild();
+    s.defi.energyIdx = this.presetEnergyIdx('aed');
     s.defi.analysisResult = null;
     const auto = String(this.cfg.get('Defi.CPR.autoAed'));
     if (auto !== 'Aus') this.cpr.setMetronome(auto as MetronomeMode, t);
@@ -779,7 +809,7 @@ export class Device {
     }
     if (s.mode === 'manual' && s.defi.energyByWheel && (s.defi.phase === 'idle' || s.defi.phase === 'ready')) {
       if (s.defi.phase === 'ready') this.therapy.discharge(t, 'energyChange'); // ANNAHME
-      s.defi.energyIdx = clamp(s.defi.energyIdx + delta, ENERGY.length);
+      s.defi.energyIdx = clamp(s.defi.energyIdx + delta, this.maxEnergyIdx() + 1);
       this.log.add(t, 'defi.energy', { energyJ: this.energy() });
       return;
     }
