@@ -226,7 +226,7 @@ def router(ctx: HubContext) -> APIRouter:
             # Abgleich mit dem Monitor: −1 … +5 s (der Browser kann eine Quelle höchstens um 4 s zurückhalten)
             try:
                 cam.delay_ms = max(-1000, min(5000, round(float(body["delay_ms"]))))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):   # Overflow: „Infinity“
                 raise HTTPException(400, "delay_ms: Zahl in Millisekunden") from None
             events.add("info", f"Abgleich „{cam.name}“: {cam.delay_ms:+d} ms gegenüber dem Monitor")
         store.save()

@@ -18,6 +18,7 @@ from starlette.websockets import WebSocketDisconnect
 from resqsim_hub import access
 from resqsim_hub import app as appmod
 from resqsim_hub.access import ADMIN, INSTRUCTOR, MONITOR, NONE, VIEWER, RateLimited, Sessions, required_level
+from resqsim_hub.cameras import Camera, CameraStore
 from resqsim_hub.routes.cameras import onvif_port
 from resqsim_hub.settings import REPO_DIR, load_settings
 
@@ -115,6 +116,7 @@ class TestGuard(unittest.TestCase):
         for page in (REPO_DIR / "apps" / "c3-device").glob("*.html"):
             shutil.copy(page, web / page.name)
         appmod.WEB_DIR = web
+        CameraStore(Path(cls.tmp.name) / "cameras.json").upsert(Camera(id="cam1", name="Bett", kind="rtsp"))
         cls.settings = load_settings()
         cls.settings.access_key = "KEY123"
         cls.app = appmod.create_app(cls.settings)
@@ -192,6 +194,12 @@ class TestGuard(unittest.TestCase):
         self.assertEqual(onvif_port("", 80), 80)
         self.assertEqual(onvif_port(None, 8080), 8080)
         self.assertEqual(onvif_port("8000", 80), 8000)
+        # Abgleich: Text oder „Infinity“ → 400 (unbekannte Kamera vorher 404)
+        self.assertEqual(c.patch("/api/cameras/cam9", json={"delay_ms": 5}).status_code, 404)
+        for bad in ('"x"', "Infinity", "NaN", "1e400"):    # roh gesendet: Pythons JSON liest Infinity/NaN
+            r = c.patch("/api/cameras/cam1", content=f'{{"delay_ms": {bad}}}', headers={"content-type": "application/json"})
+            self.assertEqual(r.status_code, 400, bad)
+        self.assertEqual(c.patch("/api/cameras/cam1", json={"delay_ms": 9999}).json()["delay_ms"], 5000)
 
         c = self.client()
         c.cookies.set(access.AUTH_COOKIE, self.tokens["monitor"])

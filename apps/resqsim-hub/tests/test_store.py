@@ -92,6 +92,10 @@ class TestRecorderStore(unittest.TestCase):
         self.assertEqual((b.title, b.start_s), ("Szene 2", 0.0))              # Name ergänzt, Start nicht negativ
         with self.assertRaises(ValueError):
             self.rec.add_scene("rec1", "zu kurz", 10, 10.5)
+        # unendlich/NaN (JSON „Infinity“ oder Text „inf“) würde session.json für den Browser unlesbar machen
+        for bad in (("0", "inf"), (float("nan"), 20), (0, float("inf")), ("x", 5)):
+            with self.assertRaises(ValueError, msg=bad):
+                self.rec.add_scene("rec1", "kaputt", *bad)
         self.rec.update_scene("rec1", a.id, {"title": "ROSC", "end_s": 90})
         self.rec.order_scenes("rec1", [b.id, a.id])
         s = self.rec.load("rec1")
