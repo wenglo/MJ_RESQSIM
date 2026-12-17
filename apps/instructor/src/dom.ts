@@ -33,6 +33,23 @@ const ICONS: Record<string, string> = {
   send: 'M4 12h14M13 6l6 6-6 6',
   power: 'M12 3v8M6.6 6.6a8 8 0 1 0 10.8 0',
   swap: 'M4 8h14l-4-4M20 16H6l4 4',
+  // Video-Debriefing: Marker wichtiger Geräteaktionen und Wiedergabe
+  shock: 'M13 2 4 14h7l-1 8 9-12h-7l1-8z',
+  analysis: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+  pacer: 'M3 12h5l2-5 4 10 2-5h5',
+  ecg12: 'M3 5h18v14H3zM5 12h3l2-4 2 8 2-4h5',
+  event: 'M12 5v14M5 12h14',
+  pos: 'M5 15l7-7 7 7',
+  neg: 'M5 9l7 7 7-7',
+  marker: 'M6 21V4M6 4h11l-2.5 4.5L17 13H6',
+  phase: 'M12 3v18',
+  play: 'M7 5l12 7-12 7z',
+  pause: 'M8 5v14M16 5v14',
+  back: 'M11 7l-5 5 5 5M18 7l-5 5 5 5',
+  stop: 'M6 6h12v12H6z',
+  rec: 'M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12',
+  close: 'M6 6l12 12M18 6 6 18',
+  plus: 'M12 5v14M5 12h14',
 };
 export const icon = (name: keyof typeof ICONS | string) => {
   const s = svgEl('svg', { viewBox: '0 0 24 24', width: '1em', height: '1em', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'ico', 'aria-hidden': 'true' });

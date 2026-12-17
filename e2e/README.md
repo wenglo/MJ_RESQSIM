@@ -28,6 +28,7 @@ eine Zeile „FAIL“/„✗“ ausgibt oder in einer Seite ein JS-Fehler auftri
 | control | Instruktor steuert Gerät (aus/an, Entwürfe, Schnellwahl, Neustart im Ausgangszustand, Layout aller Größen) |
 | scenario | Szenariotraining: Reiter, Bibliothek mit Kategorien, Suche und Filter (Kategorie, Einsatzcode, Schwierigkeit), Startseite (Instruktor-Infos, Kacheln, Vollbild, ✓, Team ohne Vorbelegung), Ablauf mit Phasenleiste und Maßnahmen, Monitor/Marker → Maßnahmen (HLW, Marker, Ereignistaste, Analyse, Team NKV), Auswertung, Weiter zum Debriefing, Abschließen (Ausgangszustand, Start), Editor |
 | debrief | Debriefing nach „Apfelbaum“: Skript und Plenum, Kennzahlen, Vitalverlauf, Zeitachse, fünf Schritte, CRM, Beobachter, Teilnehmeransicht, PDF mit Notizen, Notizen nach Ausgangszustand, Neustart leer, Layout |
+| video | Video-Debriefing gegen einen echten Hub (nur mit `BASE`, sonst übersprungen): Aufnahme mit dem Szenario, Marker, Schock (Blitz), Szenen-Vorschläge in der Aufnahme gespeichert, Wiedergabe am Beamer, Live; löscht die Testaufnahme |
 | layout | Oberfläche in allen Größen (iPad quer/hoch, Desktop, Handy) |
 | perf | Bildrate bei VF + HLW + Artefakten + Echtzeitdruck (`PERF_MIN_FPS`, Standard 30) |
 | monkey | Zufallsbedienung von Gerät und Instruktor (`SEED`, `DUR` in s) |

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Simulator } from '@resqsim/sim-core';
-import { applyCommand, Optimistic, snapshot, tickTrend, type Command } from '../src/control';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { applyCommand, KEY_EVENTS, keyEvent, Optimistic, snapshot, tickTrend, type Command } from '../src/control';
 
 /** Befehle kommen unauthentisiert über das LAN: ungültige Befehle dürfen den Gerätezustand nie beschädigen */
 describe('Steuerbefehle: Prüfung auf der Geräteseite', () => {
@@ -125,5 +127,19 @@ describe('Schalter ohne Zurückspringen (Befehl gilt bis zur Bestätigung)', () 
     applyCommand(d, { t: 'sensors', p: { spo2: was } }, 8200);
     expect(o.merge(snapshot(d, 8200), 400).sensors.spo2).toBe(was);
     expect(o.size).toBe(0);
+  });
+});
+
+describe('Schlüsselereignisse fürs Video', () => {
+  it('gleiche Liste wie der Hub (KEY_EVENTS in recorder.py)', () => {
+    const py = readFileSync(fileURLToPath(new URL('../../../apps/resqsim-hub/resqsim_hub/recorder.py', import.meta.url)), 'utf8');
+    const m = /^KEY_EVENTS = (\{.*\})$/m.exec(py);
+    expect(m).not.toBeNull();
+    expect(JSON.parse(m![1])).toEqual(KEY_EVENTS);
+  });
+  it('Schock mit Blitz, Bedienung ohne Marker', () => {
+    expect(keyEvent('defi.shock')).toBe('shock');
+    expect(keyEvent('defi.charge')).toBeNull();
+    expect(keyEvent('alarm.raise')).toBeNull();
   });
 });

@@ -14,9 +14,10 @@
  */
 import { RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { RhythmId, Sensors } from '@resqsim/sim-core';
-import { Command, connect, Optimistic, PADS_CHOICES, padsChoice, padsCommand, Snapshot } from '@resqsim/web-shared/control';
+import { Command, connect, keyEvent, Optimistic, PADS_CHOICES, padsChoice, padsCommand, Snapshot } from '@resqsim/web-shared/control';
 import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
+import { initRec } from './recUi';
 import {
   changeText, clampKey, DeviceFollower, MARKER_QUICK, MARKER_SUGGESTIONS, markerTone, mergeDocs, type PrintDoc, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
   cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
@@ -138,7 +139,7 @@ function onControl(c: CtlMsg) {
 function applyWatch() {
   const w = watching();
   document.body.classList.toggle('watch', w);
-  for (const el of [...Object.values(pages), rPages.sen, rPages.dev, noteBtn, markerBtn, clockBtn, resetBtn]) if (el) el.inert = w;
+  for (const el of [...Object.values(pages), rPages.sen, rPages.dev, noteBtn, markerBtn, clockBtn, resetBtn, rec.foot]) if (el) el.inert = w;
   // „Übung beginnen“ ist für zuschauende Geräte sinnlos
   if (w && !modal.hidden && modalBox.classList.contains('startBox')) closeModal();
 }
@@ -792,7 +793,10 @@ runBox.appendChild(h('div', { class: 'runVitals' },
     h('div', {}, runMini('sys', 'RR sys', perfusedNow), runMini('dia', 'RR dia', perfusedNow), runMini('etco2', 'etCO₂'), runMini('rr', 'AF')))));
 // Reiter „Szenarien“: läuft eines, Ablauf und Phasen – sonst die Liste
 // Reiter „Debriefing“: Gesprächsstruktur und Daten des laufenden/letzten Szenarios
-const debrief = initDebrief({ refreshers, tNow, data: () => scen.debriefData(), exportPdf: (notes) => exportProtocol(notes), finish: () => askFinish() });
+// Aufnahme und Wiedergabe am Beamer (nur über den Hub); mit dem Szenario aufnehmen – nur das steuernde Gerät
+const rec = initRec({ toast, openModal, refresh });
+refreshers.push(() => { if (!document.body.classList.contains('watch')) rec.follow(scen.stage(), scen.summary()?.title ?? ''); });
+const debrief = initDebrief({ refreshers, tNow, data: () => scen.debriefData(), exportPdf: (notes) => exportProtocol(notes), finish: () => askFinish(), rec });
 pages.debrief = debrief.page;
 main.insertBefore(pages.debrief, pages.ext);
 const runWrap = h('div', { class: 'runWrap' }, scen.topPage, runBox, h('div', { class: 'runSide' }, scen.checksPage));
@@ -926,7 +930,9 @@ const pdfBtn = btn('Protokoll (PDF)', 'chip', () => exportProtocol(), 'Übungspr
 rPages.ev = h('div', { class: 'evPage' }, h('div', { class: 'feedBar' }, feedSeg), h('div', { class: 'feedBar' }, noteBtn, pdfBtn), feed);
 let feedVer = -1;
 const feedCache = new Map<string, HTMLElement>();
-/** Art des Eintrags: farbiger Punkt (Farbe per CSS je Art), kein Symbol */
+/** Art des Eintrags: farbiger Punkt (Farbe per CSS je Art); wichtige Geräteaktionen mit Symbol (Blitz = Schock …) –
+ *  dieselben, die in der Aufnahme zu Markern werden */
+const keyMark = (type: string) => { const k = keyEvent(type); return k ? h('i', { class: 'key' }, icon(k)) : null; };
 const LEVEL_ICON: Record<string, string> = { therapy: '', alarm: '', info: '', marker: '', instr: '' };
 let lastScen = '';
 refreshers.push(() => {
@@ -943,7 +949,7 @@ refreshers.push(() => {
     const s = clock.at(e.at);
     return h('div', { class: `ev ${e.level}${e.type === 'marker' ? ` ${markerTone(e.text)}` : ''}` },
       h('time', {}, h('b', {}, s === null ? '' : mmss(s)), h('small', {}, new Date(e.at).toLocaleTimeString('de-AT'))),
-      h('i', {}, LEVEL_ICON[e.level] ?? '•'), h('span', {}, e.text));
+      keyMark(e.type) ?? h('i', {}, LEVEL_ICON[e.level] ?? '•'), h('span', {}, e.text));
   }, feedCache);
 });
 function exportProtocol(notes?: { title: string; lines: string[] }[]) {
@@ -1217,6 +1223,7 @@ const alarmBox = h('div', { class: 'alarmBox', id: 'devBox' }, h('small', {}, de
 /** Marker: Zeitpunkt gilt ab dem Tippen (nicht ab der Auswahl); Vorschlag antippen setzt ihn sofort */
 function setMarker(at: number, note = '') {
   const n = store.marker(at, note);
+  rec.mark(note, markerTone(note), at); // auch in die laufende Aufnahme
   saveSession();
   toast(note ? `Marker ${n}: ${note}` : `Marker ${n} gesetzt`);
   refresh();
@@ -1260,7 +1267,7 @@ const watchBox = h('div', { class: 'watchBox' }, watchSub, watchLbl);
 const takeBtn = btn('', 'btn', openTakeover, 'Steuerung übernehmen (PIN aus der Zentrale)');
 takeBtn.id = 'take';
 takeBtn.append(h('i', {}, icon('swap')), h('span', { class: 'long' }, 'Steuerung übernehmen'), h('span', { class: 'short' }, 'Übernehmen'));
-bottom.append(clockBtn, alarmBox, markerBtn, trans, discard, sendBtn, watchBox, takeBtn);
+bottom.append(clockBtn, rec.foot, alarmBox, markerBtn, trans, discard, sendBtn, watchBox, takeBtn);
 refreshers.push(() => {
   const b = ctl?.by;
   setText(watchLbl, !b ? 'Steuerung frei' : `Es steuert ${b.device === 'unbekannt' ? 'ein anderes Gerät' : b.device}${b.online ? '' : ' (getrennt)'}`);

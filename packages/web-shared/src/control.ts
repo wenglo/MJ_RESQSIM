@@ -39,6 +39,12 @@ export interface DeviceEvent {
   /** Merkmal für Auswertungen (Szenario-Auslöser): Ereignisart der Ereignis-Taste, Betriebsart, Schock synchron/asynchron */
   k?: string;
 }
+/** Wichtige Aktionen am Gerät: werden in Aufnahme und Debriefing zu Markern mit Symbol (Blitz für den Schock …).
+ *  Alles Übrige (Energiewahl, Laden, Alarme, Moduswechsel) bleibt im Protokoll – sonst ist das Video mit Markern
+ *  überladen. Dieselbe Liste führt der Hub (KEY_EVENTS in resqsim_hub/recorder.py). */
+export const KEY_EVENTS = { 'defi.shock': 'shock', 'aed.result': 'analysis', 'pacer.mode': 'pacer', 'rekg.start': 'ecg12', 'device.event': 'event' } as const;
+export type KeyIcon = (typeof KEY_EVENTS)[keyof typeof KEY_EVENTS];
+export const keyEvent = (type: string): KeyIcon | null => (KEY_EVENTS as Record<string, KeyIcon>)[type] ?? null;
 /** Merkmal eines Geräteereignisses für Szenario-Auslöser und Checklisten */
 export function eventKey(type: string, data: Record<string, unknown> | undefined): string | undefined {
   if (type === 'device.event') return typeof data?.kind === 'string' ? data.kind : undefined;

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 from dataclasses import asdict
 from typing import Any
 
@@ -50,7 +51,9 @@ def router(ctx: HubContext) -> APIRouter:
     @r.post("/api/recording/marker")
     async def recording_marker(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         try:
-            m = await recorder.add_marker(None, str(body.get("label") or ""), str(body.get("level") or "info"))
+            # dev_t: Gerätezeit des Instruktors (Zeitpunkt des Tippens, nicht der Ankunft)
+            m = await recorder.add_marker(None, str(body.get("label") or ""), str(body.get("level") or "info"),
+                                          dev_t=_ms(body.get("dev_t")))
         except Exception as e:
             raise rec_error(e) from e
         return m.__dict__
@@ -172,7 +175,7 @@ def router(ctx: HubContext) -> APIRouter:
     async def recording_add_marker(sid: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         try:
             m = await recorder.add_marker(sid, str(body.get("label") or ""), str(body.get("level") or "info"),
-                                          t=int(body["t"]) if body.get("t") is not None else None)
+                                          t=_ms(body.get("t")), dev_t=_ms(body.get("dev_t")))
         except Exception as e:
             raise rec_error(e) from e
         return m.__dict__
@@ -188,7 +191,14 @@ def router(ctx: HubContext) -> APIRouter:
     @r.post("/api/recordings/{sid}/scenes")
     async def scene_add(sid: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         try:
-            return recorder.add_scene(sid, str(body.get("title") or ""), body.get("start_s", 0), body.get("end_s", 0)).__dict__
+            # Bereich in Sekunden ab Aufnahmebeginn – oder in Gerätezeit (dev_start/dev_end, Vorschläge des Instruktors)
+            if body.get("dev_start") is not None:
+                s = recorder.load(sid)
+                a, b = s.dev_to_s(body["dev_start"]), s.dev_to_s(body.get("dev_end"))
+            else:
+                a, b = body.get("start_s", 0), body.get("end_s", 0)
+            return recorder.add_scene(sid, str(body.get("title") or ""), a, b, key=str(body.get("key") or ""),
+                                      tone=str(body.get("tone") or "")).__dict__
         except Exception as e:
             raise rec_error(e) from e
 
@@ -228,3 +238,16 @@ def router(ctx: HubContext) -> APIRouter:
         return FileResponse(f, media_type="video/mp4")
 
     return r
+
+
+def _ms(v: Any) -> int | None:
+    """Zeitpunkt in ms aus dem Anfragekörper (None: fehlt)"""
+    if v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        f = math.nan
+    if not math.isfinite(f):
+        raise ValueError("Zeitpunkt: Zahl erwartet.")
+    return int(f)
