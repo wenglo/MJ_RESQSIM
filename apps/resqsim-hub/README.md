@@ -20,10 +20,11 @@ Das Skript
 5. startet den Hub und öffnet die Zentrale. Der öffentliche Tunnel startet erst per Knopf in der Zentrale (oder mit `-Tunnel`).
 Fehler beim Start erscheinen als Meldungsfenster (wichtig, weil das Fenster beim Start über das Startmenü minimiert läuft).
 
-**Startmenü und Taskleiste** (einmalig): `npm run shortcut` (bzw. `scripts\install-shortcut.ps1`, mit `-Desktop` auch auf dem
-Desktop, `-Remove` entfernt die Einträge). Legt **RESQSIM** (startet alles, Fenster minimiert) und **RESQSIM beenden** mit dem
-MJ-Symbol (`scripts/resqsim.ico`) an. An die Taskleiste: im Startmenü Rechtsklick auf „RESQSIM“ → „An Taskleiste anheften“.
-Nach dem Verschieben des Repo-Ordners erneut ausführen.
+**Startmenü und Taskleiste:** Der Start legt **RESQSIM** (startet alles, Fenster minimiert) und **RESQSIM beenden** mit dem
+MJ-Symbol (`scripts/resqsim.ico`) im Startmenü des Benutzers an, wenn sie fehlen oder auf einen anderen Ordner zeigen
+(`scripts/install-shortcut.ps1 -IfMissing`). Von Hand: `npm run shortcut` (mit `-Desktop` auch auf dem Desktop);
+`-Remove` entfernt die Einträge, danach legt der Start sie nicht mehr an (gemerkt unter `%LOCALAPPDATA%\MJ_RESQSIM`).
+An die Taskleiste: im Startmenü Rechtsklick auf „RESQSIM“ → „An Taskleiste anheften“.
 
 Optionen: `RESQSIM_starten.cmd -Tunnel` (Tunnel gleich mit starten), `-NoBrowser`, `-Port 8080`.
 

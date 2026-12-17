@@ -35,6 +35,9 @@ foreach ($try in 1..2) {   # zweimal fragen: ein gerade beschäftigter Hub soll 
   } catch { }
 }
 
+# Startmenü-Eintrag „RESQSIM“ anlegen bzw. auf diesen Ordner richten, falls er fehlt (nicht nach -Remove)
+try { & (Join-Path $PSScriptRoot 'install-shortcut.ps1') -IfMissing } catch { Write-Host "  Startmenü-Eintrag nicht angelegt: $_" }
+
 # Reste eines früheren Laufs (Fenster mit X geschlossen, Absturz): hängender Hub, MediaMTX, Tunnel, Aufnahme-ffmpeg.
 # Unterbrochene Aufnahmen schließt der Hub beim Start selbst ab (recorder.recover) – „RESQSIM beenden“ ist nicht nötig.
 . (Join-Path $PSScriptRoot 'cleanup-resqsim.ps1')

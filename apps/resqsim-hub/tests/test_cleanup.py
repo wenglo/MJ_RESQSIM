@@ -64,7 +64,7 @@ class TestCleanup(unittest.TestCase):
 
     def cleanup(self, port: int) -> str:
         cmd = f". '{SCRIPT}'; (Stop-ResqsimProcesses -Port {port} -DataDir '{self.data}' -RtspPort 1) -join ','"
-        r = subprocess.run([PS, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([PS, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd], capture_output=True, text=True, errors="replace", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         time.sleep(0.5)
         return r.stdout.strip()
@@ -101,7 +101,7 @@ class TestCleanup(unittest.TestCase):
                " | ForEach-Object { $_ -match $re }")
         # gleicher Ausdruck wie im Skript – wird dort gesucht, damit beide nicht auseinanderlaufen
         self.assertIn("--url\\s+http://(localhost|127\\.0\\.0\\.1):$Port(\\s|$)", SCRIPT.read_text(encoding="utf-8-sig"))
-        r = subprocess.run([PS, "-NoProfile", "-Command", cmd], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([PS, "-NoProfile", "-Command", cmd], capture_output=True, text=True, errors="replace", timeout=60)
         self.assertEqual(r.stdout.split(), ["True", "False", "False"])
 
 
