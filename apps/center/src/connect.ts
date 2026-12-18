@@ -25,6 +25,9 @@ const ROLES: { key: Role; name: string; hint: string; path: string; icon: string
   { key: 'center', name: 'Zentrale', hint: 'für ein zweites Gerät', path: '/',
     icon: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/><path d="M7 8h4M7 12h7"/><circle cx="16" cy="9" r="1.5"/>' },
 ];
+/** iPad: ohne Safari-Leisten und ohne Abdunkeln (im LAN über http hält der Browser den Bildschirm nicht wach) */
+const IPAD_HINT = 'iPad: in Safari „Teilen ► Zum Home-Bildschirm“, dann von dort starten (ohne Browserleisten). '
+  + 'Einstellungen ► Anzeige & Helligkeit ► Automatische Sperre: Nie.';
 /** Sitzungs-Schlüssel je Ansicht (die Zentrale hat den der Stufe „admin“) */
 const TOKEN = { monitor: 'monitor', instructor: 'instructor', center: 'admin' } as const;
 
@@ -218,7 +221,8 @@ export function buildConnect() {
         btn('Entziehen …', releaseCtl, 'btn small', 'Steuerung entziehen – das Gerät sieht danach nur noch zu'))
       : h('div', { class: 'ctl' }, h('i', { class: 'dot' }), h('span', {}, 'Kein Instruktor-Gerät steuert'));
     stage.replaceChildren(qr, cap, h('span', { class: 'url' }, shown(url(sel))),
-      h('p', { class: 'pinhint' }, 'Adresse von Hand geöffnet? Dann die PIN unten eingeben.'), ...(ctlRow ? [ctlRow] : []));
+      h('p', { class: 'pinhint' }, 'Adresse von Hand geöffnet? Dann die PIN unten eingeben.'),
+      h('p', { class: 'pinhint' }, IPAD_HINT), ...(ctlRow ? [ctlRow] : []));
   }
 
   let footKey = '';
