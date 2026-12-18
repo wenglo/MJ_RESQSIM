@@ -8,6 +8,7 @@ import { PrinterView } from './printout';
 import { ScreenRenderer } from './render';
 import { startMirror } from './mirror';
 import { IdentifyMsg, showIdentify } from '@resqsim/web-shared/identify';
+import { keepScreenAwake } from '@resqsim/web-shared/wake';
 import { FlashMsg, runFlash } from './flash';
 import { every } from './ticker';
 
@@ -34,6 +35,8 @@ if (!devMode) {
   // iPadOS Safari ignoriert user-scalable=no: Zoom-Gesten (Pinch) auf dem Gerät unterbinden
   for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
   document.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Gerät im Gehäuse: Bildschirm nie abdunkeln (Wake Lock bei https; über http im LAN: iPad „Automatische Sperre: Nie“)
+  keepScreenAwake();
 }
 const printer = new PrinterView(wrap, () => dev, screen);
 

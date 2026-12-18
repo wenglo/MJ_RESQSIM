@@ -1007,6 +1007,20 @@
       grid-template-areas: "main" "right" "bottom";
     }
     body[data-layout=tall] #main { padding-bottom: 8px; --tileMin: 210px; }
+    /* ══ wenig Höhe: iPad in Safari mit Adressleiste (10,9"/11": quer ≈ 1180 × 746, hoch ≈ 820 × 1106) – Leisten und
+          Abstände knapper, damit alles ohne Scrollen bleibt. Als App vom Home-Bildschirm volle Höhe: unverändert. ══ */
+    body[data-short] { --botH: 54px; }
+    body[data-short][data-layout=tall] { grid-template-rows: minmax(0, 67fr) minmax(0, 33fr) var(--botH); }
+    body[data-short] .tabs { margin-bottom: 6px; }
+    body[data-short] .tabs button { padding-top: 7px; padding-bottom: 7px; }
+    body[data-short] .prepPage > .alarm .kw { font-size: 19px; padding: 6px 14px 2px; }
+    body[data-short] .prepPage > .alarm dl { padding: 2px 14px 6px; gap: 2px 12px; }
+    body[data-short] .prepPage .prepTile { padding: 6px 12px; }
+    body[data-short] .prepStart .startBtn { min-height: 48px; }
+    body[data-short] .track { padding: 4px 6px 2px; }
+    body[data-short] .runWrap .trig { padding: 2px 8px; }
+    body[data-short] .runWrap .trig .chip { min-height: 30px; }
+    body[data-short] .runWrap .nextBtn { min-height: 44px; }
     body[data-layout=tall] #bottom .alarmBox { flex-basis: 150px; }
     body[data-layout=tall] #bottom .trans { padding: 0 6px; }
     body[data-layout=tall] #send { width: 136px; font-size: 14px !important; }

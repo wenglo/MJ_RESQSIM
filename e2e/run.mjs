@@ -21,6 +21,8 @@ const VITE = join(dirname(createRequire(join(APP, 'package.json')).resolve('vite
 const ALL = ['dial', 'mirror', 'keys', 'rekg', 'pacer', 'a11y', 'markers', 'jump', 'restart', 'two-devices', 'printouts', 'retarget', 'transitions',
   'control', 'screens', 'scenario', 'debrief', 'video', 'layout', 'stable', 'fit', 'perf', 'monkey', 'built'];
 const TIMEOUT_MS = 10 * 60_000;
+/** längere Läufe: fit prüft jede Phase aller Szenarien in vier Fenstergrößen */
+const TIMEOUT_OF = { fit: 25 * 60_000 };
 
 const sel = process.argv.slice(2);
 const unknown = sel.filter((s) => !ALL.includes(s) && !s.startsWith('_')); // _name: lokale Hilfsskripte
@@ -75,7 +77,8 @@ for (const name of suites) {
     p.stdout.on('data', pass(process.stdout));
     p.stderr.on('data', pass(process.stderr));
     fails.set(name, lines);
-    const to = setTimeout(() => { const m = `FAIL Zeitüberschreitung nach ${TIMEOUT_MS / 60_000} min`; console.log(m); lines.push(m); p.kill(); }, TIMEOUT_MS);
+    const ms = TIMEOUT_OF[name] ?? TIMEOUT_MS;
+    const to = setTimeout(() => { const m = `FAIL Zeitüberschreitung nach ${ms / 60_000} min`; console.log(m); lines.push(m); p.kill(); }, ms);
     p.on('exit', (c) => { clearTimeout(to); if (/✗|FAIL|FEHLER/.test(rest)) lines.push(rest.trim()); res(c ?? 1); });
   });
   results.push([name, code, Math.round((Date.now() - t0) / 1000)]);
