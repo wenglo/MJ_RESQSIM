@@ -19,8 +19,8 @@ const PAGES: Record<string, string> = {
   'audience.html': 'apps/audience/index.html',
   'camera.html': 'apps/audience/camera.html',
 };
-/** Statische Dateien je App (ohne Verarbeitung, unter / ausgeliefert): Sprachansagen, Symbol des Instruktors */
-const PUBLIC = ['apps/monitor/public', 'apps/instructor/public'];
+/** Statische Dateien je App (ohne Verarbeitung, unter / ausgeliefert): Sprachansagen, MJ-Logo für den Home-Bildschirm */
+const PUBLIC = ['apps/monitor/public'];
 
 /**
  * Feste Adressen: im Dev-Server werden /, /monitor, /instructor.html … auf die Seiten der Apps umgeleitet,
