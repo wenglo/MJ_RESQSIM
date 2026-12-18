@@ -9,6 +9,7 @@ import { ScreenRenderer } from './render';
 import { startMirror } from './mirror';
 import { IdentifyMsg, showIdentify } from '@resqsim/web-shared/identify';
 import { keepScreenAwake } from '@resqsim/web-shared/wake';
+import { fullscreenOnTouch } from '@resqsim/web-shared/fullscreen';
 import { FlashMsg, runFlash } from './flash';
 import { every } from './ticker';
 
@@ -37,6 +38,8 @@ if (!devMode) {
   document.addEventListener('contextmenu', (e) => e.preventDefault());
   // Gerät im Gehäuse: Bildschirm nie abdunkeln (Wake Lock bei https; über http im LAN: iPad „Automatische Sperre: Nie“)
   keepScreenAwake();
+  // Vollbild beim ersten Antippen: ohne Statusleiste und Browserleisten (iPad-Safari und Home-Bildschirm-App)
+  fullscreenOnTouch();
 }
 const printer = new PrinterView(wrap, () => dev, screen);
 
@@ -55,6 +58,7 @@ async function loadFonts() {
  *  das pointerup käme nie an und die Taste bliebe im Simulator gedrückt (z. B. SCHOCK). */
 function layout() {
   releaseAll();
+  document.body.classList.toggle('face', face && !displayOnly);
   buildFront(svg, { displayOnly, face, labels });
   bindFront();
   place();
