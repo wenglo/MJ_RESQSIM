@@ -3,7 +3,7 @@ import { applyCommand, Command, connect, snapshot, tickTrend } from '@resqsim/we
 import { buildPanel } from './panel';
 import { FONTS } from './assets/fonts';
 import { AudioEngine } from './audio';
-import { buildFront, frontGeometryMm, MM_PER_U, PRINTER, setLights, setWheelAngle } from './front';
+import { buildFront, FRONT_ASPECT, frontGeometryMm, MM_PER_U, PRINTER, setLights, setWheelAngle } from './front';
 import { PrinterView } from './printout';
 import { ScreenRenderer } from './render';
 import { startMirror } from './mirror';
@@ -56,10 +56,17 @@ async function loadFonts() {
 // ───────── Front und Displayposition ─────────
 /** Front neu aufbauen (Start, Darstellungsoptionen). Gehaltene Tasten vorher loslassen: ihre Elemente verschwinden,
  *  das pointerup käme nie an und die Taste bliebe im Simulator gedrückt (z. B. SCHOCK). */
+/** Breite Anordnung (ohne Logo, Drucker hochgezogen), wenn die Original-Front links und rechts viel Platz ließe:
+ *  Tablet quer, Frontplatte sichtbar. Nicht mit Gehäuse (face=0, Ausschnitte passen zur Original-Front) und nicht maßstabsgetreu. */
+const wideFits = () => !devMode && face && !displayOnly && !ppi && window.innerWidth / window.innerHeight > (FRONT_ASPECT.full + FRONT_ASPECT.wide) / 2;
+let wide = false;
 function layout() {
   releaseAll();
   document.body.classList.toggle('face', face && !displayOnly);
-  buildFront(svg, { displayOnly, face, labels });
+  // Statusleiste in der Farbe der Front (Frontplatte bzw. schwarz im Gehäuse)
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', face && !displayOnly ? '#ebebe9' : '#000000');
+  wide = wideFits();
+  buildFront(svg, { displayOnly, face, labels, wide });
   bindFront();
   place();
 }
@@ -86,7 +93,8 @@ function place() {
     if (ov) Object.assign(ov.style, st);
   });
 }
-window.addEventListener('resize', place);
+// Drehen des Tablets: Anordnung wechseln (Neuaufbau), sonst nur neu anlegen
+window.addEventListener('resize', () => { if (wideFits() !== wide) layout(); else place(); });
 
 /** gedrückte Tasten mit Quelle – zum Loslassen, wenn das Loslassen selbst nicht mehr ankommt */
 const held = new Map<ControlId, InputSource>();

@@ -1358,7 +1358,8 @@ refreshers.push(() => { const n = draft.count(); setText(navBadge, n ? String(n)
  * (Patient oben, Gerät unten), phone = eine Ansicht zur Zeit. Erzwingen: ?layout=wide|tall|phone
  */
 const layoutParam = new URLSearchParams(location.search).get('layout');
-/** Unter dieser Fensterhöhe gilt „wenig Höhe“: iPad 10,9"/11" als App 820 bzw. 1180 hoch, in Safari mit Leisten ≈ 746 bzw. 1106 */
+/** Unter dieser Fensterhöhe gilt „wenig Höhe“: iPad 10,9"/11" als App 796 bzw. 1156 hoch (unter der Statusleiste),
+ *  in Safari mit Adress- und Tableiste ≈ 690 bzw. 1049 */
 const SHORT_WIDE = 800, SHORT_TALL = 1160;
 function applyLayout() {
   const w = innerWidth, hh = innerHeight;

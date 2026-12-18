@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <!-- iPad: „Teilen ► Zum Home-Bildschirm“ – MJ-Logo als Symbol (wie im Windows-Startmenü), startet ohne Safari-Leisten (volle 1180 × 820) -->
+  <!-- „default“ statt „black-translucent“: die Seite beginnt unter der Statusleiste. Sonst läge die Front darunter und
+       iPadOS zeichnet sie dort verschwommen (Rückmeldung iPad-Test). Farbe der Leiste = theme-color (Frontplatte). -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <!-- iPad: „Teilen ► Zum Home-Bildschirm“ – MJ-Logo mit orangem Band „MONITOR“ als Symbol, startet ohne Safari-Leisten -->
   <meta name="apple-mobile-web-app-title" content="Monitor" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#ebebe9" />
   <meta name="format-detection" content="telephone=no" />
-  <link rel="apple-touch-icon" href="/mj-icon.png" />
+  <link rel="apple-touch-icon" href="/monitor-icon.png" />
   <title>MJ_RESQSIM – corpuls3 Simulation</title>
   <style>
     * { box-sizing: border-box; }

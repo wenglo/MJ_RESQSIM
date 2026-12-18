@@ -19,7 +19,7 @@ const PAGES: Record<string, string> = {
   'audience.html': 'apps/audience/index.html',
   'camera.html': 'apps/audience/camera.html',
 };
-/** Statische Dateien je App (ohne Verarbeitung, unter / ausgeliefert): Sprachansagen, MJ-Logo für den Home-Bildschirm */
+/** Statische Dateien je App (ohne Verarbeitung, unter / ausgeliefert): Sprachansagen, Home-Bildschirm-Symbole (MJ-Logo mit Band „MONITOR“/„INSTRUKTOR“) */
 const PUBLIC = ['apps/monitor/public'];
 
 /**

@@ -710,7 +710,7 @@ export function initScenarios(ctx: ScenarioCtx) {
         persistRun();
         ctx.refresh();
       });
-      el.append(h('span', { class: 'txt' }, c.text, c.lv ? h('em', { class: 'lv', title: LEVEL_LABEL[c.lv] }, LEVEL_SHORT[c.lv]) : ''), small);
+      el.append(h('span', { class: 'txt' }, h('span', { class: 't' }, c.text), c.lv ? h('em', { class: 'lv', title: LEVEL_LABEL[c.lv] }, LEVEL_SHORT[c.lv]) : ''), small);
       cl.appendChild(el);
       checks.push({ el, small, i, c });
     });
@@ -720,7 +720,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     fitAll();
   }
   /** Alles auf einen Blick: passt der Inhalt nicht, stufenweise kompakter (nur beim Aufbau oder bei anderer Fenstergröße,
-   *  nie beim Antippen – so springt nichts). Maßnahmen: c1 ohne Zeitspalte, enger; c2 zusätzlich kleinere Schrift.
+   *  nie beim Antippen – so springt nichts). Maßnahmen: c1 ohne Zeitspalte, enger; c2 zusätzlich kleinere Schrift; c3 jede Maßnahme einzeilig (iPad-Safari mit Tableiste).
    *  Ablauf der Startseite: dense eine Zeile je Phase, dense2 zusätzlich zweispaltig. */
   const overflows = (e: HTMLElement) => e.scrollHeight > e.clientHeight + 1;
   function fitLevels(host: HTMLElement, levels: string[], over: () => boolean) {
@@ -753,7 +753,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       if (known !== undefined) { ol.classList.remove('dense', 'dense2'); if (known) ol.classList.add(...known.split(' ')); }
       else { fitLevels(ol, ['', 'dense', 'dense2'], () => overflows(ol)); flowLevel.set(fk, Array.from(ol.classList).filter((c) => c.startsWith('dense')).join(' ')); }
     }
-    if (checksPage.offsetParent) { checksPage.classList.remove('c1', 'c2'); if (overflows(M)) fitLevels(checksPage, ['', 'c1', 'c2'], () => overflows(M)); }
+    if (checksPage.offsetParent) { checksPage.classList.remove('c1', 'c2', 'c3'); if (overflows(M)) fitLevels(checksPage, ['', 'c1', 'c2', 'c3'], () => overflows(M)); }
   }
   ctx.refreshers.push(() => {
     const key = run ? `${run.sc.id}|${run.st.phase}|${run.st.path.length}|${run.ended}` : 'none';
