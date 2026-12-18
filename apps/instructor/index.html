@@ -24,6 +24,12 @@
     /* iOS: kein Doppeltipp-Zoom, kein Kontextmenü bei langem Drücken (Gedrückthalten der +/−-Tasten) */
     button, .card, .dial, label { touch-action: manipulation; -webkit-touch-callout: none; }
     html, body { margin: 0; height: 100%; }
+    /* kein Zoomen (Pinch, Doppeltipp) – zusammen mit blockZoom() */
+    html { touch-action: pan-x pan-y; }
+    /* Safari-Vollbild (body[data-fs]): oben die blasse Statusleiste, oben links Safaris ✕ – dort nichts Bedienbares */
+    body[data-fs] { padding-top: 26px; }
+    body[data-fs] #main > .tabs { padding-left: 74px; }
+    body[data-fs][data-layout=tall] #main > .tabs button { padding-left: 11px; padding-right: 11px; }
     body {
       background: var(--bg); color: var(--ink); font: 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       display: grid; height: 100dvh; overflow: hidden; -webkit-user-select: none; user-select: none; overscroll-behavior: none;
@@ -493,7 +499,7 @@
     .mbtn:disabled { opacity: .45; }
 
     /* ── Fußleiste ── */
-    #bottom { grid-area: bottom; background: var(--bar); color: #fff; display: flex; align-items: stretch; padding-bottom: env(safe-area-inset-bottom); min-width: 0; }
+    #bottom { grid-area: bottom; background: var(--bar); color: #fff; display: flex; align-items: stretch; min-width: 0; }
     #bottom > * { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 12px; border: 0; background: transparent; color: #fff; font-size: 13px; gap: 2px; min-width: 0; }
     #bottom .clock { align-items: flex-start; min-width: 104px; }
     #bottom .clock.running b { color: #7fe0a3; }
@@ -1001,7 +1007,7 @@
     /* ══ iPad quer / Desktop: Patient (Reiter) bis zum linken Rand, rechts das Gerät ══ */
     body[data-layout=wide] {
       --dial: 128px;
-      grid-template-columns: minmax(0, 1fr) 336px; grid-template-rows: minmax(0, 1fr) calc(var(--botH) + env(safe-area-inset-bottom));
+      grid-template-columns: minmax(0, 1fr) 336px; grid-template-rows: minmax(0, 1fr) var(--botH);
       grid-template-areas: "main right" "bottom bottom";
     }
     body[data-layout=wide] #right { border-left: 1px solid var(--line); }
@@ -1010,15 +1016,15 @@
     /* ══ iPad hoch: Patient oben, Gerät unten ══ */
     body[data-layout=tall] {
       --dial: 150px;
-      grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 64fr) minmax(0, 36fr) calc(var(--botH) + env(safe-area-inset-bottom));
+      grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 64fr) minmax(0, 36fr) var(--botH);
       grid-template-areas: "main" "right" "bottom";
     }
     body[data-layout=tall] #main { padding-bottom: 8px; --tileMin: 210px; }
     /* ══ wenig Höhe: iPad 10,9"/11" in Safari mit Adress- und Tableiste (quer ≈ 1180 × 690, hoch ≈ 820 × 1049) und als
           App vom Home-Bildschirm unter der Statusleiste (1180 × 796, 820 × 1156) – Leisten und Abstände knapper,
           damit alles ohne Scrollen bleibt. ══ */
-    /* Fußleiste: Höhe des Home-Indikators (env(safe-area-inset-bottom), #bottom polstert ihn) kommt zur Zeile hinzu,
-       sonst wäre die Beschriftung oben und unten abgeschnitten (iPad-Test) */
+    /* Fußleiste ohne Rand für den Home-Indikator: der schmale Strich liegt über der Leiste, ein Polster darunter wäre
+       eine leere zweite Leiste (iPad-Test) */
     body[data-short] { --botH: 54px; }
     /* Safari mit Tableiste quer (≈ 1180 × 690): Kacheln der Vitalparameter niedriger */
     body[data-short][data-layout=wide] #main { --tileMin: 200px; }
@@ -1037,7 +1043,7 @@
     body[data-short] .runWrap .phaseBox { padding: 5px 12px; gap: 2px; }
     body[data-short] .runWrap .phaseBox .note { font-size: 12.5px; line-height: 1.22; }
     body[data-short][data-layout=wide] .dbNote textarea { min-height: 44px; height: 60px; }
-    body[data-short][data-layout=tall] { grid-template-rows: minmax(0, 67fr) minmax(0, 33fr) calc(var(--botH) + env(safe-area-inset-bottom)); }
+    body[data-short][data-layout=tall] { grid-template-rows: minmax(0, 67fr) minmax(0, 33fr) var(--botH); }
     body[data-short] .tabs { margin-bottom: 6px; }
     body[data-short] .tabs button { padding-top: 7px; padding-bottom: 7px; }
     body[data-short] .prepPage > .alarm .kw { font-size: 19px; padding: 6px 14px 2px; }
@@ -1055,6 +1061,9 @@
     /* hoch ist die Fußleiste knapp: Beschriftung „Übergang“ weg (der Wert steht daneben), sonst ragt „Sofort“ hinaus */
     body[data-layout=tall] #bottom .trans small { display: none; }
     body[data-layout=tall] #bottom .trans input { min-width: 56px; }
+    /* Regler behält seine Mindestbreite (Regler + „Sofort“ + Abstände); nachgeben muss der Gerätestatus (kürzt mit …) –
+       sonst ragte „Sofort“ je nach Statustext („nicht erreichbar“) hinaus */
+    body[data-layout=tall] #bottom .trans { min-width: 140px; }
     body[data-layout=tall] #send { width: 136px; font-size: 14px !important; }
     body[data-layout=tall] #right { border-top: 1px solid var(--line); }
     body[data-layout=tall] .ext { grid-template-columns: minmax(0, 1fr); }

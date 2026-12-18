@@ -119,6 +119,13 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return !!document.querySelector('#modal .startChoices')`), 'Abschließen → Start');
   await ins.tap(`$[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))`); await sleep(400);
   ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent.trim()`)) === 'SzenarienSzenario', 'Reiter wieder ohne Stand');
+  // iPad hoch: langer Gerätestatus darf den Übergangsregler nicht verdrängen („Sofort“ ragte je nach Status hinaus)
+  await ins.resize(820, 1180); await sleep(500);
+  for (const t of ['nicht erreichbar', 'Gerät aus · keine Verbindung zum Hub']) {
+    const r = await ins.eval(`document.querySelector('#devBox small span').textContent = ${JSON.stringify(t)}; document.querySelector('#devBox b').textContent = 'Asystolie · Alarm hoch · Akku schwach'; for (const e of document.querySelectorAll('#bottom .clock small')) e.textContent = 'Szenariozeit · läuft (Phase 3)'; await new Promise((r) => requestAnimationFrame(r));
+      const R = (e) => e.getBoundingClientRect(); const tr = document.querySelector('#bottom .trans'); return [R(tr.querySelector('b')).right, R(tr).right]`);
+    ok(r[0] <= r[1] + 2, `820x1180: „Sofort“ bleibt im Regler bei Status „${t}“ (${Math.round(r[0])} > ${Math.round(r[1])})`);
+  }
   console.log(`Layout-E2E: ${passes} ok, ${fails} fehlgeschlagen`);
   if (fails) throw new Error(`${fails} Prüfungen fehlgeschlagen`);
 };
