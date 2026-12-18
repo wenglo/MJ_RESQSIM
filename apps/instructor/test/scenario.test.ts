@@ -70,6 +70,26 @@ describe('Mitgelieferte Szenarien', () => {
   it('Kennungen eindeutig', () => {
     expect(new Set(BUILTIN.map((s) => s.id)).size).toBe(BUILTIN.length);
   });
+  it('STEMI im Szenario → ST-Hebung im 12-Kanal-EKG des Geräts (k-int-01 zeigte vorher ein normales EKG)', () => {
+    for (const sc of BUILTIN) {
+      if (!/STEMI|ST-Hebung/.test(sc.info)) continue;
+      const st = new ScenarioRun(sc, 0).target(full({}), sc.phases[0]);
+      expect(st.stElevationMv, sc.name).toBeGreaterThanOrEqual(0.1);
+    }
+    expect(BUILTIN.find((s) => s.id === 'k-int-01')!.phases[0].p.stElevationMv).toBeGreaterThan(0);
+  });
+  it('ausgebaute Bibliotheksszenarien: Verlauf am Gerät statt nur „verzögert/versorgt“', () => {
+    for (const id of ['k-int-01', 'k-int-05', 'k-neu-01', 'k-neu-03', 'k-paed-01', 'k-tox-01']) {
+      const sc = BUILTIN.find((s) => s.id === id)!;
+      const kinds = new Set(sc.phases.flatMap((p) => p.next.map((t) => t.kind)));
+      expect(sc.phases.length, id).toBeGreaterThanOrEqual(3);
+      // Zeit oder Gerät treibt den Ablauf, nicht nur der Instruktor
+      expect([...kinds].some((k) => k !== 'manual'), id).toBe(true);
+      expect(sc.phases.some((p) => p.next.some((t) => t.saver === 'scenario')), id).toBe(true);
+    }
+    // 12-Kanal-EKG führt beim ACS in den Transport zur PCI
+    expect(BUILTIN.find((s) => s.id === 'k-int-01')!.phases[0].next.some((t) => t.kind === 'rekg')).toBe(true);
+  });
 });
 
 describe('Rettungsanker (Life-Saver, Szenario-Saver)', () => {
@@ -542,6 +562,15 @@ describe('Kompetenzstufen und Arzneimittellisten', () => {
       else if (AML1.test(c.text)) expect(c.lv, where).toBe('NFS');
       else if (AML2.test(c.text)) expect(c.lv, where).toBe('NKA');
       if (/AML I\b(?! I)/.test(c.text) && !/AML II/.test(c.text)) expect(c.lv, where).toBe('NFS');
+      // RK-Checklisten S. 14/18/22/28: „assistierte Beatmung (NFS)“ beim Patienten mit Kreislauf
+      if (/assistierte Beatmung/i.test(c.text)) expect(c.lv, where).toBe('NFS');
+    }
+    // Beutel-Masken-Beatmung beim Patienten mit Kreislauf ist assistierte Beatmung (im Stillstand: Teil der HLW, RS)
+    for (const sc of BUILTIN) for (const ph of sc.phases) {
+      const arrest = ph.p.pulse === false || ph.p.rhythm === 'VF' || ph.p.rhythm === 'ASY';
+      for (const c of ph.checks) {
+        if (!arrest && /Beutel/.test(c.text) && /beatm/i.test(c.text) && !/vorbereitet/.test(c.text)) expect(c.lv, `${sc.name} ${ph.id}: ${c.text}`).toBe('NFS');
+      }
     }
   });
   it('ohne Notarzt lösbar: kein Schrittmacher, keine Kardioversion, Ende über reguläre Wege erreichbar', () => {
