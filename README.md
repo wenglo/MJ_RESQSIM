@@ -32,7 +32,7 @@ Details (Netzwerk, Kameras, öffentlicher Zugang, Aufnahme): [apps/resqsim-hub/R
 ## iPad als Monitor oder Instruktor (iPad 10,9"/11", iPadOS 17 oder neuer)
 1. In der Zentrale unter *Geräte verbinden* den QR-Code **Monitor** bzw. **Instruktor** mit der Kamera des iPads scannen –
    die Seite öffnet sich in Safari und meldet sich an.
-2. In Safari **Teilen ► Zum Home-Bildschirm**. Ab dann über das Symbol starten (Monitor: grüne EKG-Zacke, Instruktor: „R“):
+2. In Safari **Teilen ► Zum Home-Bildschirm**. Ab dann über das Symbol mit dem MJ-Logo starten (Name darunter: „Monitor“ bzw. „Instruktor“):
    ohne Adress- und Tableiste, mit voller Höhe (quer 1180 × 820). Fragt die App nach der PIN, steht sie unten in der Zentrale.
 3. **Einstellungen ► Anzeige & Helligkeit ► Automatische Sperre: Nie.** Im LAN läuft RESQSIM über http; dort darf der
    Browser den Bildschirm nicht selbst wach halten (das geht nur über https, z. B. den öffentlichen Zugang).
