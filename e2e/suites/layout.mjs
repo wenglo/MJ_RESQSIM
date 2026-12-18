@@ -19,7 +19,9 @@ export default async ({ page, sleep }) => {
       const kids = [...document.querySelector('#bottom').children].filter((e) => e.offsetParent);
       o.botOut = kids.filter((e) => R(e).right > innerWidth + 1 || R(e).left < -1).map((e) => e.id || e.className);
       o.botOverlap = [];
-      for (let i = 1; i < kids.length; i++) if (R(kids[i]).left < R(kids[i - 1]).right - 1) o.botOverlap.push((kids[i - 1].id || kids[i - 1].className) + '/' + (kids[i].id || kids[i].className));
+      // je zwei Elemente überlappen sich nicht (auch bei zweizeiliger Fußleiste am Handy)
+      const hit = (x, y) => { const a = R(x), b = R(y); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; };
+      for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (hit(kids[i], kids[j])) o.botOverlap.push((kids[i].id || kids[i].className) + '/' + (kids[j].id || kids[j].className));
       // Inhalte in der Fußleiste abgeschnitten/überlappend?
       for (const k of kids) for (const c of k.querySelectorAll('*')) { if (!c.offsetParent || !c.textContent.trim() || c.children.length) continue; const a = R(c), b = R(k); if (a.right > b.right + 2 && getComputedStyle(c).textOverflow !== 'ellipsis' && getComputedStyle(c.parentElement).textOverflow !== 'ellipsis') o.botOverlap.push('Text ragt: ' + c.textContent.trim().slice(0, 20)); }
       const hf = document.querySelector('.tile.hf'); const dial = hf.querySelector('.dial');
@@ -89,7 +91,8 @@ export default async ({ page, sleep }) => {
       const R = (e) => e.getBoundingClientRect();
       const kids = [...document.querySelector('#bottom').children].filter((e) => e.offsetParent);
       const bad = [];
-      for (let i = 1; i < kids.length; i++) if (R(kids[i]).left < R(kids[i - 1]).right - 1) bad.push(kids[i].id || kids[i].className);
+      const hit = (x, y) => { const a = R(x), b = R(y); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; };
+      for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (hit(kids[i], kids[j])) bad.push(kids[j].id || kids[j].className);
       for (const k of kids) for (const c of k.querySelectorAll('*')) { if (!c.offsetParent || !c.textContent.trim() || c.children.length) continue; if (R(c).right > R(k).right + 2 && getComputedStyle(c.parentElement).textOverflow !== 'ellipsis' && getComputedStyle(c).textOverflow !== 'ellipsis') bad.push('Text ragt: ' + c.textContent.trim()); }
       return [bad, document.querySelector('#main .tabs').innerText.trim()];`);
     ok(!fb[0].length, `${w}x${hgt}: Fußleiste im Szenario ohne Überlappung ${fb[0]} (${fb[1]})`);
