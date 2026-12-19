@@ -16,8 +16,9 @@ import httpx
 from fastapi import HTTPException, Request
 
 from . import cameras as camlib
-from . import usbcam
+from . import setup_tools, usbcam
 from .access import Sessions
+from .autosetup import AutoRelocate, LoginCache
 from .cameras import Camera, CameraStore
 from .exporter import Exporter
 from .ingest import WsIngest
@@ -27,6 +28,7 @@ from .recorder import Recorder
 from .relay import HubChannel, SimRelay
 from .settings import Settings
 from .setup_tools import EventLog, Profiles, Snapshots, client_events
+from .tasks import spawn
 from .tunnel import Tunnel, post_webhook, share_links
 
 
@@ -40,6 +42,9 @@ class HubContext:
         #: Zugang: PIN und Sitzungs-Schlüssel (access.py); läuft nie ab, solange Monitor oder Instruktor verbunden sind
         self.sessions = Sessions(data_dir / "session.json", busy=lambda: self.relay.busy())
         self.reach = camlib.Reachability()
+        #: IP-Kameras mit neuer Adresse von selbst wiederfinden; Zugangsdaten aus der Suche (autosetup.py)
+        self.autoloc = AutoRelocate()
+        self.logins = LoginCache()
         self.ingest = WsIngest(settings.ffmpeg, settings.rtsp_port, data_dir / "ingest.log")
         self.started_at = time.time()
         self.events = EventLog()
@@ -227,6 +232,7 @@ class HubContext:
             with contextlib.suppress(Exception):
                 await self.reach.run_once(self.store.cameras)
                 summ = self.reach.summary()
+                self.autoloc.forget(summ)
                 for cid, r in summ.items():
                     no = r["samples"] >= 2 and r["last_ms"] is None and r["avg_ms"] is None
                     if no and cid not in dead and (c := self.store.get(cid)):
@@ -234,7 +240,28 @@ class HubContext:
                     if not no and cid in dead and (c := self.store.get(cid)):
                         self.events.add("ok", f"Kamera „{c.name}“ antwortet wieder")
                     (dead.add if no else dead.discard)(cid)
+                    c = self.store.get(cid)
+                    if c and c.kind == "onvif" and self.autoloc.update(cid, r["last_ms"] is not None):
+                        spawn(self.relocate_auto(c))  # Suche dauert einige Sekunden – Messung läuft weiter
             await asyncio.sleep(5)
+
+    async def relocate_auto(self, cam: camlib.Camera) -> None:
+        """Nicht erreichbare IP-Kamera unter neuer Adresse suchen (Seriennummer) und gleich umstellen."""
+        taken = {c.ip for c in self.store.cameras if c.id != cam.id}
+        with contextlib.suppress(Exception):
+            found = await asyncio.to_thread(setup_tools.relocate, cam, taken)
+            if found and self.store.get(cam.id) is cam:
+                await self.move_camera(cam, found["ip"], found["port"], auto=True)
+
+    async def move_camera(self, cam: camlib.Camera, ip: str, port: int, auto: bool = False) -> None:
+        """IP-Kamera auf neue Adresse umstellen (RTSP-Adressen mit), speichern und Medienserver neu einrichten."""
+        old = cam.ip
+        cam.ip, cam.onvif_port = ip, port
+        cam.rtsp_live, cam.rtsp_record = setup_tools.with_host(cam.rtsp_live, ip), setup_tools.with_host(cam.rtsp_record, ip)
+        self.store.save()
+        await self.apply_cameras()
+        how = "von selbst wiedergefunden" if auto else "neue Adresse"
+        self.events.add("ok", f"Kamera „{cam.name}“: {how} unter {ip} (vorher {old})")
 
     async def status_loop(self) -> None:
         last: Any = None

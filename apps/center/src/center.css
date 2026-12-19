@@ -212,6 +212,11 @@ code { font: 13px ui-monospace, Consolas, monospace; background: var(--col); pad
 .found:empty { display: none; }
 .found .hit { text-align: left; border: 1px solid var(--line); background: var(--tile); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; cursor: pointer; }
 .found .hit:hover { border-color: var(--amber); background: var(--amber2); }
+.found .hit b, .found .hit span { display: block; }
+.found .hit span { font-size: 12.5px; color: var(--muted); }
+.found .hit.ready { display: flex; align-items: center; gap: 8px; cursor: default; border-color: var(--green); }
+.found .hit.ready:hover { background: var(--tile); }
+.found .hit.ready .txt { flex: 1; min-width: 0; }
 @media (max-width: 460px) { .pair { grid-template-columns: minmax(0, 1fr); } }
 
 /* Kurzmeldung */

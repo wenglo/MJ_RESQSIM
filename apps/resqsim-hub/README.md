@@ -94,11 +94,18 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
     *Öffentlich* Links, die von überall funktionieren (z. B. Mobilfunk); dort wird der öffentliche Zugang (Tunnel) direkt dort gestartet und beendet.
 - **Kameras**: eine Kachel je Kamera mit **Standbild** (alle 5 s erneuert), Zustand, Auflösung · Datenrate und **Empfang**
   (Antwortzeit im Netz und Aussetzer der letzten Minute). Sortieren ←→, umbenennen ✎, entfernen ✕. Antwortet eine IP-Kamera
-  nicht, bietet die Kachel **Neue Adresse suchen** an: der Hub sucht sie im Netz (gleiche Seriennummer) und übernimmt die neue
-  IP – sonst lässt sie sich von Hand eintragen. **＋ Kamera** öffnet einen Dialog (max. 5):
+  nicht, sucht der Hub sie nach 10 s **von selbst** im Netz (gleiche Seriennummer, höchstens einmal pro Minute) und übernimmt
+  die neue IP; die Kachel bietet dasselbe als **Neue Adresse suchen** an – sonst lässt sie sich von Hand eintragen. **＋ Kamera** öffnet einen Dialog (max. 5):
   - *IP-Kamera (ONVIF)*: IP, ONVIF-Port (oft 80, 8000 oder 8080), Benutzer, Passwort → „Prüfen“ zeigt Modell und Profile;
     der kleinste Stream wird für die Live-Kachel gewählt, der größte für die Aufnahme. „Speichern“.
-  - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery und übernimmt IP/Port.
+  - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery; Kameras, die darauf nicht antworten, findet eine Ersatzsuche
+    in kleinen lokalen Netzen (privat, höchstens /24 – eigener Router, Laptop-Hotspot; große Firmen-/Dienststellennetze
+    nicht) auf den Ports 80, 8000, 8080, 2020, 8899. Für neue Kameras probiert der Hub die Anmeldung: zuerst Zugangsdaten,
+    die in RESQSIM schon funktioniert haben, dann wenige Werkseinstellungen (`admin`/`admin`, `admin`/leer, `admin`/`123456`,
+    `admin`/`12345`). Passt eine, steht die Kamera als **bereit** mit Modell und Auflösung da → **Hinzufügen** (ein Klick)
+    oder *Anpassen*. Das Passwort bleibt im Hub (15 min zwischengespeichert, `resqsim_hub/autosetup.py`). Anmeldeversuche
+    und Ersatzsuche nur auf diesen Knopfdruck, nie im Hintergrund; hinzugefügt wird nie ungefragt.
+    Tipp: Manche WLAN-Kameras setzen beim Neu-Einrichten in der Hersteller-App ihr ONVIF-Passwort auf die Werkseinstellung zurück.
   - *RTSP*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
   - *USB*: Webcam oder HDMI-Capture-Stick direkt am Laptop (siehe „USB-Kameras“ unten).
 - **Mikrofone** mit Live-Pegel (siehe unten).
@@ -125,7 +132,7 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
 
 Schnittstellen der Zentrale: `GET /api/system` (inkl. `events`, `profile`, `net`), `GET /api/system/netcheck`,
 `GET /api/system/diagnostics.zip`, `POST /api/system/access-key/renew`, `POST /api/identify` (`{role: monitor|audience}`),
-`GET /api/cameras/<id>/snapshot.jpg`, `POST /api/cameras/<id>/relocate`, `POST /api/cameras/<id>/address` (`{ip, port}`),
+`GET /api/cameras/discover?login=1` (Suche mit Anmeldung, Antwort mit `login`: ok/login/error), `POST /api/cameras` und `/api/cameras/probe` mit `auto: true` (Zugangsdaten aus der Suche), `GET /api/cameras/<id>/snapshot.jpg`, `POST /api/cameras/<id>/relocate`, `POST /api/cameras/<id>/address` (`{ip, port}`),
 `GET`/`POST /api/profiles`, `POST /api/profiles/<id>/load`, `DELETE /api/profiles/<id>`.
 
 ## Schnittstellen für Aufnahme und Publikum

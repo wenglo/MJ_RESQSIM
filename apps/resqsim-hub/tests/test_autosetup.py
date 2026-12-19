@@ -1,0 +1,229 @@
+"""Kameras automatisch einrichten (autosetup.py): Zugangsdaten finden, Suche mit Anmeldung, Hinzufügen mit einem Klick,
+Kamera mit neuer IP-Adresse von selbst wiederfinden – ohne echte Kamera.
+
+Anlass: Eine WLAN-Kamera war nach dem Neu-Einrichten in der Hersteller-App wieder auf Werkseinstellung (admin/admin);
+die Zentrale fand sie, die Anmeldung mit dem alten Passwort schlug aber fehl.
+
+Ausführen:  cd apps/resqsim-hub && .venv\\Scripts\\python -m unittest discover -s tests -v
+"""
+from __future__ import annotations
+
+import asyncio
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from resqsim_hub import app as appmod
+from resqsim_hub import autosetup, setup_tools
+from resqsim_hub import cameras as camlib
+from resqsim_hub.cameras import Camera
+from resqsim_hub.context import HubContext
+from resqsim_hub.settings import load_settings
+
+NOT_AUTH = "ONVIF operation 'GetDeviceInformation' failed: SOAP Error: code=s:Sender, subcode=NotAuthorized"
+RTSP = "rtsp://{ip}:5543/abc/live/channel{n}"
+
+
+def fake_probe(ok: dict[str, tuple[str, str]], calls: list[tuple[str, str, str]] | None = None):
+    """Kameras nach IP: richtige Zugangsdaten → Ergebnis wie probe_onvif; falsche → NotAuthorized; unbekannt → nicht erreichbar."""
+    def probe(ip: str, port: int, user: str, pw: str, timeout: int = 8) -> dict[str, Any]:
+        if calls is not None:
+            calls.append((ip, user, pw))
+        if ip not in ok:
+            raise RuntimeError(f"{ip}:{port} antwortet nicht.")
+        if ok[ip] != (user, pw):
+            raise Exception(NOT_AUTH)
+        live = {"name": "P2", "uri": RTSP.format(ip=ip, n=1), "width": 640, "height": 360}
+        rec = {"name": "P1", "uri": RTSP.format(ip=ip, n=0), "width": 2304, "height": 1296}
+        return {"info": {"manufacturer": "Happytimesoft", "model": "IPCamera", "serial": f"SN-{ip}"},
+                "profiles": [rec, live], "live": live, "record": rec}
+    return probe
+
+
+class TestFindLogin(unittest.TestCase):
+    def test_candidates_known_first_without_duplicates(self) -> None:
+        c = autosetup.login_candidates([("admin", "geheim"), ("admin", "admin"), ("", "x"), ("admin", "geheim")])
+        self.assertEqual(c[0], ("admin", "geheim", "bekannt"))
+        self.assertEqual(c[1], ("admin", "admin", "bekannt"))        # bekannt hat Vorrang vor „werk“
+        self.assertNotIn(("admin", "admin", "werk"), c)
+        self.assertEqual(len(c), len(set((u, p) for u, p, _ in c)))
+        self.assertLessEqual(len(autosetup.login_candidates((f"u{i}", "p") for i in range(20))), autosetup.MAX_TRIES)
+
+    def test_factory_login_after_rejected_known(self) -> None:
+        calls: list[tuple[str, str, str]] = []
+        cands = autosetup.login_candidates([("admin", "rkmattsee")])
+        res = autosetup.find_login("10.0.0.5", 8000, cands, fake_probe({"10.0.0.5": ("admin", "admin")}, calls))
+        self.assertEqual((res["status"], res["user"], res["password"], res["source"]), ("ok", "admin", "admin", "werk"))
+        self.assertEqual([c[2] for c in calls], ["rkmattsee", "admin"])
+
+    def test_stops_when_unreachable_and_reports_all_rejected(self) -> None:
+        calls: list[tuple[str, str, str]] = []
+        res = autosetup.find_login("10.0.0.9", 80, autosetup.login_candidates([]), fake_probe({}, calls))
+        self.assertEqual(res["status"], "error")
+        self.assertEqual(len(calls), 1)                              # nicht erreichbar: keine weiteren Versuche
+        res = autosetup.find_login("10.0.0.5", 80, autosetup.login_candidates([]), fake_probe({"10.0.0.5": ("x", "y")}))
+        self.assertEqual(res, {"status": "login"})
+
+    def test_auth_error_detection(self) -> None:
+        self.assertTrue(autosetup.is_auth_error(Exception(NOT_AUTH)))
+        self.assertTrue(autosetup.is_auth_error(Exception("401 Client Error: Unauthorized")))
+        self.assertFalse(autosetup.is_auth_error(RuntimeError("10.0.0.9:80 antwortet nicht.")))
+
+    def test_login_cache_expires(self) -> None:
+        t = [0.0]
+        cache = autosetup.LoginCache(clock=lambda: t[0])
+        cache.put("10.0.0.5", 8000, "admin", "admin")
+        self.assertEqual(cache.get("10.0.0.5", 8000), ("admin", "admin"))
+        self.assertIsNone(cache.get("10.0.0.5", 80))
+        t[0] = autosetup.LOGIN_TTL + 1
+        self.assertIsNone(cache.get("10.0.0.5", 8000))
+
+
+class TestScan(unittest.TestCase):
+    def test_only_small_private_networks(self) -> None:
+        hosts = autosetup.scan_hosts([("192.168.0.10", 24), ("10.44.214.7", 23), ("169.254.2.65", 16),
+                                      ("203.0.113.5", 24), ("192.168.137.1", 24)])
+        self.assertEqual(len(hosts), 2 * 254 - 2)                    # zwei /24-Netze ohne eigene Adressen
+        self.assertNotIn("192.168.0.10", hosts)
+        self.assertFalse([h for h in hosts if h.startswith(("10.44.", "169.254.", "203.0.113."))])
+        self.assertEqual(autosetup.scan_hosts([("kaputt", 24)]), [])
+
+    def test_merge_prefers_discovery(self) -> None:
+        disc = [{"host": "10.0.0.5", "port": 80, "name": "Cam"}]
+        scan = [{"host": "10.0.0.5", "port": 8000, "via": "scan"}, {"host": "10.0.0.7", "port": 8000, "via": "scan"}]
+        self.assertEqual([(d["host"], d["port"]) for d in autosetup.merge_found(disc, scan)],
+                         [("10.0.0.5", 80), ("10.0.0.7", 8000)])
+
+    def test_scan_checks_onvif_on_open_ports(self) -> None:
+        opened = {("10.0.0.5", 80), ("10.0.0.5", 8000), ("10.0.0.6", 80)}
+
+        async def port_open(h: str, p: int, t: float) -> bool:
+            return (h, p) in opened
+
+        async def is_onvif(_c: Any, h: str, p: int) -> bool:
+            return (h, p) == ("10.0.0.5", 8000)                      # 10.0.0.6:80 ist nur eine Webseite
+
+        with mock.patch.object(autosetup, "_port_open", port_open), mock.patch.object(autosetup, "_is_onvif", is_onvif):
+            res = asyncio.run(autosetup.scan_onvif(["10.0.0.5", "10.0.0.6", "10.0.0.8"]))
+        self.assertEqual(res, [{"host": "10.0.0.5", "port": 8000, "name": "", "hardware": "", "via": "scan"}])
+
+
+class TestAutoRelocate(unittest.TestCase):
+    def test_timing(self) -> None:
+        t = [0.0]
+        a = autosetup.AutoRelocate(clock=lambda: t[0])
+        self.assertFalse(a.update("cam1", False))                    # gerade erst ausgefallen
+        t[0] = a.AFTER
+        self.assertTrue(a.update("cam1", False))                     # lange genug weg → suchen
+        t[0] += 5
+        self.assertFalse(a.update("cam1", False))                    # höchstens einmal pro Minute
+        t[0] += a.EVERY
+        self.assertTrue(a.update("cam1", False))
+        self.assertFalse(a.update("cam1", True))                     # wieder da → zurückgesetzt
+        t[0] += 1
+        self.assertFalse(a.update("cam1", False))
+        a.forget([])
+        self.assertEqual(a.dead_since, {})
+
+    def test_context_moves_camera(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            ctx = HubContext(load_settings(), Path(d))
+            cam = Camera(id="cam1", name="Totale", kind="onvif", ip="10.0.0.5", onvif_port=8000, user="admin",
+                         password="admin", rtsp_live="rtsp://admin:admin@10.0.0.5:5543/a",
+                         rtsp_record="rtsp://admin:admin@10.0.0.5:5543/b", info={"serial": "SN-1"})
+            ctx.store.upsert(cam)
+            with mock.patch.object(setup_tools, "relocate", return_value={"ip": "10.0.0.77", "port": 8000}), \
+                    mock.patch.object(ctx, "apply_cameras", mock.AsyncMock()) as apply:
+                asyncio.run(ctx.relocate_auto(cam))
+            self.assertEqual((cam.ip, cam.rtsp_live, cam.rtsp_record),
+                             ("10.0.0.77", "rtsp://admin:admin@10.0.0.77:5543/a", "rtsp://admin:admin@10.0.0.77:5543/b"))
+            apply.assert_awaited_once()
+            self.assertIn("von selbst wiedergefunden unter 10.0.0.77", ctx.events.items[-1]["text"])
+            # nichts gefunden oder Suche scheitert: Kamera bleibt, kein Absturz
+            with mock.patch.object(setup_tools, "relocate", side_effect=OSError("kein Netz")):
+                asyncio.run(ctx.relocate_auto(cam))
+            self.assertEqual(cam.ip, "10.0.0.77")
+
+
+class TestApi(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self._data = appmod.DATA_DIR
+        appmod.DATA_DIR = Path(self.tmp.name)
+        self.c = TestClient(appmod.create_app(load_settings()), client=("127.0.0.1", 1))
+        self.calls: list[tuple[str, str, str]] = []
+        found = [{"host": "10.0.0.5", "port": 8000, "name": "IPCAM", "hardware": "C1"},
+                 {"host": "10.0.0.6", "port": 80, "name": "Fremd", "hardware": ""},
+                 {"host": "10.0.0.9", "port": 80, "name": "Tot", "hardware": ""}]
+        self.patches = [
+            mock.patch.object(camlib, "discover", side_effect=lambda: [dict(f) for f in found]),
+            mock.patch.object(camlib, "probe_onvif", side_effect=fake_probe(
+                {"10.0.0.5": ("admin", "admin"), "10.0.0.6": ("chef", "x"), "10.0.0.7": ("admin", "admin")}, self.calls)),
+            # Ersatzsuche ohne echtes Netz: findet eine Kamera, die nicht auf WS-Discovery antwortet
+            mock.patch.object(autosetup, "lan_networks", return_value=[("10.0.0.2", 24)]),
+            mock.patch.object(autosetup, "scan_onvif", mock.AsyncMock(return_value=[
+                {"host": "10.0.0.7", "port": 8000, "name": "", "hardware": "", "via": "scan"},
+                {"host": "10.0.0.5", "port": 8000, "name": "", "hardware": "", "via": "scan"}])),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self) -> None:
+        for p in self.patches:
+            p.stop()
+        appmod.DATA_DIR = self._data
+        self.tmp.cleanup()
+
+    def test_plain_discover_tries_no_passwords(self) -> None:
+        r = self.c.get("/api/cameras/discover")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.calls, [])                             # ohne Knopfdruck keine Anmeldeversuche …
+        self.assertNotIn("login", r.json()[0])
+        autosetup.scan_onvif.assert_not_called()                     # … und keine Ersatzsuche
+
+    def test_fallback_scan_finds_camera_without_ws_discovery(self) -> None:
+        hits = self.c.get("/api/cameras/discover?login=1").json()
+        self.assertEqual([d["host"] for d in hits], ["10.0.0.5", "10.0.0.6", "10.0.0.9", "10.0.0.7"])  # ohne Doppelte
+        scan = next(d for d in hits if d["host"] == "10.0.0.7")
+        self.assertEqual((scan["via"], scan["login"], scan["user"]), ("scan", "ok", "admin"))
+
+    def test_discover_with_login_and_one_click_add(self) -> None:
+        hits = {d["host"]: d for d in self.c.get("/api/cameras/discover?login=1").json()}
+        ok = hits["10.0.0.5"]
+        self.assertEqual((ok["login"], ok["user"], ok["source"], ok["model"], ok["record"]),
+                         ("ok", "admin", "werk", "IPCamera", "2304×1296"))
+        self.assertNotIn("password", ok)                              # Passwort bleibt im Hub
+        self.assertEqual(hits["10.0.0.6"]["login"], "login")
+        self.assertEqual(hits["10.0.0.9"]["login"], "error")
+        self.assertNotIn("admin", [h.get("password") for h in hits.values()])
+
+        r = self.c.post("/api/cameras", json={"kind": "onvif", "name": "Totale", "ip": "10.0.0.5", "port": 8000,
+                                              "user": "admin", "auto": True})
+        self.assertEqual(r.status_code, 200, r.text)
+        cam = r.json()
+        self.assertEqual((cam["ip"], cam["onvif_port"], cam["user"]), ("10.0.0.5", 8000, "admin"))
+        self.assertNotIn("admin:admin", str(cam))                    # öffentliche Sicht ohne Zugangsdaten
+
+        # schon eingerichtet: keine weiteren Anmeldeversuche an dieser Kamera
+        self.calls.clear()
+        hits = {d["host"]: d for d in self.c.get("/api/cameras/discover?login=1").json()}
+        self.assertTrue(hits["10.0.0.5"]["known"])
+        self.assertNotIn("10.0.0.5", [c[0] for c in self.calls])
+
+    def test_auto_without_search_uses_given_credentials(self) -> None:
+        r = self.c.post("/api/cameras/probe", json={"ip": "10.0.0.5", "port": 8000, "user": "admin", "auto": True})
+        self.assertEqual(r.status_code, 502)                          # nichts gesucht → leeres Passwort → abgelehnt
+        self.c.get("/api/cameras/discover?login=1")
+        r = self.c.post("/api/cameras/probe", json={"ip": "10.0.0.5", "port": 8000, "user": "admin", "auto": True})
+        self.assertEqual(r.status_code, 200, r.text)
+        # anderer Benutzer eingetragen: Zugangsdaten aus der Suche gelten nicht
+        r = self.c.post("/api/cameras/probe", json={"ip": "10.0.0.5", "port": 8000, "user": "chef", "auto": True})
+        self.assertEqual(r.status_code, 502)
+
+
+if __name__ == "__main__":
+    unittest.main()

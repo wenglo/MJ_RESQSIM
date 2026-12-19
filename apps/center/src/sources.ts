@@ -2,7 +2,7 @@
  * Zentrale · „Kameras“: eine Kachel je Kamera mit Standbild (alle 5 s), Name, Auflösung · Datenrate und Empfang.
  * Messwerte (online seit, Zuschauer, Antwortzeit, Aussetzer, Aufnahme-Stream) stehen im Tooltip der Kachel.
  * Antwortet eine IP-Kamera nicht, sucht „Neue Adresse suchen“ sie im Netz wieder (neue IP nach Router-Neustart).
- * Hinzufügen im Dialog: ONVIF per IP (mit Suche im Netz), RTSP-Adresse, USB-Kamera am Laptop (Webcam, HDMI-Capture-Stick)
+ * Hinzufügen im Dialog: ONVIF per IP (Suche im Netz probiert die Anmeldung; bereite Kameras mit einem Klick), RTSP-Adresse, USB-Kamera am Laptop (Webcam, HDMI-Capture-Stick)
  * oder Testbild; max. 5. Sortieren, umbenennen, entfernen.
  */
 import { btn, h } from '@resqsim/web-shared/dom';
@@ -10,6 +10,7 @@ import { api, CameraInfo, HubInfo, StreamStats, SystemInfo } from '@resqsim/web-
 import { askText, confirmDo, modal, toast } from './ui';
 import { reachLevel } from './planModel';
 import { openSync } from './sync';
+import { DiscoverHit, hitStatus, hitTitle, sortHits, suggestName } from './discoverModel';
 
 const MAX_CAMS = 5;
 interface DevInfo { name: string; device: string; used_by: string }
@@ -328,7 +329,7 @@ export function buildSources(onProfiles?: () => void) {
       say('Frage Kamera ab …');
       try {
         const r = await api<{ info: Record<string, string>; profiles: Profile[]; live: Profile; record: Profile }>('/api/cameras/probe', 'POST',
-          { ip: fIp.value.trim(), port: Number(fPort.value) || 80, user: fUser.value, password: fPass.value });
+          { ip: fIp.value.trim(), port: Number(fPort.value) || 80, user: fUser.value, password: fPass.value, auto: !fPass.value });
         const opts = (s: HTMLSelectElement, pick: Profile) => s.replaceChildren(...r.profiles.filter((p) => p.uri).map((p) => {
           const o = h('option', { value: p.uri! }, `${p.name} · ${p.width}×${p.height} ${p.encoding ?? ''}${p.audio ? ' · Ton' : ''}`);
           if (p.uri === pick.uri) o.selected = true;
@@ -347,7 +348,7 @@ export function buildSources(onProfiles?: () => void) {
       say(kind === 'onvif' ? 'Verbinde und speichere …' : kind === 'usb' ? 'Frage die Kamera nach ihren Bildformaten …' : 'Speichere …');
       try {
         const body: Record<string, unknown> = { kind, name: fName.value.trim() };
-        if (kind === 'onvif') Object.assign(body, { ip: fIp.value.trim(), port: Number(fPort.value) || 80, user: fUser.value, password: fPass.value, live: fLive.value || undefined, record: fRec.value || undefined });
+        if (kind === 'onvif') Object.assign(body, { ip: fIp.value.trim(), port: Number(fPort.value) || 80, user: fUser.value, password: fPass.value, auto: !fPass.value, live: fLive.value || undefined, record: fRec.value || undefined });
         if (kind === 'rtsp') Object.assign(body, { rtsp_live: fRtsp.value.trim(), user: fUser.value, password: fPass.value });
         if (kind === 'usb') Object.assign(body, { device: fDev.value, res: fRes.value, audio_device: fAud.value });
         const saved = await api<CameraInfo>('/api/cameras', 'POST', body);
@@ -360,20 +361,45 @@ export function buildSources(onProfiles?: () => void) {
 
     async function discover() {
       findBtn.disabled = true;
-      found.replaceChildren(h('div', { class: 'note' }, 'Suche Kameras im Netz (3–6 s) …'));
+      found.replaceChildren(h('div', { class: 'note' }, 'Suche Kameras im Netz und probiere die Anmeldung (bis 30 s) …'));
       try {
-        const res = await api<{ host: string; port: number; name: string; hardware: string; known: boolean }[]>('/api/cameras/discover');
-        found.replaceChildren(...(res.length ? res.map((d) => btn(`${d.host}:${d.port}  ${[d.name, d.hardware].filter(Boolean).join(' ')}${d.known ? ' · schon eingerichtet' : ''}`, () => {
-          fIp.value = d.host; fPort.value = String(d.port || 80);
-          if (!fName.value) fName.value = d.name || d.hardware || '';
-          found.replaceChildren();
-          fUser.focus();
-        }, 'hit')) : [h('div', { class: 'note' }, 'Keine Kamera gefunden. Manche antworten nicht auf die Suche – dann die IP eintragen.')]));
+        const res = sortHits(await api<DiscoverHit[]>('/api/cameras/discover?login=1'));
+        found.replaceChildren(...(res.length ? res.map(hit) : [h('div', { class: 'note' }, 'Keine Kamera gefunden. Manche antworten nicht auf die Suche – dann die IP eintragen.')]));
       } catch (e) { found.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
       finally { findBtn.disabled = false; }
     }
 
-    modal('Kamera hinzufügen', [
+    /** Treffer der Suche: bereit → „Hinzufügen“ (ein Klick, Zugangsdaten bleiben im Hub); sonst Felder ausfüllen */
+    function hit(d: DiscoverHit) {
+      const text = [h('b', {}, hitTitle(d)), h('span', {}, hitStatus(d))];
+      const fill = () => {
+        fIp.value = d.host; fPort.value = String(d.port || 80);
+        if (!fName.value) fName.value = hitTitle(d);
+        found.replaceChildren();
+        if (d.login === 'ok') { fUser.value = d.user ?? ''; fPass.value = ''; fPass.placeholder = 'aus der Suche'; void probe(); } else fUser.focus();
+      };
+      if (d.login !== 'ok' || d.known) {
+        const b = btn('', fill, 'hit');
+        b.replaceChildren(...text);
+        return b;
+      }
+      const add = btn('Hinzufügen', () => void quickAdd(d, add), 'btn small primary');
+      return h('div', { class: 'hit ready' }, h('div', { class: 'txt' }, ...text), btn('Anpassen', fill, 'btn small'), add);
+    }
+
+    async function quickAdd(d: DiscoverHit, b: HTMLButtonElement) {
+      b.disabled = true;
+      say(`Füge „${hitTitle(d)}“ hinzu …`);
+      try {
+        const taken = (sys?.cameras ?? []).map((c) => c.name);
+        await api<CameraInfo>('/api/cameras', 'POST', { kind: 'onvif', name: fName.value.trim() || suggestName(d, taken), ip: d.host, port: d.port || 80, user: d.user, auto: true });
+        void refresh();
+        closeForm();
+        toast('Kamera hinzugefügt – das Bild erscheint in wenigen Sekunden');
+      } catch (e) { say((e as Error).message, 'err'); b.disabled = false; }
+    }
+
+    const closeForm = modal('Kamera hinzufügen', [
       h('div', { class: 'row' }, kindSeg, h('span', { class: 'sp' }), findBtn), found,
       field('Name', fName), rowIp, rowRtsp, rowUsb, rowAuth, rowProfiles, msg,
     ], [
