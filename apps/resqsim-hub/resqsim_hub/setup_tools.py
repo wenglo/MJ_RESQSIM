@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+from . import autosetup
 from .cameras import Camera, discover, probe_onvif
 
 # ───────── Ereignisprotokoll ─────────
@@ -263,14 +264,18 @@ class Profiles:
 
 # ───────── Kamera mit neuer IP-Adresse wiederfinden ─────────
 
-def relocate(cam: Camera, taken: set[str]) -> dict[str, Any] | None:
-    """Sucht per ONVIF-Discovery eine Kamera mit derselben Seriennummer unter einer anderen Adresse.
+def relocate(cam: Camera, taken: set[str], scan: bool = True) -> dict[str, Any] | None:
+    """Sucht eine Kamera mit derselben Seriennummer unter einer anderen Adresse: ONVIF-Discovery und – mit scan –
+    die Ersatzsuche in kleinen lokalen Netzen (autosetup.py; für Kameras, die nicht auf WS-Discovery antworten).
 
     Ohne gespeicherte Seriennummer: dasselbe Modell, aber nur wenn es genau eines im Netz gibt.
     """
     serial = (cam.info or {}).get("serial", "")
     model = (cam.info or {}).get("model", "")
-    candidates = [d for d in discover() if d.get("host") and d["host"] != cam.ip and d["host"] not in taken]
+    found = discover()
+    if scan:
+        found = autosetup.merge_found(found, asyncio.run(autosetup.scan_onvif(autosetup.scan_hosts(autosetup.lan_networks()))))
+    candidates = [d for d in found if d.get("host") and d["host"] != cam.ip and d["host"] not in taken]
     matches = []
     for d in candidates:
         try:

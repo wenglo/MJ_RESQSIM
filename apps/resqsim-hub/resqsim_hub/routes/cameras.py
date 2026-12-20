@@ -10,11 +10,11 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
+from .. import autosetup, usbcam
 from .. import cameras as camlib
-from .. import usbcam
 from ..cameras import Camera
 from ..context import HubContext
-from ..setup_tools import own_ip_ok, relocate, with_host
+from ..setup_tools import own_ip_ok, relocate
 
 
 def onvif_port(v: Any, default: int) -> int:
@@ -81,12 +81,41 @@ def router(ctx: HubContext) -> APIRouter:
         return [{**d, "used_by": used.get(d["device"], "")} for d in await run_in_threadpool(usbcam.list_video_devices, settings.ffmpeg)]
 
     @r.get("/api/cameras/discover")
-    async def discover() -> list[dict[str, Any]]:
+    async def discover(login: bool = False) -> list[dict[str, Any]]:
+        """ONVIF-Kameras im Netz suchen. login=1 (Knopf „Im Netz suchen“): für neue Kameras zusätzlich Zugangsdaten
+        probieren – bekannte, dann Werkseinstellungen (autosetup.py). Passwörter bleiben im Hub."""
         known = {c.ip for c in store.cameras}
-        found = await run_in_threadpool(camlib.discover)
+        if login:  # dazu Ersatzsuche für Kameras, die nicht auf WS-Discovery antworten (nur kleine lokale Netze), gleichzeitig
+            async def scan() -> list[dict[str, Any]]:
+                return await autosetup.scan_onvif(autosetup.scan_hosts(await run_in_threadpool(autosetup.lan_networks)))
+            disc, scanned = await asyncio.gather(run_in_threadpool(camlib.discover), scan())
+            found = autosetup.merge_found(disc, scanned)
+        else:
+            found = await run_in_threadpool(camlib.discover)
         for d in found:
             d["known"] = d["host"] in known
+        if login:
+            cands = autosetup.login_candidates([*((c.user, c.password) for c in store.cameras if c.kind == "onvif"),
+                                                *ctx.saved_logins.list()])
+            new = [d for d in found if not d["known"] and d.get("host")]
+            results = await asyncio.gather(*(run_in_threadpool(
+                autosetup.find_login, d["host"], int(d.get("port") or 80), cands,
+                lambda ip, port, u, pw: camlib.probe_onvif(ip, port, u, pw, timeout=5)) for d in new))
+            for d, res in zip(new, results, strict=True):
+                d["login"] = res["status"]
+                if res["status"] == "ok":
+                    ctx.logins.put(d["host"], int(d.get("port") or 80), res["user"], res["password"])
+                    d.update(user=res["user"], source=res["source"], **autosetup.summarize(res["res"]))
+                elif res["status"] in ("error", "stream"):
+                    d["error"] = res["error"]
         return found
+
+    def auto_login(body: dict[str, Any], ip: str, port: int) -> tuple[str, str]:
+        """auto=true: Zugangsdaten aus der Suche verwenden (Benutzer/Passwort im Formular leer gelassen)."""
+        user, pw = str(body.get("user") or ""), str(body.get("password") or "")
+        if body.get("auto") and not pw and (hit := ctx.logins.get(ip, port)) and (not user or user == hit[0]):
+            return hit
+        return user, pw
 
     @r.post("/api/cameras/probe")
     async def probe(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
@@ -94,7 +123,7 @@ def router(ctx: HubContext) -> APIRouter:
         if not ip:
             raise HTTPException(400, "IP-Adresse fehlt")
         port = onvif_port(body.get("port"), 80)
-        user, pw = str(body.get("user", "")), str(body.get("password", ""))
+        user, pw = auto_login(body, ip, port)
         if not pw and body.get("id"):  # bestehende Kamera erneut abfragen: gespeichertes Passwort verwenden
             old = store.get(str(body["id"]))
             pw = old.password if old else ""
@@ -120,10 +149,11 @@ def router(ctx: HubContext) -> APIRouter:
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
         old = store.get(cam_id)
-        pw = str(body.get("password") or (old.password if old else ""))
-        user = str(body.get("user") or "")
+        ip, port = str(body.get("ip") or ""), onvif_port(body.get("port"), 80)
+        user, pw = auto_login(body, ip, port) if kind == "onvif" else (str(body.get("user") or ""), "")
+        pw = pw or str(body.get("password") or (old.password if old else ""))
         cam = Camera(id=cam_id, name=str(body.get("name") or (old.name if old else "") or f"Kamera {cam_id[3:]}"),
-                     kind=kind, ip=str(body.get("ip") or ""), onvif_port=onvif_port(body.get("port"), 80), user=user, password=pw,
+                     kind=kind, ip=ip, onvif_port=port, user=user, password=pw,
                      delay_ms=old.delay_ms if old else 0)
         try:
             if kind == "onvif":
@@ -160,6 +190,8 @@ def router(ctx: HubContext) -> APIRouter:
                     cam.name = f"Mikrofon {cam_id[3:]}"
                 cam.info = {"model": dev["name"]}
             store.upsert(cam)
+            if kind == "onvif":  # funktionierende Zugangsdaten für die Suche nach weiteren Kameras merken
+                ctx.saved_logins.remember(user, pw)
         except HTTPException:
             raise
         except ValueError as e:
@@ -270,12 +302,7 @@ def router(ctx: HubContext) -> APIRouter:
             raise HTTPException(400, "Nur für IP-Kameras (ONVIF).")
         if not own_ip_ok(ip):
             raise HTTPException(400, "Ungültige IP-Adresse")
-        old = cam.ip
-        cam.ip, cam.onvif_port = ip, onvif_port(body.get("port"), cam.onvif_port)
-        cam.rtsp_live, cam.rtsp_record = with_host(cam.rtsp_live, ip), with_host(cam.rtsp_record, ip)
-        store.save()
-        await ctx.apply_cameras()
-        events.add("ok", f"Kamera „{cam.name}“: neue Adresse {ip} (vorher {old})")
+        await ctx.move_camera(cam, ip, onvif_port(body.get("port"), cam.onvif_port))
         return cam.public()
 
     # ───────── Aufbau-Profile ─────────
