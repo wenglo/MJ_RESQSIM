@@ -376,7 +376,9 @@ export function buildSources(onProfiles?: () => void) {
         fIp.value = d.host; fPort.value = String(d.port || 80);
         if (!fName.value) fName.value = hitTitle(d);
         found.replaceChildren();
-        if (d.login === 'ok') { fUser.value = d.user ?? ''; fPass.value = ''; fPass.placeholder = 'aus der Suche'; void probe(); } else fUser.focus();
+        if (d.login === 'ok') { fUser.value = d.user ?? ''; fPass.value = ''; fPass.placeholder = 'aus der Suche'; void probe(); }
+        else if (d.login === 'stream') { fUser.value = d.user ?? ''; fPass.value = ''; fPass.focus(); } // Passwort aus der Kamera-App
+        else fUser.focus();
       };
       if (d.login !== 'ok' || d.known) {
         const b = btn('', fill, 'hit');

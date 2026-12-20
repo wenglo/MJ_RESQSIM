@@ -18,12 +18,15 @@ describe('Suchtreffer', () => {
     expect(hitStatus({ ...ok, source: 'bekannt' })).toContain('schon in RESQSIM verwendet');
     expect(hitStatus(hit({ login: 'login' }))).toContain('Zugangsdaten unbekannt');
     expect(hitStatus(hit({ login: 'error' }))).toContain('Port prüfen');
+    // Kamera nimmt die ONVIF-Anmeldung an, sperrt aber den Stream (RTSP 403), bis ONVIF in der App eingeschaltet ist
+    expect(hitStatus(hit({ login: 'stream', user: 'admin' }))).toContain('in der Kamera-App ONVIF einschalten');
     expect(hitStatus(hit({ known: true, login: 'ok', user: 'admin' }))).toBe('192.168.0.50:8000 · schon eingerichtet');
   });
 
   it('Reihenfolge: bereit, Zugangsdaten unbekannt, Fehler, schon eingerichtet', () => {
     const list = [hit({ host: 'k', known: true }), hit({ host: 'e', login: 'error' }), hit({ host: 'l', login: 'login' }), hit({ host: 'o', login: 'ok' })];
     expect(sortHits(list).map((d) => d.host)).toEqual(['o', 'l', 'e', 'k']);
+    expect(sortHits([hit({ host: 'e', login: 'error' }), hit({ host: 's', login: 'stream' })]).map((d) => d.host)).toEqual(['s', 'e']);
   });
 
   it('Namensvorschlag: gleiche Modelle werden durchnummeriert', () => {

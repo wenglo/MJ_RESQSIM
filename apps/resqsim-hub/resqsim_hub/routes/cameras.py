@@ -105,7 +105,7 @@ def router(ctx: HubContext) -> APIRouter:
                 if res["status"] == "ok":
                     ctx.logins.put(d["host"], int(d.get("port") or 80), res["user"], res["password"])
                     d.update(user=res["user"], source=res["source"], **autosetup.summarize(res["res"]))
-                elif res["status"] == "error":
+                elif res["status"] in ("error", "stream"):
                     d["error"] = res["error"]
         return found
 

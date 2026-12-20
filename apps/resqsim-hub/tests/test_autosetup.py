@@ -9,7 +9,11 @@ Ausführen:  cd apps/resqsim-hub && .venv\\Scripts\\python -m unittest discover 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import re
+import socket
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from typing import Any
@@ -110,6 +114,81 @@ class TestScan(unittest.TestCase):
         with mock.patch.object(autosetup, "_port_open", port_open), mock.patch.object(autosetup, "_is_onvif", is_onvif):
             res = asyncio.run(autosetup.scan_onvif(["10.0.0.5", "10.0.0.6", "10.0.0.8"]))
         self.assertEqual(res, [{"host": "10.0.0.5", "port": 8000, "name": "", "hardware": "", "via": "scan"}])
+
+
+class FakeRtsp:
+    """Mini-RTSP-Server für DESCRIBE: Modus deny (immer 403, wie die Kamera mit ausgeschaltetem ONVIF-Schalter), ok (200)
+    oder digest (401 mit Digest-Aufforderung; 200 nur bei richtiger Antwort für admin/geheim)."""
+
+    def __init__(self, mode: str) -> None:
+        self.mode = mode
+        self.srv = socket.create_server(("127.0.0.1", 0))
+        self.port = self.srv.getsockname()[1]
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _reply(self, req: str) -> str:
+        if self.mode == "deny":
+            return "403 Forbidden"
+        if self.mode == "ok":
+            return "200 OK"
+        m = re.search(r'Authorization: Digest .*uri="([^"]+)".*response="([^"]+)"', req)
+        if not m:
+            return '401 Unauthorized\r\nWWW-Authenticate: Digest realm="cam", nonce="n1"'
+        md5 = lambda x: hashlib.md5(x.encode()).hexdigest()  # noqa: E731
+        want = md5(f"{md5('admin:cam:geheim')}:n1:{md5('DESCRIBE:' + m.group(1))}")
+        return "200 OK" if m.group(2) == want else "401 Unauthorized"
+
+    def _serve(self) -> None:
+        conn, _ = self.srv.accept()
+        with conn:
+            buf = b""
+            while chunk := conn.recv(4096):
+                buf += chunk
+                while b"\r\n\r\n" in buf:
+                    req, buf = buf.split(b"\r\n\r\n", 1)
+                    text = req.decode()
+                    cseq = re.search(r"CSeq: (\d+)", text).group(1)  # type: ignore[union-attr]
+                    conn.sendall(f"RTSP/1.0 {self._reply(text)}\r\nCSeq: {cseq}\r\n\r\n".encode())
+
+    def url(self) -> str:
+        return f"rtsp://127.0.0.1:{self.port}/b80f/live/channel1"
+
+
+class TestStreamCheck(unittest.TestCase):
+    """Anlass: Kamera (Happytimesoft, RTSP 5543) nahm die ONVIF-Anmeldung admin/admin an, sperrte den Stream aber mit 403,
+    bis in der App der ONVIF-Schalter an und ein Passwort vergeben war. Die Suche meldete „bereit“, die Kamera wurde
+    hinzugefügt – und lieferte nie ein Bild."""
+
+    def test_gesperrter_stream(self) -> None:
+        self.assertEqual(camlib.rtsp_status(FakeRtsp("deny").url(), "admin", "admin"), 403)
+
+    def test_offener_stream(self) -> None:
+        self.assertEqual(camlib.rtsp_status(FakeRtsp("ok").url(), "", ""), 200)
+
+    def test_digest_anmeldung(self) -> None:
+        self.assertEqual(camlib.rtsp_status(FakeRtsp("digest").url(), "admin", "geheim"), 200)
+        self.assertEqual(camlib.rtsp_status(FakeRtsp("digest").url(), "admin", "falsch"), 401)
+
+    def test_nicht_pruefbar_blockiert_nicht(self) -> None:
+        srv = socket.create_server(("127.0.0.1", 0))
+        port = srv.getsockname()[1]
+        srv.close()
+        self.assertIsNone(camlib.rtsp_status(f"rtsp://127.0.0.1:{port}/x", "admin", "admin", timeout=1))
+        self.assertIsNone(camlib.rtsp_status("http://127.0.0.1/x", "", ""))
+
+    def test_suche_meldet_gesperrten_stream_und_probiert_nicht_weiter(self) -> None:
+        calls: list[tuple[str, str, str]] = []
+
+        def probe(ip: str, port: int, user: str, pw: str) -> dict[str, Any]:
+            calls.append((ip, user, pw))
+            raise camlib.StreamDenied(camlib.STREAM_DENIED)
+
+        res = autosetup.find_login("10.0.0.5", 8000, autosetup.login_candidates([]), probe)
+        self.assertEqual(res["status"], "stream")
+        self.assertEqual(res["user"], "admin")
+        self.assertIn("ONVIF einschalten", res["error"])
+        self.assertEqual(len(calls), 1)
+        self.assertFalse(autosetup.is_auth_error(camlib.StreamDenied(camlib.STREAM_DENIED)))
 
 
 class TestAutoRelocate(unittest.TestCase):

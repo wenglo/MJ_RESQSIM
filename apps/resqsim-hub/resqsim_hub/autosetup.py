@@ -23,6 +23,7 @@ from typing import Any
 
 import httpx
 
+from .cameras import StreamDenied
 from .network import IS_WINDOWS, _run
 
 #: gängige Werkseinstellungen (Benutzer, Passwort) – bewusst kurz, siehe oben
@@ -66,11 +67,15 @@ def find_login(host: str, port: int, candidates: list[tuple[str, str, str]],
     """Zugangsdaten der Reihe nach probieren.
 
     Ergebnis: {"status": "ok", "user", "password", "source", "res"} – oder {"status": "login"} (alle abgelehnt)
-    bzw. {"status": "error", "error"} (Kamera nicht erreichbar oder kein ONVIF; dann nicht weiter probieren).
+    bzw. {"status": "error", "error"} (Kamera nicht erreichbar oder kein ONVIF; dann nicht weiter probieren)
+    bzw. {"status": "stream", "user", "error"} (ONVIF-Anmeldung geklappt, Videostream gesperrt: ONVIF in der
+    Kamera-App einschalten und das dort vergebene Passwort eintragen – weitere Werkspasswörter helfen nicht).
     """
     for user, pw, src in candidates:
         try:
             res = probe(host, port, user, pw)
+        except StreamDenied as e:
+            return {"status": "stream", "user": user, "error": str(e)}
         except Exception as e:
             if is_auth_error(e):
                 continue

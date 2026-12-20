@@ -5,8 +5,12 @@ Profile → RTSP-Adressen. Der kleinste Stream (Substream) dient der Live-Ansich
 """
 from __future__ import annotations
 
+import base64
 import contextlib
+import hashlib
 import json
+import re
+import secrets
 import socket
 import threading
 from dataclasses import asdict, dataclass, field
@@ -175,6 +179,69 @@ def _attr(obj: Any, *path: str) -> Any:
     return obj
 
 
+STREAM_DENIED = ("Die Kamera sperrt den Videostream. In der Kamera-App ONVIF einschalten und das dort vergebene "
+                 "Passwort hier eintragen (bei manchen Kameras nach jedem Neustart nötig).")
+
+
+class StreamDenied(RuntimeError):
+    """ONVIF-Anmeldung geklappt, aber die Kamera verweigert den RTSP-Stream (401/403)."""
+
+
+def _rtsp_auth(challenge: str, method: str, url: str, user: str, password: str) -> str:
+    """Authorization-Kopfzeile zu einer WWW-Authenticate-Aufforderung (Basic oder Digest, RFC 2617)."""
+    if challenge.lower().startswith("basic"):
+        return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+    p = dict(re.findall(r'(\w+)="?([^",]*)"?', challenge))
+    md5 = lambda s: hashlib.md5(s.encode()).hexdigest()  # noqa: E731 - MD5 ist von RTSP-Digest vorgeschrieben
+    ha1, ha2 = md5(f"{user}:{p.get('realm', '')}:{password}"), md5(f"{method}:{url}")
+    out = f'Digest username="{user}", realm="{p.get("realm", "")}", nonce="{p.get("nonce", "")}", uri="{url}"'
+    if "auth" in p.get("qop", "").split(","):
+        cnonce = secrets.token_hex(8)
+        resp = md5(f"{ha1}:{p.get('nonce', '')}:00000001:{cnonce}:auth:{ha2}")
+        out += f', qop=auth, nc=00000001, cnonce="{cnonce}"'
+    else:
+        resp = md5(f"{ha1}:{p.get('nonce', '')}:{ha2}")
+    out += f', response="{resp}"'
+    if "opaque" in p:
+        out += f', opaque="{p["opaque"]}"'
+    return out
+
+
+def rtsp_status(uri: str, user: str, password: str, timeout: float = 4.0) -> int | None:
+    """RTSP-DESCRIBE auf den Stream (bei 401 mit Anmeldung). Statuscode der letzten Antwort; None = nicht prüfbar."""
+    url = strip_credentials(uri)
+    parts = urlsplit(url)
+    if parts.scheme != "rtsp" or not parts.hostname:
+        return None
+
+    def ask(sock: socket.socket, cseq: int, auth: str = "") -> tuple[int, str]:
+        head = f"DESCRIBE {url} RTSP/1.0\r\nCSeq: {cseq}\r\nAccept: application/sdp\r\nUser-Agent: RESQSIM\r\n"
+        sock.sendall((head + (f"Authorization: {auth}\r\n" if auth else "") + "\r\n").encode())
+        data = b""
+        while b"\r\n\r\n" not in data and len(data) < 16384:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+        lines = data.decode(errors="replace").split("\r\n")
+        m = re.match(r"RTSP/\d\.\d (\d{3})", lines[0])
+        if not m:
+            raise OSError("keine RTSP-Antwort")
+        challenges = [ln.split(":", 1)[1].strip() for ln in lines[1:] if ln.lower().startswith("www-authenticate:")]
+        best = next((c for c in challenges if c.lower().startswith("digest")), challenges[0] if challenges else "")
+        return int(m.group(1)), best
+
+    try:
+        with socket.create_connection((parts.hostname, parts.port or 554), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            code, challenge = ask(sock, 1)
+            if code == 401 and challenge and user:
+                code, _ = ask(sock, 2, _rtsp_auth(challenge, "DESCRIBE", url, user, password))
+            return code
+    except OSError:
+        return None
+
+
 def probe_onvif(ip: str, port: int, user: str, password: str, timeout: int = 8) -> dict[str, Any]:
     """Kamera per ONVIF abfragen. Liefert Geräteinfo, alle Profile und die gewählten Live-/Aufnahme-Streams."""
     from onvif import ONVIFClient  # spät importieren: lädt WSDL, dauert etwas
@@ -211,6 +278,10 @@ def probe_onvif(ip: str, port: int, user: str, password: str, timeout: int = 8) 
     if not usable:
         raise RuntimeError("Die Kamera liefert keine RTSP-Adresse.")
     by_size = sorted(usable, key=lambda p: p["width"] * p["height"])
+    # ONVIF-Anmeldung allein genügt nicht: manche Kameras sperren den Videostream (RTSP 403), bis in der Hersteller-App
+    # ONVIF eingeschaltet und ein Passwort vergeben ist – sonst „hinzugefügt“, aber nie ein Bild
+    if rtsp_status(by_size[0]["uri"], user, password) in (401, 403):
+        raise StreamDenied(STREAM_DENIED)
     return {
         "info": {
             "manufacturer": str(info.Manufacturer), "model": str(info.Model),
