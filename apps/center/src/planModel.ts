@@ -6,6 +6,7 @@
  *  - Der Patient ist nicht vernetzt: er gilt als bereit, wenn die Vorbereitung abgehakt ist (Puppe, Figurant).
  */
 import type { NetInfo, ReachStats, SystemInfo } from '@resqsim/web-shared/hub';
+import { isNetMic } from './micModel';
 
 export type NodeId = 'patient' | 'monitor' | 'cams' | 'mics' | 'router' | 'hub' | 'tunnel' | 'instr' | 'beamer' | 'rec';
 /** ok = bereit · todo = noch einzurichten · warn = teilweise · bad = Störung · off = nicht genutzt (freiwillig) */
@@ -143,7 +144,7 @@ export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly
   const micOff = mics.find((c) => !s?.streams[c.id]?.ready);
   nodes.mics = !mics.length ? node('mics', 'off', 'keine', 'Funkmikrofone über Empfänger und Audio-Interface anschließen und hinzufügen.', 'keine eingerichtet', 0)
     : node('mics', micLive.length === mics.length ? 'ok' : micLive.length ? 'warn' : 'todo', `${micLive.length}/${mics.length} aktiv`,
-      micOff ? `Mikrofon „${micOff.name}“ ohne Signal – Empfänger angesteckt, Sender eingeschaltet?` : '', 'Empfänger · USB', mics.length);
+      micOff ? `Mikrofon „${micOff.name}“ ohne Signal – ${isNetMic(micOff) ? 'sendendes Gerät (z. B. Raspberry Pi) an und im Netz?' : 'Empfänger angesteckt, Sender eingeschaltet?'}` : '', 'Empfänger · USB', mics.length);
 
   // Publikum (freiwillig)
   const aud = n('audience');

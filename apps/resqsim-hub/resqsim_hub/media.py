@@ -94,7 +94,10 @@ class MediaServer:
         paths: dict[str, Any] = {MONITOR_PATH: {"source": "publisher", "overridePublisher": False}}
         for i, c in enumerate(cameras):
             if c.is_mic:
-                if self.s.ffmpeg and c.device:
+                if c.rtsp_live:  # Netz-Mikrofon (Raspberry Pi, Audio-Encoder): MediaMTX holt den Ton selbst ab
+                    paths[c.id] = {"source": c.rtsp_live, "sourceOnDemand": False,
+                                   **({"rtspTransport": "tcp"} if c.rtsp_live.startswith("rtsp") else {})}
+                elif self.s.ffmpeg and c.device:
                     paths[c.id] = {"runOnInit": mic_source_cmd(self.s.ffmpeg, c.device, c.channel), "runOnInitRestart": True}
                 continue
             if c.kind == "test":

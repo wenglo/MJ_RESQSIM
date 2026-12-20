@@ -1,0 +1,85 @@
+# Raspberry Pi als Netz-Mikrofon
+
+Der Pi steht im Simulationsraum, nimmt den Ton eines Funkempfängers (oder USB-Mikrofons) auf und schickt ihn per
+LAN-Kabel ins Netz. RESQSIM läuft weiter auf dem Laptop im Zuschauerraum und holt den Ton dort ab – live hörbar,
+eigene Spur in der Aufnahme, wie ein Mikrofon am Laptop.
+
+```
+Funkempfänger ── USB-Audio ── Raspberry Pi ══ LAN ══ Router ── Laptop mit RESQSIM
+                              rtsp://resqsim-pi.local:8554/mic1
+```
+
+## Was man braucht
+
+- Raspberry Pi 4 oder 5 (ein Pi 3 oder Zero 2 W reicht für Ton auch), Netzteil, microSD-Karte ab 16 GB
+- LAN-Kabel zum Router (WLAN geht, Kabel ist verlässlicher)
+- Funkempfänger mit USB-Ausgang oder ein USB-Audio-Interface (Line-In) für den Empfänger; zum Ausprobieren tut es
+  jedes USB-Mikrofon
+- für die Einrichtung einmal Internet am Router (Pakete und MediaMTX werden geladen); im Einsatz nicht mehr
+
+## 1. Pi aufsetzen
+
+Mit dem **Raspberry Pi Imager** „Raspberry Pi OS Lite (64-bit)“ auf die Karte schreiben, bei den Einstellungen:
+
+- Hostname `resqsim-pi`
+- Benutzer und Passwort, z. B. `resqsim`
+- unter „Dienste“ **SSH aktivieren** (Passwort)
+
+Karte in den Pi, LAN-Kabel zum Router, Strom an. Nach 1–2 Minuten vom Laptop (PowerShell):
+
+```
+ssh resqsim@resqsim-pi.local
+```
+
+Klappt der Name nicht: IP-Adresse aus der Geräteliste des Routers nehmen. Dort dem Pi gleich eine **feste Adresse
+reservieren** (DHCP-Reservierung) – dann bleibt die Stream-Adresse immer gleich.
+
+## 2. Skript auf den Pi kopieren und ausführen
+
+Vom Laptop aus dem Repo-Ordner (PowerShell):
+
+```
+scp scripts/pi/setup-audio.sh resqsim@resqsim-pi.local:
+ssh resqsim@resqsim-pi.local
+sudo bash setup-audio.sh --test
+```
+
+`--test` schickt einen piependen Testton statt des Mikrofons – so lässt sich das Netz prüfen, bevor der Empfänger
+dran ist. Danach mit Empfänger:
+
+```
+sudo bash setup-audio.sh --list          # Aufnahmegeräte anzeigen
+sudo bash setup-audio.sh                 # erstes USB-Aufnahmegerät → mic1
+sudo bash setup-audio.sh --device plughw:CARD=Device,DEV=0   # bestimmtes Gerät
+sudo bash setup-audio.sh --split         # Stereo-Empfänger mit zwei Sendern: mic1 = links, mic2 = rechts
+```
+
+Das Skript installiert ffmpeg und MediaMTX (gleiche Version wie am Laptop), legt den Dienst `resqsim-audio` an und
+startet ihn. Er startet bei jedem Einschalten von selbst; ist der Empfänger kurz abgesteckt, verbindet er sich wieder.
+Erneut aufrufen ist ungefährlich (z. B. um auf `--split` umzustellen).
+
+## 3. Hören und in RESQSIM eintragen
+
+1. Ohne RESQSIM prüfen: **VLC** → Medien → Netzwerkstream öffnen → `rtsp://resqsim-pi.local:8554/mic1`
+2. In der Zentrale: **Mikrofone → Mikrofon hinzufügen → Quelle „Aus dem Netz“**, Adresse
+   `rtsp://resqsim-pi.local:8554/mic1`, Name (z. B. „Funk Teamleiter“) → Speichern. Der Pegelbalken schlägt aus,
+   wenn jemand ins Mikrofon spricht.
+
+## Wenn etwas nicht geht
+
+| Problem | Abhilfe |
+|---|---|
+| `ssh: Could not resolve hostname` | IP-Adresse statt Namen verwenden (Router-Geräteliste, `arp -a`) |
+| Skript: „Kein Aufnahmegerät gefunden“ | Empfänger am USB? `sudo bash setup-audio.sh --list`; mit `lsusb` prüfen, ob der Pi ihn sieht |
+| Zentrale: „Gerät an und im Netz?“ | `systemctl status resqsim-audio` und `journalctl -u resqsim-audio -n 50` am Pi; Laptop und Pi im selben Netz? |
+| Ton zu leise | Pegel am Empfänger erhöhen oder am Pi `alsamixer` (F4 = Aufnahme, Gerät mit F6 wählen) |
+| Ton abgehackt | LAN-Kabel statt WLAN; `--bitrate 96k` |
+
+Entfernen: `sudo bash setup-audio.sh --uninstall`.
+
+## Andere Tonquellen
+
+Die Zentrale nimmt jede Quelle, die MediaMTX abholen kann: `rtsp://`, `srt://`, `rtmp://`, `udp+mpegts://`.
+Ein fertiger Audio-over-IP-Encoder (Empfänger per Klinke rein, Ethernet raus) braucht also keinen Pi – wenn er einen
+dieser Wege anbietet (Datenblatt). Ebenso eine IP-Kamera mit **Audio-Eingang**: Empfänger dort einstecken, der Ton
+kommt dann mit dem Kamerabild.

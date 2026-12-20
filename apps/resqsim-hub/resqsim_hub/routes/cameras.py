@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 from typing import Any
+from urllib.parse import urlsplit
 
 import segno
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -177,6 +178,16 @@ def router(ctx: HubContext) -> APIRouter:
                 cam.info = {"model": "Kamera eines anderen Geräts"}
             elif kind == "usb":
                 await _setup_usb(cam, cam_id, old, body)
+            elif kind == "mic" and _net_mic(body, old):
+                # Netz-Mikrofon: Ton-Stream eines anderen Geräts im Netz (Raspberry Pi, Audio-over-IP-Encoder)
+                url = str(body.get("rtsp_live") or "").strip() or (old.rtsp_live if old else "")
+                if not camlib.net_source_ok(url):
+                    raise HTTPException(400, "Adresse des Ton-Streams fehlt oder ist ungültig – "
+                                             "z. B. rtsp://resqsim-pi.local:8554/mic1")
+                cam.rtsp_live, cam.device, cam.channel = url, "", ""
+                if not body.get("name") and not old:
+                    cam.name = f"Mikrofon {cam_id[3:]}"
+                cam.info = {"model": f"Netz · {urlsplit(url).hostname}"}
             elif kind == "mic":
                 cam.device = str(body.get("device") or (old.device if old else ""))
                 cam.channel = str(body.get("channel") if "channel" in body else (old.channel if old else ""))
@@ -203,6 +214,13 @@ def router(ctx: HubContext) -> APIRouter:
         if cam.info.get("encoder_hint"):
             events.add("info", f"Tipp (das Bild läuft trotzdem): {cam.info['encoder_hint']}")
         return cam.public()
+
+    def _net_mic(body: dict[str, Any], old: Camera | None) -> bool:
+        """Mikrofon aus dem Netz (source=net) oder am Laptop? Ohne Angabe bleibt ein bestehendes Mikrofon, was es war."""
+        src = body.get("source")
+        if src in ("net", "laptop"):
+            return src == "net"
+        return bool(old and old.is_mic and old.rtsp_live and not body.get("device"))
 
     async def _setup_usb(cam: Camera, cam_id: str, old: Camera | None, body: dict[str, Any]) -> None:
         """USB-Kamera am Laptop: Gerät, Auflösung und Bildformat ermitteln (Teil von save_camera)."""
