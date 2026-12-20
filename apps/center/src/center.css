@@ -464,6 +464,7 @@ main#main > #startklar { display: grid; grid-template-columns: minmax(0, 1fr) au
    darunter. Links der dunkle Titel (wie die Bereichsköpfe, nur hochkant), rechts drei Felder, darunter Probleme mit Abhilfe. ── */
 main#main > #netzwerk { grid-column: 1 / -1; display: grid; grid-template-columns: 140px minmax(0, 1fr); padding: 0; overflow: hidden; }
 main#main > #netzwerk > h2:first-child { margin: 0; height: auto; border-radius: 0; padding: 0 16px; align-items: center; }
+#netzwerk { container: netzband / inline-size; }
 #netzwerk .cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #netzwerk .nc { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "l x" "v x" "s x"; align-items: center;
   column-gap: 10px; row-gap: 1px; padding: 10px 16px 11px; border-left: 1px solid var(--line); min-width: 0; }
@@ -472,7 +473,7 @@ main#main > #netzwerk > h2:first-child { margin: 0; height: auto; border-radius:
 #netzwerk .nv { grid-area: v; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
 #netzwerk .nv .ell { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #netzwerk .nv .dot { width: 8px; height: 8px; border-radius: 50%; }
-#netzwerk .nv .reach { font-weight: 400; margin-left: 2px; }
+#netzwerk .nv .reach { font-weight: 400; margin-left: 2px; flex: none; }
 #netzwerk .nc small { grid-area: s; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #netzwerk .nc > .icon, #netzwerk .nc > .btn { grid-area: x; }
 /* Hinweise unter Titel und Feldern über die ganze Breite */
@@ -489,8 +490,13 @@ main#main > #netzwerk > h2:first-child { margin: 0; height: auto; border-radius:
 @media (max-width: 900px) {
   main#main > #netzwerk { grid-template-columns: minmax(0, 1fr); }
   main#main > #netzwerk > h2:first-child { height: 46px; }
+}
+/* Schmal – nach der Breite des Bereichs, nicht des Fensters (im Seitenbereich neben dem Lageplan ist nur der Bereich schmal):
+   Felder untereinander, je eine Zeile mit Beschriftung links */
+@container netzband (max-width: 760px) {
   #netzwerk .cells { grid-template-columns: minmax(0, 1fr); }
-  #netzwerk .nc { border-left: 0; border-top: 1px solid var(--line); }
+  #netzwerk .nc { grid-template-columns: 124px minmax(0, 1fr) auto; grid-template-areas: "l v x" "l s x";
+    border-left: 0; border-top: 1px solid var(--line); padding: 8px 16px; }
   #netzwerk .nc:first-child { border-top: 0; }
 }
 /* Dialog „Netzwerk“: Hinweise, Werte, Geräteliste */
