@@ -60,10 +60,17 @@ Erneut aufrufen ist ungefährlich (z. B. um auf `--split` umzustellen).
 
 ## 3. Hören und in RESQSIM eintragen
 
-1. Ohne RESQSIM prüfen: **VLC** → Medien → Netzwerkstream öffnen → `rtsp://resqsim-pi.local:8554/mic1`
-2. In der Zentrale: **Mikrofone → Mikrofon hinzufügen → Quelle „Aus dem Netz“**, Adresse
-   `rtsp://resqsim-pi.local:8554/mic1`, Name (z. B. „Funk Teamleiter“) → Speichern. Der Pegelbalken schlägt aus,
+1. Im Trainings-Router dem Pi eine **feste Adresse reservieren** (DHCP-Reservierung, MAC-Adresse des LAN-Anschlusses:
+   `ip -br link show eth0` am Pi), z. B. `192.168.1.36`.
+2. Ohne RESQSIM prüfen: **VLC** → Medien → Netzwerkstream öffnen → `rtsp://192.168.1.36:8554/mic1`
+3. In der Zentrale: **Mikrofone → Mikrofon hinzufügen → Quelle „Aus dem Netz“**, Adresse
+   `rtsp://192.168.1.36:8554/mic1`, Name (z. B. „Funk Teamleiter“) → Speichern. Der Pegelbalken schlägt aus,
    wenn jemand ins Mikrofon spricht.
+4. Hören am Beamer: in der Zentrale **Publikum** antippen → **Ton am Beamer** → das Mikrofon einschalten.
+
+**IP-Adresse statt Name:** Am Router ohne Internet fand der Laptop den Pi unter `resqsim-pi.local` nicht (mDNS), mit
+Internet schon. Der Hub merkt sich zwar die zuletzt gefundene Adresse eines Namens (`data/names.json`) und zeigt in der
+Zentrale „Name nicht auffindbar“ – verlässlich ist aber nur die reservierte IP-Adresse in der Stream-Adresse.
 
 ## Wenn etwas nicht geht
 
@@ -71,6 +78,7 @@ Erneut aufrufen ist ungefährlich (z. B. um auf `--split` umzustellen).
 |---|---|
 | `ssh: Could not resolve hostname` | IP-Adresse statt Namen verwenden (Router-Geräteliste, `arp -a`) |
 | Skript: „Kein Aufnahmegerät gefunden“ | Empfänger am USB? `sudo bash setup-audio.sh --list`; mit `lsusb` prüfen, ob der Pi ihn sieht |
+| Zentrale: „… nicht auffindbar – IP-Adresse statt Name eintragen“ | Mikrofon entfernen und mit `rtsp://<IP des Pi>:8554/mic1` neu anlegen (IP: Geräteliste des Routers) |
 | Zentrale: „Gerät an und im Netz?“ | `systemctl status resqsim-audio` und `journalctl -u resqsim-audio -n 50` am Pi; Laptop und Pi im selben Netz? |
 | Ton zu leise | Pegel am Empfänger erhöhen oder am Pi `alsamixer` (F4 = Aufnahme, Gerät mit F6 wählen) |
 | Ton abgehackt | LAN-Kabel statt WLAN; `--bitrate 96k` |

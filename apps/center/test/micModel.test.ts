@@ -24,4 +24,17 @@ describe('Netz-Mikrofon', () => {
     expect(micHint({ kind: 'mic', rtsp_live: '', info: {} }, false)).toBe('Empfänger angesteckt und an?');
     expect(micHint(net, true)).toBe('Netz · resqsim-pi.local');
   });
+
+  it('Name nicht auffindbar (Router ohne Internet): zuletzt bekannte Adresse bzw. IP eintragen', () => {
+    const net = { kind: 'mic' as const, rtsp_live: 'rtsp://resqsim-av-pi.local:8554/mic1', info: { model: 'Netz · resqsim-av-pi.local' } };
+    const known = { name: 'resqsim-av-pi.local', ip: '192.168.1.36' };
+    expect(micHint(net, true, { ...known, state: 'cached' })).toBe('Netz · resqsim-av-pi.local · Name nicht auffindbar, läuft über 192.168.1.36');
+    expect(micHint(net, false, { ...known, state: 'cached' })).toBe('Netz · resqsim-av-pi.local · Name nicht auffindbar, versuche 192.168.1.36');
+    expect(micHint(net, false, { ...known, ip: null, state: 'unknown' })).toBe('„resqsim-av-pi.local“ nicht auffindbar – IP-Adresse statt Name eintragen');
+    expect(micHint(net, true, { ...known, state: 'ok' })).toBe('Netz · resqsim-av-pi.local');
+  });
+
+  it('Beispieladresse mit IP – Namen sind ohne Internet am Router unzuverlässig', () => {
+    expect(NET_MIC_EXAMPLE).toMatch(/^rtsp:\/\/\d+\.\d+\.\d+\.\d+:8554\/mic1$/);
+  });
 });

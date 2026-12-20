@@ -37,7 +37,6 @@ export function buildMics() {
       for (const e of laptopPart) e.hidden = v !== 'laptop';
       for (const e of netPart) e.hidden = v !== 'net';
       msg.replaceChildren();
-      if (v === 'net' && !fUrl.value) fUrl.value = NET_MIC_EXAMPLE;
     };
     for (const [v, label] of [['laptop', 'Am Laptop'], ['net', 'Aus dem Netz']] as const) {
       const b = btn(label, () => setSrc(v));
@@ -93,7 +92,9 @@ export function buildMics() {
     netPart.push(
       field('Adresse', fUrl),
       h('p', { class: 'note' }, 'Ton-Stream eines anderen Geräts im Netz, z. B. Raspberry Pi mit Funkempfänger im Simulationsraum '
-        + '(Einrichtung: scripts/pi/README.md) oder ein Audio-over-IP-Encoder. Möglich: rtsp://, srt://, rtmp://, udp+mpegts://.'));
+        + '(Einrichtung: scripts/pi/README.md) oder ein Audio-over-IP-Encoder. Möglich: rtsp://, srt://, rtmp://, udp+mpegts://.'),
+      h('p', { class: 'note' }, 'Am verlässlichsten mit IP-Adresse – dem Gerät im Router eine feste Adresse reservieren. Namen wie '
+        + '„resqsim-av-pi.local“ findet der Laptop am Router ohne Internet nicht immer; dann nimmt der Hub die zuletzt gefundene Adresse.'));
     modal('Mikrofon hinzufügen', [
       h('div', { class: 'field' }, h('span', {}, 'Quelle'), srcSeg),
       ...laptopPart, ...netPart,
@@ -138,7 +139,7 @@ export function buildMics() {
     // Klasse „microw“, nicht „mic“: die ist in av.css die dunkle Mikrofon-Pille der Publikumsansicht
     return h('div', { class: `item microw${ok ? '' : ' off'}`, title: c.info.model ?? '' },
       h('i', { class: `dot ${ok ? 'ok' : 'bad'}` }),
-      h('div', { class: 'meta' }, h('b', {}, c.name), h('small', {}, micHint(c, ok))),
+      h('div', { class: 'meta' }, h('b', {}, c.name), h('small', { class: st.names?.[c.id]?.state === 'unknown' ? 'err' : '' }, micHint(c, ok, st.names?.[c.id]))),
       ok ? m.meter.el : h('span', { class: 'nosig' }, 'Kein Signal'), m.video, chSel,
       h('div', { class: 'acts' },
         btn('✎', () => askText('Mikrofon umbenennen', 'Name', c.name, (n) => api(`/api/cameras/${c.id}`, 'PATCH', { name: n })), 'icon', 'umbenennen'),
@@ -150,7 +151,7 @@ export function buildMics() {
     el,
     update(st: HubState) {
       const mics = st.cameras.filter((c) => c.kind === 'mic');
-      const k = JSON.stringify([mics, mics.map((m) => st.streams[m.id]?.ready)]);
+      const k = JSON.stringify([mics, mics.map((m) => [st.streams[m.id]?.ready, st.names?.[m.id]])]);
       if (k === sig) return;
       sig = k;
       const live = mics.filter((m) => st.streams[m.id]?.ready).length;

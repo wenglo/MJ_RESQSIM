@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 
 from resqsim_hub import app as appmod
 from resqsim_hub import cameras as camlib
+from resqsim_hub import names as nameslib
 from resqsim_hub.cameras import Camera
 from resqsim_hub.media import MediaServer
 from resqsim_hub.settings import load_settings
@@ -58,8 +59,12 @@ class TestApi(unittest.TestCase):
         self.devs = mock.patch.object(camlib, "list_audio_devices",
                                       return_value=[{"name": "Funk (USB)", "device": "@device_cm_funk"}])
         self.devs.start()
+        # Rechnernamen nicht wirklich nachschlagen (Netz, bis zu Sekunden je Name) – Verhalten: tests/test_names.py
+        self.names = mock.patch.object(nameslib, "_lookup", return_value=None)
+        self.names.start()
 
     def tearDown(self) -> None:
+        self.names.stop()
         self.devs.stop()
         appmod.DATA_DIR = self._data
         self.tmp.cleanup()

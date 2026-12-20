@@ -15,6 +15,7 @@ from .. import autosetup, usbcam
 from .. import cameras as camlib
 from ..cameras import Camera
 from ..context import HubContext
+from ..names import name_of
 from ..setup_tools import own_ip_ok, relocate
 
 
@@ -209,6 +210,8 @@ def router(ctx: HubContext) -> APIRouter:
             raise HTTPException(400, str(e)) from e
         except Exception as e:
             raise HTTPException(502, f"Kamera nicht erreichbar: {e}") from e
+        if cam.is_mic and (host := name_of(cam.rtsp_live)):
+            await ctx.refresh_names([host])  # Netz-Mikrofon mit Rechnernamen: gleich nachschlagen, MediaMTX bekommt die IP
         await ctx.apply_cameras()
         events.add("info", f"{'Mikrofon' if cam.is_mic else 'Kamera'} „{cam.name}“ {'geändert' if old else 'hinzugefügt'}")
         if cam.info.get("encoder_hint"):

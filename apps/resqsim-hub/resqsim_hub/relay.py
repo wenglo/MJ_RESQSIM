@@ -16,6 +16,7 @@ import re
 import secrets
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -313,9 +314,14 @@ class SimRelay:
 
 
 class HubChannel:
-    """Status für Publikum und Zentrale. Der Bühnenzustand wird über die REST-API gesetzt (künftig aus dem Instruktor)."""
+    """Status für Publikum und Zentrale. Der Bühnenzustand wird über die REST-API gesetzt (künftig aus dem Instruktor).
 
-    def __init__(self) -> None:
+    stage_file: die Ton-Auswahl fürs Publikum („Ton am Beamer“) übersteht einen Neustart – sonst war ein eingeschaltetes
+    Funkmikrofon nach einem Neustart des Hubs beim Publikum wieder stumm. Großbild, Einblendung und Wiedergabe gehören
+    zum Augenblick und beginnen neu.
+    """
+
+    def __init__(self, stage_file: Path | None = None) -> None:
         self.clients: set[WebSocket] = set()
         #: Zentrale (ADMIN) bekommt zusätzlich die Tunnel-Links mit Schlüsseln; alle anderen nicht
         #: angemeldete Seiten (audience, center) – Hallo-Nachricht nach dem Verbinden
@@ -324,6 +330,12 @@ class HubChannel:
         # mode: live | replay. replay: {rec, scene, title, g0, wall, playing, rate, start, end, focus, audio}
         self.stage: dict[str, Any] = {"layout": "grid", "focus": None, "banner": "", "audio": "monitor",
                                       "mode": "live", "replay": None}
+        self.stage_file = stage_file
+        if stage_file:
+            with contextlib.suppress(Exception):
+                saved = json.loads(stage_file.read_text(encoding="utf-8"))
+                if saved.get("audio") is None or isinstance(saved.get("audio"), str):
+                    self.stage["audio"] = saved.get("audio")
         self.status: dict[str, Any] = {}
         self._lock = asyncio.Lock()
 
@@ -386,6 +398,9 @@ class HubChannel:
             elif isinstance(self.stage.get("replay"), dict):
                 # „wall“ setzt der Server: Zeitpunkt, zu dem die Position g0 galt
                 self.stage["replay"]["wall"] = int(time.time() * 1000)
+            if "audio" in patch and self.stage_file:
+                with contextlib.suppress(OSError):
+                    self.stage_file.write_text(json.dumps({"audio": self.stage["audio"]}), encoding="utf-8")
         await self.broadcast()
         return self.stage
 
