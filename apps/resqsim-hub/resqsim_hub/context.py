@@ -18,7 +18,7 @@ from fastapi import HTTPException, Request
 from . import cameras as camlib
 from . import setup_tools, usbcam
 from .access import Sessions
-from .autosetup import AutoRelocate, LoginCache
+from .autosetup import AutoRelocate, LoginCache, SavedLogins
 from .cameras import Camera, CameraStore
 from .exporter import Exporter
 from .ingest import WsIngest
@@ -45,6 +45,7 @@ class HubContext:
         #: IP-Kameras mit neuer Adresse von selbst wiederfinden; Zugangsdaten aus der Suche (autosetup.py)
         self.autoloc = AutoRelocate()
         self.logins = LoginCache()
+        self.saved_logins = SavedLogins(data_dir / "camera_logins.json")
         self.ingest = WsIngest(settings.ffmpeg, settings.rtsp_port, data_dir / "ingest.log")
         self.started_at = time.time()
         self.events = EventLog()
@@ -249,7 +250,7 @@ class HubContext:
         """Nicht erreichbare IP-Kamera unter neuer Adresse suchen (Seriennummer) und gleich umstellen."""
         taken = {c.ip for c in self.store.cameras if c.id != cam.id}
         with contextlib.suppress(Exception):
-            found = await asyncio.to_thread(setup_tools.relocate, cam, taken)
+            found = await asyncio.to_thread(setup_tools.relocate, cam, taken, self.autoloc.want_scan(cam.id))
             if found and self.store.get(cam.id) is cam:
                 await self.move_camera(cam, found["ip"], found["port"], auto=True)
 

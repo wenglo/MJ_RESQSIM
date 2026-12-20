@@ -1,7 +1,8 @@
 """Kameras automatisch einrichten: Zugangsdaten finden und Kameras mit neuer IP-Adresse von selbst wiederfinden.
 
 - Zugangsdaten: Nach „Im Netz suchen“ probiert der Hub für jede neue Kamera zuerst die Zugangsdaten, die in RESQSIM
-  schon einmal funktioniert haben, dann eine kurze Liste gängiger Werkseinstellungen. Nur auf Knopfdruck, nie im
+  schon einmal funktioniert haben (eingerichtete Kameras und gemerkte in data/camera_logins.json – dort bleiben sie,
+  auch wenn die Kamera gelöscht wird), dann eine kurze Liste gängiger Werkseinstellungen. Nur auf Knopfdruck, nie im
   Hintergrund: In fremden Netzen sollen keine Standardpasswörter an fremden Geräten ausprobiert werden, und manche
   Kameras sperren nach Fehlversuchen.
 - Hinzugefügt wird nichts von selbst – die Zentrale zeigt „bereit – Hinzufügen“, ein Klick bestätigt.
@@ -9,7 +10,8 @@
   z. B. eigener Router oder Laptop-Hotspot) auf ONVIF-Ports und fragt dort die Uhrzeit ab (geht ohne Passwort).
   Große Netze (Firmen-/Dienststellen-WLAN) werden bewusst nicht abgesucht.
 - Wiederfinden: Antwortet eine gespeicherte IP-Kamera nicht mehr, sucht der Hub sie anhand der Seriennummer unter
-  einer neuen Adresse (DHCP) – höchstens einmal pro Minute und Kamera, mit den gespeicherten Zugangsdaten.
+  einer neuen Adresse (DHCP) – höchstens einmal pro Minute und Kamera, mit den gespeicherten Zugangsdaten; die
+  Ersatzsuche dabei höchstens alle 5 Minuten (Kameras ohne WS-Discovery, z. B. nach Wechsel Hotspot → Router).
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ import ipaddress
 import json
 import time
 from collections.abc import Callable, Iterable
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -191,6 +194,32 @@ def merge_found(discovered: list[dict[str, Any]], scanned: list[dict[str, Any]])
     return [*discovered, *(s for s in scanned if s["host"] not in hosts)]
 
 
+class SavedLogins:
+    """Zugangsdaten, mit denen schon einmal eine Kamera eingerichtet wurde (data/camera_logins.json, nur lokal).
+
+    Wer seinen Kameras immer dasselbe Passwort gibt, muss es so nur einmal eintragen. Neueste zuerst, höchstens MAX.
+    """
+
+    MAX = 4
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def list(self) -> list[tuple[str, str]]:
+        try:
+            rows = json.loads(self.path.read_text(encoding="utf-8")).get("logins", [])
+        except (OSError, ValueError, AttributeError):
+            return []
+        return [(str(r["user"]), str(r.get("password", ""))) for r in rows if isinstance(r, dict) and r.get("user")]
+
+    def remember(self, user: str, password: str) -> None:
+        if not user:
+            return
+        rows = [(user, password), *(x for x in self.list() if x != (user, password))][: self.MAX]
+        self.path.write_text(json.dumps({"logins": [{"user": u, "password": p} for u, p in rows]}, indent=2),
+                             encoding="utf-8")
+
+
 class LoginCache:
     """Zugangsdaten, die bei der Suche funktioniert haben – damit „Hinzufügen“ sie verwenden kann, ohne dass
     Passwörter an den Browser gehen. Schlüssel „IP:Port“, gültig LOGIN_TTL Sekunden."""
@@ -217,11 +246,15 @@ class AutoRelocate:
     AFTER = 10
     #: frühestens so oft je Kamera (Sekunden)
     EVERY = 60
+    #: Ersatzsuche (Absuchen des Netzes) seltener als WS-Discovery – Kameras ohne Discovery-Antwort, z. B. nach dem
+    #: Wechsel vom Handy-Hotspot an den Router, werden trotzdem gefunden, das Netz wird aber nicht minütlich abgesucht
+    SCAN_EVERY = 300
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self.clock = clock
         self.dead_since: dict[str, float] = {}
         self.last_try: dict[str, float] = {}
+        self.last_scan: dict[str, float] = {}
 
     def update(self, cid: str, reachable: bool) -> bool:
         """Messergebnis eintragen; True = jetzt suchen."""
@@ -229,6 +262,7 @@ class AutoRelocate:
         if reachable:
             self.dead_since.pop(cid, None)
             self.last_try.pop(cid, None)
+            self.last_scan.pop(cid, None)
             return False
         since = self.dead_since.setdefault(cid, now)
         if now - since < self.AFTER or now - self.last_try.get(cid, -1e9) < self.EVERY:
@@ -236,8 +270,16 @@ class AutoRelocate:
         self.last_try[cid] = now
         return True
 
+    def want_scan(self, cid: str) -> bool:
+        """Bei dieser Suche auch das Netz absuchen? Beim ersten Mal ja, dann höchstens alle SCAN_EVERY Sekunden."""
+        now = self.clock()
+        if now - self.last_scan.get(cid, -1e9) < self.SCAN_EVERY:
+            return False
+        self.last_scan[cid] = now
+        return True
+
     def forget(self, keep: Iterable[str]) -> None:
         keep = set(keep)
-        for d in (self.dead_since, self.last_try):
+        for d in (self.dead_since, self.last_try, self.last_scan):
             for cid in set(d) - keep:
                 d.pop(cid, None)

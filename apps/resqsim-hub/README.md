@@ -101,11 +101,16 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
   - *Im Netz suchen*: findet ONVIF-Kameras per WS-Discovery; Kameras, die darauf nicht antworten, findet eine Ersatzsuche
     in kleinen lokalen Netzen (privat, höchstens /24 – eigener Router, Laptop-Hotspot; große Firmen-/Dienststellennetze
     nicht) auf den Ports 80, 8000, 8080, 2020, 8899. Für neue Kameras probiert der Hub die Anmeldung: zuerst Zugangsdaten,
-    die in RESQSIM schon funktioniert haben, dann wenige Werkseinstellungen (`admin`/`admin`, `admin`/leer, `admin`/`123456`,
+    die in RESQSIM schon funktioniert haben (eingerichtete Kameras und gemerkte in `data/camera_logins.json` – jede
+    erfolgreich eingerichtete Kamera merkt sich dort Benutzer und Passwort, auch über das Löschen hinaus), dann wenige Werkseinstellungen (`admin`/`admin`, `admin`/leer, `admin`/`123456`,
     `admin`/`12345`). Passt eine, steht die Kamera als **bereit** mit Modell und Auflösung da → **Hinzufügen** (ein Klick)
     oder *Anpassen*. Das Passwort bleibt im Hub (15 min zwischengespeichert, `resqsim_hub/autosetup.py`). Anmeldeversuche
-    und Ersatzsuche nur auf diesen Knopfdruck, nie im Hintergrund; hinzugefügt wird nie ungefragt.
+    an neuen Kameras nur auf diesen Knopfdruck, nie im Hintergrund; hinzugefügt wird nie ungefragt. Im Hintergrund sucht der Hub
+    nur eine schon eingerichtete Kamera, die nicht mehr antwortet, unter neuer Adresse (Seriennummer, mit ihren eigenen
+    Zugangsdaten; WS-Discovery höchstens einmal pro Minute, Ersatzsuche höchstens alle 5 Minuten).
     Tipp: Manche WLAN-Kameras setzen beim Neu-Einrichten in der Hersteller-App ihr ONVIF-Passwort auf die Werkseinstellung zurück.
+    Andere geben den Videostream erst frei, wenn in der App ONVIF eingeschaltet und ein Passwort vergeben ist – die Zentrale
+    zeigt dann „Videostream gesperrt“.
   - *RTSP*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
   - *USB*: Webcam oder HDMI-Capture-Stick direkt am Laptop (siehe „USB-Kameras“ unten).
 - **Mikrofone** mit Live-Pegel (siehe unten).

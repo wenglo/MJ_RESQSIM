@@ -95,7 +95,8 @@ def router(ctx: HubContext) -> APIRouter:
         for d in found:
             d["known"] = d["host"] in known
         if login:
-            cands = autosetup.login_candidates((c.user, c.password) for c in store.cameras if c.kind == "onvif")
+            cands = autosetup.login_candidates([*((c.user, c.password) for c in store.cameras if c.kind == "onvif"),
+                                                *ctx.saved_logins.list()])
             new = [d for d in found if not d["known"] and d.get("host")]
             results = await asyncio.gather(*(run_in_threadpool(
                 autosetup.find_login, d["host"], int(d.get("port") or 80), cands,
@@ -189,6 +190,8 @@ def router(ctx: HubContext) -> APIRouter:
                     cam.name = f"Mikrofon {cam_id[3:]}"
                 cam.info = {"model": dev["name"]}
             store.upsert(cam)
+            if kind == "onvif":  # funktionierende Zugangsdaten für die Suche nach weiteren Kameras merken
+                ctx.saved_logins.remember(user, pw)
         except HTTPException:
             raise
         except ValueError as e:

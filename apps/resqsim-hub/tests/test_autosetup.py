@@ -139,7 +139,8 @@ class FakeRtsp:
         return "200 OK" if m.group(2) == want else "401 Unauthorized"
 
     def _serve(self) -> None:
-        conn, _ = self.srv.accept()
+        with self.srv:
+            conn, _ = self.srv.accept()
         with conn:
             buf = b""
             while chunk := conn.recv(4096):
@@ -189,6 +190,65 @@ class TestStreamCheck(unittest.TestCase):
         self.assertIn("ONVIF einschalten", res["error"])
         self.assertEqual(len(calls), 1)
         self.assertFalse(autosetup.is_auth_error(camlib.StreamDenied(camlib.STREAM_DENIED)))
+
+
+class TestSavedLogins(unittest.TestCase):
+    """Wer seinen Kameras immer dasselbe Passwort gibt (in der Hersteller-App vergeben), trägt es nur einmal ein."""
+
+    def test_merken_neueste_zuerst_ohne_doppelte(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            s = autosetup.SavedLogins(Path(d) / "camera_logins.json")
+            self.assertEqual(s.list(), [])                            # noch keine Datei
+            s.remember("admin", "eins")
+            s.remember("admin", "zwei")
+            s.remember("admin", "eins")
+            s.remember("", "ohne-benutzer")
+            self.assertEqual(s.list(), [("admin", "eins"), ("admin", "zwei")])
+            for i in range(10):
+                s.remember("u", str(i))
+            self.assertEqual(len(s.list()), autosetup.SavedLogins.MAX)
+
+    def test_kaputte_datei(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "camera_logins.json").write_text("[kein json", encoding="utf-8")
+            self.assertEqual(autosetup.SavedLogins(Path(d) / "camera_logins.json").list(), [])
+
+    def test_gemerkte_vor_werkseinstellungen(self) -> None:
+        c = autosetup.login_candidates([("admin", "rkmattsee")])
+        self.assertEqual(c[0], ("admin", "rkmattsee", "bekannt"))
+        self.assertIn(("admin", "admin", "werk"), c)
+
+
+class TestRelocateScan(unittest.TestCase):
+    """Anlass: Kamera ohne WS-Discovery-Antwort wechselte vom Handy-Hotspot ans Router-WLAN (neue Adresse) – die
+    automatische Wiederfindung suchte nur per WS-Discovery und fand sie nie."""
+
+    def run_relocate(self, scan: bool) -> dict[str, Any] | None:
+        cam = Camera(id="cam1", ip="10.167.207.229", onvif_port=8000, user="admin", password="pw",
+                     info={"serial": "SN-192.168.1.40"})
+        with mock.patch.object(setup_tools, "discover", return_value=[]), \
+                mock.patch.object(autosetup, "lan_networks", return_value=[("192.168.1.2", 24)]), \
+                mock.patch.object(autosetup, "scan_onvif", mock.AsyncMock(return_value=[
+                    {"host": "192.168.1.40", "port": 8000, "name": "", "hardware": "", "via": "scan"}])), \
+                mock.patch.object(setup_tools, "probe_onvif", side_effect=fake_probe({"192.168.1.40": ("admin", "pw")})):
+            return setup_tools.relocate(cam, set(), scan=scan)
+
+    def test_ersatzsuche_findet_kamera_ohne_discovery(self) -> None:
+        self.assertEqual(self.run_relocate(scan=True), {"ip": "192.168.1.40", "port": 8000, "model": "IPCamera"})
+
+    def test_ohne_ersatzsuche_nur_discovery(self) -> None:
+        self.assertIsNone(self.run_relocate(scan=False))
+
+    def test_netz_wird_nicht_minuetlich_abgesucht(self) -> None:
+        t = [0.0]
+        a = autosetup.AutoRelocate(clock=lambda: t[0])
+        self.assertTrue(a.want_scan("cam1"))
+        t[0] = 120
+        self.assertFalse(a.want_scan("cam1"))
+        t[0] = 120 + autosetup.AutoRelocate.SCAN_EVERY
+        self.assertTrue(a.want_scan("cam1"))
+        a.update("cam1", True)                                       # wieder erreichbar → nächstes Mal gleich absuchen
+        self.assertTrue(a.want_scan("cam1"))
 
 
 class TestAutoRelocate(unittest.TestCase):
@@ -302,6 +362,15 @@ class TestApi(unittest.TestCase):
         # anderer Benutzer eingetragen: Zugangsdaten aus der Suche gelten nicht
         r = self.c.post("/api/cameras/probe", json={"ip": "10.0.0.5", "port": 8000, "user": "chef", "auto": True})
         self.assertEqual(r.status_code, 502)
+
+    def test_zugangsdaten_bleiben_gemerkt_nach_loeschen(self) -> None:
+        r = self.c.post("/api/cameras", json={"kind": "onvif", "name": "Chef", "ip": "10.0.0.6", "port": 80,
+                                              "user": "chef", "password": "x"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertTrue((Path(self.tmp.name) / "camera_logins.json").exists())
+        self.assertEqual(self.c.delete(f"/api/cameras/{r.json()['id']}").status_code, 200)
+        hits = {d["host"]: d for d in self.c.get("/api/cameras/discover?login=1").json()}
+        self.assertEqual((hits["10.0.0.6"]["login"], hits["10.0.0.6"]["source"]), ("ok", "bekannt"))
 
 
 if __name__ == "__main__":
