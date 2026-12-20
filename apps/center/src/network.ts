@@ -113,10 +113,11 @@ export function buildNetwork() {
       const gl = gwLevel(g);
       const routerLink = h('a', { class: 'icon', href: `http://${n.link.gateway}/`, target: '_blank', rel: 'noopener',
         title: 'Router-Oberfläche öffnen', 'aria-label': 'Router-Oberfläche öffnen' }, '↗');
+      // keine Antwort: nur „antwortet nicht“ – Balken mit „keine Antwort“ daneben wären doppelt (und sprengten das Feld)
       const router = cell('Router',
         [h('i', { class: `dot ${gl == null ? '' : gl === 0 ? 'bad' : gl === 1 ? 'wait' : 'ok'}` }),
-          g?.avg_ms != null ? ms(g.avg_ms) : g?.samples ? 'antwortet nicht' : 'prüfe …',
-          bars(gl, gl == null ? '' : LEVEL_TEXT[gl], 'Verbindung vom Laptop zum Router')],
+          h('span', { class: 'ell' }, g?.avg_ms != null ? ms(g.avg_ms) : g?.samples ? 'antwortet nicht' : 'prüfe …'),
+          gl ? bars(gl, LEVEL_TEXT[gl], 'Verbindung vom Laptop zum Router') : ''],
         join([g?.ip ?? n.link.gateway, g?.jitter_ms != null && `Schwankung ${ms(g.jitter_ms)}`, g?.loss_pct && `${g.loss_pct} % Aussetzer`]), routerLink);
 
       const w = n.wlan;
