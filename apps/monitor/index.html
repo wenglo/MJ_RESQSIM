@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <!-- „default“ statt „black-translucent“: die Seite beginnt unter der Statusleiste. Sonst läge die Front darunter und
+       iPadOS zeichnet sie dort verschwommen (Rückmeldung iPad-Test). Farbe der Leiste = theme-color (Frontplatte). -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <!-- iPad: „Teilen ► Zum Home-Bildschirm“ – MJ-Logo mit orangem Band „MONITOR“ als Symbol, startet ohne Safari-Leisten -->
+  <meta name="apple-mobile-web-app-title" content="Monitor" />
+  <meta name="theme-color" content="#ebebe9" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="apple-touch-icon" href="/monitor-icon.png" />
   <title>MJ_RESQSIM – corpuls3 Simulation</title>
   <style>
     * { box-sizing: border-box; }
@@ -18,9 +25,16 @@
     /* Tablet-Betrieb (?panel=0): nur Bedienelemente, schwarz, bildschirmfüllend – Gehäuse kommt aus dem 3D-Druck */
     /* iPad (11", 2025, A16: 1180 × 820 pt quer): ganze Fläche nutzen, Ränder des Home-Indikators frei lassen,
        keine Lupe/Kontextmenü bei langem Druck, kein Scrollen/Zoomen durch Gesten auf der Front */
-    body.kiosk { background: #000; padding: 0; overflow: hidden; height: 100dvh; -webkit-touch-callout: none; }
-    body.kiosk #deviceWrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    body.kiosk { background: #000; padding: 0; overflow: hidden; height: 100dvh; -webkit-touch-callout: none; touch-action: pan-x pan-y; }
+    /* Ganze Bildschirmhöhe (lvh): in der Home-Bildschirm-App (Statusleiste „black-translucent“) endet inset: 0/dvh
+       sonst über dem unteren Rand → schwarzer Balken. Unten und seitlich kein Sicherheitsrand: dort liegt nur das
+       Papierfach, keine Taste; oben bleibt Platz für die Statusleiste (außer im Vollbild). */
+    body.kiosk #deviceWrap { position: fixed; top: 0; left: 0; width: 100vw; height: 100lvh; display: flex; align-items: center; justify-content: center;
+      padding: env(safe-area-inset-top) 0 0 0; }
+    /* Safari-Vollbild: oben links liegt Safaris ✕ (≈ 15–80 × 22–77 pt), oben die blasse Statusleiste – dort keine Taste */
+    body.kiosk[data-fs] #deviceWrap { padding: 26px 0 0 80px; }
+    /* Frontplatte bis an alle Ränder (auch unter Statusleiste und Home-Indikator) */
+    html:has(body.kiosk.face), body.kiosk.face { background: #ebebe9; }
     body.kiosk #front { width: 100%; height: 100%; min-width: 0; touch-action: none; }
     #screen, #refOverlay { position: absolute; image-rendering: pixelated; image-rendering: crisp-edges; }
     #screen { background: #000; }

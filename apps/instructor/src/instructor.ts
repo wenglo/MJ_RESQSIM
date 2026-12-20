@@ -15,6 +15,8 @@
 import { RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { RhythmId, Sensors } from '@resqsim/sim-core';
 import { Command, connect, keyEvent, Optimistic, PADS_CHOICES, padsChoice, padsCommand, Snapshot } from '@resqsim/web-shared/control';
+import { blockZoom, fullscreenOnTouch } from '@resqsim/web-shared/fullscreen';
+import { keepScreenAwake } from '@resqsim/web-shared/wake';
 import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
 import { initRec } from './recUi';
@@ -1357,34 +1359,34 @@ refreshers.push(() => { const n = draft.count(); setText(navBadge, n ? String(n)
  * (Patient oben, Gerät unten), phone = eine Ansicht zur Zeit. Erzwingen: ?layout=wide|tall|phone
  */
 const layoutParam = new URLSearchParams(location.search).get('layout');
+/** Unter dieser Fensterhöhe gilt „wenig Höhe“: iPad 10,9"/11" als App 796 bzw. 1156 hoch (unter der Statusleiste),
+ *  in Safari mit Adress- und Tableiste ≈ 690 bzw. 1049 */
+const SHORT_WIDE = 800, SHORT_TALL = 1160, FS_TOP = 26;
 function applyLayout() {
-  const w = innerWidth, hh = innerHeight;
+  // im Safari-Vollbild hält body[data-fs] oben 26 px frei (index.html)
+  const w = innerWidth, hh = innerHeight - ('fs' in document.body.dataset ? FS_TOP : 0);
   const l = layoutParam === 'wide' || layoutParam === 'tall' || layoutParam === 'phone' ? layoutParam
     : w >= 1000 && hh >= 560 ? 'wide' : w >= 700 && hh >= 700 ? 'tall' : 'phone';
   if (document.body.dataset.layout !== l) document.body.dataset.layout = l;
+  // wenig Höhe (Safari-Leisten auf dem iPad): knappere Leisten, siehe body[data-short] in index.html
+  const short = (l === 'wide' && hh < SHORT_WIDE) || (l === 'tall' && hh < SHORT_TALL);
+  if (short !== ('short' in document.body.dataset)) document.body.toggleAttribute('data-short', short);
 }
 addEventListener('resize', applyLayout);
+// data-fs wechselt mit dem Vollbild (fullscreen.ts) – danach neu einordnen
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => requestAnimationFrame(applyLayout));
 applyLayout();
 /** nach Auswahl eines Zustands: der Entwurf steht in der Fußleiste (Senden/Verwerfen); Reiter bleibt */
 function afterPick() { /* bewusst nichts: kein unerwarteter Ansichtswechsel */ }
 showView('main');
 
-/** Bildschirm während der Übung nicht abdunkeln (Screen Wake Lock, iOS ab 16.4) */
-type WakeLock = { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> };
-let wakeHeld = false;
-const keepAwake = async () => {
-  const wl = (navigator as unknown as { wakeLock?: WakeLock }).wakeLock;
-  if (!wl || wakeHeld || document.visibilityState !== 'visible') return;
-  try {
-    const lock = await wl.request('screen');
-    wakeHeld = true;
-    (lock as unknown as EventTarget).addEventListener?.('release', () => { wakeHeld = false; });
-  } catch { /* nicht erlaubt (z. B. Energiesparmodus) */ }
-};
-document.addEventListener('pointerdown', () => void keepAwake(), { passive: true });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wakeHeld = false; void keepAwake(); refresh(); } });
-// iPadOS: Zoom-Gesten auf der Steueroberfläche unterbinden (Pinch verstellt sonst die Ansicht)
-for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+/** Bildschirm während der Übung nicht abdunkeln (Screen Wake Lock); Rückkehr aus dem Hintergrund: Anzeige auffrischen */
+keepScreenAwake();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+// iPadOS: Zoom-Gesten auf der Steueroberfläche unterbinden (Pinch verstellt sonst die Ansicht);
+// Vollbild beim ersten Antippen (Safari: ohne Adress- und Tableiste), ✕ und Statusleiste per body[data-fs] frei
+blockZoom();
+fullscreenOnTouch();
 
 document.body.append(nav, main, right, bottom, toastEl, modal);
 setTab('vital');

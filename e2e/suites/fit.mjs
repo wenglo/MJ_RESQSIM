@@ -1,5 +1,6 @@
 // Alle mitgelieferten Szenarien passen ohne Scrollen auf das Tablet: Startseite und jede Phase des Ablaufs
-// (Team NKV, damit alle Maßnahmen erwartet werden), iPad quer und hoch. FIT_SIZES überschreibt die Größen.
+// (Team NKV, damit alle Maßnahmen erwartet werden), iPad 10,9"/11" quer und hoch – als App vom Home-Bildschirm (volle
+// Höhe abzüglich Statusleiste) und in Safari mit Adress- und Tableiste (≈ 130 pt weniger). FIT_SIZES überschreibt die Größen.
 let fails = 0, passes = 0;
 const ok = (c, msg) => { if (c) passes++; else { fails++; console.log('  ✗', msg); } };
 export default async ({ page, sleep }) => {
@@ -7,13 +8,15 @@ export default async ({ page, sleep }) => {
   await dev.eval(`__sim.feed({kind:'down',control:'POWER',t:performance.now(),source:'mouse'})`); await sleep(150);
   await dev.eval(`__sim.feed({kind:'up',control:'POWER',t:performance.now(),source:'mouse'})`);
   await sleep(7000);
-  const sizes = (process.env.FIT_SIZES ?? '1180x820,820x1180').split(',').map((s) => s.split('x').map(Number));
-  for (const [w, hgt] of sizes) {
+  // Größe mit Endung „fs“ (z. B. 1180x820fs): Safari-Vollbild nachgestellt (body[data-fs] hält oben ✕ und Statusleiste frei)
+  const sizes = (process.env.FIT_SIZES ?? '1180x820,820x1180,1180x690,820x1049,1180x820fs').split(',').map((s) => [...s.replace('fs', '').split('x').map(Number), s.endsWith('fs')]);
+  for (const [w, hgt, fs] of sizes) {
     const ins = await page('/instructor.html?start=frei', { w, h: hgt, touch: true });
     await ins.eval(`localStorage.clear(); location.reload()`); await sleep(2500);
+    if (fs) { await ins.eval(`document.dispatchEvent(new Event('fullscreenchange')); document.body.toggleAttribute('data-fs', true); dispatchEvent(new Event('resize'))`); await sleep(300); }
     await ins.eval(`__instr.setTab('scen')`); await sleep(300);
     const names = await ins.eval(`return [...document.querySelectorAll('.libRow b')].map(b => b.textContent)`);
-    console.log(`${w}x${hgt}: ${names.length} Szenarien`);
+    console.log(`${w}x${hgt}${fs ? ' Vollbild' : ''}: ${names.length} Szenarien`);
     // Überlauf: #main und jede sichtbare scrollbare oder abgeschnittene Fläche darin
     const over = () => ins.eval(`const M = document.querySelector('#main'); const out = [];
       if (M.scrollHeight > M.clientHeight + 1) out.push('Seite ' + (M.scrollHeight - M.clientHeight) + ' px');

@@ -37,6 +37,24 @@ export const PRINTER = { x: 226, y: 1080, w: 666, h: 33, paperX: 292, paperW: 53
 export const LOGO = { w: 215, h: 215 * 817 / 3840, cx: 560, cy: 1037 }; // dicht unter den Softkeys (Rückmeldung)
 /** sichtbarer Ausschnitt ohne Außengehäuse (inkl. Druckerschacht und Platz für das austretende Papier) */
 const VIEW = { x: 25, y: 176, w: 1178, h: 985 }; // unten Platz für das austretende Papier
+/**
+ * Breite Anordnung für Tablets im Querformat (iPad ≈ 1,44 : 1; die Front oben ist 1,2 : 1 und ließe links und rechts
+ * Platz frei): ohne corpuls-Logo, flacher Druckerschacht dicht unter den Softkeys, Drucken-Taste in derselben Zeile,
+ * knapper Rand oben. Abweichung vom Original zugunsten der Größe (Rückmeldung iPad-Test 18.12.2026).
+ */
+export const WIDE = {
+  view: { x: 25, y: 182, w: 1178, h: 848 },
+  printer: { x: 226, y: 978, w: 666, h: 22, paperX: 292, paperW: 534, paperY: 989 },
+  printKeyY: 978,
+};
+/** Seitenverhältnis (Breite : Höhe) der normalen und der breiten Anordnung */
+export const FRONT_ASPECT = { full: VIEW.w / VIEW.h, wide: WIDE.view.w / WIDE.view.h };
+/** Geometrie der Front je nach Anordnung */
+export function frontLayout(wide: boolean) {
+  return wide
+    ? { view: WIDE.view, printer: WIDE.printer, logo: false, keys: KEYS.map((k) => (k.id === 'PRINT' ? { ...k, y: WIDE.printKeyY } : k)) }
+    : { view: VIEW, printer: PRINTER, logo: true, keys: KEYS };
+}
 
 type Style = 'dark' | 'red' | 'power' | 'print';
 type Band = 'top' | 'bottom';
@@ -83,6 +101,8 @@ export interface FrontOptions {
   face: boolean;
   /** Tastenbeschriftung: 'de' deutsche Tastatur (Standard; ANNAHME, GAN Tab. 4-1), 'en' wie Referenzbild */
   labels: 'en' | 'de';
+  /** breite Anordnung für Tablets quer (siehe WIDE) */
+  wide?: boolean;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -104,7 +124,8 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
     el('rect', { id: 'screenRect', x: SCREEN.x, y: SCREEN.y, width: SCREEN.w, height: SCREEN.h, fill: '#000' });
     return;
   }
-  svg.setAttribute('viewBox', `${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`);
+  const L = frontLayout(!!o.wide);
+  svg.setAttribute('viewBox', `${L.view.x} ${L.view.y} ${L.view.w} ${L.view.h}`);
 
   // ── Verläufe und Strukturen ──
   const defs = el('defs', {});
@@ -163,11 +184,11 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
   el('rect', { x: VIEW.x - 2000, y: VIEW.y - 2000, width: VIEW.w + 4000, height: VIEW.h + 4000, fill: o.face ? FACE.plate : '#000' });
   if (o.face) {
     buildFace(el);
-    el('image', { href: logoUrl, x: LOGO.cx - LOGO.w / 2, y: LOGO.cy - LOGO.h / 2, width: LOGO.w, height: LOGO.h, preserveAspectRatio: 'xMidYMid meet', 'pointer-events': 'none' });
+    if (L.logo) el('image', { href: logoUrl, x: LOGO.cx - LOGO.w / 2, y: LOGO.cy - LOGO.h / 2, width: LOGO.w, height: LOGO.h, preserveAspectRatio: 'xMidYMid meet', 'pointer-events': 'none' });
   }
 
   // ── Druckerschacht mit Abreißkante (Papier-Canvas liegt darüber, beginnt unter den Zähnen) ──
-  const P = PRINTER;
+  const P = L.printer;
   el('rect', { x: P.x, y: P.y, width: P.w, height: P.h, rx: 3, fill: 'url(#gBay)' });
   el('rect', { x: P.paperX - 4, y: P.y + 6, width: P.paperW + 8, height: 3, fill: '#2b2c2d' }); // Papierspalt
   const teeth: string[] = [`M${P.x + 2} ${P.y}`, `H${P.x + P.w - 2}`, `V${P.y + 4}`];
@@ -180,7 +201,7 @@ export function buildFront(svg: SVGSVGElement, o: FrontOptions) {
   el('rect', { id: 'screenRect', x: SCREEN.x, y: SCREEN.y, width: SCREEN.w, height: SCREEN.h, fill: '#000' });
 
   // ── Tasten ──
-  for (const d of KEYS) {
+  for (const d of L.keys) {
     const st = STYLE[d.style];
     const g = el('g', { class: 'key', 'data-control': d.id });
     el('rect', { x: d.x, y: d.y, width: d.w, height: d.h, rx: 4.5, fill: st.edgeBot }, g);

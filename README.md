@@ -29,6 +29,25 @@ den Eintrag. Wird der Ordner verschoben, richtet der nächste Start den Eintrag 
 
 Details (Netzwerk, Kameras, öffentlicher Zugang, Aufnahme): [apps/resqsim-hub/README.md](apps/resqsim-hub/README.md)
 
+## iPad als Monitor oder Instruktor (iPad 10,9"/11", iPadOS 17 oder neuer)
+1. In der Zentrale unter *Geräte verbinden* den QR-Code **Monitor** bzw. **Instruktor** mit der Kamera des iPads scannen –
+   die Seite öffnet sich in Safari und meldet sich an.
+2. **Vollbild:** einmal irgendwo hintippen – Monitor und Instruktor schalten in Safari ins Vollbild (ohne Adress- und
+   Tableiste; ✕ oben links beendet es, das nächste Antippen holt es zurück). Die Seiten halten die Stelle des ✕ und die
+   blasse Statusleiste frei. Zoomen ist gesperrt.
+   Symbol am Home-Bildschirm: **Teilen ► Zum Home-Bildschirm** (MJ-Logo mit orangem Band „MONITOR“ bzw. dunkelblauem
+   Band „INSTRUKTOR“). Zeigt iPadOS dabei den Schalter „Als Web-App öffnen“, ausschalten: Als Web-App gibt es kein Vollbild,
+   die Statusleiste bleibt und iPadOS zeichnet darunter verschwommen. Fragt die Seite nach der PIN, steht sie unten in der Zentrale.
+3. **Einstellungen ► Anzeige & Helligkeit ► Automatische Sperre: Nie.** Im LAN läuft RESQSIM über http; dort darf der
+   Browser den Bildschirm nicht selbst wach halten (das geht nur über https, z. B. den öffentlichen Zugang).
+4. Ausrichtung sperren (Kontrollzentrum): Monitor quer. Instruktor quer oder hoch, beides passt ohne Scrollen.
+5. Monitor im Gehäuse: **Geführter Zugriff** (Einstellungen ► Bedienungshilfen) verhindert das Verlassen der App durch
+   Wischgesten. Ton: Lautstärke am iPad hoch; die Töne starten mit dem ersten Tastendruck am Gerät (Vorgabe von iPadOS).
+
+Der Monitor nutzt am iPad quer die ganze Breite (Front ohne corpuls-Logo, Druckerschacht dicht unter den Softkeys).
+Der Instruktor passt auch im normalen Safari-Tab mit Adress- und Tableiste ohne Scrollen (dann etwas kompakter); geprüft mit
+`npm run e2e -- fit` in 1180 × 820, 820 × 1180 und den Safari-Höhen 1180 × 690, 820 × 1049.
+
 ## Entwickeln
 ```
 npm install
