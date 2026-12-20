@@ -1,5 +1,6 @@
 /**
- * Zentrale · „Mikrofone“: Funkempfänger und USB-Mikrofone am Laptop (Windows-Aufnahmegeräte), eine Zeile je Mikrofon.
+ * Zentrale · „Mikrofone“: Funkempfänger und USB-Mikrofone am Laptop (Windows-Aufnahmegeräte) oder Ton-Streams aus dem
+ * Netz (Raspberry Pi im Simulationsraum, Audio-over-IP-Encoder; micModel.ts), eine Zeile je Mikrofon.
  * Jedes Mikrofon ist eine eigene Tonquelle: live hörbar, eigene Spur in der Aufnahme, im Export mischbar.
  * Zwei Sender an einem Stereo-Empfänger: zweimal anlegen, einmal „links“, einmal „rechts“.
  * Live-Pegel je Mikrofon (stumm abgespielt): „Bitte einmal reinsprechen“ – schlägt der Balken aus, stimmt die Zuordnung.
@@ -8,6 +9,7 @@ import { btn, h } from '@resqsim/web-shared/dom';
 import { api, CameraInfo, HubState } from '@resqsim/web-shared/hub';
 import { LevelMeter } from '@resqsim/web-shared/sound';
 import { play, Player } from '@resqsim/web-shared/stream';
+import { isNetMic, micHint, NET_MIC_EXAMPLE, netMicUrlOk } from './micModel';
 import { askText, confirmDo, modal, toast } from './ui';
 
 interface AudioDevice { name: string; device: string; used_by: string }
@@ -23,6 +25,24 @@ export function buildMics() {
   function openForm() {
     const fDev = h('select') as HTMLSelectElement;
     const fName = h('input', { placeholder: 'z. B. Teamleiter, Funk 1' }) as HTMLInputElement;
+    const fUrl = h('input', { placeholder: NET_MIC_EXAMPLE, spellcheck: 'false', autocomplete: 'off' }) as HTMLInputElement;
+    // Quelle: am Laptop (Aufnahmegerät) oder aus dem Netz (Ton-Stream eines anderen Geräts)
+    let source: 'laptop' | 'net' = 'laptop';
+    const srcSeg = h('div', { class: 'seg' });
+    const laptopPart: HTMLElement[] = [];
+    const netPart: HTMLElement[] = [];
+    const setSrc = (v: typeof source) => {
+      source = v;
+      for (const b of Array.from(srcSeg.children)) b.classList.toggle('on', (b as HTMLElement).dataset.s === v);
+      for (const e of laptopPart) e.hidden = v !== 'laptop';
+      for (const e of netPart) e.hidden = v !== 'net';
+      msg.replaceChildren();
+    };
+    for (const [v, label] of [['laptop', 'Am Laptop'], ['net', 'Aus dem Netz']] as const) {
+      const b = btn(label, () => setSrc(v));
+      b.dataset.s = v;
+      srcSeg.append(b);
+    }
     let channel: '' | 'left' | 'right' = '';
     const chSeg = h('div', { class: 'seg' });
     const setCh = (c: typeof channel) => {
@@ -53,21 +73,35 @@ export function buildMics() {
     }
 
     async function save() {
-      if (!fDev.value) { msg.replaceChildren(h('div', { class: 'err' }, 'Bitte ein Gerät wählen.')); return false; }
+      const err = (t: string) => { msg.replaceChildren(h('div', { class: 'err' }, t)); return false; };
+      if (source === 'net' && !netMicUrlOk(fUrl.value)) return err(`Adresse des Ton-Streams, z. B. ${NET_MIC_EXAMPLE}`);
+      if (source === 'laptop' && !fDev.value) return err('Bitte ein Gerät wählen.');
       try {
-        await api('/api/cameras', 'POST', { kind: 'mic', device: fDev.value, channel, name: fName.value.trim() });
+        await api('/api/cameras', 'POST', source === 'net'
+          ? { kind: 'mic', source, rtsp_live: fUrl.value.trim(), name: fName.value.trim() }
+          : { kind: 'mic', source, device: fDev.value, channel, name: fName.value.trim() });
         toast('Mikrofon gespeichert');
         return true;
       } catch (e) { msg.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); return false; }
     }
 
-    modal('Mikrofon hinzufügen', [
+    laptopPart.push(
       h('div', { class: 'pairWide' }, field('Gerät', fDev), btn('↻ Neu suchen', () => void loadDevices(), 'btn small')),
-      field('Name', fName),
       h('div', { class: 'field' }, h('span', {}, 'Kanal'), chSeg),
-      h('p', { class: 'note' }, '„Beide“ für ein Mikrofon. Liefert ein Empfänger zwei Sender als Stereo, das Gerät zweimal anlegen – „Links“ und „Rechts“.'),
+      h('p', { class: 'note' }, '„Beide“ für ein Mikrofon. Liefert ein Empfänger zwei Sender als Stereo, das Gerät zweimal anlegen – „Links“ und „Rechts“.'));
+    netPart.push(
+      field('Adresse', fUrl),
+      h('p', { class: 'note' }, 'Ton-Stream eines anderen Geräts im Netz, z. B. Raspberry Pi mit Funkempfänger im Simulationsraum '
+        + '(Einrichtung: scripts/pi/README.md) oder ein Audio-over-IP-Encoder. Möglich: rtsp://, srt://, rtmp://, udp+mpegts://.'),
+      h('p', { class: 'note' }, 'Am verlässlichsten mit IP-Adresse – dem Gerät im Router eine feste Adresse reservieren. Namen wie '
+        + '„resqsim-av-pi.local“ findet der Laptop am Router ohne Internet nicht immer; dann nimmt der Hub die zuletzt gefundene Adresse.'));
+    modal('Mikrofon hinzufügen', [
+      h('div', { class: 'field' }, h('span', {}, 'Quelle'), srcSeg),
+      ...laptopPart, ...netPart,
+      field('Name', fName),
       msg,
     ], [{ label: 'Abbrechen' }, { label: 'Speichern', kind: 'primary', run: save }]);
+    setSrc('laptop');
     void loadDevices();
   }
 
@@ -94,14 +128,18 @@ export function buildMics() {
   function row(c: CameraInfo, st: HubState) {
     const ok = !!st.streams[c.id]?.ready;
     const m = meter(c.id);
+    const net = isNetMic(c);
     const chSel = h('select', { class: 'ch', 'aria-label': `Kanal von ${c.name}` }, ...Object.entries(CH).map(([v, l]) => h('option', { value: v }, l))) as HTMLSelectElement;
     chSel.value = c.channel ?? '';
+    // Netz-Mikrofon: den Kanal wählt das sendende Gerät (Pi: --split) – Feld bleibt als Platzhalter, damit die Zeilen gleich breit sind
+    chSel.disabled = net;
+    if (net) chSel.title = 'Kanal wählt das sendende Gerät';
     chSel.addEventListener('change', () => void api('/api/cameras', 'POST', { id: c.id, kind: 'mic', device: c.device, channel: chSel.value, name: c.name })
       .catch((e) => toast((e as Error).message)));
     // Klasse „microw“, nicht „mic“: die ist in av.css die dunkle Mikrofon-Pille der Publikumsansicht
     return h('div', { class: `item microw${ok ? '' : ' off'}`, title: c.info.model ?? '' },
       h('i', { class: `dot ${ok ? 'ok' : 'bad'}` }),
-      h('div', { class: 'meta' }, h('b', {}, c.name), h('small', {}, ok ? `${c.info.model ?? 'live'}` : 'Empfänger angesteckt und an?')),
+      h('div', { class: 'meta' }, h('b', {}, c.name), h('small', { class: st.names?.[c.id]?.state === 'unknown' ? 'err' : '' }, micHint(c, ok, st.names?.[c.id]))),
       ok ? m.meter.el : h('span', { class: 'nosig' }, 'Kein Signal'), m.video, chSel,
       h('div', { class: 'acts' },
         btn('✎', () => askText('Mikrofon umbenennen', 'Name', c.name, (n) => api(`/api/cameras/${c.id}`, 'PATCH', { name: n })), 'icon', 'umbenennen'),
@@ -113,7 +151,7 @@ export function buildMics() {
     el,
     update(st: HubState) {
       const mics = st.cameras.filter((c) => c.kind === 'mic');
-      const k = JSON.stringify([mics, mics.map((m) => st.streams[m.id]?.ready)]);
+      const k = JSON.stringify([mics, mics.map((m) => [st.streams[m.id]?.ready, st.names?.[m.id]])]);
       if (k === sig) return;
       sig = k;
       const live = mics.filter((m) => st.streams[m.id]?.ready).length;
@@ -125,7 +163,7 @@ export function buildMics() {
       addBtn.disabled = mics.length >= MAX;
       list.replaceChildren(...(mics.length ? [...mics.map((m) => row(m, st)), ...(unlocked ? [] : [unlockNote])] : [h('div', { class: 'empty' },
         h('b', {}, 'Noch kein Mikrofon'),
-        h('p', {}, 'Funkempfänger oder USB-Mikrofon am Laptop anstecken.'),
+        h('p', {}, 'Funkempfänger oder USB-Mikrofon am Laptop anstecken – oder Ton-Stream aus dem Netz (z. B. Raspberry Pi).'),
         btn('Mikrofon hinzufügen', () => openForm(), 'btn primary'))]));
     },
   };

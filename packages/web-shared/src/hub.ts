@@ -32,7 +32,12 @@ export interface HubState {
   presence?: Record<string, number>;
   /** welches Instruktor-Gerät steuert (null: niemand); ip nur für die Zentrale */
   control?: ControlInfo | null;
+  /** Netz-Mikrofone mit Rechnernamen in der Adresse: was der Hub dazu gefunden hat (resqsim_hub/names.py) */
+  names?: Record<string, NameInfo>;
 }
+/** Rechnername einer Stream-Adresse: ok = gerade gefunden, cached = nicht gefunden, zuletzt bekannte Adresse in ip,
+ *  unknown = nicht gefunden und keine Adresse bekannt, pending = noch nicht nachgeschlagen */
+export interface NameInfo { name: string; ip: string | null; state: 'ok' | 'cached' | 'unknown' | 'pending' }
 /** Steuerndes Instruktor-Gerät (resqsim_hub/relay.py control_info) */
 export interface ControlInfo { device: string; ip: string; remote: boolean; since: number; online: boolean }
 /** Marker einer Aufnahme: „device“ automatisch vom Monitor, „manual“ von Hand gesetzt (POST /api/recording/marker) */

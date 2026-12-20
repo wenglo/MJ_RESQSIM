@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 
 from .cameras import Camera
+from .names import NameCache
 from .settings import Settings
 from .usbcam import pick_encoder, usb_source_cmd
 
@@ -89,12 +90,18 @@ class MediaServer:
     def available(self) -> bool:
         return bool(self.s.mediamtx)
 
-    def write_config(self, cameras: list[Camera]) -> None:
+    def write_config(self, cameras: list[Camera], names: NameCache | None = None) -> None:
+        """names: Rechnernamen der Netz-Mikrofone → IP-Adresse (names.py); MediaMTX bekommt dann die Adresse statt des
+        Namens – es findet „….local“ ohne Internet am Router oft nicht."""
         # overridePublisher aus: ein zweites geöffnetes Gerät verdrängt das erste nicht (kein Hin und Her)
         paths: dict[str, Any] = {MONITOR_PATH: {"source": "publisher", "overridePublisher": False}}
         for i, c in enumerate(cameras):
             if c.is_mic:
-                if self.s.ffmpeg and c.device:
+                if c.rtsp_live:  # Netz-Mikrofon (Raspberry Pi, Audio-Encoder): MediaMTX holt den Ton selbst ab
+                    src = names.url_for(c.rtsp_live) if names else c.rtsp_live
+                    paths[c.id] = {"source": src, "sourceOnDemand": False,
+                                   **({"rtspTransport": "tcp"} if c.rtsp_live.startswith("rtsp") else {})}
+                elif self.s.ffmpeg and c.device:
                     paths[c.id] = {"runOnInit": mic_source_cmd(self.s.ffmpeg, c.device, c.channel), "runOnInitRestart": True}
                 continue
             if c.kind == "test":

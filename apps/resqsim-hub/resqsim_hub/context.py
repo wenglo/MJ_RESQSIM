@@ -23,6 +23,7 @@ from .cameras import Camera, CameraStore
 from .exporter import Exporter
 from .ingest import WsIngest
 from .media import MONITOR_PATH, MediaServer
+from .names import REFRESH_S, NameCache, name_of
 from .network import NetMonitor
 from .recorder import Recorder
 from .relay import HubChannel, SimRelay
@@ -38,7 +39,9 @@ class HubContext:
         self.data_dir = data_dir
         self.store = CameraStore(data_dir / "cameras.json")
         self.media = MediaServer(settings, data_dir)
-        self.hub = HubChannel()
+        #: Rechnernamen der Netz-Mikrofone → IP-Adresse; MediaMTX bekommt die Adresse (names.py)
+        self.names = NameCache(data_dir / "names.json")
+        self.hub = HubChannel(data_dir / "stage.json")  # Ton am Beamer übersteht einen Neustart
         #: Zugang: PIN und Sitzungs-Schlüssel (access.py); läuft nie ab, solange Monitor oder Instruktor verbunden sind
         self.sessions = Sessions(data_dir / "session.json", busy=lambda: self.relay.busy())
         self.reach = camlib.Reachability()
@@ -116,9 +119,49 @@ class HubContext:
         await self.hub.set_status(cameras=[c.public() for c in self.store.cameras])
 
     async def apply_cameras(self) -> None:
-        self.media.write_config(self.store.cameras)
+        self.media.write_config(self.store.cameras, self.names)
         await self.media.sync_paths()
         await self.push_cameras()
+        await self.push_names()
+
+    # ───────── Namen der Netz-Mikrofone (names.py) ─────────
+    def net_hosts(self) -> list[str]:
+        """Rechnernamen in den Adressen der Netz-Mikrofone (IP-Adressen brauchen kein Nachschlagen)."""
+        return [h for c in self.store.cameras if c.is_mic and c.rtsp_live and (h := name_of(c.rtsp_live))]
+
+    def names_status(self) -> dict[str, dict[str, Any]]:
+        """Für die Zentrale: je Netz-Mikrofon mit Rechnernamen {name, ip, state}."""
+        return {c.id: i for c in self.store.cameras if c.is_mic and c.rtsp_live and (i := self.names.info(c.rtsp_live))}
+
+    async def push_names(self) -> None:
+        st = self.names_status()
+        if st != self.hub.status.get("names"):
+            await self.hub.set_status(names=st)
+
+    async def refresh_names(self, hosts: list[str] | None = None) -> None:
+        """Namen nachschlagen; hat sich eine Adresse geändert, MediaMTX umstellen und im Protokoll vermerken."""
+        hosts = self.net_hosts() if hosts is None else hosts
+        if not hosts:
+            return
+        before = {h: (self.names.known.get(h), self.names.state.get(h)) for h in hosts}
+        if await asyncio.to_thread(self.names.refresh, hosts):
+            for h in hosts:
+                (ip0, st0), ip, st = before[h], self.names.known.get(h), self.names.state.get(h)
+                if st == "ok" and ip != ip0:
+                    self.events.add("ok", f"„{h}“ unter {ip} gefunden" + (f" (vorher {ip0})" if ip0 else ""))
+                elif st != st0 and st == "cached":
+                    self.events.add("warn", f"„{h}“ nicht auffindbar – verwende die zuletzt bekannte Adresse {ip}")
+                elif st != st0 and st == "unknown":
+                    self.events.add("bad", f"„{h}“ nicht auffindbar – in der Stream-Adresse die IP-Adresse eintragen")
+            await self.apply_cameras()
+        else:
+            await self.push_names()
+
+    async def names_loop(self) -> None:
+        while True:
+            with contextlib.suppress(Exception):
+                await self.refresh_names()
+            await asyncio.sleep(REFRESH_S)
 
     async def update_tunnel_links(self) -> None:
         """Neue Zugangsdaten: geteilte Links des laufenden Tunnels neu berechnen."""
@@ -172,6 +215,7 @@ class HubContext:
             "cameras": [c.public() for c in self.store.cameras],
             "streams": self.media.stats,
             "reach": self.reach.summary(),
+            "names": self.names_status(),
             "ingest": self.ingest.status(),
             "stage": self.hub.stage,
             "events": self.events.list(),
@@ -291,9 +335,9 @@ class HubContext:
 
     async def startup(self) -> None:
         s = self.settings
-        self.media.write_config(self.store.cameras)
+        self.media.write_config(self.store.cameras, self.names)  # zuletzt bekannte Adressen (data/names.json)
         self.hub.status.update(
-            cameras=[c.public() for c in self.store.cameras], streams={},
+            cameras=[c.public() for c in self.store.cameras], streams={}, names=self.names_status(),
             tunnel={"url": None, "links": None, "enabled": s.tunnel},
             tools={"ffmpeg": bool(s.ffmpeg), "mediamtx": bool(s.mediamtx), "cloudflared": bool(s.cloudflared)},
         )
@@ -301,7 +345,7 @@ class HubContext:
         self.hub.status["presence"] = {}
         self.events.add("info", f"Hub gestartet · Port {s.port}")
         for coro in (self.recorder.recover(), self.cleanup_loop(), self.media.supervise(), self.status_loop(),
-                     self.reach_loop(), self.netmon.run()):
+                     self.reach_loop(), self.names_loop(), self.netmon.run()):
             self.tasks.append(asyncio.create_task(coro))
         if s.tunnel:
             await self.tunnel.start()

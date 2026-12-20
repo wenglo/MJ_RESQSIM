@@ -328,14 +328,28 @@ def discover(timeout: int = 3) -> list[dict[str, Any]]:
     return list(found.values())
 
 
+#: Netz-Mikrofon: Quellen, die MediaMTX selbst abholen kann (Raspberry Pi mit MediaMTX, Audio-over-IP-Encoder …)
+NET_SOURCE_SCHEMES = ("rtsp", "rtsps", "rtmp", "rtmps", "srt", "udp+mpegts", "http", "https")
+NET_SOURCE_PORTS = {"rtsp": 554, "rtsps": 322, "rtmp": 1935, "rtmps": 443, "http": 80, "https": 443}
+
+
+def net_source_ok(url: str) -> bool:
+    """Adresse eines Netz-Mikrofons, z. B. rtsp://resqsim-pi.local:8554/mic1 (Schema aus NET_SOURCE_SCHEMES, mit Host)."""
+    try:
+        p = urlsplit(url.strip())
+    except ValueError:
+        return False
+    return p.scheme in NET_SOURCE_SCHEMES and bool(p.hostname)
+
+
 def rtsp_endpoint(c: Camera) -> tuple[str, int] | None:
     """Host und Port, unter dem die Kamera ihren Live-Stream anbietet (für die Erreichbarkeitsmessung)."""
-    if c.kind in ("test", "mic", "usb", "browser") or not c.rtsp_live:
+    if c.kind in ("test", "usb", "browser") or not c.rtsp_live:
         return None
     p = urlsplit(c.rtsp_live)
-    if not p.hostname:
+    if not p.hostname or p.scheme in ("srt", "udp+mpegts"):  # UDP: kein TCP-Verbindungsaufbau zum Messen
         return None
-    return p.hostname, p.port or 554
+    return p.hostname, p.port or NET_SOURCE_PORTS.get(p.scheme, 554)
 
 
 class Reachability:

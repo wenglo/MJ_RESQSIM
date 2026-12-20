@@ -9,9 +9,12 @@
  * („Am Beamer zeigen“) nur für das Publikum – sonst könnte jeder im Raum die Steuerung scannen.
  * Die PIN ist verdeckt und lässt sich mit dem Auge kurz zeigen (sie berechtigt auch zum Übernehmen der Steuerung).
  * Instruktor: es steuert immer nur ein Gerät – hier steht, welches, und die Steuerung lässt sich entziehen.
+ * Publikum: „Ton am Beamer“ – welche Quellen (Monitor, Mikrofone, Kameras) das Publikum live hört (soundModel.ts).
  */
 import { btn, h } from '@resqsim/web-shared/dom';
 import { api, HubInfo, HubState, SystemInfo } from '@resqsim/web-shared/hub';
+import { audioToggles } from '@resqsim/web-shared/sound';
+import { soundSources, soundSummary } from './soundModel';
 import { confirmDo, toast } from './ui';
 
 export type Role = 'monitor' | 'instructor' | 'audience' | 'center';
@@ -167,6 +170,16 @@ export function buildConnect() {
     closeBtn.focus();
   }
 
+  /** Ton am Beamer: ein Schalter je Quelle, mehrere gleichzeitig möglich */
+  function beamerSound(sources: ReturnType<typeof soundSources>) {
+    const cur = state?.stage.audio ?? null;
+    const set = (next: string | null) => void api('/api/stage', 'POST', { audio: next }).catch((e) => toast((e as Error).message));
+    return h('div', { class: 'beamerSnd', role: 'group', 'aria-label': 'Ton am Beamer' },
+      h('b', { class: 'lbl' }, 'Ton am Beamer'),
+      audioToggles(sources, cur, set),
+      h('small', {}, `${soundSummary(sources, cur)}. Am Beamer einmal in die Seite klicken – Browser spielen Ton erst danach.`));
+  }
+
   async function tunnel(action: 'start' | 'stop' | 'restart') {
     try { await api(`/api/system/tunnel/${action}`, 'POST'); } catch (e) { toast((e as Error).message); }
   }
@@ -175,7 +188,9 @@ export function buildConnect() {
   function renderStage() {
     if (!state) return;
     const t = state.tunnel;
-    const k = JSON.stringify([scope, sel, lanBase, t.url, t.enabled, t.error, state.tools.cloudflared, sys?.access?.pin, sel === 'instructor' ? state.control : null]);
+    const snd = sel === 'audience' ? soundSources(state.cameras) : null;
+    const k = JSON.stringify([scope, sel, lanBase, t.url, t.enabled, t.error, state.tools.cloudflared, sys?.access?.pin, sel === 'instructor' ? state.control : null,
+      snd, snd ? state.stage.audio : null]);
     if (k === stageKey) return;
     stageKey = k;
     const r = ROLES.find((x) => x.key === sel)!;
@@ -201,7 +216,7 @@ export function buildConnect() {
       qr.title = 'Klicken: bildschirmfüllend zeigen';
       qr.addEventListener('click', beamer);
       qr.addEventListener('keydown', (e) => { if (e.key === 'Enter') beamer(); });
-      stage.replaceChildren(qr, cap, h('span', { class: 'url' }, shown(url(sel))), big);
+      stage.replaceChildren(qr, cap, h('span', { class: 'url' }, shown(url(sel))), big, beamerSound(snd!));
       return;
     }
     // Monitor/Instruktor/Zentrale: der QR-Code meldet an – nur hier am Laptop zeigen, nicht am Beamer

@@ -225,6 +225,10 @@ Kachel). Auf dem Gerät öffnen → Kamera und Ton wählen → **Senden**.
 ## Mikrofone / Funkempfänger
 Funkempfänger oder USB-Mikrofon am Laptop anstecken (Windows meldet es als Aufnahmegerät, z. B. „Mikrofon (USBAudio1.0)“),
 dann in der Zentrale **Mikrofone → Mikrofon hinzufügen** → Gerät wählen, Name, Kanal → Speichern. Bis zu 4 Mikrofone.
+- **Aus dem Netz:** Quelle „Aus dem Netz“ und die Adresse eines Ton-Streams, z. B. `rtsp://resqsim-pi.local:8554/mic1` –
+  ein Raspberry Pi mit Funkempfänger im Simulationsraum (Einrichtung: `scripts/pi/README.md`, Skript `scripts/pi/setup-audio.sh`)
+  oder ein Audio-over-IP-Encoder. MediaMTX holt den Ton selbst ab (`rtsp://`, `srt://`, `rtmp://`, `udp+mpegts://`); am Laptop
+  läuft dafür kein ffmpeg. Den Kanal wählt das sendende Gerät (Pi: `--split` → `mic1` links, `mic2` rechts).
 - **Kanal:** „Beide“ für ein Mikrofon. Gibt ein Empfänger zwei Sender als Stereo aus (links/rechts), das Gerät zweimal
   anlegen – einmal „Links“, einmal „Rechts“ → zwei getrennte Spuren.
 - **Bühne:** Mikrofone erscheinen als Chips mit Pegelanzeige unten rechts im Bild (kein leeres Kachelbild); Klick = Ton an/aus.
