@@ -219,6 +219,15 @@ code { font: 13px ui-monospace, Consolas, monospace; background: var(--col); pad
 .pairWide .btn { min-height: 42px; }
 .found { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; }
 .found:empty { display: none; }
+/* progress of a network search (ui.ts searchProgress) */
+.progress { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--tile); font-size: 13.5px; }
+.progress .line { display: flex; align-items: center; gap: 8px; }
+.progress .spinner { width: 16px; height: 16px; border-width: 2px; flex: none; }
+.progress .txt { flex: 1; min-width: 0; }
+.progress .time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.progress .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--amber); transition: width .25s linear; }
+@media (prefers-reduced-motion: reduce) { .progress .bar i { transition: none; } }
 .found .hit { text-align: left; border: 1px solid var(--line); background: var(--tile); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; cursor: pointer; }
 .found .hit:hover { border-color: var(--amber); background: var(--amber2); }
 .found .hit b, .found .hit span { display: block; }

@@ -3,6 +3,7 @@
  * Ersetzt confirm()/prompt() des Browsers – gleich aussehend auf Laptop, Tablet und Handy.
  */
 import { h } from '@resqsim/web-shared/dom';
+import { searchFraction, searchLabel } from './progressModel';
 
 export interface Action { label: string; kind?: 'primary' | 'danger' | ''; run?: () => unknown | Promise<unknown>; keepOpen?: boolean }
 
@@ -52,6 +53,25 @@ export function askText(title: string, label: string, value: string, run: (v: st
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (ok() !== false) current?.close(); } });
   modal(title, [h('label', { class: 'field' }, h('span', {}, label), inp)], [{ label: 'Abbrechen' }, { label: 'Speichern', kind: 'primary', run: ok }]);
   inp.select();
+}
+
+/** Progress of a network search: spinner, text, elapsed seconds and a bar (progressModel.ts). Stops by itself once
+ *  the element has left the page (dialog closed). `usual`: typical duration as UI text, e.g. "meist ~13 s". */
+export function searchProgress(text: string, usual: string, expectedMs: number) {
+  const bar = h('i');
+  const time = h('span', { class: 'time' });
+  const el = h('div', { class: 'progress', role: 'status' },
+    h('div', { class: 'line' }, h('div', { class: 'spinner' }), h('span', { class: 'txt' }, text), time),
+    h('div', { class: 'bar' }, bar));
+  const t0 = performance.now();
+  const tick = () => {
+    const ms = performance.now() - t0;
+    time.textContent = searchLabel(ms, usual);
+    bar.style.width = `${(searchFraction(ms, expectedMs) * 100).toFixed(1)}%`;
+  };
+  tick();
+  const timer = window.setInterval(() => { if (el.isConnected || performance.now() - t0 < 1000) tick(); else clearInterval(timer); }, 250);
+  return { el, stop: () => clearInterval(timer) };
 }
 
 /** Kurzmeldung unten in der Mitte */

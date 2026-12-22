@@ -10,7 +10,7 @@ import { api, CameraInfo, HubState } from '@resqsim/web-shared/hub';
 import { LevelMeter } from '@resqsim/web-shared/sound';
 import { play, Player } from '@resqsim/web-shared/stream';
 import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, sortNetMicHits } from './micModel';
-import { askText, confirmDo, modal, toast } from './ui';
+import { askText, confirmDo, modal, searchProgress, toast } from './ui';
 
 interface AudioDevice { name: string; device: string; used_by: string }
 const MAX = 4;
@@ -80,13 +80,15 @@ export function buildMics() {
     async function discover() {
       searched = true;
       findBtn.disabled = true;
-      found.replaceChildren(h('div', { class: 'note' }, 'Suche Ton-Streams im Netz (bis 20 s) …'));
+      // measured on the laptop's WLAN: ~12.5 s (sweep, then calm second pass)
+      const prog = searchProgress('Suche Ton-Streams im Netz …', 'meist ~13 s', 13000);
+      found.replaceChildren(prog.el);
       try {
         const res = sortNetMicHits(await api<NetMicHit[]>('/api/mics/discover'));
         found.replaceChildren(...(res.length ? res.map(hit) : [h('div', { class: 'note' },
           'Nichts gefunden. Pi an und per LAN am selben Router? Sonst die Adresse eintragen (Pi: Router-Geräteliste).')]));
       } catch (e) { found.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
-      finally { findBtn.disabled = false; }
+      finally { prog.stop(); findBtn.disabled = false; }
     }
     function hit(d: NetMicHit) {
       const b = btn('', () => {
