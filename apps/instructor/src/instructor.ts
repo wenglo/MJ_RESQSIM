@@ -456,9 +456,9 @@ function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true
     svgEl('path', { d: arc(A0, A0 + SW), fill: 'none', stroke: '#f0f1f3', 'stroke-width': TW }),
     allowed,
   );
-  const fill = svgEl('path', { fill: 'none', stroke: 'rgba(37,99,201,.18)', 'stroke-width': TW });
-  const mark = svgEl('path', { class: 'knob', fill: 'none', stroke: '#2563c9', 'stroke-width': TW + 2 });
-  const mark2 = svgEl('path', { class: 'knob', fill: 'none', stroke: '#173f86', 'stroke-width': TW + 2 });
+  const fill = svgEl('path', { fill: 'none', stroke: 'rgba(1,21,42,.13)', 'stroke-width': TW });
+  const mark = svgEl('path', { class: 'knob', fill: 'none', stroke: '#fe6e01', 'stroke-width': TW + 2 });
+  const mark2 = svgEl('path', { class: 'knob', fill: 'none', stroke: '#01152a', 'stroke-width': TW + 2 });
   const cur = svgEl('circle', { r: 5, fill: '#6b7178' }); // aktueller Gerätewert
   const cur2 = svgEl('circle', { r: 5, fill: '#6b7178' });
   const IR = R - TW / 2 - 4; // Monitorfeld in der Mitte

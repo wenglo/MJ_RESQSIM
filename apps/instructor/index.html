@@ -15,11 +15,13 @@
   <title>MJ_RESQSIM – Instruktor</title>
   <style>
     :root {
-      --bar: #2a2e33; --bar2: #353a40; --bg: #e4e6e9; --tile: #f4f5f6; --tile2: #ffffff; --line: #d5d8dc;
+      --bar: #01152a; --bar2: #10263d; --bg: #e4e6e9; --tile: #f4f5f6; --tile2: #ffffff; --line: #d5d8dc;
       --ink: #23272b; --muted: #5a6168; --red: #d6283a; --amber: #f2c94c; --amber2: #fff3cc;
       --active: #efe2bd; --green: #1f7f45; --blue: #2f6fd6;
       /* red only for alarm and danger; selection, progress and the main actions in a calm accent */
-      --accent: #2563c9; --accent2: #173f86; --accentBg: #e8effb;
+      /* logo colours: navy (the M) for bars and dark marks, orange (the J) for selection, progress and main actions –
+         text on orange is navy (white on orange is hard to read); red stays for alarms and danger only */
+      --navy: #01152a; --orange: #fe6e01; --accent: var(--orange); --accent2: var(--navy); --accentInk: #b34d00; --accentBg: #fff0e3;
       --dial: 120px; --botH: 62px;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -80,7 +82,7 @@
     .round i { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 700; background: #33383d; color: #fff; }
     .round span { max-width: 100%; font-size: 12px; line-height: 1.15; text-align: center; hyphens: manual; }
     .round:active i { transform: scale(.94); }
-    .round.hot i { background: var(--accent); box-shadow: 0 0 0 4px rgba(37,99,201,.25); }
+    .round.hot i { background: var(--accent); color: var(--navy); box-shadow: 0 0 0 4px rgba(254,110,1,.25); }
     /* Zustands-Karten */
     .cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); align-content: start; }
     .cards .groupHead { grid-column: 1 / -1; }
@@ -96,7 +98,7 @@
     .helpBtn { flex: none; position: relative; z-index: 0; width: 30px; height: 30px; margin: -5px -4px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 13px; font-weight: 700; line-height: 30px; align-self: center; }
     .helpBtn::before { content: ''; position: absolute; z-index: -1; inset: 5px; border-radius: 50%; background: #d5d9dd; }
     .helpBtn:active::before { background: var(--accentBg); }
-    .helpBtn:active { color: var(--accent); }
+    .helpBtn:active { color: var(--accentInk); }
     .page.quickPage, .page.scenPage, .page.ext { background: var(--tile); border-radius: 0 8px 8px 8px; padding: 10px 12px; }
     /* Punkt und Stand (◔, 2/7, ✓) haben immer ihren Platz: der Reiter ändert seine Breite nicht */
     .tabs .live { display: inline-block; visibility: hidden; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-left: 6px; vertical-align: middle; }
@@ -128,10 +130,10 @@
     .runTop .runHead .chip { flex: none; }
     .runTop .endBtn { margin: 0; }
     /* Beenden (Szenario stoppen → Debriefing) rot, Abschließen (alles zurücksetzen) blau – auf einen Blick unterscheidbar */
-    .chip.endBtn { background: var(--red); color: #fff; border-color: var(--red); }
-    .chip.endBtn:active { background: #b81f30; }
-    .chip.finBtn, .mbtn.finBtn { background: #1f6fb2; color: #fff; border-color: #1f6fb2; }
-    .chip.finBtn:active, .mbtn.finBtn:active { background: #185a91; }
+    .chip.endBtn { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .chip.endBtn:active { background: #10263d; }
+    .chip.finBtn, .mbtn.finBtn { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .chip.finBtn:active, .mbtn.finBtn:active { background: #10263d; }
     .track { position: relative; display: flex; align-items: flex-start; background: #fff; border-radius: 10px; padding: 6px 6px 4px; overflow-x: auto; scrollbar-width: none; }
     .track .node { flex: 1 1 0; min-width: 72px; position: relative; border: 0; background: none; padding: 0 3px; font: inherit; color: #8a9196; cursor: pointer; }
     .track .node > span { display: flex; flex-direction: column; align-items: center; gap: 1px; }
@@ -148,22 +150,22 @@
     .track .node small { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; line-height: 13px; }
     .track .node.done i { background: var(--green); border-color: var(--green); color: #fff; }
     .track .node.done { color: #3b4248; }
-    .track .node.cur i { background: var(--accent); border-color: var(--accent); color: #fff; animation: nodePulse 2s ease-out infinite; }
+    .track .node.cur i { background: var(--accent); border-color: var(--accent); color: var(--navy); animation: nodePulse 2s ease-out infinite; }
     .track .node.cur b { color: var(--ink); font-weight: 700; }
     /* only numbers in the bar; the name of the current phase (the others in the tooltip) – no row of cut-off names */
     .track .node:not(.cur) .nl b { display: none; }
-    .track .node.cur small { color: var(--accent); font-weight: 700; }
-    .track .node.next i { border-style: dashed; border-color: var(--accent); color: var(--accent); }
-    .track .node.next small { color: var(--accent); }
+    .track .node.cur small { color: var(--accentInk); font-weight: 700; }
+    .track .node.next i { border-style: dashed; border-color: var(--accent); color: var(--accentInk); }
+    .track .node.next small { color: var(--accentInk); }
     .track .node.end i { font-size: 14px; }
     .track .node[aria-disabled=true] { cursor: default; }
-    @keyframes nodePulse { 0% { box-shadow: 0 0 0 0 rgba(37, 99, 201, .45); } 70% { box-shadow: 0 0 0 9px rgba(37, 99, 201, 0); } 100% { box-shadow: 0 0 0 0 rgba(37, 99, 201, 0); } }
+    @keyframes nodePulse { 0% { box-shadow: 0 0 0 0 rgba(254, 110, 1, .45); } 70% { box-shadow: 0 0 0 9px rgba(254, 110, 1, 0); } 100% { box-shadow: 0 0 0 0 rgba(254, 110, 1, 0); } }
     @media (prefers-reduced-motion: reduce) { .track .node.cur i { animation: none; } }
     /* schmal: nur Nummern (Name der aktuellen Phase steht darunter groß) – alle Stationen gleich breit, nichts springt beim Wechsel */
     @container main (max-width: 560px) { .track .node { min-width: 0; } .track .node b { display: none; } }
     /* Wie geht es weiter? */
     .runWrap .trig { grid-template-columns: auto minmax(0, 1fr) auto; }
-    .trig .to { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: var(--accent); border: 2px dashed var(--accent); box-sizing: border-box; }
+    .trig .to { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: var(--accentInk); border: 2px dashed var(--accent); box-sizing: border-box; }
     .trig .to.end { font-size: 11px; }
     .trig .tt em { font-style: normal; font-weight: 600; color: #1e7a3c; }
     .trig:not(.man) .tt em { color: #5a6168; }
@@ -199,9 +201,9 @@
     .prepFlow .st { color: var(--muted); font-size: 13px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .prepFlow ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0; font-size: 13px; line-height: 1.3; min-width: 0; }
     .prepFlow ul li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .prepFlow .to { font-weight: 700; color: var(--accent); white-space: nowrap; }
+    .prepFlow .to { font-weight: 700; color: var(--accentInk); white-space: nowrap; }
     /* dicht (viele Phasen): eine Zeile je Phase, Auslöser nur als Ziel; dense2 zusätzlich zweispaltig */
-    .prepFlow .tos { display: none; font-weight: 700; color: var(--accent); font-size: 13px; white-space: nowrap; text-align: right; }
+    .prepFlow .tos { display: none; font-weight: 700; color: var(--accentInk); font-size: 13px; white-space: nowrap; text-align: right; }
     .prepFlow > ol.dense > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; padding: 3px 10px; }
     .prepFlow > ol.dense > li > ul { display: none; }
     .prepFlow > ol.dense .tos { display: block; }
@@ -321,7 +323,7 @@
     .runHlw { flex: none; margin-left: auto; }
     .runHlw > span { display: flex; align-items: baseline; gap: 6px; }
     .runHlw small { color: var(--muted); font-size: 12px; }
-    .runHlw.hot { background: var(--accent); color: #fff; }
+    .runHlw.hot { background: var(--accent); color: var(--navy); }
     .runHlw.hot small { color: #fff; }
     .infoBtns { display: grid; gap: 8px; }
     .infoBtns .mbtn { text-align: left; min-height: 58px; }
@@ -342,7 +344,7 @@
     /* Reiter */
     .tabs { display: flex; gap: 4px; margin-bottom: 8px; align-items: stretch; }
     .tabs button { border: 0; background: #cdd1d6; color: #4b5259; padding: 10px 16px; border-radius: 6px 6px 0 0; font-weight: 500; white-space: nowrap; }
-    .tabs button.on { background: var(--tile2); color: var(--accent); }
+    .tabs button.on { background: var(--tile2); color: var(--navy); font-weight: 600; box-shadow: inset 0 3px 0 var(--orange); }
     .tabs .spacer { flex: 1; }
     /* part of the shared tab Schnellwahl · EKG: segment on top of the page, same place on both pages */
     .seg.subTabs { flex: none; margin: 0 0 10px; max-width: 520px; }
@@ -521,7 +523,7 @@
     .web.read small { color: var(--green); }
     /* Knöpfe in Dialogen */
     .mbtn { border: 0; border-radius: 8px; padding: 10px 16px; font-size: 15px; font-weight: 600; background: #d5d9dd; }
-    .mbtn.primary { background: var(--accent); color: #fff; }
+    .mbtn.primary { background: var(--accent); color: var(--navy); font-weight: 600; }
     .mbtn.danger { background: #fbe3e5; color: #a3121f; }
     .mbtn.wide { width: 100%; }
     .mbtn:disabled { opacity: .45; }
@@ -571,18 +573,18 @@
     #discard { color: #ffd76a !important; }
     #discard:disabled { opacity: .35; }
     /* feste Breite: wechselnde Beschriftung („Beim Einschalten senden“) verschiebt weder Knopf noch Übergangsleiste */
-    #send { background: var(--accent) !important; flex: none !important; width: 176px; font-size: 15px !important; font-weight: 600; position: relative; overflow: hidden; flex-direction: row !important; gap: 8px !important; }
+    #send { background: var(--accent) !important; color: var(--navy) !important; flex: none !important; width: 176px; font-size: 15px !important; font-weight: 600; position: relative; overflow: hidden; flex-direction: row !important; gap: 8px !important; }
     #send:disabled { background: #3a4558 !important; color: #a9b4c4 !important; }
-    #send.offDev:not(:disabled) { background: #6b5a1e !important; }
-    #send.armed { background: #a07c10 !important; box-shadow: inset 0 0 0 3px var(--amber); }
-    #send .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #fff; opacity: .8; transition: width .4s linear; }
+    #send.offDev:not(:disabled) { background: #6b5a1e !important; color: #fff !important; }
+    #send.armed { background: #a07c10 !important; color: #fff !important; box-shadow: inset 0 0 0 3px var(--amber); }
+    #send .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--navy); opacity: .8; transition: width .4s linear; }
     #send .badge { top: 5px; right: 6px; }
     #send span:not(.badge) { white-space: normal; line-height: 1.15; text-align: left; overflow-wrap: anywhere; }
     /* Nur ansehen (ein anderes Gerät steuert): statt Übergang, Verwerfen, Senden – wer steuert und „Übernehmen“ */
     #bottom .watchBox { flex: 1; align-items: flex-start; min-width: 0; }
     #bottom .watchBox small { color: #aeb4bb; }
     #bottom .watchBox b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-    #take { background: var(--accent) !important; min-width: 168px; font-size: 15px !important; font-weight: 600; flex-direction: row !important; gap: 8px !important; }
+    #take { background: var(--accent) !important; color: var(--navy) !important; min-width: 168px; font-size: 15px !important; font-weight: 600; flex-direction: row !important; gap: 8px !important; }
     #take span { white-space: nowrap; }
     #take .short { display: none; }
     body:not(.watch) #bottom .watchBox, body:not(.watch) #take { display: none; }
@@ -808,7 +810,7 @@
     .dbStepper button b { width: 24px; height: 24px; border-radius: 50%; background: #d5d9dd; color: #4b5259; display: grid; place-items: center; font-size: 13px; }
     .dbStepper button span span { font-size: 12px; line-height: 1.15; text-align: center; }
     .dbStepper li.on button { color: var(--ink); box-shadow: inset 0 0 0 2px var(--accent); font-weight: 600; }
-    .dbStepper li.on button b { background: var(--accent); color: #fff; }
+    .dbStepper li.on button b { background: var(--accent); color: var(--navy); }
     .dbStepper li.done button b { background: var(--green); color: #fff; }
     .dbStep { display: flex; flex-direction: column; gap: 10px; }
     /* Kopf einzeilig mit fester Höhe: Titel/Untertitel kürzen statt umbrechen – sonst springt der Inhalt beim Blättern */

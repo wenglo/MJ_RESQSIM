@@ -126,6 +126,14 @@ export default async ({ page, sleep }) => {
       const R = (e) => e.getBoundingClientRect(); const tr = document.querySelector('#bottom .trans'); return [R(tr.querySelector('b')).right, R(tr).right]`);
     ok(r[0] <= r[1] + 2, `820x1180: „Sofort“ bleibt im Regler bei Status „${t}“ (${Math.round(r[0])} > ${Math.round(r[1])})`);
   }
+  // logo colours: navy bars, orange main actions with readable (navy) text – contrast at least 4.5 : 1
+  const col = await ins.eval(`const L = (c) => { const v = c.match(/[\\d.]+/g).slice(0, 3).map((x) => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+    const cr = (a, b) => { const [x, y] = [L(a), L(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+    const out = {}; for (const [k, cls] of [['primary', 'mbtn primary'], ['end', 'chip endBtn']]) { const b = document.createElement('button'); b.className = cls; b.textContent = 'x'; document.body.appendChild(b); const st = getComputedStyle(b); out[k] = [st.backgroundColor, cr(st.backgroundColor, st.color)]; b.remove(); }
+    out.bar = getComputedStyle(document.querySelector('#bottom')).backgroundColor; return out;`);
+  ok(col.primary[0] === 'rgb(254, 110, 1)' && col.primary[1] >= 4.5, `Hauptaktion orange, lesbar (${col.primary[0]}, ${col.primary[1].toFixed(1)} : 1)`);
+  ok(col.end[1] >= 4.5 && !col.end[0].startsWith('rgb(214, 40'), `„Ende …“ nicht rot, lesbar (${col.end[0]})`);
+  ok(col.bar === 'rgb(1, 21, 42)', `Fußleiste im Logo-Dunkelblau (${col.bar})`);
   // shared tab Schnellwahl · EKG: segment switches the part at the same place, the tab returns to the part last shown
   await ins.resize(1180, 820); await sleep(500);
   await ins.eval(`__instr.setTab('quick')`); await sleep(250);
