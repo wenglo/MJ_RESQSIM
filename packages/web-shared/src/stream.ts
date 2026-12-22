@@ -19,10 +19,10 @@ function iceGathered(pc: RTCPeerConnection, maxMs = 1500) {
 }
 
 /** SDP-Austausch nach WHIP/WHEP: Offer posten, Answer setzen. Gibt die Sitzungs-URL (zum Beenden) zurück. */
-async function negotiate(pc: RTCPeerConnection, url: string): Promise<string | null> {
+async function negotiate(pc: RTCPeerConnection, url: string, headers: Record<string, string> = {}): Promise<string | null> {
   await pc.setLocalDescription(await pc.createOffer());
   await iceGathered(pc);
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: pc.localDescription!.sdp });
+  const r = await fetch(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/sdp' }, body: pc.localDescription!.sdp });
   if (r.status !== 201) throw new Error(`HTTP ${r.status}`);
   const loc = r.headers.get('Location');
   await pc.setRemoteDescription({ type: 'answer', sdp: await r.text() });
@@ -230,7 +230,11 @@ export function play(video: HTMLVideoElement, path: string, onState: (s: StreamS
 }
 
 /** MediaStream per WHIP auf einen Pfad veröffentlichen (H.264 bevorzugt → später verlustfrei aufzeichenbar). */
-export interface PublishOptions { maxBitrate?: number; degradation?: RTCDegradationPreference }
+export interface PublishOptions {
+  maxBitrate?: number; degradation?: RTCDegradationPreference;
+  /** extra request headers for WHIP, e.g. the device id (the hub lets only the controlling instructor speak on "vog") */
+  headers?: Record<string, string>;
+}
 
 export function publish(stream: MediaStream, path: string, onState?: (ok: boolean) => void, opts: PublishOptions = {}) {
   let closed = false;
@@ -252,7 +256,7 @@ export function publish(stream: MediaStream, path: string, onState?: (ok: boolea
       if (track.kind === 'video' && (opts.maxBitrate || opts.degradation)) videoSenders.push(tr.sender);
     }
     try {
-      session = await negotiate(p, `${BASE}/webrtc/${path}/whip`);
+      session = await negotiate(p, `${BASE}/webrtc/${path}/whip`, opts.headers);
       if (!(await connected(p, 8000))) throw new Error('ICE');
       for (const sender of videoSenders) {
         try {
@@ -275,7 +279,7 @@ export function publish(stream: MediaStream, path: string, onState?: (ok: boolea
     onState?.(false);
     pc?.close();
     pc = null;
-    if (session) { void fetch(session, { method: 'DELETE' }).catch(() => {}); session = null; }
+    if (session) { void fetch(session, { method: 'DELETE', headers: opts.headers }).catch(() => {}); session = null; }
     if (!closed) setTimeout(start, ms);
   }
   void start();
