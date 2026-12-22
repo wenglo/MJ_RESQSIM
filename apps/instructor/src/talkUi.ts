@@ -6,12 +6,13 @@
  *  - The session stays open while in use, the microphone is only switched on while held (track.enabled), so later
  *    presses talk immediately. After TALK_IDLE_MS without talking it closes (browser "microphone in use" goes away).
  *  - Pointer capture: sliding off the button while holding does not cut the announcement.
+ *  - While held, the hub knows "talking" (PUT /api/talkback/live, repeated): the audience mutes the room sound.
  */
 import { clientId } from '@resqsim/web-shared/auth';
-import type { HubState } from '@resqsim/web-shared/hub';
+import { api, type HubState } from '@resqsim/web-shared/hub';
 import { publish } from '@resqsim/web-shared/stream';
 import { altLabel, h, icon, setCls } from './dom';
-import { TALK_IDLE_MS, TALK_LABELS, type TalkPhase, talkView } from './talkModel';
+import { TALK_BEAT_MS, TALK_IDLE_MS, TALK_LABELS, type TalkPhase, talkView } from './talkModel';
 
 export interface TalkCtx {
   state(): HubState | null;
@@ -27,6 +28,10 @@ export function initTalk(ctx: TalkCtx) {
   let stream: MediaStream | null = null;
   let pub: { close(): void } | null = null;
   let idle = 0;
+  /** repeats "talking" to the hub while held (the hub drops it after LIVE_TTL, talkback.py) */
+  let beat = 0;
+  /** tell the hub: pages mute the room sound while talking (else: speaker → room mics → audience room → feedback) */
+  const report = (live: boolean) => { void api('/api/talkback/live', 'PUT', { live }).catch(() => {}); };
 
   const target = () => ctx.state()?.talkback?.target ?? null;
   const mic = (on: boolean) => { for (const t of stream?.getAudioTracks() ?? []) t.enabled = on; };
@@ -51,6 +56,7 @@ export function initTalk(ctx: TalkCtx) {
 
   function close() {
     clearTimeout(idle);
+    if (beat) { clearInterval(beat); beat = 0; report(false); }
     pub?.close();
     pub = null;
     for (const t of stream?.getTracks() ?? []) t.stop();
@@ -65,6 +71,10 @@ export function initTalk(ctx: TalkCtx) {
     if (b.disabled || held) return;
     held = true;
     clearTimeout(idle);
+    // mute the room first: the voice reaches the speaker only after the connection is up
+    report(true);
+    clearInterval(beat);
+    beat = window.setInterval(() => report(true), TALK_BEAT_MS);
     if (!stream) void open();
     else if (connected) { mic(true); phase = 'live'; }
     refresh();
@@ -73,6 +83,9 @@ export function initTalk(ctx: TalkCtx) {
   function release() {
     if (!held) return;
     held = false;
+    clearInterval(beat);
+    beat = 0;
+    report(false);
     mic(false);
     if (phase === 'live') phase = 'ready';
     clearTimeout(idle);

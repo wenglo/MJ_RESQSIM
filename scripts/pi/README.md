@@ -84,7 +84,7 @@ Netzen (Trainings-Router), und nur auf diesen Pfad.
 - anderer Lautsprecher, z. B. USB: `sudo bash setup-audio.sh --speaker plughw:CARD=<Name>,DEV=0` (Liste: `aplay -l`)
 - keine Durchsagen über den Pi: `--no-speaker`
 - Lautstärke am Pi: `amixer -c Headphones sset PCM 100%` (Standard 0 dB); laut genug meist über den Regler am Lautsprecher
-- Lautsprecher nicht neben die Personen mit Funkmikrofon stellen – sonst nehmen die Mikrofone die Durchsage auf
+- Lautsprecher nicht neben die Personen mit Funkmikrofon stellen – sonst nehmen die Mikrofone die Durchsage auf (während der Durchsage schaltet die Publikumsansicht den Raumton ohnehin stumm, aber die Aufnahme hört mit)
 - im RESQSIM: Zentrale → Mikrofone → **Durchsage**: Adresse `rtsp://<Pi>:8554/vog` speichern (wird vorgeschlagen), „Probe-Gong“ – dann im Instruktor die Taste **Durchsage** gedrückt halten und sprechen
 
 ## Wenn etwas nicht geht

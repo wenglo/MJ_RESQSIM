@@ -38,3 +38,6 @@ export function talkView(i: TalkInput): TalkView {
 
 /** close the microphone after this long without talking (no permanent "microphone in use" indicator) – ANNAHME */
 export const TALK_IDLE_MS = 5 * 60_000;
+
+/** repeat "talking" to the hub this often while held – well below the hub's LIVE_TTL (5 s, talkback.py) */
+export const TALK_BEAT_MS = 2000;
