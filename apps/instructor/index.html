@@ -97,7 +97,7 @@
     .helpBtn::before { content: ''; position: absolute; z-index: -1; inset: 5px; border-radius: 50%; background: #d5d9dd; }
     .helpBtn:active::before { background: var(--accentBg); }
     .helpBtn:active { color: var(--accent); }
-    .page.quickPage, .page.scenPage { background: var(--tile); border-radius: 0 8px 8px 8px; padding: 10px 12px; }
+    .page.quickPage, .page.scenPage, .page.ext { background: var(--tile); border-radius: 0 8px 8px 8px; padding: 10px 12px; }
     /* Punkt und Stand (◔, 2/7, ✓) haben immer ihren Platz: der Reiter ändert seine Breite nicht */
     .tabs .live { display: inline-block; visibility: hidden; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-left: 6px; vertical-align: middle; }
     .tabs .live.on, .tabs .live.prep { visibility: visible; }
@@ -344,6 +344,11 @@
     .tabs button { border: 0; background: #cdd1d6; color: #4b5259; padding: 10px 16px; border-radius: 6px 6px 0 0; font-weight: 500; white-space: nowrap; }
     .tabs button.on { background: var(--tile2); color: var(--accent); }
     .tabs .spacer { flex: 1; }
+    /* part of the shared tab Schnellwahl · EKG: segment on top of the page, same place on both pages */
+    .seg.subTabs { flex: none; margin: 0 0 10px; max-width: 520px; }
+    .seg.subTabs button { min-height: 36px; font-weight: 600; color: var(--muted); }
+    .seg.subTabs button.on { color: var(--ink); }
+    .ext > .subTabs { grid-column: 1 / -1; align-self: start; }
     /* Start jeder Übung: Szenariotraining oder frei steuern */
     .box.startBox { max-width: 720px; }
     .startChoices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 0 10px; }
@@ -420,8 +425,9 @@
     .tabs .short, .chip .short { display: none; }
     .mini .val { font-size: 22px; }
     /* Regler (EKG · HLW · Schrittmacher) */
-    .ext { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+    .ext { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; align-content: start; }
     .rows { background: var(--tile); border-radius: 6px; padding: 2px 12px; margin-bottom: 4px; }
+    .page.ext .rows { background: var(--tile2); }
     .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1.1fr) 52px; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
     .row:last-child { border-bottom: 0; }
     .row.dis > span { color: #a3a9af; }
@@ -1125,7 +1131,7 @@
     body[data-layout=phone]:not([data-view=main]) #main, body[data-layout=phone]:not([data-view=right]) #right { display: none; }
     body[data-layout=phone] .round i { width: 48px; height: 48px; }
     body[data-layout=phone] .quickBtns { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
-    body[data-layout=phone] .page.quickPage, body[data-layout=phone] .page.scenPage { padding: 8px; }
+    body[data-layout=phone] .page.quickPage, body[data-layout=phone] .page.scenPage, body[data-layout=phone] .page.ext { padding: 8px; }
     /* phone: five tabs with the phase number of a running scenario („2/7“) in 390 px */
     body[data-layout=phone] .tabs { gap: 2px; }
     body[data-layout=phone] .tabs button { padding: 10px 6px; }

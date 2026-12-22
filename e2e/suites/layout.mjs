@@ -126,6 +126,20 @@ export default async ({ page, sleep }) => {
       const R = (e) => e.getBoundingClientRect(); const tr = document.querySelector('#bottom .trans'); return [R(tr.querySelector('b')).right, R(tr).right]`);
     ok(r[0] <= r[1] + 2, `820x1180: „Sofort“ bleibt im Regler bei Status „${t}“ (${Math.round(r[0])} > ${Math.round(r[1])})`);
   }
+  // shared tab Schnellwahl · EKG: segment switches the part at the same place, the tab returns to the part last shown
+  await ins.resize(1180, 820); await sleep(500);
+  await ins.eval(`__instr.setTab('quick')`); await sleep(250);
+  const segAt = () => ins.eval(`const s = [...document.querySelectorAll('.subTabs')].find((e) => e.offsetParent); if (!s) return null; const r = s.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(',') + ' ' + [...s.children].map((b) => b.className.includes('on') ? '[' + b.textContent + ']' : b.textContent).join('|')`);
+  const q = await segAt();
+  await ins.tap('.quickPage .subTabs button[data-sub=ext]'); await sleep(300);
+  const e = await segAt();
+  ok(await ins.eval(`return !document.querySelector('.page.ext').hidden && document.querySelector('.page.quickPage').hidden && document.querySelector('#main .tabs button[data-tab=quick]').classList.contains('on')`), 'Schnellwahl · EKG: Segment zeigt EKG · HLW · Schrittmacher, Reiter bleibt aktiv');
+  ok(q && e && q.split(' ')[0] === e.split(' ')[0] && q.includes('[Schnellwahl]') && e.includes('[EKG · HLW · Schrittmacher]'), `Segment an gleicher Stelle, Auswahl wechselt (${q} → ${e})`);
+  await ins.tap('#main .tabs button[data-tab=vital]'); await sleep(200);
+  await ins.tap('#main .tabs button[data-tab=quick]'); await sleep(300);
+  ok(await ins.eval(`return !document.querySelector('.page.ext').hidden`), 'Reiter Schnellwahl · EKG kehrt zum zuletzt gezeigten Teil zurück');
+  await ins.tap('.ext .subTabs button[data-sub=quick]'); await sleep(300);
+  ok(await ins.eval(`return !document.querySelector('.page.quickPage').hidden`), 'Segment zurück zur Schnellwahl');
   // Monitor: display stays on the front when the page lays out anew without a window resize (fullscreen → body[data-fs]
   // keeps Safari's ✕ clear); a mouse click on a laptop does not switch to fullscreen at all
   const scrOff = () => dev.eval(`const a = document.querySelector('#screenRect').getBoundingClientRect(), b = document.querySelector('#screen').getBoundingClientRect();

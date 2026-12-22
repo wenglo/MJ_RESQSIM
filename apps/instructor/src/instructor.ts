@@ -398,17 +398,25 @@ const MODE_NAME: Record<string, string> = { monitor: 'Monitor', aed: 'AED', manu
 const pages: Record<string, HTMLElement> = {};
 const tabBtns: Record<string, HTMLButtonElement> = {};
 let tab = 'vital';
+/** pages shown under one top tab, switched by a segment inside: Schnellwahl and EKG · HLW · Schrittmacher */
+const TAB_OF: Record<string, string> = { ext: 'quick' };
+const subSegs: HTMLElement[] = [];
+/** last part shown under a shared tab: tapping the tab returns there */
+const lastSub: Record<string, string> = { quick: 'quick' };
 const setTab = (t: string) => {
   if (!pages[t]) t = 'vital';
   tab = t;
+  const top = TAB_OF[t] ?? t;
+  if (lastSub[top]) lastSub[top] = t;
   for (const [k, p] of Object.entries(pages)) p.hidden = k !== t;
-  for (const [k, b] of Object.entries(tabBtns)) { b.classList.toggle('on', k === t); b.setAttribute('aria-selected', String(k === t)); }
+  for (const [k, b] of Object.entries(tabBtns)) { b.classList.toggle('on', k === top); b.setAttribute('aria-selected', String(k === top)); }
+  for (const sg of subSegs) for (const b of Array.from(sg.children) as HTMLButtonElement[]) { b.classList.toggle('on', b.dataset.sub === t); b.setAttribute('aria-selected', String(b.dataset.sub === t)); }
   main.scrollTop = 0;
   if (document.body.dataset.layout === 'phone') showView('main');
 };
 tabBar.setAttribute('role', 'tablist');
 const tabBtn = (id: string, label: string, short: string) => {
-  tabBtns[id] = btn(h('span', { class: 'long' }, label), '', () => setTab(id));
+  tabBtns[id] = btn(h('span', { class: 'long' }, label), '', () => setTab(lastSub[id] ?? id)); // shared tab: the part last shown
   tabBtns[id].appendChild(h('span', { class: 'short' }, short));
   tabBtns[id].setAttribute('role', 'tab');
   tabBtns[id].dataset.tab = id;
@@ -416,7 +424,8 @@ const tabBtn = (id: string, label: string, short: string) => {
 };
 // links der Patient (frei steuern), rechts der Ablauf des Trainings: Szenario → Debriefing
 // the starting state as a draft: card „Ausgangszustand“ (first in Schnellwahl) – no extra ↺ among the tabs
-tabBar.append(tabBtn('vital', 'Vitalwerte', 'Werte'), tabBtn('quick', 'Schnellwahl', 'Schnell'), tabBtn('ext', 'EKG · HLW · Schrittmacher', 'EKG'),
+// Schnellwahl and EKG · HLW · Schrittmacher share one tab (segment at the top of both pages)
+tabBar.append(tabBtn('vital', 'Vitalwerte', 'Werte'), tabBtn('quick', 'Schnellwahl · EKG', 'Schnell · EKG'),
   h('div', { class: 'spacer' }), tabBtn('scen', 'Szenarien', 'Szenario'), tabBtn('debrief', 'Debriefing', 'Debrief'));
 // laufendes Szenario: Punkt am Reiter
 const scenLive = h('i', { class: 'live' });
@@ -734,6 +743,19 @@ refreshers.push(() => {
 });
 pages.ext = ext;
 pages.quick = quickPage;
+/** segment switching between the pages of the shared tab; one per page, so it sits in the page's own flow */
+const subSeg = () => {
+  const sg = h('div', { class: 'seg subTabs', role: 'tablist', 'aria-label': 'Schnellwahl oder EKG · HLW · Schrittmacher' });
+  for (const [id, label] of [['quick', 'Schnellwahl'], ['ext', 'EKG · HLW · Schrittmacher']]) {
+    const b = btn(label, '', () => setTab(id));
+    b.dataset.sub = id; b.setAttribute('role', 'tab');
+    sg.appendChild(b);
+  }
+  subSegs.push(sg);
+  return sg;
+};
+quickPage.prepend(subSeg());
+ext.prepend(subSeg());
 pages.scen = h('div', { class: 'page scenPage' });
 main.append(pages.vital, pages.quick, pages.scen, pages.ext);
 
