@@ -15,7 +15,7 @@ export default async ({ page, sleep }) => {
 
   console.log('1) Bibliothek');
   const tabs = await ins.eval(`return [...document.querySelectorAll('#main > .tabs > button[data-tab]')].map(b => b.querySelector('.long')?.textContent.trim() ?? '')`);
-  ok(tabs.join('|') === 'Vitalparameter|Schnellwahl|EKG · HLW · Schrittmacher|Szenarien|Debriefing', `Reiter oben: ${tabs.join('|')}`);
+  ok(tabs.join('|') === 'Vitalwerte|Schnellwahl|EKG · HLW · Schrittmacher|Szenarien|Debriefing', `Reiter oben: ${tabs.join('|')}`);
   ok(await ins.eval(`const b = [...document.querySelectorAll('#main > .tabs > button')]; const sp = document.querySelector('#main > .tabs .spacer').getBoundingClientRect(); return b.filter(x => ['scen', 'debrief'].includes(x.dataset.tab)).every(x => x.getBoundingClientRect().left >= sp.right - 1) && b.filter(x => ['vital', 'quick', 'ext'].includes(x.dataset.tab)).every(x => x.getBoundingClientRect().right <= sp.left + 1)`), 'Patient links, Szenarien/Debriefing rechts');
   // Start ohne ?start=frei: Auswahl Szenariotraining / frei steuern
   await ins.eval(`location.href = '/instructor.html'`); await sleep(2500);
@@ -93,7 +93,8 @@ export default async ({ page, sleep }) => {
   ok(await pressed() === 'NFS' && await has('.teamNotes', '4 Maßnahmen'), 'NFS: ASS erwartet, i.v. nicht');
   await ins.tap('.teamPick button[data-lv=""]'); await sleep(200);
   ok(await pressed() === 'RS' && await has('.teamNotes', '5 Maßnahmen'), 'zurück auf RS');
-  ok(await ins.eval(`return document.querySelectorAll('.rtabs > button').length === 5 && ![...document.querySelectorAll('.rtabs > button')].some(b => b.textContent.includes('Ablauf'))`), 'kein Reiter „Ablauf“ rechts');
+  ok(await ins.eval(`return [...document.querySelectorAll('.rtabs > button')].map(b => b.textContent.trim()).join('|') === 'Monitor|Journal|Gerät'`), 'rechts drei Reiter: Monitor, Journal, Gerät');
+  ok(!(await ins.eval(`return !!document.querySelector('#main > .tabs .resetBtn')`)), 'kein ↺ zwischen den Reitern (Ausgangszustand: Karte in der Schnellwahl)');
   const pre = { hr: await D(`d.physio.state.hr`), rhythm: await D(`d.physio.state.rhythm`) };
   ok(pre.hr === 72 && pre.rhythm === 'SR', `Gerät vor dem Start unverändert: ${JSON.stringify(pre)}`);
   await ins.tap('.prepTile[data-kind=info]'); await sleep(300);
@@ -143,6 +144,14 @@ export default async ({ page, sleep }) => {
   const pc = await ins.eval(`return [...document.querySelectorAll('.track .node')].map(c => c.className)`);
   ok(pc.length === 8 && pc[0].includes('cur') && pc[1].includes('next') && pc[7].includes('end'), `Phasenleiste: 7 Phasen + Ende, 1 aktuell, 2 möglich (${pc.join(' | ')})`);
   ok(await ins.eval(`return !!document.querySelector('#main .tabs .live.on')`), 'Punkt am Reiter: Szenario läuft');
+  // minimal UI: run header = name, Infos, Ende; HLW with the patient values; phase bar shows only the current name
+  ok(await ins.eval(`const h = document.querySelector('.runHead'); return !h.querySelector('.runHlw') && !h.querySelector('.finBtn') && h.querySelector('.endBtn').textContent.trim() === 'Ende …'`), 'Kopf des Ablaufs: nur Infos und „Ende …“');
+  ok(await ins.eval(`return !!document.querySelector('.runVitals .secHead .runHlw').offsetParent`), 'HLW-Taste bei den Vitalwerten des Ablaufs');
+  ok(await ins.eval(`const n = [...document.querySelectorAll('.track .node:not(.end)')]; return n.filter(x => x.querySelector('.nl b').offsetParent).length === 1 && !!n[0].querySelector('.nl b').offsetParent && n.every(x => x.title.includes(x.querySelector('.nl b').textContent))`), 'Phasenleiste: Name nur der aktuellen Phase, alle im Tooltip');
+  await ins.tap('.runHead .endBtn'); await sleep(300);
+  ok(await ins.eval(`const t = [...document.querySelectorAll('#modal .actions .mbtn')].map(b => b.textContent); return t.join('|') === 'Abbrechen|Übung abschließen …|Beenden'`), '„Ende …“: Abbrechen, Übung abschließen, Beenden');
+  await ins.tap(`$[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abbrechen')`); await sleep(300);
+  ok(await I(`I.scen.stage()`) === 'run', 'Abbrechen: Szenario läuft weiter');
   // Team legt EKG an → automatisch abgehakt
   await I(`I.setRTab('sen')`); await sleep(200);
   await ins.tap(`$[...document.querySelectorAll('.sw')].find(l => l.textContent.trim() === 'EKG-Kabel 4-polig').querySelector('input')`); await sleep(1500);
@@ -254,7 +263,8 @@ export default async ({ page, sleep }) => {
   await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Asystolie'))`); await sleep(300);
   await tapText('.startBtn', 'Szenario starten'); await sleep(1500);
   ok(await I(`I.scen.active()`) && !(await I(`I.scen.run.ended`)), 'zweites Szenario läuft');
-  await tapText('.runHead .chip', 'Abschließen'); await sleep(300);
+  await tapText('.runHead .chip', 'Ende'); await sleep(300);
+  await tapText('#modal .mbtn', 'Übung abschließen'); await sleep(400);
   await tapText('#modal .mbtn', 'Abschließen'); await sleep(1500);
   await ins.tap(`$[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))`); await sleep(400);
   ok(!(await I(`I.scen.active()`)) && await I(`I.scen.stage()`) !== 'prep', 'kein Szenario mehr');
@@ -297,7 +307,8 @@ export default async ({ page, sleep }) => {
   // von Hand zurückgenommen: dasselbe alte Ereignis hakt nicht wieder ab
   await ins.tap(`$[...document.querySelectorAll('.runChecks .chk')][6]`); await sleep(1500);
   ok(!(await I(`!!I.scen.run.st.checks['p1#6']`)), 'zurückgenommen bleibt offen (altes Ereignis zählt nicht erneut)');
-  await tapText('.runHead .chip', 'Abschließen'); await sleep(300);
+  await tapText('.runHead .chip', 'Ende'); await sleep(300);
+  await tapText('#modal .mbtn', 'Übung abschließen'); await sleep(400);
   await tapText('#modal .mbtn', 'Abschließen'); await sleep(1500);
   await ins.tap(`$[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))`); await sleep(400);
 

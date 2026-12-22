@@ -10,7 +10,11 @@ export default async ({ page, sleep }) => {
   await key('PRINT'); await sleep(3000);
   const badge = await ins.eval(`return document.querySelector('.rtabs .badge')?.textContent ?? ''`);
   ok(/^[1-9]/.test(badge), `Badge „neu“: ${badge}`);
-  await ins.tap(`$[...document.querySelectorAll('.rtabs button')].find(b => b.textContent.startsWith('Drucke'))`); await sleep(400);
+  // printouts live in the journal (filter „Drucke“); the badge sits on the tab „Journal“ and on the filter
+  ok((await ins.eval(`return [...document.querySelectorAll('.rtabs button')].find(b => b.querySelector('.badge')?.textContent)?.textContent ?? ''`)).startsWith('Journal'), 'Badge am Reiter „Journal“');
+  await ins.tap(`$[...document.querySelectorAll('.rtabs button')].find(b => b.textContent.startsWith('Journal'))`); await sleep(300);
+  ok(/^Drucke [1-9]/.test(await ins.eval(`return document.querySelector('.feedSeg button[data-f=docs]').textContent`)), 'Filter „Drucke“ zeigt die Zahl neuer Ausdrucke');
+  await ins.tap('.feedSeg button[data-f=docs]'); await sleep(400);
   const n = await ins.eval(`return document.querySelectorAll('#rightBody img[src^="data:image/jpeg"]').length`);
   ok(n >= 1, `Ausdruck beim Instruktor: ${n}`);
   ok((await ins.eval(`return document.querySelector('.rtabs .badge')?.textContent ?? ''`)) === '', 'Badge nach Ansehen leer');

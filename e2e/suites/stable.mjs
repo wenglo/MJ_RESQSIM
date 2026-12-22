@@ -63,7 +63,7 @@ window.__probe = {
 };`;
 
 /** Ungefährlich: nichts, das die Übung beendet, Daten löscht, Dateien öffnet oder an das Gerät sendet */
-const UNSAFE = /Beenden|Abschließen|Abbrechen|Löschen|Importieren|exportieren|Exportieren|Herunterladen|PDF|Senden|senden|Übernehmen|Neue Übung|↺|Zurücksetzen|Starten|Szenario starten|＋ Neu|Neu$|Verwerfen|Teilnehmer|Vollbild|Präsentieren|Zeigen|anzeigen auf|Ausschalten|Einschalten|ROSC|Schock/;
+const UNSAFE = /Beenden|„Ende|Abschließen|Abbrechen|Löschen|Importieren|exportieren|Exportieren|Herunterladen|PDF|Senden|senden|Übernehmen|Neue Übung|↺|Zurücksetzen|Starten|Szenario starten|＋ Neu|Neu$|Verwerfen|Teilnehmer|Vollbild|Präsentieren|Zeigen|anzeigen auf|Ausschalten|Einschalten|ROSC|Schock/;
 
 export default async ({ page, sleep }) => {
   const dev = await page('/monitor', { w: 900, h: 700 });

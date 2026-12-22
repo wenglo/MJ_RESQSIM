@@ -90,6 +90,8 @@
     .secHead b { font-size: 16px; }
     .secHead small { color: var(--muted); flex: 1; }
     .secHead .textBtn { background: #dfe2e6; color: var(--ink); min-height: 34px; }
+    .secHead .spacer { flex: 1; }
+    .secHead .runHlw { align-self: center; }
     /* „?“: explanation on demand instead of permanent hint text; larger invisible touch area, no effect on the row height */
     .helpBtn { flex: none; position: relative; z-index: 0; width: 30px; height: 30px; margin: -5px -4px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 13px; font-weight: 700; line-height: 30px; align-self: center; }
     .helpBtn::before { content: ''; position: absolute; z-index: -1; inset: 5px; border-radius: 50%; background: #d5d9dd; }
@@ -148,6 +150,8 @@
     .track .node.done { color: #3b4248; }
     .track .node.cur i { background: var(--accent); border-color: var(--accent); color: #fff; animation: nodePulse 2s ease-out infinite; }
     .track .node.cur b { color: var(--ink); font-weight: 700; }
+    /* only numbers in the bar; the name of the current phase (the others in the tooltip) – no row of cut-off names */
+    .track .node:not(.cur) .nl b { display: none; }
     .track .node.cur small { color: var(--accent); font-weight: 700; }
     .track .node.next i { border-style: dashed; border-color: var(--accent); color: var(--accent); }
     .track .node.next small { color: var(--accent); }
@@ -340,7 +344,6 @@
     .tabs button { border: 0; background: #cdd1d6; color: #4b5259; padding: 10px 16px; border-radius: 6px 6px 0 0; font-weight: 500; white-space: nowrap; }
     .tabs button.on { background: var(--tile2); color: var(--accent); }
     .tabs .spacer { flex: 1; }
-    .tabs button.resetBtn { background: transparent; border-radius: 6px; padding: 6px 12px; font-size: 18px; color: #4b5259; align-self: center; }
     /* Start jeder Übung: Szenariotraining oder frei steuern */
     .box.startBox { max-width: 720px; }
     .startChoices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 0 10px; }
@@ -479,6 +482,8 @@
     /* Verlauf */
     .feedBar { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
     .feedBar .seg { flex: 1; margin: 0; }
+    /* five filters (incl. printouts) in the narrow column */
+    .feedSeg button { font-size: 13px; padding-left: 2px; padding-right: 2px; }
     .feed { display: grid; gap: 4px; }
     .ev { background: var(--tile2); border-radius: 6px; padding: 7px 10px; display: grid; grid-template-columns: 58px 16px minmax(0, 1fr); gap: 6px; font-size: 14px; border: 0; border-left: 4px solid #c3c8cd; align-items: start; text-align: left; }
     .ev time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; display: flex; flex-direction: column; }
@@ -1121,11 +1126,9 @@
     body[data-layout=phone] .round i { width: 48px; height: 48px; }
     body[data-layout=phone] .quickBtns { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
     body[data-layout=phone] .page.quickPage, body[data-layout=phone] .page.scenPage { padding: 8px; }
-    /* phone: all six tab buttons in 390 px (the phase number would push „Debrief“ off the left edge; the dot stays) */
+    /* phone: five tabs with the phase number of a running scenario („2/7“) in 390 px */
     body[data-layout=phone] .tabs { gap: 2px; }
     body[data-layout=phone] .tabs button { padding: 10px 6px; }
-    body[data-layout=phone] .tabs button.resetBtn { padding: 6px 4px; }
-    body[data-layout=phone] .tabs .liveNo { display: none; }
     body[data-layout=phone] .round { font-size: 10px; }
     body[data-layout=phone] #main { padding: 8px max(6px, env(safe-area-inset-right)) 12px max(6px, env(safe-area-inset-left)); }
     body[data-layout=phone] .grid2 { gap: 6px; }

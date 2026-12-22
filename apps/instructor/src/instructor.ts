@@ -2,11 +2,12 @@
  * Instruktor-App (iPad, auch iPhone/Desktop): steuert die Gerätesimulation über den lokalen Relay.
  *
  * Bedienkonzept:
- *  - Links (bis zum Rand) Reiter: Vitalparameter · Schnellwahl (Sofort-Tasten, Zustände als Entwurf) · Szenarien
- *    (Liste bzw. Ablauf eines laufenden Szenarios) · EKG/HLW/Schrittmacher.
+ *  - Links (bis zum Rand) Reiter: Vitalwerte · Schnellwahl (Sofort-Tasten, Zustände als Entwurf) · EKG/HLW/Schrittmacher,
+ *    rechts davon der Ablauf: Szenarien (Liste bzw. Ablauf eines laufenden Szenarios) · Debriefing.
  *  - Vitalparameter (Drehregler, ±) – Änderungen sammeln sich als Entwurf (gelb) und gelten erst mit „Senden“
  *    (mit Übergangszeit). Der Entwurf folgt denselben medizinischen Regeln wie das Gerät (normalizePatient).
- *  - Rechts: Monitor (Live-Bild), Verlauf (Ereignisse, Marker, Protokoll-PDF), Sensoren, Gerät, Ausdrucke.
+ *  - Rechts: Monitor (Live-Bild, Alarme), Journal (Ereignisse, Marker, Protokoll-PDF, Ausdrucke), Gerät (Sensoren, Module,
+ *    Telemetrie, webMessage).
  *  - Ausgeschaltetes Gerät: nichts wird gesendet; der Entwurf kann für das Einschalten vorgemerkt werden.
  * Layouts: „wide“ (iPad quer, Patient + Gerät nebeneinander), „tall“ (iPad hoch), „phone“ (eine Ansicht zur Zeit).
  * Steuerung: es steuert immer nur ein Instruktor-Gerät (Hub). Weitere sehen nur zu; die Fußleiste zeigt, wer steuert,
@@ -142,7 +143,7 @@ function onControl(c: CtlMsg) {
 function applyWatch() {
   const w = watching();
   document.body.classList.toggle('watch', w);
-  for (const el of [...Object.values(pages), rPages.sen, rPages.dev, noteBtn, markerBtn, clockBtn, resetBtn, rec.foot]) if (el) el.inert = w;
+  for (const el of [...Object.values(pages), sen, devp, noteBtn, markerBtn, clockBtn, rec.foot]) if (el) el.inert = w;
   // „Übung beginnen“ ist für zuschauende Geräte sinnlos
   if (w && !modal.hidden && modalBox.classList.contains('startBox')) closeModal();
 }
@@ -280,9 +281,13 @@ const round = (label: string, sub: string, on: () => void, hot?: () => boolean, 
 };
 round('HLW', 'Kompression', () => now(cprToggle(powered() ? draft.base : current())), () => !!snap?.patient.cpr && online(), 'Thoraxkompressionen beginnen/beenden');
 for (const q of QUICK) round(q.label, q.sub, () => now({}, q.preset), () => active === q.preset && !selected);
-// HLW-Taste im Ablauf eines Szenarios (Reanimation ohne Reiterwechsel)
+// HLW-Taste im Ablauf eines Szenarios (Reanimation ohne Reiterwechsel): bei den Vitalwerten des Ablaufs (Patientensteuerung)
 const runHlw = btn(h('span', {}, h('b', {}, 'HLW'), h('small', {}, 'ein/aus')), 'chip runHlw', () => now(cprToggle(powered() ? draft.base : current())), 'Thoraxkompressionen beginnen/beenden');
-refreshers.push(() => runHlw.classList.toggle('hot', !!snap?.patient.cpr && online()));
+refreshers.push(() => {
+  runHlw.classList.toggle('hot', !!snap?.patient.cpr && online());
+  // after the end of the scenario no HLW key in the run (space kept: nothing moves)
+  runHlw.style.visibility = scen.run?.ended ? 'hidden' : '';
+});
 const runBox = h('div', { class: 'runBox' });
 const quickPage = h('div', { class: 'page quickPage' });
 const editBtn = btn('Bearbeiten', 'textBtn', () => setEditing(!quickPage.classList.contains('editing')), 'Eigene Zustände bearbeiten');
@@ -410,8 +415,8 @@ const tabBtn = (id: string, label: string, short: string) => {
   return tabBtns[id];
 };
 // links der Patient (frei steuern), rechts der Ablauf des Trainings: Szenario → Debriefing
-const resetBtn = btn('↺', 'chip resetBtn', () => loadPreset(PRESETS[0]), 'Patientenwerte: Ausgangszustand als Entwurf laden');
-tabBar.append(tabBtn('vital', 'Vitalparameter', 'Werte'), tabBtn('quick', 'Schnellwahl', 'Schnell'), tabBtn('ext', 'EKG · HLW · Schrittmacher', 'EKG'), resetBtn,
+// the starting state as a draft: card „Ausgangszustand“ (first in Schnellwahl) – no extra ↺ among the tabs
+tabBar.append(tabBtn('vital', 'Vitalwerte', 'Werte'), tabBtn('quick', 'Schnellwahl', 'Schnell'), tabBtn('ext', 'EKG · HLW · Schrittmacher', 'EKG'),
   h('div', { class: 'spacer' }), tabBtn('scen', 'Szenarien', 'Szenario'), tabBtn('debrief', 'Debriefing', 'Debrief'));
 // laufendes Szenario: Punkt am Reiter
 const scenLive = h('i', { class: 'live' });
@@ -739,23 +744,26 @@ const rBody = h('div', { id: 'rightBody' });
 const rPages: Record<string, HTMLElement> = {};
 const rBtns: Record<string, HTMLButtonElement> = {};
 let rTab = 'mon';
+/** three tabs on the right: 'sen' (sensors) is the top of „Gerät“, 'pr' (printouts) the filter „Drucke“ of the journal */
 const setRTab = (t: string) => {
+  if (t === 'pr') { filter = 'docs'; t = 'ev'; } else if (t === 'ev' && filter === 'docs') filter = 'all';
+  if (t === 'sen') t = 'dev';
   rTab = t;
   for (const [k, p] of Object.entries(rPages)) p.hidden = k !== t;
   for (const [k, b] of Object.entries(rBtns)) { b.classList.toggle('on', k === t); b.setAttribute('aria-selected', String(k === t)); }
-  if (t === 'pr') docsSeenAt = docs[0]?.at ?? 0;
+  if (t === 'ev' && filter === 'docs') docsSeenAt = docs[0]?.at ?? 0;
   if (t === 'mon') requestMirror();
   rBody.scrollTop = 0;
   refresh();
 };
-for (const [id, label, short] of [['mon', 'Monitor', 'Monitor'], ['ev', 'Journal', 'Journal'], ['sen', 'Sensoren', 'Sensor'], ['dev', 'Gerät', 'Gerät'], ['pr', 'Drucke', 'Drucke']] as const) {
+for (const [id, label, short] of [['mon', 'Monitor', 'Monitor'], ['ev', 'Journal', 'Journal'], ['dev', 'Gerät', 'Gerät']] as const) {
   rBtns[id] = btn(label === short ? label : h('span', { class: 'long' }, label), '', () => setRTab(id));
   if (label !== short) rBtns[id].appendChild(h('span', { class: 'short' }, short));
   rBtns[id].setAttribute('role', 'tab');
   rTabs.appendChild(rBtns[id]);
 }
 const docBadge = h('span', { class: 'badge' });
-rBtns.pr.appendChild(docBadge);
+rBtns.ev.appendChild(docBadge);
 
 // ───────────────────────── Szenariotraining ─────────────────────────
 const scen = initScenarios({
@@ -769,7 +777,6 @@ const scen = initScenarios({
   showScenTab: () => setTab('scen'),
   showDebrief: () => setTab('debrief'),
   finish: () => askFinish(),
-  hlwBtn: runHlw,
   // Maßnahme abgehakt → am Gerät wie getan (Sensor angelegt, HLW läuft, Notarzt alarmiert); zurückgenommen → rückgängig
   linkCheck: (c, on) => {
     const p = snap && online() ? checkSensors(c.auto, on, snap.sensors) : null;
@@ -797,7 +804,7 @@ const runMini = (k: NumKey, title: string, on?: () => boolean) => {
   return t;
 };
 runBox.appendChild(h('div', { class: 'runVitals' },
-  h('div', { class: 'secHead' }, h('b', {}, 'Vitalwerte'), helpBtn('Werte frei ändern: gelb = Entwurf, gilt erst mit „Senden“ unten.')),
+  h('div', { class: 'secHead' }, h('b', {}, 'Vitalwerte'), helpBtn('Werte frei ändern: gelb = Entwurf, gilt erst mit „Senden“ unten.'), h('span', { class: 'spacer' }), runHlw),
   // zwei Spalten, Zusammengehöriges untereinander (RR sys/dia, etCO₂/AF)
   h('div', { class: 'rvCols' },
     h('div', {}, h('section', { class: 'tile mini rhythmMini' }, runRhythm), runMini('hr', 'HF', hasRateNow), runMini('spo2', 'SpO₂', perfusedNow), runMini('temp1', 'Temp.')),
@@ -921,14 +928,21 @@ refreshers.push(() => {
 });
 
 // Verlauf
-let filter: FeedFilter = 'all';
+/** journal filter; 'docs' = the device's printouts (former tab „Drucke“) */
+let filter: FeedFilter | 'docs' = 'all';
 const feed = h('div', { class: 'feed' });
 const feedSeg = h('div', { class: 'seg feedSeg' });
-const feedBtns: [FeedFilter, HTMLButtonElement][] = ([['all', 'Alle'], ['therapy', 'Therapie'], ['alarm', 'Alarme'], ['instr', 'Instruktor']] as const)
-  .map(([f, l]) => { const b = btn(l, '', () => { filter = f; feedVer = -1; refresh(); }); feedSeg.appendChild(b); return [f, b]; });
+const feedBtns: [FeedFilter | 'docs', HTMLButtonElement][] = ([['all', 'Alle'], ['therapy', 'Therapie'], ['alarm', 'Alarme'], ['instr', 'Eingriffe'], ['docs', 'Drucke']] as const)
+  .map(([f, l]) => {
+    const b = btn(l, '', () => { filter = f; feedVer = -1; if (f === 'docs') docsSeenAt = docs[0]?.at ?? 0; refresh(); });
+    b.dataset.f = f;
+    feedSeg.appendChild(b);
+    return [f, b];
+  });
 const noteBtn = btn('＋ Notiz', 'chip', () => askText('Notiz zum Journal', 'Notiz (erscheint im Protokoll)', '', (t) => { store.marker(tNow(), t); saveSession(); refresh(); }), 'Notiz mit Zeitstempel');
 const pdfBtn = btn('Protokoll (PDF)', 'chip', () => exportProtocol(), 'Übungsprotokoll als PDF');
-rPages.ev = h('div', { class: 'evPage' }, h('div', { class: 'feedBar' }, feedSeg), h('div', { class: 'feedBar' }, noteBtn, pdfBtn), feed);
+const docList = h('div', { class: 'feed docs' });
+rPages.ev = h('div', { class: 'evPage' }, h('div', { class: 'feedBar' }, feedSeg), h('div', { class: 'feedBar' }, noteBtn, pdfBtn), feed, docList);
 let feedVer = -1;
 const feedCache = new Map<string, HTMLElement>();
 /** Art des Eintrags: farbiger Punkt (Farbe per CSS je Art); wichtige Geräteaktionen mit Symbol (Blitz = Schock …) –
@@ -938,6 +952,9 @@ const LEVEL_ICON: Record<string, string> = { therapy: '', alarm: '', info: '', m
 let lastScen = '';
 refreshers.push(() => {
   for (const [f, b] of feedBtns) b.classList.toggle('on', f === filter);
+  feed.hidden = filter === 'docs';
+  docList.hidden = filter !== 'docs';
+  if (filter === 'docs') return;
   // Szenariozeit der Einträge ändert sich nur, wenn die Uhr gestartet/gestoppt/zurückgesetzt wird
   const scenKey = JSON.stringify(clock.segs);
   if (store.version === feedVer && scenKey === lastScen) return;
@@ -1050,7 +1067,6 @@ for (const ch of [1, 2, 3, 4]) {
   });
 }
 sw(gIbp, 'Nächster Nullabgleich schlägt fehl', (s) => s.sensors.ibpCalFail, (v) => ({ t: 'sensors', p: { ibpCalFail: v } }), (v) => `IBD-Nullabgleich ${v ? 'schlägt fehl' : 'normal'}`);
-rPages.sen = sen;
 
 // Gerät
 const devp = h('div', {});
@@ -1178,18 +1194,19 @@ function openStart() {
     h('p', { class: 'hint' }, 'Am Ende: Debriefing → „Abschließen“ setzt alles zurück und führt hierher.'),
   ], [], 'startBox');
 }
-rPages.dev = devp;
+rPages.dev = h('div', { class: 'devPage' }, sen, devp);
 
-// Ausdrucke: jeder abgerissene Ausdruck des Geräts als Dokument (ansehen, herunterladen)
-const docList = h('div', { class: 'feed docs' });
-rPages.pr = docList;
+// Ausdrucke: jeder abgerissene Ausdruck des Geräts als Dokument (ansehen, herunterladen) – im Journal, Filter „Drucke“
 const docCache = new Map<string, HTMLElement>();
 let docKey = '';
 refreshers.push(() => {
-  if (rTab === 'pr') docsSeenAt = docs[0]?.at ?? 0;
+  if (rTab === 'ev' && filter === 'docs') docsSeenAt = docs[0]?.at ?? 0;
   const n = docs.filter((d) => d.at > docsSeenAt).length;
   setText(docBadge, n > 0 ? String(n) : '');
   docBadge.style.display = n > 0 ? '' : 'none';
+  // new printouts also on the filter button
+  const db = feedBtns.find(([f]) => f === 'docs')![1];
+  setText(db, n > 0 ? `Drucke ${n}` : 'Drucke');
   const key = docs.map((d) => d.id).join('|') || 'empty';
   if (key === docKey) return;
   docKey = key;

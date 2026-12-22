@@ -46,8 +46,6 @@ export interface ScenarioCtx {
   showDebrief(): void;
   /** Übung abschließen (mit Rückfrage): alles in den Ausgangszustand, zurück zum Start */
   finish(): void;
-  /** HLW-Taste für den Kopf des Ablaufs (Reanimation ohne Reiterwechsel) */
-  hlwBtn?: HTMLElement;
   /** von Hand abgehakte/zurückgenommene Maßnahme am Gerät nachbilden (Sensor, HLW, Notarzt) */
   linkCheck?(c: Check, on: boolean): void;
   download(b: Blob, name: string): void;
@@ -551,6 +549,17 @@ export function initScenarios(ctx: ScenarioCtx) {
       })));
   }
   const askEnd = () => ctx.confirmDo('Szenario beenden?', 'Der Ablauf endet hier, danach folgt das Debriefing. Der Patientenzustand am Gerät bleibt.', 'Beenden', () => advance('end', 'abgebrochen'));
+  /** One „Ende …“ in the run header instead of „Beenden“ and „Abschließen …“ side by side (easily mixed up):
+   *  the dialog names both ways out – end the scenario (→ debriefing) or close the whole exercise (reset) */
+  const askEndMenu = () => ctx.openModal('Szenario beenden?', [
+    h('p', {}, h('b', {}, 'Beenden: '), 'Der Ablauf endet hier, danach folgt das Debriefing. Der Patientenzustand am Gerät bleibt.'),
+    h('p', {}, h('b', {}, 'Übung abschließen: '), 'Szenario, Debriefing und Patient werden zurückgesetzt – zurück zum Start.'),
+  ], [
+    ['Abbrechen', '', () => {}],
+    // finish() asks again in its own dialog: open it after this one has closed
+    ['Übung abschließen …', 'finBtn', () => { setTimeout(() => ctx.finish(), 0); }],
+    ['Beenden', 'danger', () => advance('end', 'abgebrochen')],
+  ]);
   /** Phasenleiste: Stationen mit Verbindungen – erledigt grün, aktuell rot, mögliche nächste gestrichelt */
   function track(r: ScenarioRun) {
     const sc = r.sc;
@@ -669,10 +678,9 @@ export function initScenarios(ctx: ScenarioCtx) {
     top.append(
       h('div', { class: 'runHead' },
         h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, r.ended ? 'beendet · ' : 'läuft · ', total)),
-        !r.ended && ctx.hlwBtn ? ctx.hlwBtn : '',
         btn('Infos …', 'chip infoChip', () => infos(sc), 'Briefing, Einsatzmeldung, Rettungsanker, Hintergrund'),
-        !r.ended ? btn('Beenden', 'chip endBtn', askEnd, 'Szenario beenden – danach Debriefing') : '',
-        btn('Abschließen …', 'chip finBtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')),
+        !r.ended ? btn('Ende …', 'chip endBtn', askEndMenu, 'Szenario beenden (→ Debriefing) oder Übung abschließen')
+          : btn('Abschließen …', 'chip finBtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')),
       track(r));
     if (r.ended) {
       const [done, n] = r.score();

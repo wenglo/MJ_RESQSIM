@@ -172,7 +172,7 @@ export default async ({ page, sleep }) => {
   await tapText('.mbtn', 'OK'); await sleep(500);
   ok(await I(`I.store.list('instr').some(e => e.text.endsWith('Intubation erfolgt'))`), 'Notiz im Verlauf');
   await tapText('.seg button', 'Alarme'); await sleep(500);
-  ok(await ins.eval(`return [...document.querySelectorAll('.evPage .feed .ev')].every(e => e.classList.contains('alarm'))`), 'Filter Alarme: ' + await ins.eval(`return [...document.querySelectorAll('.evPage .feed .ev')].filter(e => !e.classList.contains('alarm')).map(e => e.className + ' ' + e.textContent).join(' | ') + ' / on=' + [...document.querySelectorAll('.feedBar .seg button.on')].map(b=>b.textContent)`));
+  ok(await ins.eval(`return [...document.querySelectorAll('.evPage .feed:not(.docs) .ev')].every(e => e.classList.contains('alarm'))`), 'Filter Alarme: ' + await ins.eval(`return [...document.querySelectorAll('.evPage .feed:not(.docs) .ev')].filter(e => !e.classList.contains('alarm')).map(e => e.className + ' ' + e.textContent).join(' | ') + ' / on=' + [...document.querySelectorAll('.feedBar .seg button.on')].map(b=>b.textContent)`));
   await tapText('.seg button', 'Alle'); await sleep(300);
   await ins.eval(`window.__dl = []; const o = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { window.__dl.push(this.download); };`);
   await tapText('.chip', 'Protokoll (PDF)'); await sleep(500);
