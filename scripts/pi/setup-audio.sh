@@ -11,8 +11,13 @@
 #   sudo bash setup-audio.sh --device plughw:CARD=Device,DEV=0
 #   sudo bash setup-audio.sh --split       Stereo-Empfänger mit zwei Sendern: „mic1“ = links, „mic2“ = rechts
 #   sudo bash setup-audio.sh --test        Testton statt Mikrofon (Netz prüfen, ohne Empfänger)
+#   sudo bash setup-audio.sh --speaker plughw:CARD=Headphones,DEV=0   Lautsprecher für Durchsagen (Voice of God)
+#   sudo bash setup-audio.sh --no-speaker  keine Durchsagen über den Pi
 #   sudo bash setup-audio.sh --uninstall   Dienst und Dateien entfernen
 # Weitere Optionen: --bitrate 64k (Opus-Datenrate), --port 8554 (RTSP-Port).
+#
+# Durchsagen (Voice of God): Der Hub am Laptop sendet die Stimme des Instruktors auf rtsp://<pi>:8554/vog; der Pi spielt
+# sie sofort über den Lautsprecher ab (Standard: Kopfhörerausgang des Pi 4, sonst erstes USB-Wiedergabegerät).
 #
 # Erneut aufrufen ist ungefährlich: Einstellungen werden überschrieben, der Dienst neu gestartet.
 set -euo pipefail
@@ -24,6 +29,8 @@ SERVICE="resqsim-audio"
 SVC_USER="resqsim-audio"
 
 DEVICE=""
+SPEAKER=""
+NO_SPEAKER=0
 SPLIT=0
 TEST=0
 BITRATE="64k"
@@ -39,6 +46,8 @@ while [[ $# -gt 0 ]]; do
     --list) ACTION="list" ;;
     --uninstall) ACTION="uninstall" ;;
     --device) DEVICE="${2:?--device braucht einen Wert, z. B. plughw:CARD=Device,DEV=0}"; shift ;;
+    --speaker) SPEAKER="${2:?--speaker braucht einen Wert, z. B. plughw:CARD=Headphones,DEV=0}"; shift ;;
+    --no-speaker) NO_SPEAKER=1 ;;
     --split) SPLIT=1 ;;
     --test) TEST=1 ;;
     --bitrate) BITRATE="${2:?--bitrate braucht einen Wert, z. B. 64k}"; shift ;;
@@ -68,6 +77,22 @@ find_device() {
   [[ -n "$line" ]] || line=$(arecord -l 2>/dev/null | grep -E '^card [0-9]+:' | head -n1 || true)
   [[ -n "$line" ]] || return 1
   sed -n 's/^card [0-9]*: \([^ ]*\) .*device \([0-9]*\):.*/plughw:CARD=\1,DEV=\2/p' <<<"$line"
+}
+
+# Speaker for announcements: the Pi 4's headphone jack, otherwise the first USB playback device (Pi 5 has no jack)
+find_speaker() {
+  local line
+  line=$(aplay -l 2>/dev/null | grep -E '^card [0-9]+: Headphones' | head -n1 || true)
+  [[ -n "$line" ]] || line=$(aplay -l 2>/dev/null | grep -E '^card [0-9]+:' | grep -i 'usb' | head -n1 || true)
+  [[ -n "$line" ]] || return 1
+  sed -n 's/^card [0-9]*: \([^ ]*\) .*device \([0-9]*\):.*/plughw:CARD=\1,DEV=\2/p' <<<"$line"
+}
+
+# Plays whatever arrives on path "vog" (announcement from the hub). MediaMTX starts it when a publisher is ready and
+# stops it when the publisher leaves (runOnAvailable, formerly runOnReady). Low-latency input flags: no probing, no input buffering.
+speaker_cmd() {
+  echo "ffmpeg -hide_banner -loglevel error -fflags nobuffer -flags low_delay -probesize 32 -analyzeduration 0" \
+       "-rtsp_transport tcp -i rtsp://127.0.0.1:${PORT}/vog -ac 2 -ar 48000 -f alsa $SPEAKER"
 }
 
 mediamtx_arch() {
@@ -123,9 +148,24 @@ ffmpeg_cmd() {
 }
 
 write_config() {
-  local cmd mic2=""
+  local cmd mic2="" vog="" vog_auth=""
   cmd=$(ffmpeg_cmd)
   [[ $SPLIT -eq 1 ]] && mic2=$'  mic2:\n    source: publisher\n'
+  if [[ -n "$SPEAKER" ]]; then
+    vog="  vog:
+    source: publisher
+    runOnAvailable: '$(speaker_cmd)'
+    runOnAvailableRestart: yes
+"
+    # announcements may be sent from the training network (private addresses only), and only to path "vog"
+    vog_auth="  - user: any
+    pass:
+    ips: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
+    permissions:
+      - action: publish
+        path: vog
+"
+  fi
   cat >"$CONF_DIR/mediamtx.yml" <<EOF
 # Erzeugt von scripts/pi/setup-audio.sh (RESQSIM) – Änderungen werden beim nächsten Aufruf überschrieben.
 logLevel: warn
@@ -158,12 +198,13 @@ authInternalUsers:
     ips: []
     permissions:
       - action: read
-
+${vog_auth}
 paths:
   mic1:
     runOnInit: '${cmd}'
     runOnInitRestart: yes
 ${mic2}
+${vog}
 EOF
 }
 
@@ -221,6 +262,11 @@ else
   fi
 fi
 
+if [[ $NO_SPEAKER -eq 0 && -z "$SPEAKER" ]]; then
+  SPEAKER=$(find_speaker) || warn "Kein Wiedergabegerät gefunden – Durchsagen aus (später: --speaker <Gerät>, Liste: aplay -l)"
+fi
+[[ -n "$SPEAKER" ]] && say "Lautsprecher für Durchsagen: $SPEAKER"
+
 id -u "$SVC_USER" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin -G audio "$SVC_USER"
 install -d -m 0755 "$INSTALL_DIR" "$CONF_DIR"
 install_mediamtx
@@ -245,4 +291,5 @@ echo "    rtsp://${ip:-<IP-Adresse>}:${PORT}/mic1        (diese Adresse im Route
 echo "    Name statt IP (rtsp://${host}:${PORT}/mic1) nur, wenn der Router Internet hat – ohne findet ihn der Laptop oft nicht."
 [[ $SPLIT -eq 1 ]] && echo "    rtsp://${ip:-<IP-Adresse>}:${PORT}/mic2        (rechter Kanal, zweites Mikrofon anlegen)"
 echo "Vorher hören, ohne RESQSIM: VLC → Medien → Netzwerkstream öffnen → dieselbe Adresse."
+[[ -n "$SPEAKER" ]] && echo "Durchsagen (Voice of God): in der Zentrale als Ziel rtsp://${ip:-<IP-Adresse>}:${PORT}/vog eintragen."
 echo "Meldungen des Dienstes: journalctl -u $SERVICE -f"
