@@ -27,7 +27,7 @@ from typing import Any
 import httpx
 
 from .cameras import StreamDenied, rtsp_status
-from .network import IS_WINDOWS, _run
+from .network import IS_WINDOWS, _run, neighbors
 
 #: gängige Werkseinstellungen (Benutzer, Passwort) – bewusst kurz, siehe oben
 DEFAULT_LOGINS: tuple[tuple[str, str], ...] = (
@@ -215,11 +215,26 @@ NET_MIC_PORTS = (8554,)
 NET_MIC_PATHS = ("mic1", "mic2")
 
 
+#: connect timeout of the calm second pass (few hosts, one at a time per host)
+CALM_TIMEOUT = 2.0
+
+
+def lan_neighbors() -> list[str]:
+    """IPv4 addresses the laptop has resolved via ARP (all interfaces) – after the sweep these are the devices that are
+    actually there, usually only a handful."""
+    return [n["ip"] for n in neighbors(None)]
+
+
 async def scan_net_mics(hosts: list[str], ports: Iterable[int] = NET_MIC_PORTS, paths: Iterable[str] = NET_MIC_PATHS,
-                        connect_timeout: float = 0.5, parallel: int = SCAN_PARALLEL) -> list[dict[str, Any]]:
+                        connect_timeout: float = 0.5, parallel: int = SCAN_PARALLEL,
+                        known: Iterable[str] = ()) -> list[dict[str, Any]]:
     """Check hosts for an open RTSP port, then send one unauthenticated DESCRIBE per path (the Pi lets anyone read).
     A hit needs status 200 – MediaMTX answers 404 while nothing is published on the path. mDNS names ("….local") are
-    deliberately not used: on a router without internet the laptop does not resolve them reliably (scripts/pi/README.md)."""
+    deliberately not used: on a router without internet the laptop does not resolve them reliably (scripts/pi/README.md).
+
+    The fast sweep (0.5 s per host, many in parallel) misses devices on a busy WLAN – measured: the live Pi was missed in
+    2 of 4 searches. So a calm second pass checks again, with a longer timeout and retries, every swept host the laptop
+    now knows via ARP plus `known` (hosts of mics already added)."""
     sem = asyncio.Semaphore(parallel)
     ports, paths = list(ports), list(paths)
 
@@ -228,6 +243,15 @@ async def scan_net_mics(hosts: list[str], ports: Iterable[int] = NET_MIC_PORTS, 
             return (host, port) if await _port_open(host, port, connect_timeout) else None
 
     open_ = [x for x in await asyncio.gather(*(check(h, p) for h in hosts for p in ports)) if x]
+    swept = set(hosts)
+    calm = [h for h in dict.fromkeys([*known, *await asyncio.to_thread(lan_neighbors)]) if h in swept or h in known]
+
+    async def recheck(host: str, port: int) -> tuple[str, int] | None:
+        async def attempt() -> bool | None:   # None = no connection, try again after a pause
+            return True if await _port_open(host, port, CALM_TIMEOUT) else None
+        return (host, port) if await _settled(attempt) else None
+
+    open_ += [x for x in await asyncio.gather(*(recheck(h, p) for h in calm for p in ports if (h, p) not in open_)) if x]
     urls = [(h, p, path, f"rtsp://{h}:{p}/{path}") for h, p in open_ for path in paths]
     codes = await asyncio.gather(*(_settled(lambda u=u: asyncio.to_thread(rtsp_status, u, "", "", 3.0)) for *_, u in urls))
     return [{"url": u, "host": h, "port": p, "path": path} for (h, p, path, u), code in zip(urls, codes, strict=True)

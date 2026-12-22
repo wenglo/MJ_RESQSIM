@@ -85,8 +85,9 @@ def router(ctx: HubContext) -> APIRouter:
     @r.get("/api/mics/discover")
     async def discover_mics() -> list[dict[str, Any]]:
         """Find network microphones (audio streams, e.g. from the Raspberry Pi) on the local network; used_by: name of the mic already using that URL."""
-        found = await autosetup.scan_net_mics(autosetup.scan_hosts(await run_in_threadpool(autosetup.lan_networks)))
         used = {camlib.strip_credentials(c.rtsp_live).rstrip("/"): c.name for c in store.cameras if c.is_mic and c.rtsp_live}
+        known = [h for u in used if (h := urlsplit(u).hostname)]
+        found = await autosetup.scan_net_mics(autosetup.scan_hosts(await run_in_threadpool(autosetup.lan_networks)), known=known)
         return [{**d, "used_by": used.get(d["url"], "")} for d in found]
 
     @r.get("/api/cameras/discover")

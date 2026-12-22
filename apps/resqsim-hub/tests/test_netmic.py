@@ -129,7 +129,8 @@ class TestNetMicSearch(unittest.TestCase):
         def status(url: str, user: str, pw: str, timeout: float = 4.0) -> int | None:
             return 200 if url in live else 404
 
-        with mock.patch.object(autosetup, "_port_open", port_open), mock.patch.object(autosetup, "rtsp_status", status):
+        with mock.patch.object(autosetup, "_port_open", port_open), mock.patch.object(autosetup, "rtsp_status", status), \
+                mock.patch.object(autosetup, "lan_neighbors", return_value=[]):
             res = asyncio.run(autosetup.scan_net_mics(["192.168.1.36", "192.168.1.40", "192.168.1.41"]))
         self.assertEqual([r["url"] for r in res], sorted(live))
         self.assertEqual((res[0]["host"], res[0]["port"], res[0]["path"]), ("192.168.1.36", 8554, "mic1"))
@@ -149,10 +150,41 @@ class TestNetMicSearch(unittest.TestCase):
             return 200 if url.endswith("mic1") else 400                  # mic2 without --split: MediaMTX says 400
 
         with mock.patch.object(autosetup, "_port_open", port_open), mock.patch.object(autosetup, "rtsp_status", status), \
-                mock.patch.object(autosetup, "SETTLE_PAUSE", 0):
+                mock.patch.object(autosetup, "SETTLE_PAUSE", 0), mock.patch.object(autosetup, "lan_neighbors", return_value=[]):
             res = asyncio.run(autosetup.scan_net_mics(["192.168.1.36", "192.168.1.37"]))
         self.assertEqual([r["url"] for r in res], ["rtsp://192.168.1.36:8554/mic1"])
         self.assertEqual(calls["rtsp://192.168.1.36:8554/mic2"], 3)        # a real answer (400) is final
+
+    def test_calm_pass_finds_pi_missed_by_sweep(self) -> None:
+        """Cause: the live Pi was missed in 2 of 4 searches – on the busy WLAN its port did not answer within the
+        sweep's 0.5 s. The calm pass checks ARP neighbours again with a longer timeout."""
+        attempts: list[tuple[str, float]] = []
+
+        async def port_open(h: str, p: int, t: float) -> bool:
+            attempts.append((h, t))
+            return h == "192.168.1.36" and t >= autosetup.CALM_TIMEOUT and len([a for a in attempts if a[0] == h]) >= 3
+
+        def status(url: str, user: str, pw: str, timeout: float = 4.0) -> int | None:
+            return 200 if url.endswith("mic1") else 400
+
+        hosts = ["192.168.1.36", "192.168.1.37", "192.168.1.38"]
+        with mock.patch.object(autosetup, "_port_open", port_open), mock.patch.object(autosetup, "rtsp_status", status), \
+                mock.patch.object(autosetup, "SETTLE_PAUSE", 0), \
+                mock.patch.object(autosetup, "lan_neighbors", return_value=["192.168.1.1", "192.168.1.36", "10.9.9.9"]):
+            res = asyncio.run(autosetup.scan_net_mics(hosts))
+        self.assertEqual([r["url"] for r in res], ["rtsp://192.168.1.36:8554/mic1"])
+        calm = {h for h, t in attempts if t == autosetup.CALM_TIMEOUT}
+        self.assertEqual(calm, {"192.168.1.36"})       # only neighbours that were swept (not the router .1, not 10.x)
+
+    def test_calm_pass_includes_known_mics(self) -> None:
+        async def port_open(h: str, p: int, t: float) -> bool:
+            return h == "192.168.1.36" and t == autosetup.CALM_TIMEOUT
+
+        with mock.patch.object(autosetup, "_port_open", port_open), \
+                mock.patch.object(autosetup, "rtsp_status", lambda u, *_: 200 if u.endswith("mic1") else 404), \
+                mock.patch.object(autosetup, "SETTLE_PAUSE", 0), mock.patch.object(autosetup, "lan_neighbors", return_value=[]):
+            res = asyncio.run(autosetup.scan_net_mics(["192.168.1.40"], known=["192.168.1.36"]))
+        self.assertEqual([r["url"] for r in res], ["rtsp://192.168.1.36:8554/mic1"])
 
     def test_settled_stops_at_first_answer(self) -> None:
         answers = iter([None, False, True])
