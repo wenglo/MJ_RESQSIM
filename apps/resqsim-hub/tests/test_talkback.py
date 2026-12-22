@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -38,14 +39,14 @@ class TestTarget(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "talkback.json"
             s = TalkbackStore(f)
-            self.assertEqual(s.public(), {"target": None})
+            self.assertEqual(s.public(), {"target": None, "live": False})
             s.set(f" {PI} ")
             self.assertEqual(TalkbackStore(f).target, PI)                     # survives a restart
             with self.assertRaises(ValueError):
                 s.set("rtsp://192.168.1.36::8554/vog")
             self.assertEqual(s.target, PI)                                    # unchanged after a bad entry
             s.set("")
-            self.assertEqual(TalkbackStore(f).public(), {"target": None})
+            self.assertEqual(TalkbackStore(f).public(), {"target": None, "live": False})
             f.write_text('{"target": "kaputt"}', encoding="utf-8")
             self.assertEqual(TalkbackStore(f).target, "")                     # broken file → off, no crash
 
@@ -104,15 +105,31 @@ class TestApi(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_set_and_clear_target(self) -> None:
-        self.assertEqual(self.c.get("/api/talkback").json(), {"target": None})
+        self.assertEqual(self.c.get("/api/talkback").json(), {"target": None, "live": False})
         r = self.c.put("/api/talkback", json={"target": PI})
-        self.assertEqual((r.status_code, r.json()), (200, {"target": PI}))
+        self.assertEqual((r.status_code, r.json()), (200, {"target": PI, "live": False}))
         saved = json.loads((Path(self.tmp.name) / "talkback.json").read_text(encoding="utf-8"))
         self.assertEqual(saved["target"], PI)
         r = self.c.put("/api/talkback", json={"target": "rtsp://192.168.1.36::8554/vog"})
         self.assertEqual(r.status_code, 400)
         self.assertIn("rtsp://", r.json()["detail"])
-        self.assertEqual(self.c.put("/api/talkback", json={"target": ""}).json(), {"target": None})
+        self.assertEqual(self.c.put("/api/talkback", json={"target": ""}).json()["target"], None)
+
+    def test_talking_mutes_room_until_released(self) -> None:
+        """Feedback: the room mics pick up the speaker, the audience room plays them, the instructor's mic hears that.
+        While the button is held the status says live (pages mute the room sound), shortly after release no more."""
+        with TestClient(appmod.create_app(load_settings()), client=("127.0.0.1", 1)) as c, \
+                mock.patch.object(talkback, "RELEASE_GRACE", 0.3):
+            self.assertFalse(c.put("/api/talkback/live", json={"live": True}).json()["live"])  # no speaker: never live
+            c.put("/api/talkback", json={"target": PI})
+            self.assertTrue(c.put("/api/talkback/live", json={"live": True}).json()["live"])
+            self.assertTrue(c.get("/api/info").json()["talkback"]["live"])                    # broadcast to the pages
+            self.assertTrue(c.put("/api/talkback/live", json={"live": False}).json()["live"])  # end still on its way
+            deadline = time.monotonic() + 3
+            while c.get("/api/info").json()["talkback"]["live"] and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertFalse(c.get("/api/info").json()["talkback"]["live"])                   # room sound back
+
 
     def test_test_announcement_reports_pi_errors(self) -> None:
         self.c.put("/api/talkback", json={"target": PI})
@@ -127,6 +144,44 @@ class TestApi(unittest.TestCase):
         ok, msg = asyncio.run(talkback.send_chime("ffmpeg", ""))
         self.assertFalse(ok)
         self.assertIn("Adresse", msg)
+
+
+class TestLive(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.now = 100.0
+        self.s = TalkbackStore(Path(self.tmp.name) / "talkback.json", clock=lambda: self.now)
+        self.s.set(PI)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_live_needs_repeats(self) -> None:
+        self.s.set_live(True)
+        self.now += talkback.LIVE_TTL - 0.1
+        self.assertTrue(self.s.live)
+        self.s.set_live(True)                       # repeated while held
+        self.now += talkback.LIVE_TTL - 0.1
+        self.assertTrue(self.s.live)
+        self.now += 0.2                             # instructor page gone while talking: not muted for ever
+        self.assertFalse(self.s.live)
+
+    def test_release_keeps_short_grace(self) -> None:
+        self.s.set_live(True)
+        self.s.set_live(False)
+        self.now += talkback.RELEASE_GRACE - 0.1
+        self.assertTrue(self.s.live)
+        self.now += 0.2
+        self.assertFalse(self.s.live)
+        self.s.set_live(False)                      # a late release does not mute again
+        self.assertFalse(self.s.live)
+
+    def test_switching_off_ends_talking(self) -> None:
+        self.s.set_live(True)
+        self.s.set("")
+        self.assertFalse(self.s.live)
+        self.s.set_live(True)
+        self.assertFalse(self.s.live)
 
 
 if __name__ == "__main__":

@@ -200,6 +200,16 @@ class TestGuard(unittest.TestCase):
         with mock.patch.object(httpx.AsyncClient, "send", mock.AsyncMock(return_value=httpx.Response(201, stream=httpx.ByteStream(b"v=0")))):
             self.assertEqual(laptop.post(url, content="v=0", headers=sdp).status_code, 201)
 
+    def test_talking_flag_only_from_controlling_instructor(self) -> None:
+        """Muting the room sound (talkback live) is an instructor action like sending on "vog"."""
+        self.assertEqual(required_level("PUT", "/api/talkback/live"), INSTRUCTOR)
+        self.assertEqual(self.client().put("/api/talkback/live", json={"live": True}).status_code, 401)
+        c = self.client()
+        c.get(f"/instructor.html?t={self.tokens['instructor']}")
+        r = c.put("/api/talkback/live", json={"live": True}, headers={"x-resqsim-client": "not-in-control"})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.client(LAPTOP).put("/api/talkback/live", json={"live": False}).status_code, 200)
+
     def test_recording_api_rejects_unsafe_ids(self) -> None:
         """Ungültige Aufnahme-Kennungen ergeben 400 (nicht 500) – auch beim Löschen eines Exports."""
         c = self.client(LAPTOP)

@@ -7,6 +7,12 @@ instead of the Pi pulling from the hub.
 
 The target is set once in the center (data/talkback.json). Without a target there is no "vog" path and the instructor
 shows the talk button disabled.
+
+While the button is held, the pages mute the room sound (microphones and cameras in the simulation room): otherwise the
+room picks up the speaker, the audience room plays it, the instructor's microphone hears that → feedback. The
+instructor reports "talking" (PUT /api/talkback/live) and repeats it while held; the hub keeps it for LIVE_TTL (a page
+that vanishes while talking does not keep the room muted) and for RELEASE_GRACE after release (the end of the
+announcement is still on its way to the speaker).
 """
 from __future__ import annotations
 
@@ -16,6 +22,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -58,12 +65,22 @@ def path_config(ffmpeg: str | None, target: str) -> dict[str, Any] | None:
             "runOnAvailable": push_cmd(ffmpeg, target), "runOnAvailableRestart": True}
 
 
-class TalkbackStore:
-    """Target of the announcements (data/talkback.json)."""
+#: "talking" holds this long without a repeat (the instructor repeats it every 2 s while the button is held)
+LIVE_TTL = 5.0
+#: room sound stays muted this long after release: the announcement reaches the speaker ~0.5 s later (ANNAHME, measured
+#: roughly by ear: browser → hub → Pi → speaker)
+RELEASE_GRACE = 1.0
 
-    def __init__(self, path: Path) -> None:
+
+class TalkbackStore:
+    """Target of the announcements (data/talkback.json) and whether the instructor is talking right now."""
+
+    def __init__(self, path: Path, clock: Any = time.monotonic) -> None:
         self.path = path
         self.target = ""
+        self.clock = clock
+        #: talking until this time (clock); 0 = not talking
+        self.live_until = 0.0
         with contextlib.suppress(OSError, ValueError, AttributeError):
             t = str(json.loads(path.read_text(encoding="utf-8")).get("target") or "")
             self.target = t if valid_target(t) else ""
@@ -75,9 +92,27 @@ class TalkbackStore:
             raise ValueError(f"Adresse des Lautsprechers, z. B. {EXAMPLE}")
         self.target = target
         self.path.write_text(json.dumps({"target": target}, indent=2), encoding="utf-8")
+        if not target:
+            self.live_until = 0.0
+
+    @property
+    def live(self) -> bool:
+        return self.remaining() > 0
+
+    def remaining(self) -> float:
+        """Seconds until "talking" ends (≤ 0: not talking)."""
+        return self.live_until - self.clock()
+
+    def set_live(self, on: bool) -> None:
+        """on: talking (again) for LIVE_TTL – only with a target; off: still RELEASE_GRACE, never longer than before."""
+        now = self.clock()
+        if on and self.target:
+            self.live_until = now + LIVE_TTL
+        else:
+            self.live_until = min(self.live_until, now + RELEASE_GRACE)
 
     def public(self) -> dict[str, Any]:
-        return {"target": self.target or None}
+        return {"target": self.target or None, "live": self.live}
 
 
 #: test announcement: two-tone chime (880 Hz, then 660 Hz), 1.6 s – recognisable in the room, not mistaken for an alarm

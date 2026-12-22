@@ -100,6 +100,31 @@ def router(ctx: HubContext) -> APIRouter:
         events.add("info", f"Durchsage-Ziel: {ctx.talkback.target}" if ctx.talkback.target else "Durchsagen aus")
         return ctx.talkback.public()
 
+    async def _unmute_later() -> None:
+        """Announce the end of talking once it has expired (release grace or no repeat from the instructor)."""
+        # short steps: a release shortens the end (RELEASE_GRACE), a repeat from the instructor moves it back
+        while True:
+            left = ctx.talkback.remaining()
+            if left <= 0:
+                break
+            await asyncio.sleep(min(left, 0.2))
+        if (hub.status.get("talkback") or {}).get("live"):
+            await hub.set_status(talkback=ctx.talkback.public())
+
+    unmute: dict[str, asyncio.Task[None] | None] = {"task": None}
+
+    @r.put("/api/talkback/live")
+    async def put_talkback_live(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        """{live: true} while the talk button is held (repeated), {live: false} on release: pages mute the room sound."""
+        ctx.talkback.set_live(bool(body.get("live")))
+        st = ctx.talkback.public()
+        if st["live"] != bool((hub.status.get("talkback") or {}).get("live")):
+            await hub.set_status(talkback=st)
+        t = unmute["task"]
+        if st["live"] and (t is None or t.done()):
+            unmute["task"] = asyncio.create_task(_unmute_later())
+        return st
+
     @r.post("/api/talkback/test")
     async def test_talkback() -> dict[str, Any]:
         """Two-tone chime straight to the speaker – to check the setup without a microphone."""
