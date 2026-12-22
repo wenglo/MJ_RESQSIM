@@ -82,6 +82,14 @@ def router(ctx: HubContext) -> APIRouter:
         used = {c.device: c.name for c in store.cameras if c.kind == "usb"}
         return [{**d, "used_by": used.get(d["device"], "")} for d in await run_in_threadpool(usbcam.list_video_devices, settings.ffmpeg)]
 
+    @r.get("/api/mics/discover")
+    async def discover_mics() -> list[dict[str, Any]]:
+        """Find network microphones (audio streams, e.g. from the Raspberry Pi) on the local network; used_by: name of the mic already using that URL."""
+        used = {camlib.strip_credentials(c.rtsp_live).rstrip("/"): c.name for c in store.cameras if c.is_mic and c.rtsp_live}
+        known = [h for u in used if (h := urlsplit(u).hostname)]
+        found = await autosetup.scan_net_mics(autosetup.scan_hosts(await run_in_threadpool(autosetup.lan_networks)), known=known)
+        return [{**d, "used_by": used.get(d["url"], "")} for d in found]
+
     @r.get("/api/cameras/discover")
     async def discover(login: bool = False) -> list[dict[str, Any]]:
         """ONVIF-Kameras im Netz suchen. login=1 (Knopf „Im Netz suchen“): für neue Kameras zusätzlich Zugangsdaten

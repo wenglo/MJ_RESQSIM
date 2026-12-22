@@ -104,6 +104,10 @@ ffmpeg_cmd() {
   local opus="-c:a libopus -b:a $BITRATE -application lowdelay -frame_duration 20"
   local out="-f rtsp -rtsp_transport tcp rtsp://127.0.0.1:${PORT}"
   local input
+  # Timestamps from the sample count, not from the ALSA wall clock: the USB receiver runs on its own clock, the
+  # wall-clock stamps jitter (1015, 1009, 1003 … instead of 960 per 20 ms) and drift apart over hours. Measured on the
+  # Pi after ~33 h: timestamps no longer rising, ffmpeg then counts +1 per packet – the browser shows no level.
+  local pts="asetpts=N/SR/TB"
   if [[ $TEST -eq 1 ]]; then
     input="-re -f lavfi -i sine=frequency=440:beep_factor=4:sample_rate=48000"
   else
@@ -111,10 +115,10 @@ ffmpeg_cmd() {
   fi
   if [[ $SPLIT -eq 1 ]]; then
     # ein ffmpeg für beide Kanäle (ein ALSA-Gerät lässt sich nur einmal öffnen) → zwei Streams
-    echo "ffmpeg -hide_banner -loglevel error $input -filter_complex [0:a]aformat=channel_layouts=stereo,asplit[a][b];[a]pan=mono|c0=c0[l];[b]pan=mono|c0=c1[r]" \
+    echo "ffmpeg -hide_banner -loglevel error $input -filter_complex [0:a]${pts},aformat=channel_layouts=stereo,asplit[a][b];[a]pan=mono|c0=c0[l];[b]pan=mono|c0=c1[r]" \
          "-map [l] $opus $out/mic1 -map [r] $opus $out/mic2"
   else
-    echo "ffmpeg -hide_banner -loglevel error $input -ac 1 $opus $out/mic1"
+    echo "ffmpeg -hide_banner -loglevel error $input -af $pts -ac 1 $opus $out/mic1"
   fi
 }
 
@@ -208,6 +212,9 @@ if [[ $TEST -eq 1 ]]; then
   say "Testton statt Mikrofon (440 Hz, piepend)"
 else
   say "Aufnahmegerät: $DEVICE"
+  # On a re-run the running service still holds the device – stop it first, otherwise the check below always fails
+  # ("Device or resource busy"); it is restarted further down
+  systemctl stop "$SERVICE" 2>/dev/null || true
   # kurz prüfen, ob sich das Gerät öffnen lässt (1 s aufnehmen)
   if ! timeout 5 arecord -q -D "$DEVICE" -f S16_LE -r 48000 -c "$([[ $SPLIT -eq 1 ]] && echo 2 || echo 1)" -d 1 /dev/null; then
     warn "Gerät ließ sich nicht öffnen – andere Geräte: sudo bash $0 --list"

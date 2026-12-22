@@ -13,9 +13,11 @@ export function isNetMic(c: Pick<CameraInfo, 'kind' | 'rtsp_live'>): boolean {
   return c.kind === 'mic' && !!c.rtsp_live;
 }
 
-/** Adresse plausibel? (Hub prüft genauso: Schema, das MediaMTX abholen kann, und ein Host) */
+/** Plausible URL? (the hub checks the same: a scheme MediaMTX can pull, a host, and a valid port if one is given –
+ *  "rtsp://192.168.1.36::8554/mic1" used to be accepted and MediaMTX then failed with "no such host") */
 export function netMicUrlOk(url: string): boolean {
-  return /^(rtsps?|rtmps?|srt|udp\+mpegts|https?):\/\/[^/:?#\s]+/i.test(url.trim());
+  const m = /^(rtsps?|rtmps?|srt|udp\+mpegts|https?):\/\/[^/:?#\s]+(?::(\d{1,5}))?(?=$|[/?#])/i.exec(url.trim());
+  return !!m && (m[2] === undefined || Number(m[2]) <= 65535);
 }
 
 /** Zweite Zeile eines Mikrofons: Gerät bzw. Quelle, ohne Signal mit der passenden Abhilfe.
@@ -26,4 +28,23 @@ export function micHint(c: Pick<CameraInfo, 'kind' | 'rtsp_live' | 'info'>, live
   if (name?.state === 'unknown') return `„${name.name}“ nicht auffindbar – IP-Adresse statt Name eintragen`;
   if (name?.state === 'cached') return `${model} · Name nicht auffindbar, ${live ? 'läuft über' : 'versuche'} ${name.ip}`;
   return live ? model : `${model} – Gerät an und im Netz?`;
+}
+
+/** Hit of "Im Netz suchen" (hub: GET /api/mics/discover) – a live audio stream, e.g. from the Pi script */
+export interface NetMicHit { url: string; host: string; port: number; path: string; used_by: string }
+
+export function netMicHitTitle(d: NetMicHit): string {
+  return `${d.host} · ${d.path}`;
+}
+
+/** Paths of the Pi script: mic1 = full audio or left channel, mic2 = right channel (only with --split) */
+export function netMicHitStatus(d: NetMicHit): string {
+  if (d.used_by) return `schon eingetragen als „${d.used_by}“`;
+  return d.path === 'mic2' ? 'Ton läuft · rechter Kanal (Pi mit --split)' : 'Ton läuft · übernehmen';
+}
+
+/** New streams first, then by address (numeric) and path */
+export function sortNetMicHits(hits: NetMicHit[]): NetMicHit[] {
+  return [...hits].sort((a, b) => Number(!!a.used_by) - Number(!!b.used_by)
+    || a.host.localeCompare(b.host, undefined, { numeric: true }) || a.path.localeCompare(b.path));
 }

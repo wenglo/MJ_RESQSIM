@@ -1,7 +1,7 @@
 # MJ_RESQSIM
 
 Ausbildungssimulation eines corpuls3-Defibrillators/Monitors mit Instruktor-App, Szenariotraining und Debriefing
-für den Rettungsdienst (ÖRK, Salzburg). Kein Medizinprodukt. Sprache im Code, in Kommentaren und Doku: Deutsch; Branch-Namen und Commits: Englisch.
+für den Rettungsdienst (ÖRK, Salzburg). Kein Medizinprodukt. Sprache: Code, Bezeichner, Kommentare, Docstrings, Testnamen, Branch-Namen und Commits auf Englisch (neuer und geänderter Code; bestehende deutsche Kommentare werden nicht pauschal übersetzt); Oberflächentexte für die Nutzer und Doku (`docs/`, READMEs) auf Deutsch.
 
 ## Aufbau
 
@@ -38,4 +38,4 @@ Python läuft immer aus `apps/resqsim-hub/.venv` (über `scripts/hub-py.mjs`); L
 - **Szenarien:** alle mitgelieferten Szenarien in `apps/instructor/src/scenarios.ts`, keine weiteren Dateien.
 - **Instruktor-Oberfläche:** kein Scrollen, kein Header, nichts verschiebt sich beim Antippen, Schalter flackern nicht.
 - **Fehler:** Ein bemerkter Fehler wird an der Ursache behoben und mit einem Regressionstest abgesichert, nicht nur gemeldet.
-- **Commits:** `feat(c3sim): …`, `fix(c3sim): …`, `chore: …`, `docs: …`, Beschreibung auf Englisch (Branch-Namen ebenso, z. B. `refactor/split-apps`). Vorher `npm run check`.
+- **Commits:** `feat(<bereich>): …`, `fix(<bereich>): …`, `chore: …`, `docs: …`, Beschreibung auf Englisch (Branch-Namen ebenso, z. B. `refactor/split-apps`). Bereich = der Teil, der sich ändert: `c3sim` nur für die Gerätesimulation (sim-core, monitor, instructor), sonst `hub`, `center`, `audience`, `web-shared`, `cameras`, `mics` (betrifft Hub und Zentrale gemeinsam) oder `pi` (`scripts/pi`). Vorher `npm run check`.

@@ -7,7 +7,7 @@
  */
 import { btn, h } from '@resqsim/web-shared/dom';
 import { api, CameraInfo, HubInfo, StreamStats, SystemInfo } from '@resqsim/web-shared/hub';
-import { askText, confirmDo, modal, toast } from './ui';
+import { askText, confirmDo, modal, searchProgress, toast } from './ui';
 import { reachLevel } from './planModel';
 import { openSync } from './sync';
 import { DiscoverHit, hitStatus, hitTitle, sortHits, suggestName } from './discoverModel';
@@ -361,12 +361,14 @@ export function buildSources(onProfiles?: () => void) {
 
     async function discover() {
       findBtn.disabled = true;
-      found.replaceChildren(h('div', { class: 'note' }, 'Suche Kameras im Netz und probiere die Anmeldung (bis 30 s) …'));
+      // ANNAHME: usual duration "up to 30 s" as in the former hint text – not measured with cameras yet
+      const prog = searchProgress('Suche Kameras im Netz und probiere die Anmeldung …', 'meist bis 30 s', 30000);
+      found.replaceChildren(prog.el);
       try {
         const res = sortHits(await api<DiscoverHit[]>('/api/cameras/discover?login=1'));
         found.replaceChildren(...(res.length ? res.map(hit) : [h('div', { class: 'note' }, 'Keine Kamera gefunden. Manche antworten nicht auf die Suche – dann die IP eintragen.')]));
       } catch (e) { found.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
-      finally { findBtn.disabled = false; }
+      finally { prog.stop(); findBtn.disabled = false; }
     }
 
     /** Treffer der Suche: bereit → „Hinzufügen“ (ein Klick, Zugangsdaten bleiben im Hub); sonst Felder ausfüllen */
