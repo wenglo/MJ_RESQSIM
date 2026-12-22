@@ -1304,9 +1304,19 @@ function openMarker() {
     h('div', { class: 'markOwn' }, inp, btn('Setzen', 'mbtn', () => { if (custom() !== false) closeModal(); })),
   ], [['Abbrechen', '', () => {}], ['Nur Zeitmarke', 'primary', () => setMarker(at)]], 'markBox');
 }
-const markerBtn = btn('', 'btn', openMarker, 'Marker setzen (mit Vorschlägen)');
+// tap = dialog with suggestions; long press (0.6 s) = time mark at once, at the moment the finger went down
+let markHold = 0, markHeld = false;
+const markerBtn = btn('', 'btn', () => { if (markHeld) { markHeld = false; return; } openMarker(); }, 'Marker setzen (mit Vorschlägen) – lang drücken: nur Zeitmarke');
 markerBtn.id = 'markerBtn';
 markerBtn.append(h('i', {}, icon('flag')), h('span', {}, 'Marker'));
+markerBtn.addEventListener('pointerdown', () => {
+  const at = tNow();
+  markHeld = false;
+  clearTimeout(markHold);
+  markHold = window.setTimeout(() => { markHeld = true; setMarker(at); }, 600);
+});
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) markerBtn.addEventListener(ev, () => clearTimeout(markHold));
+markerBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 /** voice of god: hold and speak – speaker at the Pi in the simulation room (talkUi.ts) */
 const talk = initTalk({ state: () => rec.state, watching });
 refreshers.push(talk.refresh);

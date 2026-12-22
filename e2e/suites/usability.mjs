@@ -29,6 +29,13 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return !document.querySelector('#toast').classList.contains('on')`), 'Hinweis verschwindet nach 6 s');
   await I(`I.setDraft('spo2', 97)`); await ins.tap('#send'); await sleep(1000);
 
+  console.log('3) Zeitmarke per langem Druck');
+  await ins.tap('#markerBtn', 900); await sleep(400);
+  ok(await ins.eval(`return document.querySelector('#modal').hidden && /^Marker \\d+ gesetzt$/.test(document.querySelector('#toast').textContent)`), `lang drücken: Zeitmarke ohne Dialog (${await ins.eval(`return document.querySelector('#toast').textContent`)})`);
+  await ins.tap('#markerBtn'); await sleep(400);
+  ok(await ins.eval(`return !document.querySelector('#modal').hidden && !!document.querySelector('#modal .markChip')`), 'kurz tippen danach: Dialog wie bisher');
+  await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find((b) => b.textContent === 'Abbrechen').click()`); await sleep(200);
+
   // ── (further checks above this line; the device check below ends the device) ──
   console.log('2) Gerätestatus');
   const st = () => ins.eval(`const b = document.querySelector('#devBox b'); return b.className + ' | ' + b.textContent + ' | ' + document.querySelector('#devBox').className`);
