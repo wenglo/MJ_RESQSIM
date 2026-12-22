@@ -63,8 +63,10 @@ Erneut aufrufen ist ungefährlich (z. B. um auf `--split` umzustellen).
 1. Im Trainings-Router dem Pi eine **feste Adresse reservieren** (DHCP-Reservierung, MAC-Adresse des LAN-Anschlusses:
    `ip -br link show eth0` am Pi), z. B. `192.168.1.36`.
 2. Ohne RESQSIM prüfen: **VLC** → Medien → Netzwerkstream öffnen → `rtsp://192.168.1.36:8554/mic1`
-3. In der Zentrale: **Mikrofone → Mikrofon hinzufügen → Quelle „Aus dem Netz“**, Adresse
-   `rtsp://192.168.1.36:8554/mic1`, Name (z. B. „Funk Teamleiter“) → Speichern. Der Pegelbalken schlägt aus,
+3. In der Zentrale: **Mikrofone → Mikrofon hinzufügen → Quelle „Aus dem Netz“**. Die Zentrale sucht dann selbst im
+   lokalen Netz (Knopf „Im Netz suchen“) und zeigt laufende Streams des Pis, z. B. `192.168.1.36 · mic1` – antippen
+   übernimmt die Adresse. Wird nichts gefunden (anderes Netz, größer als /24, anderer Port), die Adresse
+   `rtsp://192.168.1.36:8554/mic1` von Hand eintragen. Name (z. B. „Funk Teamleiter“) → Speichern. Der Pegelbalken schlägt aus,
    wenn jemand ins Mikrofon spricht.
 4. Hören am Beamer: in der Zentrale **Publikum** antippen → **Ton am Beamer** → das Mikrofon einschalten.
 

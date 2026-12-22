@@ -26,7 +26,7 @@ from typing import Any
 
 import httpx
 
-from .cameras import StreamDenied
+from .cameras import StreamDenied, rtsp_status
 from .network import IS_WINDOWS, _run
 
 #: gängige Werkseinstellungen (Benutzer, Passwort) – bewusst kurz, siehe oben
@@ -186,6 +186,33 @@ async def scan_onvif(hosts: list[str], ports: Iterable[int] = SCAN_PORTS, connec
         if ok and h not in found:
             found[h] = {"host": h, "port": p, "name": "", "hardware": "", "via": "scan"}
     return list(found.values())
+
+
+# ───────── Network microphones: find audio streams (Raspberry Pi, scripts/pi/setup-audio.sh) on the local network ─────────
+
+#: RTSP port of the Pi script (MediaMTX, --port); scans the same small private networks as for cameras (scan_hosts)
+NET_MIC_PORTS = (8554,)
+#: paths of the Pi script: mic1 (or left channel), mic2 (right channel, only with --split)
+NET_MIC_PATHS = ("mic1", "mic2")
+
+
+async def scan_net_mics(hosts: list[str], ports: Iterable[int] = NET_MIC_PORTS, paths: Iterable[str] = NET_MIC_PATHS,
+                        connect_timeout: float = 0.5, parallel: int = SCAN_PARALLEL) -> list[dict[str, Any]]:
+    """Check hosts for an open RTSP port, then send one unauthenticated DESCRIBE per path (the Pi lets anyone read).
+    A hit needs status 200 – MediaMTX answers 404 while nothing is published on the path. mDNS names ("….local") are
+    deliberately not used: on a router without internet the laptop does not resolve them reliably (scripts/pi/README.md)."""
+    sem = asyncio.Semaphore(parallel)
+    ports, paths = list(ports), list(paths)
+
+    async def check(host: str, port: int) -> tuple[str, int] | None:
+        async with sem:
+            return (host, port) if await _port_open(host, port, connect_timeout) else None
+
+    open_ = [x for x in await asyncio.gather(*(check(h, p) for h in hosts for p in ports)) if x]
+    urls = [(h, p, path, f"rtsp://{h}:{p}/{path}") for h, p in open_ for path in paths]
+    codes = await asyncio.gather(*(asyncio.to_thread(rtsp_status, u, "", "", 3.0) for *_, u in urls))
+    return [{"url": u, "host": h, "port": p, "path": path} for (h, p, path, u), code in zip(urls, codes, strict=True)
+            if code == 200]
 
 
 def merge_found(discovered: list[dict[str, Any]], scanned: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -27,3 +27,22 @@ export function micHint(c: Pick<CameraInfo, 'kind' | 'rtsp_live' | 'info'>, live
   if (name?.state === 'cached') return `${model} · Name nicht auffindbar, ${live ? 'läuft über' : 'versuche'} ${name.ip}`;
   return live ? model : `${model} – Gerät an und im Netz?`;
 }
+
+/** Hit of "Im Netz suchen" (hub: GET /api/mics/discover) – a live audio stream, e.g. from the Pi script */
+export interface NetMicHit { url: string; host: string; port: number; path: string; used_by: string }
+
+export function netMicHitTitle(d: NetMicHit): string {
+  return `${d.host} · ${d.path}`;
+}
+
+/** Paths of the Pi script: mic1 = full audio or left channel, mic2 = right channel (only with --split) */
+export function netMicHitStatus(d: NetMicHit): string {
+  if (d.used_by) return `schon eingetragen als „${d.used_by}“`;
+  return d.path === 'mic2' ? 'Ton läuft · rechter Kanal (Pi mit --split)' : 'Ton läuft · übernehmen';
+}
+
+/** New streams first, then by address (numeric) and path */
+export function sortNetMicHits(hits: NetMicHit[]): NetMicHit[] {
+  return [...hits].sort((a, b) => Number(!!a.used_by) - Number(!!b.used_by)
+    || a.host.localeCompare(b.host, undefined, { numeric: true }) || a.path.localeCompare(b.path));
+}

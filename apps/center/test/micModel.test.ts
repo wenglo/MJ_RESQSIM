@@ -1,6 +1,6 @@
 // Zentrale · Mikrofone: am Laptop oder aus dem Netz (Raspberry Pi, Audio-over-IP-Encoder)
 import { describe, expect, it } from 'vitest';
-import { isNetMic, micHint, NET_MIC_EXAMPLE, netMicUrlOk } from '../src/micModel';
+import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, sortNetMicHits } from '../src/micModel';
 
 describe('Netz-Mikrofon', () => {
   it('erkennt Mikrofone aus dem Netz an der Stream-Adresse', () => {
@@ -36,5 +36,21 @@ describe('Netz-Mikrofon', () => {
 
   it('Beispieladresse mit IP – Namen sind ohne Internet am Router unzuverlässig', () => {
     expect(NET_MIC_EXAMPLE).toMatch(/^rtsp:\/\/\d+\.\d+\.\d+\.\d+:8554\/mic1$/);
+  });
+});
+
+// Cause: the center did not find the Pi in the simulation room – the stream URL had to be typed in by hand
+describe('network mic search', () => {
+  const hit = (host: string, path: string, used_by = ''): NetMicHit => ({ url: `rtsp://${host}:8554/${path}`, host, port: 8554, path, used_by });
+
+  it('sorts new streams first, then by address (numeric) and path', () => {
+    const res = sortNetMicHits([hit('192.168.1.36', 'mic1', 'Funk'), hit('192.168.1.100', 'mic1'), hit('192.168.1.9', 'mic2'), hit('192.168.1.9', 'mic1')]);
+    expect(res.map(netMicHitTitle)).toEqual(['192.168.1.9 · mic1', '192.168.1.9 · mic2', '192.168.1.100 · mic1', '192.168.1.36 · mic1']);
+  });
+
+  it('shows what is already added and which channel mic2 is', () => {
+    expect(netMicHitStatus(hit('192.168.1.36', 'mic1', 'Funk Teamleiter'))).toBe('schon eingetragen als „Funk Teamleiter“');
+    expect(netMicHitStatus(hit('192.168.1.36', 'mic2'))).toContain('rechter Kanal');
+    expect(netMicHitStatus(hit('192.168.1.36', 'mic1'))).toContain('Ton läuft');
   });
 });

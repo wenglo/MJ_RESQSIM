@@ -1,7 +1,7 @@
 # MJ_RESQSIM
 
 Ausbildungssimulation eines corpuls3-Defibrillators/Monitors mit Instruktor-App, Szenariotraining und Debriefing
-für den Rettungsdienst (ÖRK, Salzburg). Kein Medizinprodukt. Sprache im Code, in Kommentaren und Doku: Deutsch; Branch-Namen und Commits: Englisch.
+für den Rettungsdienst (ÖRK, Salzburg). Kein Medizinprodukt. Sprache: Code, Bezeichner, Kommentare, Docstrings, Testnamen, Branch-Namen und Commits auf Englisch (neuer und geänderter Code; bestehende deutsche Kommentare werden nicht pauschal übersetzt); Oberflächentexte für die Nutzer und Doku (`docs/`, READMEs) auf Deutsch.
 
 ## Aufbau
 

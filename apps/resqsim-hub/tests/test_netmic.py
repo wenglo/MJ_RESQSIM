@@ -8,6 +8,7 @@ Ausführen:  cd apps/resqsim-hub && .venv\\Scripts\\python -m unittest tests.tes
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import tempfile
 import unittest
@@ -17,6 +18,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from resqsim_hub import app as appmod
+from resqsim_hub import autosetup
 from resqsim_hub import cameras as camlib
 from resqsim_hub import names as nameslib
 from resqsim_hub.cameras import Camera
@@ -74,6 +76,17 @@ class TestApi(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
 
+    def test_search_marks_already_added(self) -> None:
+        url1, url2 = "rtsp://192.168.1.36:8554/mic1", "rtsp://192.168.1.36:8554/mic2"
+        self.add(source="net", rtsp_live=url1, name="Funk Teamleiter")
+        found = [{"url": u, "host": "192.168.1.36", "port": 8554, "path": u[-4:]} for u in (url1, url2)]
+        with mock.patch.object(autosetup, "lan_networks", return_value=[("192.168.1.20", 24)]), \
+                mock.patch.object(autosetup, "scan_net_mics", mock.AsyncMock(return_value=found)) as scan:
+            r = self.c.get("/api/mics/discover")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual([(d["url"], d["used_by"]) for d in r.json()], [(url1, "Funk Teamleiter"), (url2, "")])
+        self.assertNotIn("192.168.1.20", scan.call_args.args[0])          # own address is not scanned
+
     def test_netz_mikrofon_anlegen(self) -> None:
         m = self.add(source="net", rtsp_live=PI, name="Funk Pi")
         self.assertEqual((m["id"], m["kind"], m["rtsp_live"], m["device"]), ("mic1", "mic", PI, ""))
@@ -99,6 +112,27 @@ class TestApi(unittest.TestCase):
         self.assertNotIn("geheim", json.dumps(m))
         saved = json.loads((Path(self.tmp.name) / "cameras.json").read_text(encoding="utf-8"))["cameras"][0]
         self.assertIn("ton:geheim@", saved["rtsp_live"])                  # bleibt im Hub für MediaMTX
+
+
+class TestNetMicSearch(unittest.TestCase):
+    """Cause: the stream URL of the Pi in the simulation room had to be typed in by hand – the center found cameras via
+    "Im Netz suchen", but not network mics. Now the hub scans the local network for RTSP port 8554 and asks for the
+    paths of the Pi script there (mic1, mic2)."""
+
+    def test_finds_only_live_streams(self) -> None:
+        opened = {("192.168.1.36", 8554), ("192.168.1.40", 8554)}
+        live = {"rtsp://192.168.1.36:8554/mic1", "rtsp://192.168.1.36:8554/mic2"}  # .40: other RTSP server, no mic* path
+
+        async def port_open(h: str, p: int, t: float) -> bool:
+            return (h, p) in opened
+
+        def status(url: str, user: str, pw: str, timeout: float = 4.0) -> int | None:
+            return 200 if url in live else 404
+
+        with mock.patch.object(autosetup, "_port_open", port_open), mock.patch.object(autosetup, "rtsp_status", status):
+            res = asyncio.run(autosetup.scan_net_mics(["192.168.1.36", "192.168.1.40", "192.168.1.41"]))
+        self.assertEqual([r["url"] for r in res], sorted(live))
+        self.assertEqual((res[0]["host"], res[0]["port"], res[0]["path"]), ("192.168.1.36", 8554, "mic1"))
 
 
 if __name__ == "__main__":

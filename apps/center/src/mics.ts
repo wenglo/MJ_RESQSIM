@@ -9,7 +9,7 @@ import { btn, h } from '@resqsim/web-shared/dom';
 import { api, CameraInfo, HubState } from '@resqsim/web-shared/hub';
 import { LevelMeter } from '@resqsim/web-shared/sound';
 import { play, Player } from '@resqsim/web-shared/stream';
-import { isNetMic, micHint, NET_MIC_EXAMPLE, netMicUrlOk } from './micModel';
+import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, sortNetMicHits } from './micModel';
 import { askText, confirmDo, modal, toast } from './ui';
 
 interface AudioDevice { name: string; device: string; used_by: string }
@@ -37,6 +37,7 @@ export function buildMics() {
       for (const e of laptopPart) e.hidden = v !== 'laptop';
       for (const e of netPart) e.hidden = v !== 'net';
       msg.replaceChildren();
+      if (v === 'net' && !searched && !fUrl.value) void discover();   // search right away the first time
     };
     for (const [v, label] of [['laptop', 'Am Laptop'], ['net', 'Aus dem Netz']] as const) {
       const b = btn(label, () => setSrc(v));
@@ -72,6 +73,32 @@ export function buildMics() {
       } catch (e) { msg.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
     }
 
+    // Find network mics: the hub scans the local network (up to /24) for audio streams like those of the Pi script (mic1, mic2)
+    let searched = false;
+    const found = h('div', { class: 'found' });
+    const findBtn = btn('Im Netz suchen', () => void discover(), 'btn small');
+    async function discover() {
+      searched = true;
+      findBtn.disabled = true;
+      found.replaceChildren(h('div', { class: 'note' }, 'Suche Ton-Streams im Netz (bis 10 s) …'));
+      try {
+        const res = sortNetMicHits(await api<NetMicHit[]>('/api/mics/discover'));
+        found.replaceChildren(...(res.length ? res.map(hit) : [h('div', { class: 'note' },
+          'Nichts gefunden. Pi an und per LAN am selben Router? Sonst die Adresse eintragen (Pi: Router-Geräteliste).')]));
+      } catch (e) { found.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
+      finally { findBtn.disabled = false; }
+    }
+    function hit(d: NetMicHit) {
+      const b = btn('', () => {
+        fUrl.value = d.url;
+        found.replaceChildren();
+        msg.replaceChildren();
+        fName.focus();
+      }, 'hit');
+      b.replaceChildren(h('b', {}, netMicHitTitle(d)), h('span', {}, netMicHitStatus(d)));
+      return b;
+    }
+
     async function save() {
       const err = (t: string) => { msg.replaceChildren(h('div', { class: 'err' }, t)); return false; };
       if (source === 'net' && !netMicUrlOk(fUrl.value)) return err(`Adresse des Ton-Streams, z. B. ${NET_MIC_EXAMPLE}`);
@@ -90,7 +117,8 @@ export function buildMics() {
       h('div', { class: 'field' }, h('span', {}, 'Kanal'), chSeg),
       h('p', { class: 'note' }, '„Beide“ für ein Mikrofon. Liefert ein Empfänger zwei Sender als Stereo, das Gerät zweimal anlegen – „Links“ und „Rechts“.'));
     netPart.push(
-      field('Adresse', fUrl),
+      h('div', { class: 'pairWide' }, field('Adresse', fUrl), findBtn),
+      found,
       h('p', { class: 'note' }, 'Ton-Stream eines anderen Geräts im Netz, z. B. Raspberry Pi mit Funkempfänger im Simulationsraum '
         + '(Einrichtung: scripts/pi/README.md) oder ein Audio-over-IP-Encoder. Möglich: rtsp://, srt://, rtmp://, udp+mpegts://.'),
       h('p', { class: 'note' }, 'Am verlässlichsten mit IP-Adresse – dem Gerät im Router eine feste Adresse reservieren. Namen wie '
