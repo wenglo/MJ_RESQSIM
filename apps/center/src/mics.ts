@@ -9,6 +9,7 @@ import { btn, h } from '@resqsim/web-shared/dom';
 import { api, CameraInfo, HubState } from '@resqsim/web-shared/hub';
 import { LevelMeter } from '@resqsim/web-shared/sound';
 import { play, Player } from '@resqsim/web-shared/stream';
+import { buildTalkback } from './talkback';
 import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, sortNetMicHits } from './micModel';
 import { askText, confirmDo, modal, searchProgress, toast } from './ui';
 
@@ -20,7 +21,9 @@ export function buildMics() {
   const count = h('span', { class: 'count' });
   const addBtn = btn('＋ Mikrofon', () => openForm(), 'btn small', 'Mikrofon hinzufügen');
   const list = h('div', { class: 'list' });
-  const el = h('section', { id: 'mikrofone' }, h('h2', {}, h('span', {}, 'Mikrofone'), count, h('span', { class: 'sp' }), addBtn), list);
+  // announcements (voice of god) belong to the room audio: same area, below the microphones
+  const talk = buildTalkback();
+  const el = h('section', { id: 'mikrofone' }, h('h2', {}, h('span', {}, 'Mikrofone'), count, h('span', { class: 'sp' }), addBtn), list, talk.el);
 
   function openForm() {
     const fDev = h('select') as HTMLSelectElement;
@@ -180,6 +183,7 @@ export function buildMics() {
   return {
     el,
     update(st: HubState) {
+      talk.update(st);
       const mics = st.cameras.filter((c) => c.kind === 'mic');
       const k = JSON.stringify([mics, mics.map((m) => [st.streams[m.id]?.ready, st.names?.[m.id]])]);
       if (k === sig) return;

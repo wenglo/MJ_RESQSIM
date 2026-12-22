@@ -219,6 +219,12 @@ code { font: 13px ui-monospace, Consolas, monospace; background: var(--col); pad
 .pairWide .btn { min-height: 42px; }
 .found { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; }
 .found:empty { display: none; }
+/* announcements (voice of god) below the microphones (talkback.ts) */
+.talk { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.talk h3.sub { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+.talk .line { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.talk .line small { overflow-wrap: anywhere; }
+.talk .acts { display: flex; gap: 8px; }
 /* progress of a network search (ui.ts searchProgress) */
 .progress { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--tile); font-size: 13.5px; }
 .progress .line { display: flex; align-items: center; gap: 8px; }
