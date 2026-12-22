@@ -163,6 +163,17 @@ describe('NIBD (GAN Kap. 6.8, Anhang)', () => {
     expect(n.last).toMatchObject({ sys: 132, dia: 84, map: 100 });
     expect(n.initial).toBe(160);
   });
+  it('Aufpumpen auf den Initialdruck 160 mmHg dauert ≈ 13 s wie am Gerät (Aufnahme NIBD.m4a: Pumpe 13,2 s)', () => {
+    const sim = boot();
+    const d = sim.device;
+    d.monitor.setSensors({ nibdCuff: true }, 7);
+    expect(d.monitor.nibd.initial).toBe(160);
+    d.monitor.nibdStart(7);
+    let x = 7000;
+    while (d.monitor.nibd.phase === 'inflating' && x < 40000) sim.tick((x += 100));
+    expect((x - 7000) / 1000).toBeGreaterThan(12.5);
+    expect((x - 7000) / 1000).toBeLessThan(14);
+  });
   it('systolisch über dem Aufpumpdruck: einmal nachpumpen, dann messen', () => {
     const sim = boot();
     sim.device.physio.set({ sys: 190, dia: 100 }, 6.3);

@@ -17,7 +17,8 @@
  *    Bereitton: Grundton 1378 Hz mit starkem 2. Oberton (2756 Hz, +10 dB), Dauerton bis zum Schock.
  *  - NIBD-Pumpe: Brummen, Grundton 75,5 Hz, stärkster Anteil 151 Hz. Drucker: breites Rauschen, Schwerpunkte 500–800 Hz und 3,7 kHz.
  *  - Drehrad: mechanische Rastklicks beim Drehen, 5–20 ms, dumpf 120–260 Hz plus heller Anschlag > 12 kHz (kein Piepton).
- * Nicht aufgenommen (ANNAHME): Metronom, niedrige Priorität (Folge nach Tab. A-12). Sprachansagen: Aufnahmen des Geräts (public/voice, siehe VOICE_FILES); ohne Aufnahme männliche Systemstimme (pickVoice).
+ * Niedrige Priorität nicht aufgenommen, aber in GAN Tab. A-12 festgelegt: 2 Impulse 190 ms, Abstand 250 ms, 523/659 Hz, einmal.
+ * Nicht aufgenommen (ANNAHME): Metronom. Sprachansagen: Aufnahmen des Geräts (public/voice, siehe VOICE_FILES); ohne Aufnahme männliche Systemstimme (pickVoice).
  * iOS/iPadOS: AudioContext muss durch eine Benutzergeste entsperrt werden → unlock() beim ersten Tastendruck.
  */
 import { Cue } from '@resqsim/sim-core';
@@ -28,7 +29,7 @@ const HIGH_BURST = { f: [C5, E5, G5, G5, C6], ms: [105, 120, 105, 105, 130], gap
 export const ALARM_PATTERN: Record<'high' | 'medium' | 'low' | 'reminder', { f: number[]; ms: number[]; gapAfter: number[]; gain: number }> = {
   high: { f: [...HIGH_BURST.f, ...HIGH_BURST.f], ms: [...HIGH_BURST.ms, ...HIGH_BURST.ms], gapAfter: [...HIGH_BURST.gapAfter.slice(0, 4), 360, ...HIGH_BURST.gapAfter.slice(0, 4), 0], gain: 0.24 },
   medium: { f: [C5, E5, G5], ms: [190, 190, 190], gapAfter: [185, 185, 0], gain: 0.24 },
-  low: { f: [C5, E5], ms: [190, 190], gapAfter: [250, 0], gain: 0.24 }, // ANNAHME (nicht aufgenommen)
+  low: { f: [C5, E5], ms: [190, 190], gapAfter: [250, 0], gain: 0.24 }, // GAN Tab. A-12 (nicht aufgenommen)
   reminder: { f: [3500], ms: [110], gapAfter: [0], gain: 0.1 },
 };
 

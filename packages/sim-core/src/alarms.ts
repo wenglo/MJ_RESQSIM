@@ -94,6 +94,12 @@ const PHYSIO: Record<LimitKey, { prio: Priority; fmt: (op: string, v: number) =>
 
 /** Maximale Alarmverzögerung (GAN S. 309): 5 s physiologisch (EKG, SpO2, NIBD, CO2), 30 s Temperatur und Pi,
  *  30 s lose Elektroden; NIBD nach Abschluss der Messung höchstens 1,5 s (GAN Tab. A-36, S. 319 – erfüllt auch S. 309) */
+/** Konfigurationswert „Alarm AUS“ (GAN Tab. 7-17) → Sekunden: „perm.“ = Infinity, „--“ = 0 (nicht konfiguriert) */
+export function alarmOffSeconds(v: unknown): number {
+  if (v === 'perm.') return Infinity;
+  const n = parseInt(String(v ?? ''), 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
 /** apnea: ANNAHME – GAN nennt keine Zeit; übliche Kapnometer melden nach 20 s ohne Atemzug */
 export const ALARM_DELAY_S = { physio: 5, nibd: 1.5, electrodes: 30, temperature: 30, perfusion: 30, apnea: 20 };
 
@@ -168,6 +174,7 @@ export class AlarmEngine {
   suppressedUntil = 0;
   /** Zeitpunkt der letzten Auswertung (s), für Abfragen ohne Zeitangabe */
   private now = 0;
+  /** Dauer der Alarmunterdrückung in s (Infinity = perm., 0 = nicht konfiguriert) */
   suppressS = 120;
   history: AlarmRecord[] = [];
   private pending = new Map<string, number>();
@@ -202,9 +209,10 @@ export class AlarmEngine {
     return this.suppressed(this.now);
   }
 
+  /** Taste Alarm lang (GAN Kap. 7.4.6): ohne konfigurierte Dauer (suppressS 0) keine Unterdrückung */
   toggleSuppress(t: number) {
     this.now = Math.max(this.now, t);
-    this.suppressedUntil = this.suppressed(t) ? 0 : t + this.suppressS;
+    this.suppressedUntil = this.suppressed(t) || this.suppressS <= 0 ? 0 : t + this.suppressS;
   }
 
   /** Bedingungen auswerten. */
