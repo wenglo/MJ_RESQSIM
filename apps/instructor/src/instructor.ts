@@ -27,6 +27,7 @@ import {
 import { paperPdf } from './pdf';
 import { altLabel, btn, h, icon, setCls, setText, show, svgEl } from './dom';
 import { initScenarios } from './scenarioUi';
+import { initTalk } from './talkUi';
 import { checkSensors, SENSOR_OF } from './scenarioModel';
 import { askText, closeModal, confirmDo, modal, modalBox, openModal, toast, toastEl } from './modal';
 import { waveImage } from './waveImage';
@@ -1245,6 +1246,9 @@ function openMarker() {
 const markerBtn = btn('', 'btn', openMarker, 'Marker setzen (mit Vorschlägen)');
 markerBtn.id = 'markerBtn';
 markerBtn.append(h('i', {}, icon('flag')), h('span', {}, 'Marker'));
+/** voice of god: hold and speak – speaker at the Pi in the simulation room (talkUi.ts) */
+const talk = initTalk({ state: () => rec.state, watching });
+refreshers.push(talk.refresh);
 const STEPS = [0, 5, 10, 20, 30, 60, 90, 120];
 const transIn = h('input', { type: 'range', min: '0', max: String(STEPS.length - 1), step: '1', value: '0', 'aria-label': 'Übergangszeit' }) as HTMLInputElement;
 const transLbl = h('b', {}, 'Sofort');
@@ -1269,7 +1273,7 @@ const watchBox = h('div', { class: 'watchBox' }, watchSub, watchLbl);
 const takeBtn = btn('', 'btn', openTakeover, 'Steuerung übernehmen (PIN aus der Zentrale)');
 takeBtn.id = 'take';
 takeBtn.append(h('i', {}, icon('swap')), h('span', { class: 'long' }, 'Steuerung übernehmen'), h('span', { class: 'short' }, 'Übernehmen'));
-bottom.append(clockBtn, rec.foot, alarmBox, markerBtn, trans, discard, sendBtn, watchBox, takeBtn);
+bottom.append(clockBtn, rec.foot, alarmBox, markerBtn, talk.el, trans, discard, sendBtn, watchBox, takeBtn);
 refreshers.push(() => {
   const b = ctl?.by;
   setText(watchLbl, !b ? 'Steuerung frei' : `Es steuert ${b.device === 'unbekannt' ? 'ein anderes Gerät' : b.device}${b.online ? '' : ' (getrennt)'}`);

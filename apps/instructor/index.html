@@ -525,6 +525,15 @@
     #bottom .btn i { font-style: normal; font-size: 20px; display: inline-flex; }
     .ico { display: block; }
     #bottom .btn:active:not(:disabled) { background: rgba(255,255,255,.08); }
+    /* push-to-talk (talkUi.ts): fixed width via altLabel, no text selection or menu on a long press */
+    #talkBtn { flex: none !important; flex-direction: row !important; gap: 8px !important; font-size: 14px !important; font-weight: 600;
+      touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    #talkBtn:disabled { opacity: .35; }
+    #talkBtn.wait { color: var(--amber) !important; }
+    #talkBtn.live { background: var(--red) !important; }
+    #talkBtn.live:active:not(:disabled) { background: var(--red) !important; }
+    #talkBtn.err { color: #ff9a9a !important; }
+    body:not(.hub) #talkBtn { display: none !important; }
     #bottom .trans { flex: 1; flex-direction: row; gap: 10px; }
     #bottom .trans input { flex: 1; min-width: 70px; }
     #bottom .trans b { min-width: 58px; text-align: center; font-size: 15px; flex: none; }
@@ -1057,6 +1066,11 @@
     body[data-short] .runWrap .trig .chip { min-height: 30px; }
     body[data-short] .runWrap .nextBtn { min-height: 44px; }
     body[data-layout=tall] #bottom .alarmBox { flex-basis: 150px; }
+    /* iPad upright: talk button as icon only – state shows by colour (red = talking, amber = connecting) */
+    body[data-layout=tall] #talkBtn span { display: none; }
+    body[data-layout=tall] #talkBtn { padding: 0 10px; }
+    /* recording label keeps its width (else it runs into the device box); the device box shortens with … instead */
+    body[data-layout=tall] #bottom .recBox { min-width: max-content; }
     body[data-layout=tall] #bottom .trans { padding: 0 6px; }
     /* hoch ist die Fußleiste knapp: Beschriftung „Übergang“ weg (der Wert steht daneben), sonst ragt „Sofort“ hinaus */
     body[data-layout=tall] #bottom .trans small { display: none; }
@@ -1127,7 +1141,7 @@
     body[data-layout=phone] #take .long { display: none; }
     body[data-layout=phone] #take .short { display: inline; }
     body[data-layout=phone] #bottom .watchBox b { font-size: 13px; }
-    body[data-layout=phone] #markerBtn span, body[data-layout=phone] #discard span { display: none; }
+    body[data-layout=phone] #markerBtn span, body[data-layout=phone] #discard span, body[data-layout=phone] #talkBtn span { display: none; }
     body[data-layout=phone] #send { width: 96px; }
     body[data-layout=phone] #send span:not(.badge) { font-size: 13px; white-space: normal; line-height: 1.1; }
     body[data-layout=phone] .rgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
