@@ -57,7 +57,9 @@ export const DIALOGS: DialogDef[] = [
     tabs: [{ label: 'Grenzen', groups: [] }, {
       label: 'Einst.', groups: [
         { title: 'Alarmierung', col: 0, fields: [
-          num('alarmOffS', 'Alarm AUS', 0, 120, 10, 120, 's', { allowOff: true }),
+          // GAN Tab. 7-17 (S. 173): perm.; 15 s … 120 s; „--“ = nicht konfiguriert, Taste Alarm lang ohne Wirkung (Kap. 7.4.6:
+          // Voraussetzung ist die Konfiguration; Darstellung „--“ ANNAHME). 120 s wie am Gerät Mattsee („Alarm unterdrückt: 111 s“)
+          en('alarmOffS', 'Alarm AUS', ['--', 'perm.', ...[15, 30, 45, 60, 75, 90, 105, 120].map((s) => `${s} s`)], '120 s'),
           chk('event', 'Ereignis erzeugen', true),
           chk('reminder', 'Erinnerungssignal', true),
           num('volume', 'Lautstärke', 3, 10, 1, 10),

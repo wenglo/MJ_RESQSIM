@@ -123,8 +123,10 @@ export const DISPLAY_RANGE = { hf: [18, 300], pp: [25, 240], cpr: [70, 150], etc
 /** CO2-Sensor: Bereitschaftszeit ca. 5 s (GAN Anhang) */
 export const CO2_READY_S = 5;
 const inRange = (v: number | null, r: readonly [number, number]) => (v !== null && v >= r[0] && v <= r[1] ? v : null);
-/** ANNAHME (nicht dokumentiert): Aufpump- und Ablassrate */
-export const NIBD_RATES = { inflateMmHgPerS: 18, deflateMmHgPerS: 6, source: 'ANNAHME – Messdauer nicht in GAN dokumentiert' };
+/** Aufpumpen gemessen: Pumpe läuft 13,2 s (Aufnahme NIBD.m4a, Gerät Mattsee 2026-12-09) – bei Initialdruck 160 mmHg
+ *  ≈ 12 mmHg/s (ANNAHME: erste Messung, also Werkseinstellung 160). Ablassen: GAN Tab. A-36 „variiert abhängig von
+ *  Herzfrequenz, Manschettendruck und Manschettenvolumen“, in der Aufnahme nicht mehr enthalten – 6 mmHg/s ANNAHME. */
+export const NIBD_RATES = { inflateMmHgPerS: 12, deflateMmHgPerS: 6, source: 'Aufpumpen gemessen (NIBD.m4a); Ablassen ANNAHME' };
 
 export interface Measured {
   hf: number | null;
@@ -553,7 +555,8 @@ export class Monitor {
       n.last = r;
       n.history.unshift(r);
       n.history = n.history.slice(0, 5);
-      // Initialdruck passt sich an (GAN S. 145) – ANNAHME: sys + 30 mmHg, innerhalb des Bereichs
+      // Initialdruck passt sich nach der Messung an (GAN S. 145): ca. 30 mmHg über systolisch, wie GAN Kap. 6.8.3 für die
+      // Einstellung von Hand empfiehlt; Rundung auf 5 mmHg ANNAHME
       const lim = NIBD_INITIAL[n.mode];
       n.initial = Math.max(lim.min, Math.min(lim.max, Math.round((r.sys + 30) / 5) * 5));
     }

@@ -119,5 +119,7 @@ describe('Alarmtöne passen zur Tabelle A-12 (sim-core ALARM_SOUND)', () => {
       expect(p.gapAfter.length, k).toBe(ref.pulses);
       expect(new Set(p.f), k).toEqual(new Set(ref.freqs));
     }
+    // niedrige Priorität: nicht aufgenommen, daher genau nach GAN Tab. A-12 (190 ms, Abstand 250 ms)
+    expect(ALARM_PATTERN.low).toMatchObject({ ms: [190, 190], gapAfter: [250, 0] });
   });
 });

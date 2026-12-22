@@ -31,7 +31,8 @@ export type Pal = Record<'cpr' | 'bg' | 'statusBg' | 'statusFg' | 'sep' | 'fg' |
 export const PAL: Record<'Standard' | 'Invertiert' | 'Nacht', Pal> = {
   Standard: { cpr: '#2f7fa8', bg: '#f7fafd', statusBg: '#d3dce4', statusFg: '#000000', sep: '#a8c2da', fg: '#000000', hf: '#000000', spo2: '#061e74', nibd: '#b5121b', co2: '#22389c', ecg: '#000000', pleth: '#061e74', bar: '#061e74', barText: '#ffffff', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#000000', ibp: '#c00000', icp: '#7a5c00' },
   Invertiert: { cpr: '#7fd0f0', bg: '#1c1d1f', statusBg: '#9dc0de', statusFg: '#ffffff', sep: '#9cbfe6', fg: '#ffffff', hf: '#8dfc7c', spo2: '#3fd2ff', nibd: '#ff6652', co2: '#ffffff', ecg: '#8dfc7c', pleth: '#3fd2ff', bar: '#1ab2ee', barText: '#000000', focus: '#ffa41f', menuBg: '#dedbde', menuLine: '#c5c2c5', menuSel: '#ff8000', dlgBg: '#dedbde', temp: '#ffffff', ibp: '#ff5050', icp: '#e0c040' },
-  // Nacht (NVG) – nicht abgebildet, gedimmt abgeleitet (ANNAHME)
+  // Nacht: invertierte Darstellung mit geringerer Lichtemission für Nachtsichtgeräte (NVG/NVIS, GAN S. 41–42);
+  // nicht abgebildet, Farbwerte gedimmt abgeleitet (ANNAHME)
   Nacht: { cpr: '#5a8aa0', bg: '#000000', statusBg: '#303030', statusFg: '#a0a0a0', sep: '#303030', fg: '#7a9a7a', hf: '#5a9a5a', spo2: '#5a6aa0', nibd: '#a05a5a', co2: '#8a5aa0', ecg: '#5a9a5a', pleth: '#5a6aa0', bar: '#1a1a50', barText: '#a0a0a0', focus: '#806a20', menuBg: '#303030', menuLine: '#404040', menuSel: '#804000', dlgBg: '#303030', temp: '#a0a0a0', ibp: '#a04040', icp: '#8a7a40' },
 };
 export const PAL_DEFI: Pal = { ...PAL.Standard, spo2: '#2459c4', pleth: '#2459c4', co2: '#5a5f66' };

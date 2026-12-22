@@ -509,6 +509,26 @@ describe('Alarme (GAN S. 28–31, Tab. A-6)', () => {
     expect(sim.device.alarms.suppressed(140)).toBe(false);
     expect(sim.device.alarms.topActive()?.priority).toBe('high');
   });
+  it('Alarm AUS nach GAN Tab. 7-17: perm., 15–120 s in 15-s-Schritten; ohne Konfiguration keine Unterdrückung', () => {
+    const f = DIALOGS.flatMap((d) => d.tabs.flatMap((t) => t.groups.flatMap((g) => g.fields))).find((x) => x.id === 'alarmOffS')!;
+    expect(f.kind).toEqual({ k: 'enum', options: ['--', 'perm.', '15 s', '30 s', '45 s', '60 s', '75 s', '90 s', '105 s', '120 s'] });
+    expect(f.def).toBe('120 s');
+    const hold = (v: string) => {
+      const sim = on();
+      sim.device.cfg.set('Alarme.Einstellungen.alarmOffS', v);
+      run(sim, 7000, 8000, 100);
+      sim.feed({ kind: 'down', control: 'ALARM', t: 8100, source: 'test' });
+      run(sim, 8100, 11200, 100);
+      sim.feed({ kind: 'up', control: 'ALARM', t: 11200, source: 'test' });
+      return sim.device.alarms.suppressedUntil;
+    };
+    // Regression: „--“ (nicht konfiguriert) unterdrückte trotzdem 120 s
+    expect(hold('--')).toBe(0);
+    expect(hold('perm.')).toBe(Infinity);
+    const until = hold('15 s');
+    expect(until).toBeGreaterThan(14);
+    expect(until).toBeLessThan(28);
+  });
   it('Klingel ohne Alarme: öffnet die leere Historie, nächster Druck schließt sie', () => {
     const sim = on();
     run(sim, 7000, 8000, 100);

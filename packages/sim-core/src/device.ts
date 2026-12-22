@@ -6,7 +6,7 @@
  * Annahmen sind mit ANNAHME markiert und in OPEN_QUESTIONS geführt.
  * Zeiten: ms (Gerät), Physiologie arbeitet in s.
  */
-import { ALARM_CATALOG, ALARM_SOUND, AlarmEngine, AlarmRecord, LimitKey } from './alarms';
+import { alarmOffSeconds, ALARM_CATALOG, ALARM_SOUND, AlarmEngine, AlarmRecord, LimitKey } from './alarms';
 import { Comms, EMPTY_PATIENT } from './comms';
 import { ConfigStore, EVENTS_PRESET, VIEWS, VIEW_DEFI, VIEW_PACER, ViewDef } from './config';
 import { ibpChannel, paramLimitKey } from './device/contextMenu';
@@ -364,7 +364,7 @@ export class Device {
     const m = this.monitor;
     const p = this.physio.state;
     this.alarms.vtvfAlarm = !!this.cfg.get('Alarme.Einstellungen.vtvf');
-    this.alarms.suppressS = Number(this.cfg.get('Alarme.Einstellungen.alarmOffS')) || 120;
+    this.alarms.suppressS = alarmOffSeconds(this.cfg.get('Alarme.Einstellungen.alarmOffS'));
     this.alarms.evaluate({
       t: t / 1000, measured: m.measured, nibd: m.nibd.last, sensors: m.sensors, defibMode: this.defibMode(),
       vtvf: (p.rhythm === 'VF' || (p.rhythm === 'VT' && p.hr > 150)) && m.leadAvailable(m.autoLead()),
@@ -558,7 +558,7 @@ export class Device {
         this.log.add(t, 'display.colors', { colors: s.colors });
         return;
       case 'ALARM':
-        // ANNAHME: Unterdrückung gilt erst, wenn „Alarm AUS“-Dauer > 0 konfiguriert ist (GAN S. 30)
+        // nur mit konfigurierter Dauer „Alarm AUS“ (GAN S. 30, Kap. 7.4.6), sonst ohne Wirkung
         this.alarms.toggleSuppress(t / 1000);
         // Anzeige „Alarm unterdrückt: … s“ in der Statuszeile, keine Meldung unten (Foto Mattsee)
         this.log.add(t, 'alarm.suppress', { on: this.alarms.suppressed(t / 1000) });

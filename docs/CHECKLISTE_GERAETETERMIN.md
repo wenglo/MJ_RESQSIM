@@ -66,8 +66,8 @@ Dazu die übrigen Ansichten aus R-01 (OPEN_QUESTIONS B): Untermenüs des Hauptme
 | [ ] | Ausschalten: Dauer des Bildschirms „Shutdown…“ | `profile.ts` `shutdownMs` (3 s) |
 | [ ] | Anzeigedauer einer Hinweismeldung (z. B. „Therapieelektroden lose“) | `profile.ts` `messageMs` (3 s) |
 | [ ] | Taste Home halten: ab wann wirkt das Halten | `profile.ts` `homeHoldMs` (3 s) |
-| [ ] | NIBD Erwachsene: Start → Ende Aufpumpen → Ergebnis (3 Messungen) | `monitor.ts` `NIBD_RATES` (18 / 6 mmHg/s) |
-| [ ] | NIBD: Initialdruck der zweiten Messung nach einer ersten mit sys 120 | `monitor.ts` Initialdruck sys + 30 mmHg |
+| [ ] | NIBD Erwachsene: Start → Ende Aufpumpen → Ergebnis (3 Messungen); Initialdruck der ersten Messung ablesen | `monitor.ts` `NIBD_RATES`: Aufpumpen 12 mmHg/s aus `NIBD.m4a` (13,2 s, bei 160 mmHg angenommen), Ablassen 6 mmHg/s (ANNAHME) |
+| [ ] | NIBD: Initialdruck der zweiten Messung nach einer ersten mit sys 120 | `monitor.ts` Initialdruck sys + 30 mmHg (Empfehlung GAN Kap. 6.8.3; Rundung ANNAHME) |
 | [ ] | CO₂ angeschlossen, Atmung am Simulator stoppen: Zeit bis „CO2-Apnoe“ | `alarms.ts` `ALARM_DELAY_S.apnea` (20 s) |
 | [ ] | AED: Analyse-Taste → Ergebnisansage (VF und Sinusrhythmus) | `therapy.ts` Analyse 8 s (Training: 8–12 s) |
 
@@ -79,7 +79,7 @@ Dazu die übrigen Ansichten aus R-01 (OPEN_QUESTIONS B): Untermenüs des Hauptme
 | [ ] | Elektroden während „Schockbereit“ tauschen (Erw. → Pediatric): interne Entladung? Welche Energie danach? | `device.ts` `syncPadsType` (ANNAHME) |
 | [ ] | Manuell, schockbereit: Energie am Drehrad ändern – entlädt das Gerät? | `device.ts` Drehrad (ANNAHME) |
 | [ ] | Alarme ► Auto. Grenzen bei HF 80, SpO₂ 97, PP 80, etCO₂ 38, AF 14, NIBD 120/80: alle Grenzen notieren (Foto) | `alarms.ts` Auto. Grenzen (Faktoren ANNAHME) |
-| [ ] | „Alarm AUS“: Wirkt es, wenn die Alarm-AUS-Dauer in der Konfiguration 0 ist? | `device.ts` Alarmunterdrückung (ANNAHME) |
+| [ ] | „Alarm AUS“: Wie sieht „nicht konfiguriert“ im Konfigurationsdialog aus? (Werte perm., 15–120 s und Voraussetzung sind laut GAN Tab. 7-17/Kap. 7.4.6 umgesetzt) | `config.ts` `alarmOffS` („--“ ANNAHME) |
 | [ ] | Sensor nach dem Einschalten anschließen (z. B. CO₂): an welcher Stelle erscheint die Kurve? | `device.ts` automatische Kurve (ANNAHME) |
 | [ ] | Nur Elektrode N lösen: Ableitungen sichtbar oder „Elektrode lose“? | `monitor.ts` (ANNAHME) |
 | [ ] | Metronom „kontinuierlich“: Beatmungssignal alle 6 s? | `cpr.ts` (ANNAHME 10/min) |
@@ -105,7 +105,7 @@ Drehrad und Bedienung (OPEN_QUESTIONS C): V-MENU-01…03, V-SK-01, V-ENC-01 (Bes
 ## 4. Töne (Aufnahme 30 cm, R-03)
 
 - [ ] Metronom (Erwachsene 30:2, Kind 15:2, kontinuierlich) – `audio.ts` (nicht aufgenommen)
-- [ ] Alarm niedriger Priorität (z. B. Papier prüfen) – `audio.ts` `low` (ANNAHME)
+- [ ] Alarm niedriger Priorität (z. B. Papier prüfen) – `audio.ts` `low` (nach GAN Tab. A-12, noch nicht aufgenommen)
 - [ ] Hochladeton, Bereitton, Diskonnektion, Tastenton
 - [ ] Ton, der im Video nicht hörbar war – `audio.ts` (ANNAHME, Zeile mit „im Video nicht hörbar“)
 
@@ -120,6 +120,6 @@ Drehrad und Bedienung (OPEN_QUESTIONS C): V-MENU-01…03, V-SK-01, V-ENC-01 (Bes
 - [ ] Trendgrafik: Lage von Kurvenname, Skala und Zeitspanne – `screen/panels.ts` (ANNAHME)
 - [ ] Wortlaut der Modusanzeige im AED und Manuell – `render.ts`
 - [ ] NIBD-Kurve: Skala bei 120/80 – `screen/curves.ts`
-- [ ] Farben IBD je Messort, Nachtmodus, gesperrte Tasten – `screen/params.ts`, `screen/style.ts`
+- [ ] Farben IBD je Messort, Nachtmodus (laut GAN S. 42 invertiert für Nachtsichtgeräte, Farbwerte ANNAHME), gesperrte Tasten – `screen/params.ts`, `screen/style.ts`
 - [ ] Farbe eines Alarms niedriger Priorität (blau oder gelb?) – `alarms.ts` (ANNAHME Blau wie Gelb)
 - [ ] Beschriftung der Defi-Tastatur (deutsch: „Manuell“/„Laden“ oder englisch) – `front.ts` (ANNAHME deutsch, Q-005)
