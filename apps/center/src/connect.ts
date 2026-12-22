@@ -14,6 +14,7 @@
 import { btn, h } from '@resqsim/web-shared/dom';
 import { api, HubInfo, HubState, SystemInfo } from '@resqsim/web-shared/hub';
 import { audioToggles } from '@resqsim/web-shared/sound';
+import { openHere } from './connectModel';
 import { soundSources, soundSummary } from './soundModel';
 import { confirmDo, toast } from './ui';
 
@@ -315,7 +316,8 @@ export function buildConnect() {
       x.row.classList.toggle('sel', sel === r.key && only === null); // allein gezeigt: keine Auswahl
       if (!solo) x.row.setAttribute('aria-checked', String(sel === r.key));
       const u = url(r.key);
-      x.open.href = u || '#';
+      // open on this laptop via localhost (microphone for announcements); copy and QR code keep the network address
+      x.open.href = openHere(u, lanBase, location) || '#';
       x.open.toggleAttribute('aria-disabled', !u);
       x.copy.disabled = !u;
       if (x.ident) x.ident.hidden = !(sys?.presence[r.key] ?? 0);
