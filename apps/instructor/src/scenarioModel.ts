@@ -244,6 +244,10 @@ export function markerFits(checkText: string, marker: string): boolean {
   return m.length >= 5 && checkText.toLowerCase().includes(m.toLowerCase());
 }
 /** Ist die Maßnahme erfüllt? (seit Beginn der Phase bzw. seit sie zuletzt zurückgenommen wurde) */
+/** automatische Maßnahmen, die einen Zustand am Gerät prüfen (nicht ein Ereignis seit Phasenbeginn) */
+/** Laufzeit eines Sensorbefehls Instruktor → Relay → Gerät → Momentaufnahme zurück (Gerätezeit, großzügig) */
+export const REARM_MS = 3000;
+const STATE_AUTO = new Set<Auto>(['cpr', 'ecg', 'spo2', 'co2', 'pads', 'padsKid', 'pacer', 'capture', 'child', 'temp']);
 export function autoDone(c: Check, o: Obs, since: number): boolean {
   switch (c.auto) {
     case 'cpr': return o.patient.cpr;
@@ -363,10 +367,15 @@ export class ScenarioRun {
   get index() { return Math.max(0, this.sc.phases.findIndex((p) => p.id === this.st.phase)); }
   get ended() { return this.st.endedAt !== null; }
   checkKey = (i: number, phase = this.st.phase) => `${phase}#${i}`;
+  /** von Hand zurückgenommene Zustandsmaßnahmen (Sensor, HLW …) → Zeitpunkt: Momentaufnahmen aus der Laufzeit des
+   *  Sensorbefehls (REARM_MS) haken nicht wieder ab; bleibt der Zustand länger, gilt er wieder (Sensor ist ein Zustand) */
+  private rearm = new Map<string, number>();
   toggle(i: number, at: number) {
     const k = this.checkKey(i);
-    if (this.st.checks[k]) { delete this.st.checks[k]; (this.st.off ??= {})[k] = at; }
-    else this.st.checks[k] = { at, auto: false };
+    if (this.st.checks[k]) {
+      delete this.st.checks[k]; (this.st.off ??= {})[k] = at;
+      if (STATE_AUTO.has(this.phase.checks[i]?.auto as Auto)) this.rearm.set(k, at);
+    } else this.st.checks[k] = { at, auto: false };
   }
   /** Beobachtung auswerten: automatische Maßnahmen abhaken; erfüllter Auslöser (erster in der Liste) oder null */
   observe(o: Obs): Trigger | null {
@@ -378,7 +387,12 @@ export class ScenarioRun {
       const off = this.st.off?.[k];
       const since = off === undefined ? this.st.phaseAt : Math.max(this.st.phaseAt, off);
       // Gerät (Sensor, Taste, Ereignis) – die Notarzt-Alarmierung zählt einmal je Übung
-      const dev = c.auto === 'na' ? o.events.some((e) => isDoctorCall(e) && (off === undefined || e.at > off)) : !!c.auto && autoDone(c, o, since);
+      let dev = c.auto === 'na' ? o.events.some((e) => isDoctorCall(e) && (off === undefined || e.at > off)) : !!c.auto && autoDone(c, o, since);
+      const offAt = this.rearm.get(k);
+      if (offAt !== undefined) {
+        if (!dev || o.now - offAt >= REARM_MS) this.rearm.delete(k);
+        else dev = false;
+      }
       // Marker des Instruktors (z. B. „i.v.-Zugang“ → „Venenzugang (PVK)“)
       const mark = !dev && o.events.some((e) => e.type === 'marker' && e.at > since && markerFits(c.text, e.text));
       if (dev || mark) this.st.checks[k] = { at: o.now, auto: true };

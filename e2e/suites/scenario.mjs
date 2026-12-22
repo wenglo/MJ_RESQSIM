@@ -356,6 +356,8 @@ export default async ({ page, sleep }) => {
         const r = el.getBoundingClientRect();
         if (r.right > innerWidth + 1 || r.left < -1) out.push('außerhalb: ' + (el.textContent || el.tagName).trim().slice(0, 30));
       }
+      const lt = document.querySelector('.libTools .lt');
+      if (lt && lt.scrollWidth > lt.clientWidth + 1) out.push('abgeschnitten: ' + lt.textContent.trim().slice(0, 30));
       return [...new Set(out)].slice(0, 6);`);
     ok(!bad.length, `${w}x${h} Bibliothek: ${bad.join(' | ')}`);
     await ins.shot(`sc_lib_${w}x${h}.png`);
