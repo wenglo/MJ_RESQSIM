@@ -76,6 +76,10 @@ Zentrale „Name nicht auffindbar“ – verlässlich ist aber nur die reservier
 
 ## Wenn etwas nicht geht
 
+**Pi vor dem 22.12.2026 eingerichtet?** Dann das Skript einmal neu kopieren und ausführen (Schritt 2, mit denselben
+Optionen wie damals). Ältere Versionen verlieren nach vielen Stunden Laufzeit die Zeitstempel: Der Stream läuft
+weiter, aber in der Zentrale schlägt der Pegel nicht mehr aus.
+
 | Problem | Abhilfe |
 |---|---|
 | `ssh: Could not resolve hostname` | IP-Adresse statt Namen verwenden (Router-Geräteliste, `arp -a`) |
