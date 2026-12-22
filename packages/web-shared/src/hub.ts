@@ -34,8 +34,8 @@ export interface HubState {
   control?: ControlInfo | null;
   /** Netz-Mikrofone mit Rechnernamen in der Adresse: was der Hub dazu gefunden hat (resqsim_hub/names.py) */
   names?: Record<string, NameInfo>;
-  /** Voice of God: where announcements go (resqsim_hub/talkback.py); target null = off */
-  talkback?: { target: string | null };
+  /** Voice of God: where announcements go (resqsim_hub/talkback.py); target null = off; live = instructor is talking */
+  talkback?: { target: string | null; live?: boolean };
 }
 /** Rechnername einer Stream-Adresse: ok = gerade gefunden, cached = nicht gefunden, zuletzt bekannte Adresse in ip,
  *  unknown = nicht gefunden und keine Adresse bekannt, pending = noch nicht nachgeschlagen */

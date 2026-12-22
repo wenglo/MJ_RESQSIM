@@ -82,3 +82,6 @@ a.btn { color: inherit; text-decoration: none; }
 .snd-toggles.hear .snd-t.on { border-color: #58a6ff; background: #13233a; }
 .tile.hearing::after { content: '🎧'; position: absolute; top: 8px; right: 40px; font-size: 14px; }
 .mic.hearing { box-shadow: 0 0 0 2px #58a6ff inset; }
+/* announcement (voice of god): room sound muted – audible mics show it, so nobody thinks the room went silent */
+.talking .mic.audible { border-color: #d29922; color: #e3b341; }
+.talking .mic.audible::after { content: 'Durchsage'; font-size: 11px; }
