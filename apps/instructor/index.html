@@ -346,6 +346,9 @@
     .tabs button { border: 0; background: #cdd1d6; color: #4b5259; padding: 10px 16px; border-radius: 6px 6px 0 0; font-weight: 500; white-space: nowrap; }
     .tabs button.on { background: var(--tile2); color: var(--navy); font-weight: 600; box-shadow: inset 0 3px 0 var(--orange); }
     .tabs .spacer { flex: 1; }
+    .tabs .stepNo { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 7px; border-radius: 50%; background: #aab1b9; color: #fff; font-style: normal; font-size: 12px; font-weight: 700; vertical-align: 1px; }
+    .tabs button.on .stepNo { background: var(--orange); color: var(--navy); }
+    .tabs .stepArrow { align-self: center; color: #8d949b; font-size: 20px; line-height: 1; margin: 0 -1px; }
     /* part of the shared tab Schnellwahl · EKG: segment on top of the page, same place on both pages */
     .seg.subTabs { flex: none; margin: 0 0 10px; max-width: 520px; }
     .seg.subTabs button { min-height: 36px; font-weight: 600; color: var(--muted); }
@@ -1160,6 +1163,7 @@
     body[data-layout=phone] .ext { grid-template-columns: minmax(0, 1fr); }
     body[data-layout=phone] .rtabs button { font-size: 13px; }
     body[data-layout=phone] .tabs .long { display: none; }
+    body[data-layout=phone] .tabs .stepNo, body[data-layout=phone] .tabs .stepArrow { display: none; }
     body[data-layout=phone] .tabs .short { display: inline; }
     body[data-layout=phone] .tile .head { flex-wrap: wrap; }
     body[data-layout=phone] .tile .head .rhythmBtn { order: 3; flex-basis: 100%; margin: 0; }

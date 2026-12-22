@@ -448,7 +448,10 @@ const tabBtn = (id: string, label: string, short: string) => {
 // the starting state as a draft: card „Ausgangszustand“ (first in Schnellwahl) – no extra ↺ among the tabs
 // Schnellwahl and EKG · HLW · Schrittmacher share one tab (segment at the top of both pages)
 tabBar.append(tabBtn('vital', 'Vitalwerte', 'Werte'), tabBtn('quick', 'Schnellwahl · EKG', 'Schnell · EKG'),
-  h('div', { class: 'spacer' }), tabBtn('scen', 'Szenarien', 'Szenario'), tabBtn('debrief', 'Debriefing', 'Debrief'));
+  h('div', { class: 'spacer' }), tabBtn('scen', 'Szenarien', 'Szenario'), h('span', { class: 'stepArrow', 'aria-hidden': 'true' }, '›'), tabBtn('debrief', 'Debriefing', 'Debrief'));
+// the course of a training reads as steps: 1 scenario → 2 debriefing
+tabBtns.scen.prepend(h('i', { class: 'stepNo', 'aria-hidden': 'true' }, '1'));
+tabBtns.debrief.prepend(h('i', { class: 'stepNo', 'aria-hidden': 'true' }, '2'));
 // laufendes Szenario: Punkt am Reiter
 const scenLive = h('i', { class: 'live' });
 const scenPhNo = h('small', { class: 'liveNo' });

@@ -20,7 +20,9 @@ export default async ({ page, sleep }) => {
   await dev.eval(`window.__send = WebSocket.prototype.send; WebSocket.prototype.send = function () {};`);
   await sleep(4500);
   if (await ins.eval(`return __instr.online()`)) throw new Error('Gerät sollte nicht erreichbar sein');
-  await ins.eval(`[...document.querySelectorAll('.runHead .chip')].find(b => b.textContent.startsWith('Abschließen')).click()`); await sleep(300);
+  // run header: one „Ende …“ → „Übung abschließen …“ → confirm
+  await ins.eval(`[...document.querySelectorAll('.runHead .chip')].find(b => b.textContent.startsWith('Ende')).click()`); await sleep(300);
+  await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent.startsWith('Übung abschließen')).click()`); await sleep(300);
   await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen').click()`); await sleep(1200);
   const c = await dev.eval(`return __sim.device.physio.state.rhythm + ' ' + __sim.device.physio.state.hr`);
   await dev.eval(`WebSocket.prototype.send = window.__send;`);

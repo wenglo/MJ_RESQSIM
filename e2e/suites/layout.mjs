@@ -118,7 +118,7 @@ export default async ({ page, sleep }) => {
   await ins.tap(`$[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen')`); await sleep(1200);
   ok(await ins.eval(`return !!document.querySelector('#modal .startChoices')`), 'Abschließen → Start');
   await ins.tap(`$[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))`); await sleep(400);
-  ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent.trim()`)) === 'SzenarienSzenario', 'Reiter wieder ohne Stand');
+  ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent.trim()`)) === '1SzenarienSzenario', 'Reiter wieder ohne Stand');
   // iPad hoch: langer Gerätestatus darf den Übergangsregler nicht verdrängen („Sofort“ ragte je nach Status hinaus)
   await ins.resize(820, 1180); await sleep(500);
   for (const t of ['nicht erreichbar', 'Gerät aus · keine Verbindung zum Hub']) {
