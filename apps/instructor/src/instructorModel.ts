@@ -376,11 +376,27 @@ export const markerTone = (text: string): MarkerTone => TONE[text.replace(/^Mark
 /** Notarzt-Alarmierung: als Marker „Notarzt alarmiert“ (ältere Sitzungen: eigener Eintragstyp) */
 export const isDoctorCall = (e: FeedItem) => e.type === 'notarzt' || (e.type === 'marker' && /^Marker \d+: Notarzt alarmiert$/.test(e.text));
 
-/** häufigste Marker: direkt in der Übersicht (ein Tippen); alle übrigen und eigener Text über „Marker“ unten */
+/** most frequent markers: first group in the marker dialog (button „Marker“ at the bottom), then all others and own text */
 export const MARKER_QUICK: readonly string[] = [
   'Notarzt alarmiert', 'Kreislaufstillstand erkannt', 'HLW-Beginn', 'Rhythmuskontrolle', 'Helferwechsel', 'ROSC erkannt',
   'Adrenalin 1 mg', 'Amiodaron 300 mg', 'Sauerstoff', 'i.v.-Zugang', 'Gut gemacht', 'Nachbesprechen',
 ];
+
+/** Limit alarm texts of the device (sim-core alarms.ts, GAN Tab. 11-1: „HF > 120/min“, „NIBD sys < 90 mmHg“) → patient value */
+const ALARM_PARAM: [RegExp, NumKey][] = [
+  [/^(HF|PP) [<>] /, 'hr'], [/^SpO2 [<>] /, 'spo2'], [/^CO2 [<>] /, 'etco2'], [/^AF [<>] /, 'rr'],
+  [/^NIBD sys [<>] /, 'sys'], [/^NIBD dia [<>] /, 'dia'], [/^T1 [<>] /, 'temp1'],
+];
+/** Values the device is currently alarming on (active alarms only): shown red in the instructor, all others neutral */
+export function alarmParams(alarms: readonly { text: string; active: boolean }[] | undefined): Set<NumKey> {
+  const out = new Set<NumKey>();
+  for (const a of alarms ?? []) {
+    if (!a.active) continue;
+    const m = ALARM_PARAM.find(([re]) => re.test(a.text));
+    if (m) out.add(m[1]);
+  }
+  return out;
+}
 
 export class DeviceFollower {
   static SILENT_MS = 3000;

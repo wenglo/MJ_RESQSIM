@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PATIENT, normalizePatient, RHYTHMS, rhythmDef, Simulator, type PatientState } from '@resqsim/sim-core';
 import { applyCommand, describe as describeEvent, snapshot, tickTrend, type Command } from '@resqsim/web-shared/control';
 import { protocolPages, wrap } from '../src/debrief';
-import { MARKER_SUGGESTIONS, MAX_DOCS, mergeDocs,
+import { alarmParams, MARKER_QUICK, MARKER_SUGGESTIONS, MAX_DOCS, mergeDocs,
   changeText, cprToggle, DeviceFollower, Draft, EventStore, full, hasRate, hrRange, perfused, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
   type NumKey,
   isDoctorCall, markerTone,
@@ -623,5 +623,31 @@ describe('Marker: Bewertung und Notarzt', () => {
     expect(s.doctorCall()?.at).toBe(9);
     expect(isDoctorCall({ key: 'na|1', at: 1, text: 'Notarzt alarmiert', level: 'therapy', type: 'notarzt' })).toBe(true);
     expect(isDoctorCall({ key: 'm|1', at: 1, text: 'Marker 1: Notarzt alarmiert – verspätet', level: 'marker', type: 'marker' })).toBe(false);
+  });
+});
+
+describe('Minimal UI', () => {
+  it('values turn red only while the device alarms on them (active limit alarms)', () => {
+    const a = (text: string, active = true) => ({ text, prio: 'high', active });
+    expect([...alarmParams([a('HF > 120/min'), a('SpO2 < 90 %'), a('NIBD sys < 90 mmHg'), a('NIBD dia > 100 mmHg'), a('CO2 > 50 mmHg'), a('AF < 8/min'), a('T1 < 35,0 °C')])].sort())
+      .toEqual(['dia', 'etco2', 'hr', 'rr', 'spo2', 'sys', 'temp1']);
+    expect([...alarmParams([a('PP < 50/min')])]).toEqual(['hr']);
+    // ended but not acknowledged, technical alarms, nothing: neutral
+    expect(alarmParams([a('HF > 120/min', false), a('EKG-Elektrode R lose'), a('Kein NIBD-Signal')]).size).toBe(0);
+    expect(alarmParams(undefined).size).toBe(0);
+  });
+  it('limit alarm texts of the device match the mapping', () => {
+    const sim = boot();
+    cmd(sim, { t: 'sensors', p: { ecg4: true, spo2: true } });
+    cmd(sim, { t: 'trend', p: { hr: 170, spo2: 80 }, durS: 0 });
+    tick(sim, 15000, 100);
+    const al = snapshot(sim.device, T).display.alarms;
+    expect([...alarmParams(al)].sort(), JSON.stringify(al)).toEqual(['hr', 'spo2']);
+  });
+  it('marker dialog: frequent markers first, every suggestion exactly once', () => {
+    const all = MARKER_SUGGESTIONS.flatMap((g) => g.items);
+    for (const m of MARKER_QUICK) expect(all).toContain(m);
+    const rest = MARKER_SUGGESTIONS.flatMap((g) => g.items.filter((i) => !MARKER_QUICK.includes(i)));
+    expect(new Set([...MARKER_QUICK, ...rest]).size).toBe(all.length);
   });
 });

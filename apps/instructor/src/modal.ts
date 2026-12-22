@@ -5,12 +5,18 @@ import { btn, h } from './dom';
 // ── Meldungen (Toast)
 export const toastEl = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' });
 let toastTimer = 0;
-export function toast(msg: string) {
+export function toast(msg: string, ms = 3200) {
   toastEl.textContent = msg;
   toastEl.classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toastEl.classList.remove('on'), 3200);
+  toastTimer = window.setTimeout(() => toastEl.classList.remove('on'), ms);
 }
+/** Small „?“ next to a heading: the explanation that used to stand there permanently, shown on demand */
+export const helpBtn = (text: string) => {
+  const b = btn('?', 'helpBtn', () => toast(text, 6000), text);
+  b.setAttribute('aria-label', `Hilfe: ${text}`);
+  return b;
+};
 
 
 // ── Dialoge

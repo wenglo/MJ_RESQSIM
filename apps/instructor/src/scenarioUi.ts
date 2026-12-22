@@ -5,6 +5,7 @@
 import { normalizePatient, type Sensors } from '@resqsim/sim-core';
 import type { Command, Snapshot } from '@resqsim/web-shared/control';
 import { btn, h, setText } from './dom';
+import { helpBtn } from './modal';
 import { Draft, EventStore, full, mmss, Preset, type FeedItem } from './instructorModel';
 import {
   AUTO_LABEL, BUILTIN, stateLine, isChildScenario, CATEGORIES, DIFFICULTIES, expected, LEVEL_LABEL, LEVEL_SHORT, LEVELS, normTeam, teamText, type Level, DISPATCH_CODES, dispatchCode, checkScenario, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, newId,
@@ -425,6 +426,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     present(sc, 'info');
   }
   let startBtn: HTMLButtonElement | null = null;
+  const START_NOTE = 'Start setzt das Gerät in den Ausgangszustand und leert Journal und Szenariouhr.';
   let startNote: HTMLElement | null = null;
   // ───────── Start eines Szenarios: eigene Seite im Reiter (kein Fenster) ─────────
   /** Einsatzmeldung, drei Kacheln zum Zeigen (Briefing, Meldung, Plenum), Sensoren, Start */
@@ -491,13 +493,15 @@ export function initScenarios(ctx: ScenarioCtx) {
     const showCount = () => { const n = lvCount(pr.team); setText(nHidden, n ? `${n} Maßnahme${n === 1 ? '' : 'n'} nicht erwartet` : 'alle Maßnahmen erwartet'); nHidden.title = n ? 'Maßnahmen höherer Kompetenzstufen werden bei diesem Niveau nicht erwartet' : ''; };
     const teamRow = levelSeg('Niveau', () => pr.team, (t) => { pr.team = t; persistPrep(); showCount(); });
     showCount();
-    startNote = h('p', { class: 'startNote' }, 'Start setzt das Gerät in den Ausgangszustand und leert Journal und Szenariouhr.');
+    // under the start button only when something stands in the way (no device, device off); the routine note is the button's tooltip
+    startNote = h('p', { class: 'startNote' });
+    startBtn.title = START_NOTE;
     prepPage.append(
       h('div', { class: 'prepHead' },
         btn('‹', 'backBtn', () => { prep = null; persistPrep(); ctx.refresh(); }, 'Zurück zur Liste'),
         h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, [sc.category, sc.difficulty, `${n} Phase${n === 1 ? '' : 'n'}`].filter(Boolean).join(' · ')))),
       dispatchCard(sc),
-      h('div', { class: 'secHead' }, h('b', {}, 'Vor dem Start'), h('small', {}, 'Infos nur für Sie · Kacheln 1–3 zum Zeigen öffnen')),
+      h('div', { class: 'secHead' }, h('b', {}, 'Vor dem Start'), helpBtn('Instruktor-Infos sind nur für Sie. Kacheln 1–3 öffnen, um sie den Teilnehmenden zu zeigen.')),
       h('div', { class: 'prepTiles' },
         infoTile,
         tile('dispatch', '1', 'Einsatzmeldung', 'Alarmkarte'),
@@ -696,7 +700,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     reserveHeight(r);
     const count = h('small');
     const cbar = h('i');
-    checksPage.appendChild(h('div', { class: 'secHead' }, h('b', {}, 'Erwartete Maßnahmen'), count, h('small', {}, 'antippen = abhaken')));
+    checksPage.appendChild(h('div', { class: 'secHead' }, h('b', {}, 'Erwartete Maßnahmen'), count, helpBtn('Maßnahme antippen = abhaken (nochmal = zurücknehmen). Das Gerätesymbol heißt: wird am Gerät automatisch erkannt.')));
     if (ph.checks.some(r.expects)) checksPage.appendChild(h('div', { class: 'cbar' }, cbar));
     const checks: Live['checks'] = [];
     const cl = h('div', { class: 'checks' });
@@ -737,7 +741,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const on = ctx.online();
     startBtn.disabled = !on;
     setText(startNote, !on ? 'Kein Gerät verbunden – Start möglich, sobald das Gerät verbunden ist.'
-      : s?.display.power === 'off' ? 'Das Gerät ist aus: Der Patient wird vorbereitet, das Team schaltet den Monitor selbst ein.' : 'Start setzt das Gerät in den Ausgangszustand und leert Journal und Szenariouhr.');
+      : s?.display.power === 'off' ? 'Das Gerät ist aus: Der Patient wird vorbereitet, das Team schaltet den Monitor selbst ein.' : '');
   }
   function fitAll() {
     const M = page.closest('#main') as HTMLElement | null;
@@ -772,7 +776,9 @@ export function initScenarios(ctx: ScenarioCtx) {
       // rechts in fester Breite (kein Umbruch, kein Springen): Zeit des Häkchens bzw. „automatisch“; Details im Tooltip
       const how = c.c.auto ? `automatisch: ${c.c.auto === 'event' ? `Ereignis „${c.c.ev}“` : AUTO_LABEL[c.c.auto]}` : '';
       const at = st ? mmss(Math.max(0, st.at - run.st.startedAt)) : '';
-      setText(c.small, st ? (st.auto ? `Gerät ${at}` : `✓ ${at}`) : c.c.auto ? 'automatisch' : '');
+      setText(c.small, st ? (st.auto ? `Gerät ${at}` : `✓ ${at}`) : '');
+      // not yet done and recognised by the device: small device symbol instead of the word „automatisch“
+      c.small.classList.toggle('auto', !st && !!c.c.auto);
       const tip = st ? `abgehakt bei ${at}${st.auto ? ' · am Gerät erkannt' : ''}` : how;
       if (c.el.title !== tip) c.el.title = tip;
     }

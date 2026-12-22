@@ -16,7 +16,7 @@ window.__probe = {
   key(el) {
     const p = [];
     for (let e = el; e && e !== document.body; e = e.parentElement) {
-      const cls = [...e.classList].filter((c) => !/^(on|sel|active|pend|hot|done|cur|next|seen|off|warn|armed|offDev|running|focus|dis|disabled|pos|neg|time|read|editing|over|poor|limb|user)$/.test(c)).sort().join('.');
+      const cls = [...e.classList].filter((c) => !/^(on|sel|active|pend|hot|done|cur|next|seen|off|warn|armed|offDev|running|focus|dis|disabled|pos|neg|time|read|editing|over|poor|limb|user|idle|alarming)$/.test(c)).sort().join('.');
       let i = 0; for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === e.tagName) i++;
       p.unshift(e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (cls ? '.' + cls : '') + ':' + i);
     }

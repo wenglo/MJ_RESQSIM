@@ -28,7 +28,7 @@ export default async ({ page, sleep }) => {
   {
     const sys0 = await D(`d.physio.state.sys`), hr0 = await D(`d.physio.state.hr`);
     await I(`I.setRTab('mon')`); await sleep(200);
-    await ins.tap(`$[...document.querySelectorAll('.quickMarks .qMark')].find(b => b.textContent === 'Adrenalin 1 mg')`); await sleep(1500);
+    await ins.tap('#markerBtn'); await sleep(300); await ins.tap(`$[...document.querySelectorAll('#modal .markGrp.quick .markChip')].find(b => b.textContent === 'Adrenalin 1 mg')`); await sleep(1500);
     ok(await I(`I.store.list('instr').some(e => e.text.startsWith('Wirkung Adrenalin'))`), 'freie Übung: Adrenalin-Wirkung im Journal');
     await sleep(45000);
     const sys1 = await D(`d.physio.state.sys`), hr1 = await D(`d.physio.state.hr`);
@@ -179,7 +179,7 @@ export default async ({ page, sleep }) => {
   console.log('2c) Medikamentenwirkung');
   const hrA = await D(`d.physio.state.hr`), sysA = await D(`d.physio.state.sys`);
   await I(`I.setRTab('mon')`); await sleep(200);
-  await ins.tap(`$[...document.querySelectorAll('.quickMarks .qMark')].find(b => b.textContent === 'Adrenalin 1 mg')`); await sleep(1500);
+  await ins.tap('#markerBtn'); await sleep(300); await ins.tap(`$[...document.querySelectorAll('#modal .markGrp.quick .markChip')].find(b => b.textContent === 'Adrenalin 1 mg')`); await sleep(1500);
   ok(await I(`I.store.list('instr').some(e => e.text.startsWith('Wirkung Adrenalin: Bolus bei erhaltenem Kreislauf'))`), 'Adrenalin-Marker: Wirkung im Journal');
   ok(await D(`d.physio.state.hr`) === hrA, 'Wirkung noch nicht sofort (Kreislaufzeit)');
   await sleep(40000);

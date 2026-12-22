@@ -21,7 +21,7 @@ import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
 import { initRec } from './recUi';
 import {
-  changeText, clampKey, DeviceFollower, MARKER_QUICK, MARKER_SUGGESTIONS, markerTone, mergeDocs, type PrintDoc, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
+  alarmParams, changeText, clampKey, DeviceFollower, MARKER_QUICK, MARKER_SUGGESTIONS, markerTone, mergeDocs, type PrintDoc, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
   cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
 } from './instructorModel';
 import { paperPdf } from './pdf';
@@ -29,7 +29,7 @@ import { altLabel, btn, h, icon, setCls, setText, show, svgEl } from './dom';
 import { initScenarios } from './scenarioUi';
 import { initTalk } from './talkUi';
 import { checkSensors, SENSOR_OF } from './scenarioModel';
-import { askText, closeModal, confirmDo, modal, modalBox, openModal, toast, toastEl } from './modal';
+import { askText, closeModal, confirmDo, helpBtn, modal, modalBox, openModal, toast, toastEl } from './modal';
 import { waveImage } from './waveImage';
 
 // ───────────────────────── Zustand ─────────────────────────
@@ -337,9 +337,9 @@ const addBtn = btn('＋ Aktuellen Zustand speichern', 'addCard', () => {
   });
 });
 quickPage.append(
-  h('div', { class: 'secHead' }, h('b', {}, 'Sofort'), h('small', {}, 'wirkt ohne Senden')),
+  h('div', { class: 'secHead' }, h('b', {}, 'Sofort'), helpBtn('Sofort-Tasten wirken ohne „Senden“.')),
   quickBtns,
-  h('div', { class: 'secHead' }, h('b', {}, 'Zustände'), h('small', {}, h('span', { class: 'pickHint' }, 'antippen = Entwurf, dann Senden'), h('span', { class: 'editHint' }, 'eigenen Zustand antippen = bearbeiten')), editBtn),
+  h('div', { class: 'secHead' }, h('b', {}, 'Zustände'), h('small', {}, h('span', { class: 'editHint' }, 'eigenen Zustand antippen = bearbeiten')), helpBtn('Zustand antippen = Entwurf, dann unten „Senden“ (mit Übergangszeit).'), editBtn),
   cardsEl, addBtn);
 
 function vitRow(st: P) {
@@ -442,9 +442,9 @@ function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true
     svgEl('path', { d: arc(A0, A0 + SW), fill: 'none', stroke: '#f0f1f3', 'stroke-width': TW }),
     allowed,
   );
-  const fill = svgEl('path', { fill: 'none', stroke: 'rgba(214,40,58,.2)', 'stroke-width': TW });
-  const mark = svgEl('path', { class: 'knob', fill: 'none', stroke: '#d6283a', 'stroke-width': TW + 2 });
-  const mark2 = svgEl('path', { class: 'knob', fill: 'none', stroke: '#8f1622', 'stroke-width': TW + 2 });
+  const fill = svgEl('path', { fill: 'none', stroke: 'rgba(37,99,201,.18)', 'stroke-width': TW });
+  const mark = svgEl('path', { class: 'knob', fill: 'none', stroke: '#2563c9', 'stroke-width': TW + 2 });
+  const mark2 = svgEl('path', { class: 'knob', fill: 'none', stroke: '#173f86', 'stroke-width': TW + 2 });
   const cur = svgEl('circle', { r: 5, fill: '#6b7178' }); // aktueller Gerätewert
   const cur2 = svgEl('circle', { r: 5, fill: '#6b7178' });
   const IR = R - TW / 2 - 4; // Monitorfeld in der Mitte
@@ -555,9 +555,17 @@ function stepper(k: NumKey, label = '', enabled: () => boolean = () => true) {
   refreshers.push(() => { const on = enabled(); minus.disabled = !on; plus.disabled = !on; });
   return box;
 }
+/** values the device alarms on right now (red), computed once per device report */
+let alarmSnap: Snapshot | null = null, alarmOnline = false;
+let alarmSet = new Set<NumKey>();
+const alarming = (k: NumKey) => {
+  const on = online();
+  if (alarmSnap !== snap || alarmOnline !== on) { alarmSnap = snap; alarmOnline = on; alarmSet = on && snap?.display.power === 'on' ? alarmParams(snap.display.alarms) : new Set(); }
+  return alarmSet.has(k);
+};
 function valueEl(k: NumKey, cls = 'val', showV: (v: number) => string = (v) => fmt(k, v)) {
   const el = h('div', { class: cls });
-  refreshers.push(() => { setText(el, showV(val(k) as number)); el.classList.toggle('pend', pending(k)); });
+  refreshers.push(() => { setText(el, showV(val(k) as number)); el.classList.toggle('pend', pending(k)); el.classList.toggle('alarming', !pending(k) && alarming(k)); });
   return el;
 }
 function nowEl(keys: NumKey[], showV: (b: P) => string) {
@@ -789,7 +797,7 @@ const runMini = (k: NumKey, title: string, on?: () => boolean) => {
   return t;
 };
 runBox.appendChild(h('div', { class: 'runVitals' },
-  h('div', { class: 'secHead' }, h('b', {}, 'Vitalwerte'), h('small', {}, 'frei ändern · gelb = Entwurf, unten „Senden“')),
+  h('div', { class: 'secHead' }, h('b', {}, 'Vitalwerte'), helpBtn('Werte frei ändern: gelb = Entwurf, gilt erst mit „Senden“ unten.')),
   // zwei Spalten, Zusammengehöriges untereinander (RR sys/dia, etCO₂/AF)
   h('div', { class: 'rvCols' },
     h('div', {}, h('section', { class: 'tile mini rhythmMini' }, runRhythm), runMini('hr', 'HF', hasRateNow), runMini('spo2', 'SpO₂', perfusedNow), runMini('temp1', 'Temp.')),
@@ -876,22 +884,17 @@ function showFrame(url: string) {
   im.src = url;
 }
 const monNote = h('div', { class: 'monNote' });
+// HF, SpO₂, NIBD, etCO₂ stand already on the mirrored device screen: only what it may not show (temperature, defi/pacer) in one line
 const monVals = h('div', { class: 'monVals' });
 const monAlarms = h('div', { class: 'monAlarms' });
-// Marker direkt in der Übersicht: ein Tippen setzt ihn (Zeitpunkt des Tippens); „Mehr …“ = alle Vorschläge, eigener Text
-const quickMarks = h('div', { class: 'quickMarks', role: 'group', 'aria-label': 'Marker setzen' },
-  btn('Zeitmarke', 'chip qMark time', () => setMarker(tNow()), 'Nur Zeitmarke setzen'),
-  ...MARKER_QUICK.map((m) => btn(m, `chip qMark ${markerTone(m)}`, () => setMarker(tNow(), m), `Marker „${m}“ setzen`)),
-  btn('Mehr …', 'chip qMark more', () => openMarker(), 'Alle Vorschläge, eigener Text'));
 rPages.mon = h('div', { class: 'mon' }, h('div', { class: 'screen' }, monCanvas, monNote),
-  // Marker (feste Knöpfe) vor den Alarmen: deren Liste wächst und schrumpft – darunter verschiebt sich so nichts
-  h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Marker'), quickMarks, h('div', { class: 'sectionTitle' }, 'Alarme am Gerät'), monAlarms));
+  h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Alarme am Gerät'), monAlarms));
 const mv: Record<string, HTMLElement> = {};
-for (const [k, label] of [['hf', 'HF'], ['spo2', 'SpO₂'], ['nibd', 'NIBD'], ['co2', 'etCO₂ · AF'], ['temp', 'Temperatur'], ['defi', 'Defi · Schocks']] as const) {
+for (const [k, label] of [['temp', 'Temp.'], ['defi', 'Defi · Schocks']] as const) {
   mv[k] = h('b');
   const l = h('small', {}, label);
   if (k === 'defi') mv.defiL = l;
-  monVals.appendChild(h('div', {}, l, mv[k]));
+  monVals.appendChild(h('div', { class: `mv ${k}` }, l, mv[k]));
 }
 let lastMirrorReq = 0;
 function requestMirror() {
@@ -908,11 +911,6 @@ refreshers.push(() => {
   monCanvas.style.visibility = fresh && ok && d!.power !== 'off' ? 'visible' : 'hidden';
   setText(monNote, !ok ? 'Kein Gerät verbunden' : d!.power === 'off' ? 'Gerät ist ausgeschaltet' : fresh ? '' : 'Bild wird geladen …');
   const on = ok && d!.power === 'on';
-  const v = (x: number | null | undefined) => (on && x !== null && x !== undefined ? String(x) : '--');
-  setText(mv.hf, v(d?.hf));
-  setText(mv.spo2, v(d?.spo2));
-  setText(mv.nibd, on ? d!.nibd ?? (d!.nibdRunning ? 'misst …' : '--') : '--');
-  setText(mv.co2, `${v(d?.etco2)} · ${v(d?.af)}`);
   setText(mv.temp, on && d!.t1 !== null && d!.t1 !== undefined ? `${d!.t1.toFixed(1).replace('.', ',')} °C` : '--');
   setText(mv.defi, !on ? '--' : d!.mode === 'pacer' ? `${d!.pacer.mode} ${d!.pacer.rate}/min ${d!.pacer.ma} mA` : `${d!.energy} J · ${d!.shocks}`);
   setText(mv.defiL, on && d!.mode === 'pacer' ? 'Schrittmacher' : 'Defi · Schocks');
@@ -1236,7 +1234,9 @@ function openMarker() {
   const inp = h('input', { type: 'text', maxlength: '60', placeholder: 'eigener Text …' }) as HTMLInputElement;
   const custom = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return false; } setMarker(at, v); };
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (custom() !== false) closeModal(); } });
-  const groups = MARKER_SUGGESTIONS.map((g) => h('section', { class: 'markGrp' }, h('small', {}, g.group),
+  // the most frequent markers first (they used to be chips in the side column), then all suggestions by group
+  const rest = MARKER_SUGGESTIONS.map((g) => ({ group: g.group, items: g.items.filter((i) => !MARKER_QUICK.includes(i)) })).filter((g) => g.items.length);
+  const groups = [{ group: 'Häufig', items: MARKER_QUICK }, ...rest].map((g) => h('section', { class: `markGrp${g.items === MARKER_QUICK ? ' quick' : ''}` }, h('small', {}, g.group),
     h('div', { class: 'markList' }, ...g.items.map((it) => btn(it, `chip markChip ${markerTone(it)}`, () => { setMarker(at, it); closeModal(); })))));
   openModal(`Marker · ${clock.started ? hms(clock.elapsed(at)) : new Date(at - devOffset).toLocaleTimeString('de-AT')}`, [
     ...groups,
@@ -1299,6 +1299,8 @@ refreshers.push(() => {
   sendBtn.classList.toggle('armed', armed);
   sendBtn.classList.toggle('offDev', ok && !on);
   const tr = snap?.trend;
+  // nothing to send and no transition running: transition, discard and send stay out of sight (their space is kept)
+  bottom.classList.toggle('idle', !n && !(ok && on && tr));
   sendBar.style.width = tr && on ? `${100 * (1 - tr.remainingS / Math.max(0.1, tr.durS))}%` : '0';
   sendIco.set(ok && !on ? 'power' : 'send');
   setText(sendLbl, !ok ? 'Kein Gerät' : !on ? (armed ? 'Beim Einschalten ✓' : n ? 'Beim Einschalten senden' : 'Gerät aus') : tr && !n ? `Übergang ${Math.ceil(tr.remainingS)} s` : 'Senden');
