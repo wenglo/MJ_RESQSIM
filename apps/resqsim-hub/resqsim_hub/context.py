@@ -29,6 +29,7 @@ from .recorder import Recorder
 from .relay import HubChannel, SimRelay
 from .settings import Settings
 from .setup_tools import EventLog, Profiles, Snapshots, client_events
+from .talkback import TalkbackStore
 from .tasks import spawn
 from .tunnel import Tunnel, post_webhook, share_links
 
@@ -39,6 +40,9 @@ class HubContext:
         self.data_dir = data_dir
         self.store = CameraStore(data_dir / "cameras.json")
         self.media = MediaServer(settings, data_dir)
+        #: voice of god: target of the announcements (talkback.py, data/talkback.json)
+        self.talkback = TalkbackStore(data_dir / "talkback.json")
+        self.media.talkback = self.talkback.target
         #: Rechnernamen der Netz-Mikrofone → IP-Adresse; MediaMTX bekommt die Adresse (names.py)
         self.names = NameCache(data_dir / "names.json")
         self.hub = HubChannel(data_dir / "stage.json")  # Ton am Beamer übersteht einen Neustart
@@ -340,6 +344,7 @@ class HubContext:
             cameras=[c.public() for c in self.store.cameras], streams={}, names=self.names_status(),
             tunnel={"url": None, "links": None, "enabled": s.tunnel},
             tools={"ffmpeg": bool(s.ffmpeg), "mediamtx": bool(s.mediamtx), "cloudflared": bool(s.cloudflared)},
+            talkback=self.talkback.public(),
         )
         self.hub.status["recording"] = {"active": False}
         self.hub.status["presence"] = {}

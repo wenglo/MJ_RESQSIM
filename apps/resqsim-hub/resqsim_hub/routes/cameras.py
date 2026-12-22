@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
-from .. import autosetup, usbcam
+from .. import autosetup, talkback, usbcam
 from .. import cameras as camlib
 from ..cameras import Camera
 from ..context import HubContext
@@ -81,6 +81,57 @@ def router(ctx: HubContext) -> APIRouter:
         only_laptop(request)
         used = {c.device: c.name for c in store.cameras if c.kind == "usb"}
         return [{**d, "used_by": used.get(d["device"], "")} for d in await run_in_threadpool(usbcam.list_video_devices, settings.ffmpeg)]
+
+    # ───────── Voice of God: announcements to a speaker in the simulation room (talkback.py) ─────────
+    @r.get("/api/talkback")
+    async def get_talkback() -> dict[str, Any]:
+        return ctx.talkback.public()
+
+    @r.put("/api/talkback")
+    async def put_talkback(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        """{target: "rtsp://<pi>:8554/vog"} – "" switches announcements off."""
+        try:
+            ctx.talkback.set(str(body.get("target") or ""))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        ctx.media.talkback = ctx.talkback.target
+        await ctx.apply_cameras()
+        await hub.set_status(talkback=ctx.talkback.public())
+        events.add("info", f"Durchsage-Ziel: {ctx.talkback.target}" if ctx.talkback.target else "Durchsagen aus")
+        return ctx.talkback.public()
+
+    async def _unmute_later() -> None:
+        """Announce the end of talking once it has expired (release grace or no repeat from the instructor)."""
+        # short steps: a release shortens the end (RELEASE_GRACE), a repeat from the instructor moves it back
+        while True:
+            left = ctx.talkback.remaining()
+            if left <= 0:
+                break
+            await asyncio.sleep(min(left, 0.2))
+        if (hub.status.get("talkback") or {}).get("live"):
+            await hub.set_status(talkback=ctx.talkback.public())
+
+    unmute: dict[str, asyncio.Task[None] | None] = {"task": None}
+
+    @r.put("/api/talkback/live")
+    async def put_talkback_live(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        """{live: true} while the talk button is held (repeated), {live: false} on release: pages mute the room sound."""
+        ctx.talkback.set_live(bool(body.get("live")))
+        st = ctx.talkback.public()
+        if st["live"] != bool((hub.status.get("talkback") or {}).get("live")):
+            await hub.set_status(talkback=st)
+        t = unmute["task"]
+        if st["live"] and (t is None or t.done()):
+            unmute["task"] = asyncio.create_task(_unmute_later())
+        return st
+
+    @r.post("/api/talkback/test")
+    async def test_talkback() -> dict[str, Any]:
+        """Two-tone chime straight to the speaker – to check the setup without a microphone."""
+        ok, msg = await talkback.send_chime(settings.ffmpeg, ctx.names.url_for(ctx.talkback.target) if ctx.talkback.target else "")
+        if not ok:
+            raise HTTPException(502, msg)
+        return {"ok": True, "message": msg}
 
     @r.get("/api/mics/discover")
     async def discover_mics() -> list[dict[str, Any]]:

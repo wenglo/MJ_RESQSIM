@@ -6,7 +6,7 @@ import type { Snapshot } from '@resqsim/web-shared/control';
 import type { HubState, StageState } from '@resqsim/web-shared/hub';
 import { play, Player, StreamState } from '@resqsim/web-shared/stream';
 import { holdBack } from '@resqsim/web-shared/syncCalc';
-import { audioIds, LevelMeter } from '@resqsim/web-shared/sound';
+import { audibleWhileTalking, audioIds, LevelMeter } from '@resqsim/web-shared/sound';
 
 const MONITOR = 'monitor';
 
@@ -88,6 +88,8 @@ export class Stage {
   /** Kameraliste / Streamstatus / Bühnenzustand vom Hub übernehmen */
   update(h: HubState) {
     this.lastHub = h;
+    const talking = !!h.talkback?.live;
+    if (talking !== this.talking) { this.talking = talking; this.applyAudio(); }
     const wanted = new Map<string, string>([[MONITOR, 'Monitor']]);
     for (const c of h.cameras) if (c.kind !== 'mic') wanted.set(c.id, c.name);
     this.updateMics(h);
@@ -224,17 +226,22 @@ export class Stage {
     this.applyAudio();
   }
 
+  /** instructor is making an announcement: room sound muted (feedback), see audibleWhileTalking */
+  private talking = false;
+
   private applyAudio() {
-    const on = audioIds(this.localAudio !== undefined ? this.localAudio : this.stage.audio);
+    const chosen = audioIds(this.localAudio !== undefined ? this.localAudio : this.stage.audio);
+    const on = audibleWhileTalking(chosen, this.talking, MONITOR);
+    this.el.parentElement?.classList.toggle('talking', this.talking);
     const pub = audioIds(this.stage.audio);
     for (const [id, t] of this.tiles) {
       t.video.muted = !(this.soundEnabled && on.includes(id));
-      t.el.classList.toggle('hearing', this.localAudio !== undefined && on.includes(id));
+      t.el.classList.toggle('hearing', this.localAudio !== undefined && chosen.includes(id));
     }
     for (const [id, m] of this.mics) {
       m.video.muted = !(this.soundEnabled && on.includes(id));
       m.el.classList.toggle('audible', pub.includes(id));
-      m.el.classList.toggle('hearing', this.localAudio !== undefined && on.includes(id));
+      m.el.classList.toggle('hearing', this.localAudio !== undefined && chosen.includes(id));
     }
   }
 

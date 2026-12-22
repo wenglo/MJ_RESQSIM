@@ -74,6 +74,19 @@ Erneut aufrufen ist ungefährlich (z. B. um auf `--split` umzustellen).
 Internet schon. Der Hub merkt sich zwar die zuletzt gefundene Adresse eines Namens (`data/names.json`) und zeigt in der
 Zentrale „Name nicht auffindbar“ – verlässlich ist aber nur die reservierte IP-Adresse in der Stream-Adresse.
 
+## 4. Durchsagen (Voice of God)
+
+Der Pi spielt auch die Stimme des Instruktors im Simulationsraum ab: Lautsprecher mit Klinkenstecker (z. B. Creative
+Pebble V2, Strom über ein eigenes USB-Netzteil) in den **Kopfhörerausgang** des Pi 4. Das Skript richtet das von selbst
+ein (Pfad `vog`): Sobald der Hub eine Durchsage schickt, spielt der Pi sie ab. Senden dürfen nur Geräte aus privaten
+Netzen (Trainings-Router), und nur auf diesen Pfad.
+
+- anderer Lautsprecher, z. B. USB: `sudo bash setup-audio.sh --speaker plughw:CARD=<Name>,DEV=0` (Liste: `aplay -l`)
+- keine Durchsagen über den Pi: `--no-speaker`
+- Lautstärke am Pi: `amixer -c Headphones sset PCM 100%` (Standard 0 dB); laut genug meist über den Regler am Lautsprecher
+- Lautsprecher nicht neben die Personen mit Funkmikrofon stellen – sonst nehmen die Mikrofone die Durchsage auf (während der Durchsage schaltet die Publikumsansicht den Raumton ohnehin stumm, aber die Aufnahme hört mit)
+- im RESQSIM: Zentrale → Mikrofone → **Durchsage**: Adresse `rtsp://<Pi>:8554/vog` speichern (wird vorgeschlagen), „Probe-Gong“ – dann im Instruktor die Taste **Durchsage** gedrückt halten und sprechen
+
 ## Wenn etwas nicht geht
 
 **Pi vor dem 22.12.2026 eingerichtet?** Dann das Skript einmal neu kopieren und ausführen (Schritt 2, mit denselben

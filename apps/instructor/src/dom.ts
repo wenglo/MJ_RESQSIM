@@ -30,6 +30,7 @@ export const altLabel = (texts: string[]) => {
 /** Schlichte einfarbige Strich-Symbole (folgen der Textfarbe) – im Instruktor keine Emojis */
 const ICONS: Record<string, string> = {
   flag: 'M6 21V4M6 4h11l-2.5 4.5L17 13H6',
+  mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7',
   send: 'M4 12h14M13 6l6 6-6 6',
   power: 'M12 3v8M6.6 6.6a8 8 0 1 0 10.8 0',
   swap: 'M4 8h14l-4-4M20 16H6l4 4',

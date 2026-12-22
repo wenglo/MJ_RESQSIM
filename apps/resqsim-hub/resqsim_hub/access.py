@@ -150,7 +150,7 @@ def required_level(method: str, path: str) -> int:
             return VIEWER
         if method == "GET" and _REC_READ.fullmatch(path):  # Wiedergabe beim Publikum
             return VIEWER
-        if p == "stage" or p.startswith(("recording", "exports/", "settings")):
+        if p in ("stage", "talkback/live") or p.startswith(("recording", "exports/", "settings")):
             return INSTRUCTOR
         return ADMIN  # system, identify, qr, cameras, audio-devices, profiles, access … und alles Neue
     if path.startswith("/media/ingest/") or re.search(r"/whip(/|$)", path):  # Monitorbild senden (Kameras: publish_target)

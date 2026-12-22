@@ -6,6 +6,15 @@ import { h } from './dom';
 /** "monitor,mic1" → ['monitor', 'mic1'] */
 export const audioIds = (a?: string | null) => (a ?? '').split(',').filter(Boolean);
 
+/**
+ * Sources that may sound while the instructor makes an announcement (voice of god): only the monitor's own sound. The
+ * room sources (microphones and cameras in the simulation room) pick up the speaker there – played in the audience
+ * room, the instructor's microphone would hear them again → feedback.
+ */
+export function audibleWhileTalking(ids: string[], talking: boolean, keep = 'monitor'): string[] {
+  return talking ? ids.filter((id) => id === keep) : ids;
+}
+
 /** Quelle an/aus schalten; null = kein Ton */
 export function toggleAudio(a: string | null | undefined, id: string): string | null {
   const s = audioIds(a);
