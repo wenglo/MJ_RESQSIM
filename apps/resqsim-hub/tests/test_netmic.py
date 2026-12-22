@@ -134,6 +134,34 @@ class TestNetMicSearch(unittest.TestCase):
         self.assertEqual([r["url"] for r in res], sorted(live))
         self.assertEqual((res[0]["host"], res[0]["port"], res[0]["path"]), ("192.168.1.36", 8554, "mic1"))
 
+    def test_retries_when_network_is_busy_after_sweep(self) -> None:
+        """Cause: on the laptop's WLAN the Pi (192.168.1.36, mic1 live) was never found – right after the port sweep
+        the DESCRIBE timed out (rtsp_status None) and the Pi was dropped; two seconds later it answered in 0.1 s."""
+        calls: dict[str, int] = {}
+
+        async def port_open(h: str, p: int, t: float) -> bool:
+            return h == "192.168.1.36"
+
+        def status(url: str, user: str, pw: str, timeout: float = 4.0) -> int | None:
+            calls[url] = calls.get(url, 0) + 1
+            if calls[url] < 3:
+                return None                                              # no answer yet: network still busy
+            return 200 if url.endswith("mic1") else 400                  # mic2 without --split: MediaMTX says 400
+
+        with mock.patch.object(autosetup, "_port_open", port_open), mock.patch.object(autosetup, "rtsp_status", status), \
+                mock.patch.object(autosetup, "SETTLE_PAUSE", 0):
+            res = asyncio.run(autosetup.scan_net_mics(["192.168.1.36", "192.168.1.37"]))
+        self.assertEqual([r["url"] for r in res], ["rtsp://192.168.1.36:8554/mic1"])
+        self.assertEqual(calls["rtsp://192.168.1.36:8554/mic2"], 3)        # a real answer (400) is final
+
+    def test_settled_stops_at_first_answer(self) -> None:
+        answers = iter([None, False, True])
+
+        async def check() -> bool | None:
+            return next(answers)
+
+        self.assertIs(asyncio.run(autosetup._settled(check, pause=0)), False)   # "not ONVIF" is an answer, no retry
+
 
 if __name__ == "__main__":
     unittest.main()

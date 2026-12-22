@@ -80,7 +80,7 @@ export function buildMics() {
     async function discover() {
       searched = true;
       findBtn.disabled = true;
-      found.replaceChildren(h('div', { class: 'note' }, 'Suche Ton-Streams im Netz (bis 10 s) …'));
+      found.replaceChildren(h('div', { class: 'note' }, 'Suche Ton-Streams im Netz (bis 20 s) …'));
       try {
         const res = sortNetMicHits(await api<NetMicHit[]>('/api/mics/discover'));
         found.replaceChildren(...(res.length ? res.map(hit) : [h('div', { class: 'note' },

@@ -153,14 +153,33 @@ async def _port_open(host: str, port: int, timeout: float) -> bool:
     return True
 
 
-async def _is_onvif(client: httpx.AsyncClient, host: str, port: int) -> bool:
-    """Antwortet dort ein ONVIF-Gerät? GetSystemDateAndTime braucht kein Passwort."""
+async def _is_onvif(client: httpx.AsyncClient, host: str, port: int) -> bool | None:
+    """Is there an ONVIF device? GetSystemDateAndTime needs no password. None = no answer at all (worth a retry)."""
     try:
         r = await client.post(f"http://{host}:{port}/onvif/device_service", content=_TIME_REQ,
                               headers={"Content-Type": "application/soap+xml; charset=utf-8"})
     except Exception:
-        return False
+        return None
     return "GetSystemDateAndTimeResponse" in r.text
+
+
+#: Right after the port sweep (hundreds of connection attempts, unanswered ARP requests) Windows on WLAN gets no
+#: connection through for ~2–3 s – measured: the Pi's RTSP port timed out right after the sweep and answered in 0.1 s
+#: two seconds later. So a follow-up check without any answer is retried after a pause; a real answer is final.
+SETTLE_TRIES = 3
+SETTLE_PAUSE = 1.5
+
+
+async def _settled(check: Callable[[], Any], tries: int | None = None, pause: float | None = None) -> Any:
+    """Run an async check until it returns something other than None (= no answer), at most `tries` times.
+    Defaults are read at call time (SETTLE_TRIES, SETTLE_PAUSE), so tests can patch them."""
+    tries = SETTLE_TRIES if tries is None else tries
+    pause = SETTLE_PAUSE if pause is None else pause
+    for i in range(tries):
+        if (res := await check()) is not None or i == tries - 1:
+            return res
+        await asyncio.sleep(pause)
+    return None
 
 
 #: gleichzeitige Verbindungsversuche: Windows verliert bei 256 Antworten (Kamera am Hotspot übersehen), 128 ging
@@ -181,7 +200,7 @@ async def scan_onvif(hosts: list[str], ports: Iterable[int] = SCAN_PORTS, connec
     open_ = [x for x in await asyncio.gather(*(check(h, p) for h in hosts for p in ports)) if x]
     found: dict[str, dict[str, Any]] = {}
     async with httpx.AsyncClient(timeout=3) as client:
-        oks = await asyncio.gather(*(_is_onvif(client, h, p) for h, p in open_))
+        oks = await asyncio.gather(*(_settled(lambda h=h, p=p: _is_onvif(client, h, p)) for h, p in open_))
     for (h, p), ok in zip(open_, oks, strict=True):
         if ok and h not in found:
             found[h] = {"host": h, "port": p, "name": "", "hardware": "", "via": "scan"}
@@ -210,7 +229,7 @@ async def scan_net_mics(hosts: list[str], ports: Iterable[int] = NET_MIC_PORTS, 
 
     open_ = [x for x in await asyncio.gather(*(check(h, p) for h in hosts for p in ports)) if x]
     urls = [(h, p, path, f"rtsp://{h}:{p}/{path}") for h, p in open_ for path in paths]
-    codes = await asyncio.gather(*(asyncio.to_thread(rtsp_status, u, "", "", 3.0) for *_, u in urls))
+    codes = await asyncio.gather(*(_settled(lambda u=u: asyncio.to_thread(rtsp_status, u, "", "", 3.0)) for *_, u in urls))
     return [{"url": u, "host": h, "port": p, "path": path} for (h, p, path, u), code in zip(urls, codes, strict=True)
             if code == 200]
 
