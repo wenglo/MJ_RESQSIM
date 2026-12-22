@@ -78,9 +78,13 @@ describe('Mitgelieferte Szenarien', () => {
     }
     expect(BUILTIN.find((s) => s.id === 'k-int-01')!.phases[0].p.stElevationMv).toBeGreaterThan(0);
   });
-  it('ausgebaute Bibliotheksszenarien: Verlauf am Gerät statt nur „verzögert/versorgt“', () => {
-    for (const id of ['k-int-01', 'k-int-05', 'k-neu-01', 'k-neu-03', 'k-paed-01', 'k-tox-01']) {
-      const sc = BUILTIN.find((s) => s.id === id)!;
+  it('alle Bibliotheksszenarien: Verlauf am Gerät statt nur „verzögert/versorgt“', () => {
+    const lib = BUILTIN.filter((s) => s.id.startsWith('k-'));
+    expect(lib.length).toBe(56);
+    for (const sc of lib) {
+      const id = sc.id;
+      // keine Reste der dreiphasigen Fassung
+      expect(sc.phases.some((p) => p.next.some((t) => t.kind === 'manual' && /Warnzeichen übersehen/.test(t.label ?? ''))), id).toBe(false);
       const kinds = new Set(sc.phases.flatMap((p) => p.next.map((t) => t.kind)));
       expect(sc.phases.length, id).toBeGreaterThanOrEqual(3);
       // Zeit oder Gerät treibt den Ablauf, nicht nur der Instruktor

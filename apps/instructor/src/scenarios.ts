@@ -332,8 +332,9 @@ const CORE: Scenario[] = [
 ];
 
 // ───────── Bibliothek: ausgebaute Szenarien mit Verlauf am Gerät ─────────
-// Sie ersetzen die dreiphasigen Fassungen (Erstkontakt → verzögert → versorgt) und stehen an derselben Stelle der
-// Bibliothek (gleiche Kennung). Quellen: AML I/II 2024 (Seitenangaben je Maßnahme), RK-Checklisten RS 2024.
+// Alle 56 CRM-Szenarien laufen mit Verlauf am Gerät: Zeit-, Ereignis- und Geräteauslöser treiben Verschlechterung und
+// Erholung, Szenario-Saver als eigene Phase. Sie ersetzen die früheren dreiphasigen Fassungen (Erstkontakt → verzögert
+// → versorgt) mit gleicher Kennung. Quellen: AML I/II 2024 (Seitenangaben je Maßnahme), RK-Checklisten RS 2024.
 /** Grundmessungen am Gerät (immer erwartet) */
 const vitals = (): Check[] => [c('EKG-Monitoring angelegt', 'ecg'), c('SpO₂ gemessen', 'spo2'), c('NIBD gemessen', 'nibd')];
 
@@ -683,17 +684,2903 @@ const K_TOX_01: Scenario = {
   ],
 };
 
+/** Bausteine der ausgebauten Bibliotheksszenarien */
+const abcde = (how = 'stabil oder kritisch eingestuft') => c(`3-S, erster Eindruck, ABCDE – ${how}`);
+const naCall = (why = '') => c(`Notarzt nachgefordert${why ? ` (${why})` : ''}`, 'na');
+const pvk = () => k('NKV', 'Venenzugang (PVK)');
+const reeval = () => c('Re-Evaluation der Vitalwerte mindestens alle 2 min');
+const handover = (what: string) => c(`Strukturierte Übergabe (${what})`);
+const o2 = (text = 'Sauerstoff 10–15 l/min, Ziel SpO₂ > 94 %') => c(text, 'event', 'O2');
+/** Kreislaufstillstand ohne schockbaren Rhythmus (AML II S. 17): HLW, AED-Analyse, Adrenalin i.v. durch NKV */
+const peaChecks = (cause: string): Check[] => [
+  c('Kreislaufstillstand erkannt, HLW sofort', 'cpr'), c('Pads geklebt, Rhythmusanalyse', 'analysis'), c('AED-Analyse: kein Schock empfohlen, HLW sofort weiter'),
+  c(`Reversible Ursache bedacht: ${cause}`), naCall(),
+  k('NKV', 'Venenzugang (PVK)'), k('NKV', 'Adrenalin 1 mg i.v. sobald möglich, danach alle 3–5 min (AML II)', 'event', 'Adrenalin'),
+];
+/** Kreislaufstillstand mit Kammerflimmern (AML II S. 17) */
+const vfChecks = (): Check[] => [
+  c('Kreislaufstillstand erkannt, HLW sofort', 'cpr'), c('AED-Analyse: Schock empfohlen', 'analysis'), c('1. Schock ohne Verzögerung', 'shock'),
+  c('HLW sofort nach dem Schock fortgesetzt'), naCall(),
+];
+/** nach ROSC */
+const roscChecks = (extra: Check[] = []): Check[] => [
+  c('Puls, Atmung und Bewusstsein kontrolliert'), c('SpO₂ 94–98 % (O₂ titrieren)'), c('NIBD: Ziel sys > 100 mmHg', 'nibd'), ...extra,
+  c('12-Kanal-EKG nach ROSC', 'rekg'), handover('Stillstandszeit, Schocks, Medikamente'),
+];
+
+/** Analgesie bei Trauma (AML II S. 22) ab 18. vLJ: Notarzt vor der Gabe, Methoxyfluran (NKA), Paracetamol i.v. (NKV) */
+const traumaPain = (): Check[] => [
+  k('NKA', 'Notarzt vor der AML-II-Gabe verständigt', 'na'), k('NKA', 'Analgesie bei NRS ≥ 4: Methoxyfluran inhalativ (AML II, ab 18. LJ)'),
+  k('NKV', 'Venenzugang (PVK)'), k('NKV', 'Analgesie bei NRS ≥ 4: Paracetamol 1 g i.v. (AML II)'),
+];
+
+/** k-int-02: kardiale Dekompensation – Herzbettlage, O₂, Notarzt; ohne Versorgung Lungenödem, Szenario-Saver Erschöpfung */
+const K_INT_02: Scenario = {
+  v: 1, id: 'k-int-02', name: 'Atemnot am frühen Morgen', difficulty: 'schwer', category: 'Internistisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Ältere Dame bekommt kaum Luft im Liegen.',
+  dispatch: { code: 'B1', keyword: 'Ältere Dame bekommt kaum Luft im Liegen', location: 'Wohnung, 2. Stock – Lindenstraße 12, Obertrum', patient: 'weiblich, 79 Jahre', units: 'RTW' },
+  info: 'Akute kardiale Dekompensation mit Lungenstauung bei Herzinsuffizienz und Vorhofflimmern (Diuretikum ausgelassen). Sauerstoff (Ereignis O2) und Herzbettlage bessern die Sättigung; ohne Sauerstoff nach 5 min zunehmendes Lungenödem. Keine Medikamente der AML für das Lungenödem – Notarzt nachfordern. Szenario-Saver: Erschöpfung mit fallender Atemfrequenz und steigendem etCO₂ – assistierte Beatmung (NFS). Transportweg über die enge Wendeltreppe mit dem Tragestuhl planen.',
+  goals: ['Lungenstauung erkannt (Orthopnoe, feuchte Rasselgeräusche, Ödeme)', 'Herzbettlage und Sauerstoff 10–15 l/min bis SpO₂ > 94 %', '12-Kanal-EKG abgeleitet und übermittelt, Notarzt nachgefordert', 'Erschöpfung erkannt, assistierte Beatmung (NFS)', 'Transport ohne Eigenbelastung (Tragestuhl über die Wendeltreppe)'],
+  goalsCrm: ['Arbeitsbelastung verteilen, Ressourcen aktiv anfordern', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Gewichtszunahme um rund 3 kg in fünf Tagen; Diuretikum vorgestern ausgelassen.',
+    'Im Stiegenhaus ist die Trage nicht wendbar; Team muss Transportweg besprechen (ab etwa 8 min, nur wenn das Team sicher arbeitet).',
+    {
+      plenum: 'Akute kardiale Dekompensation mit Lungenstauung. Beobachten: Lagerung (Herzbettlage), Sauerstoff, 12-Kanal-EKG, Nachforderung, Transportplanung über die enge Treppe, Closed Loop. Wenn das Team souverän arbeitet: Erschöpfung.',
+      roleplay: 'Sagt: „Ich muss mich aufsetzen, sonst bekomme ich keine Luft.“ Zeigt: beidseitige basale feuchte Atemgeräusche, gestaute Halsvenen, Unterschenkelödeme. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Müde“: die Patientin wird schläfrig, die Atmung flacher (Szenario-Saver Erschöpfung).',
+      patient: 'Gewichtszunahme um rund 3 kg in fünf Tagen; Diuretikum vorgestern ausgelassen. Vorerkrankungen: Chronische Herzinsuffizienz, Vorhofflimmern und Hypertonie; einmalige stationäre Entstauung vor 8 Monaten. Medikation: Furosemid 40 mg morgens; Bisoprolol 2,5 mg morgens; Apixaban 5 mg morgens und abends. Allergien: Keine bekannten Allergien.',
+      props: 'Bett mit vielen Polstern, Waage im Bad, Medikamentenbox; Tragestuhl; Rassel-Audio für die Lunge.',
+      crew: '1 Figurantin (Patientin), 1 Figurant (Ehemann)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Lungenstauung', durS: 0, reset: true,
+      p: { rhythm: 'AF', hr: 124, pulse: true, sys: 170, dia: 100, spo2: 88, rr: 32, etco2: 29, perfusionIndex: 1.4, temp1: 36.5 },
+      note: 'Aufrecht auf der Bettkante, kann nicht liegen, spricht in kurzen Sätzen. GCS 15 · BZ 113 mg/dl · Schmerz 0/10. Feuchte Rasselgeräusche basal beidseits, gestaute Halsvenen, Unterschenkelödeme. Puls unregelmäßig.',
+      checks: [
+        abcde('kritisch eingestuft (Atemnot)'), c('Herzbettlage: Oberkörper hoch, Beine tief, beengende Kleidung öffnen'), o2(), ...vitals(),
+        c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), c('Auskultation: feuchte Rasselgeräusche erkannt'), c('SAMPLER: Gewichtszunahme und ausgelassenes Diuretikum erfragt'), naCall('Lungenödem'),
+      ],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff und Herzbettlage wirken' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Zunehmendes Lungenödem', durS: 90,
+      p: { rhythm: 'AF', hr: 138, pulse: true, sys: 186, dia: 104, spo2: 82, rr: 36, etco2: 31, perfusionIndex: 1.0 },
+      note: 'Ohne Sauerstoff nach 5 min: brodelndes Atemgeräusch, schaumiges Sputum, kaltschweißig, ängstlich. GCS 14 · Rasselgeräusche bis über die Mitte der Lunge.',
+      checks: [c('Re-Evaluation: Verschlechterung erkannt'), o2('Sauerstoff 15 l/min über Maske mit Reservoir'), c('Herzbettlage beibehalten, nicht flach lagern'), naCall('Lagemeldung'), c('Reanimationsbereitschaft')],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff wirkt' }, { kind: 'manual', to: 'p4', label: 'Erschöpfung', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Unter Sauerstoff · Transport', durS: 120,
+      p: { rhythm: 'AF', hr: 112, pulse: true, sys: 162, dia: 95, spo2: 93, rr: 26, etco2: 33, perfusionIndex: 1.6 },
+      note: 'Unter Sauerstoff und Herzbettlage etwas ruhiger, spricht ganze Sätze. GCS 15 · Rasselgeräusche weiter basal. Wendeltreppe: Trage nicht wendbar.',
+      checks: [reeval(), c('Transport im Tragestuhl sitzend über die Wendeltreppe, keine Eigenbelastung'), c('Transportziel Innere Medizin/Kardiologie'), handover('Beginn, Gewichtszunahme, Diuretikum, Sauerstoff, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Erschöpfung beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Erschöpfung', durS: 60,
+      p: { rhythm: 'AF', hr: 142, pulse: true, sys: 150, dia: 88, spo2: 78, rr: 12, etco2: 58, perfusionIndex: 0.8 },
+      note: 'Szenario-Saver: schläfrig, flache langsame Atmung, Zyanose der Lippen. GCS 12. Steigendes etCO₂ zeigt die Erschöpfung.',
+      checks: [c('Erschöpfung erkannt (Atemfrequenz fällt, etCO₂ steigt)'), c('Kapnografie angeschlossen', 'co2'), k('NFS', 'Assistierte Beatmung mit Beutel und Maske, O₂ 15 l/min'), naCall('Lagemeldung'), c('Reanimationsbereitschaft, Pads bereit')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Beatmung wirkt, Notarzt übernimmt' }],
+    },
+  ],
+};
+
+/** k-int-03: COPD-Exazerbation – O₂ dosiert (Ziel > 90 %), Berodualin (NFS); Szenario-Saver CO₂-Retention unter hoher O₂-Gabe */
+const K_INT_03: Scenario = {
+  v: 1, id: 'k-int-03', name: 'Keuchend nach dem Einkauf', difficulty: 'mittel', category: 'Internistisch', builtin: true, sensorsOff: true,
+  briefing: 'Bekannter COPD-Patient, heute stärker kurzatmig.',
+  dispatch: { code: 'B1', keyword: 'Bekannter COPD-Patient, heute stärker kurzatmig', location: 'Einfamilienhaus – Wiesenweg 7, Seeham', patient: 'männlich, 68 Jahre', units: 'RTW' },
+  info: 'Exazerbation einer COPD (GOLD III) mit Infekt. Berodualin über Verneblermaske (NFS, AML I S. 10) und dosierter Sauerstoff (Ziel SpO₂ > 90 % bei COPD) bessern. Ohne Inhalation nach 5 min zunehmende Atemnot. Szenario-Saver: CO₂-Retention nach unkritisch hoher Sauerstoffgabe – schläfrig, etCO₂ steigt: Sauerstoff zurücknehmen, assistierte Beatmung (NFS).',
+  goals: ['Obstruktion erkannt (verlängertes Exspirium, Giemen, Kapnogramm ohne Plateau)', 'Sauerstoff titriert, Ziel SpO₂ > 90 % bei COPD', 'Berodualin 30 Tropfen + 3 ml NaCl über Verneblermaske 6–8 l (NFS, AML I S. 10), KI HF > 140 geprüft', 'CO₂-Retention erkannt (Somnolenz, etCO₂ steigt)'],
+  goalsCrm: ['Angehörige und Tierhaltung früh in Ablaufplanung einbinden', 'Kommunikation mit Dritten', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Heute gelbliches Sputum, zwei Notfallhübe ohne ausreichende Besserung; keine Brustschmerzen.',
+    'Der Patient möchte unbedingt in der Wohnung bleiben, weil der Hund unversorgt ist (ab etwa 8 min, nur wenn das Team sicher arbeitet).',
+    {
+      plenum: 'COPD-Exazerbation. Beobachten: Atemarbeit und Kapnografie, Sauerstoff nach Zielwert statt nach Gefühl, Berodualin nach Kompetenz (Kontraindikation HF), Umgang mit dem Wunsch, zu Hause zu bleiben.',
+      roleplay: 'Sagt: „Ich bin sonst kurzatmig, aber heute ist es viel schlimmer.“ Zeigt: verlängertes Exspirium, Giemen, Einsatz der Atemhilfsmuskulatur, produktiver Husten. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Schläfrig“: der Patient wird unter Sauerstoff zunehmend müde (Szenario-Saver CO₂-Retention).',
+      patient: 'Heute gelbliches Sputum, zwei Notfallhübe ohne ausreichende Besserung; keine Brustschmerzen. Vorerkrankungen: COPD GOLD III mit zwei Exazerbationen im Vorjahr; ehemaliger Raucher. Medikation: Tiotropium 18 µg inhalativ einmal täglich; Salbutamol Dosieraerosol 100 µg bei Bedarf. Allergien: Penicillin: dokumentierter Hautausschlag.',
+      props: 'Küchentisch am offenen Fenster, Inhalator und Sputumbecher; Hund (Stofftier) im Gang; Verneblermaske.',
+      crew: '1 Figurant (Patient), 1 Figurantin (Nachbarin mit dem Hund)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Exazerbation', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 146, dia: 88, spo2: 89, rr: 29, etco2: 52, co2Obstruction: true, perfusionIndex: 1.8, temp1: 37.7 },
+      note: 'Sitzt vornübergebeugt am Fenster (Kutschersitz), Lippenbremse, Atemhilfsmuskulatur. GCS 15 · BZ 105 mg/dl · Temperatur 37,7 °C. Verlängertes Exspirium, Giemen beidseits, gelbes Sputum.',
+      checks: [
+        abcde('kritisch eingestuft (Atemnot)'), c('Lagerung mit erhöhtem Oberkörper, Kutschersitz, Lippenbremse angeleitet'), o2('Sauerstoff titriert, Ziel SpO₂ > 90 % (COPD)'), ...vitals(),
+        c('Kapnografie angeschlossen (Obstruktion im Kapnogramm)', 'co2'), c('SAMPLER: Notfallhübe, Sputum, Infekt erfragt'),
+        // AML I S. 10: ab 14. vLJ 30 Tropfen mit 3 ml NaCl, KI > 14. vLJ HF > 140, keine Wiederholung
+        k('NFS', 'Berodualin 30 Tropfen + 3 ml NaCl über Verneblermaske 6–8 l (AML I, KI HF > 140)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Inhalation wirkt' }, { kind: 'time', s: 300, to: 'p2' }, { kind: 'manual', to: 'p4', label: 'CO₂-Retention unter hoher O₂-Gabe', saver: 'scenario' }],
+    },
+    {
+      id: 'p2', name: 'Zunehmende Atemnot', durS: 90,
+      p: { rhythm: 'ST', hr: 126, pulse: true, sys: 150, dia: 90, spo2: 84, rr: 34, etco2: 58, co2Obstruction: true, perfusionIndex: 1.4 },
+      note: 'Ohne Inhalation: spricht nur noch einzelne Worte, schwitzt, Einziehungen. GCS 15 · Giemen leiser.',
+      checks: [c('Re-Evaluation: Verschlechterung erkannt'), naCall('respiratorische Erschöpfung droht'), k('NFS', 'Berodualin 30 Tropfen (AML I), falls noch nicht gegeben – Keine Wiederholung'), c('Kapnografie: etCO₂-Verlauf beobachtet', 'co2')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Inhalation wirkt' }, { kind: 'manual', to: 'p4', label: 'CO₂-Retention', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Besserung · Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 104, pulse: true, sys: 139, dia: 84, spo2: 91, rr: 24, etco2: 48, co2Obstruction: true, perfusionIndex: 2.0 },
+      note: 'Nach der Inhalation: ganze Sätze, weniger Atemhilfsmuskulatur. GCS 15. Möchte wegen des Hundes zu Hause bleiben.',
+      checks: [reeval(), c('Transport trotz Besserung begründet, Versorgung des Hundes organisiert'), handover('Exazerbation, Sauerstoff, Inhalation mit Uhrzeit, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'CO₂-Retention beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'CO₂-Retention', durS: 90,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 152, dia: 90, spo2: 97, rr: 10, etco2: 72, co2Obstruction: true, perfusionIndex: 1.8 },
+      note: 'Szenario-Saver: unter hoch dosiertem Sauerstoff zunehmend schläfrig, flache langsame Atmung, warme gerötete Haut. GCS 11 · SpO₂ gut, etCO₂ 72 mmHg.',
+      checks: [c('CO₂-Retention erkannt (gute SpO₂, aber Somnolenz und etCO₂ steigt)'), o2('Sauerstoff zurückgenommen, Ziel SpO₂ > 90 %'), k('NFS', 'Assistierte Beatmung mit Beutel und Maske'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atmung ausreichend, wacher' }],
+    },
+  ],
+};
+
+/** k-int-04: Asthmaanfall – Berodualin (NFS), Notfallspray; Szenario-Saver lebensbedrohlicher Anfall mit HF > 140 (Berodualin kontraindiziert) */
+const K_INT_04: Scenario = {
+  v: 1, id: 'k-int-04', name: 'Pfeifende Atmung beim Training', difficulty: 'leicht', category: 'Internistisch', builtin: true, sensorsOff: true,
+  briefing: 'Junge Frau nach Sport mit Luftnot.',
+  dispatch: { code: 'B1', keyword: 'Junge Frau nach Sport mit Luftnot', location: 'Turnhalle der Mittelschule – Schulstraße 3, Mattsee', patient: 'weiblich, 26 Jahre', units: 'RTW' },
+  info: 'Akuter Asthmaanfall nach Training ohne Bedarfsspray. Hilfe beim eigenen Notfallspray bzw. Berodualin 30 Tropfen über Verneblermaske (NFS, AML I S. 10) bessern. Ohne Behandlung nach 5 min schwerer Anfall. Szenario-Saver: lebensbedrohlicher Anfall (leise Lunge, Erschöpfung, HF über 140 – Berodualin jetzt kontraindiziert): Sauerstoff, assistierte Beatmung (NFS), Notarzt.',
+  goals: ['Schweregrad objektiv beurteilt (Sprechdyspnoe, SpO₂, Kapnogramm)', 'Hilfe beim eigenen Notfallspray bzw. Berodualin über Verneblermaske (NFS) nach Prüfung der KI HF > 140', 'Ruhige Umgebung geschaffen, Zuschauer entfernt', 'Lebensbedrohlichen Anfall erkannt (leise Lunge, Erschöpfung)'],
+  goalsCrm: ['Fixierungsfehler gegen Fremdeinschätzung absichern', 'Lagebewusstsein', 'Re-Evaluation / 10-für-10'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Vor Trainingsbeginn bewusst auf Bedarfsinhalator verzichtet; keine Exposition gegenüber Allergenen bekannt.',
+    'Ein Übungsleiter sagt wiederholt, sie hyperventiliere nur (ab etwa 8 min, nur wenn das Team sicher arbeitet).',
+    {
+      plenum: 'Asthmaanfall in der lauten Turnhalle. Beobachten: objektive Einschätzung statt „hyperventiliert nur“, Umgang mit Zuschauern, Medikament nach Kompetenz mit Kontraindikation, Re-Evaluation.',
+      roleplay: 'Sagt: „Ich kriege die Luft nicht heraus.“ Zeigt: diffuse exspiratorische Giemgeräusche, Sprechen in kurzen Sätzen, wach. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Leise“: die Patientin wird still und erschöpft, kaum noch Atemgeräusch (Szenario-Saver).',
+      patient: 'Vor Trainingsbeginn bewusst auf Bedarfsinhalator verzichtet; keine Exposition gegenüber Allergenen bekannt. Vorerkrankungen: Allergisches Asthma seit Kindheit; im Frühjahr häufiger Beschwerden. Medikation: Budesonid/Formoterol 160/4,5 µg inhalativ 2-mal täglich; Salbutamol bei Bedarf. Allergien: Haselnüsse: orales Allergiesyndrom.',
+      props: 'Turnhalle mit Matte und Wand, Sporttasche mit Notfallspray, Pfeife; Verneblermaske.',
+      crew: '1 Figurantin (Patientin), 1 Figurant (Übungsleiter), 2–3 Zuschauer',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Asthmaanfall', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 128, pulse: true, sys: 144, dia: 86, spo2: 92, rr: 30, etco2: 29, co2Obstruction: true, perfusionIndex: 2.4, temp1: 36.7 },
+      note: 'Sitzt an der Hallenwand, stützt die Arme auf, spricht in kurzen Sätzen. GCS 15 · BZ 104 mg/dl. Exspiratorisches Giemen beidseits, verlängertes Exspirium.',
+      checks: [
+        abcde('kritisch eingestuft (Atemnot)'), c('Lagerung mit erhöhtem Oberkörper, Arme aufgestützt, Zuschauer entfernt'), o2('Sauerstoff bis SpO₂ > 94 %'), ...vitals(),
+        c('Sprechfähigkeit und Erschöpfung beurteilt'), c('Eigenes Notfallspray: Hilfestellung bei der Anwendung'),
+        k('NFS', 'Berodualin 30 Tropfen + 3 ml NaCl über Verneblermaske 6–8 l (AML I, KI HF > 140)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Inhalation wirkt' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Schwerer Anfall', durS: 90,
+      p: { rhythm: 'ST', hr: 136, pulse: true, sys: 138, dia: 82, spo2: 87, rr: 36, etco2: 36, co2Obstruction: true, perfusionIndex: 1.6 },
+      note: 'Ohne Behandlung: spricht nur noch Worte, Einziehungen, schwitzt. GCS 15 · etCO₂ steigt wieder (Warnzeichen).',
+      checks: [c('Re-Evaluation: schwerer Anfall erkannt'), o2('Sauerstoff 10–15 l/min'), naCall('schwerer Asthmaanfall'), k('NFS', 'Berodualin 30 Tropfen (AML I), falls noch nicht gegeben – Keine Wiederholung'), c('Kapnografie angeschlossen', 'co2')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Inhalation wirkt' }, { kind: 'manual', to: 'p4', label: 'Lebensbedrohlicher Anfall', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Besserung · Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 132, dia: 80, spo2: 96, rr: 22, etco2: 35, co2Obstruction: true, perfusionIndex: 2.6 },
+      note: 'Nach der Inhalation: ganze Sätze, leichtes Zittern (Nebenwirkung). GCS 15 · Giemen nur noch endexspiratorisch.',
+      checks: [reeval(), c('Transport zur Abklärung, nicht vor Ort belassen'), handover('Auslöser, Notfallspray, Inhalation mit Uhrzeit, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Erneute Verschlechterung', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Lebensbedrohlicher Anfall', durS: 60,
+      p: { rhythm: 'ST', hr: 146, pulse: true, sys: 128, dia: 78, spo2: 82, rr: 14, etco2: 54, co2Obstruction: true, perfusionIndex: 1.0 },
+      note: 'Szenario-Saver: still, erschöpft, kaum Atemgeräusch („leise Lunge“), Zyanose. GCS 13 · HF 146 – Berodualin ist jetzt kontraindiziert (AML I: HF > 140).',
+      checks: [c('Lebensbedrohlicher Anfall erkannt (leise Lunge, Erschöpfung, etCO₂ steigt)'), k('NFS', 'Berodualin nicht gegeben: HF > 140 (AML I, Kontraindikation geprüft)'), k('NFS', 'Assistierte Beatmung mit Beutel und Maske, O₂ 15 l/min'), naCall('Lagemeldung'), c('Reanimationsbereitschaft')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Beatmung wirkt, Notarzt übernimmt' }],
+    },
+  ],
+};
+
+/** k-int-06: diabetische Ketoazidose – BZ, Volumen (NKV); ohne Versorgung Dehydratation, Szenario-Saver Bewusstlosigkeit mit Erbrechen */
+const K_INT_06: Scenario = {
+  v: 1, id: 'k-int-06', name: 'Durst und Atemmuster', difficulty: 'schwer', category: 'Internistisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Frau seit Tagen erschöpft, Übelkeit und Bauchschmerzen.',
+  dispatch: { code: 'B1', keyword: 'Frau seit Tagen erschöpft, Übelkeit und Bauchschmerzen', location: 'Wohnung – Kirchenweg 5, Schleedorf', patient: 'weiblich, 31 Jahre', units: 'RTW' },
+  info: 'Diabetische Ketoazidose bei Typ-1-Diabetes (Insulinpen seit zwei Tagen defekt): BZ 455 mg/dl, Kussmaul-Atmung (niedriges etCO₂), Exsikkose. Keine Insulingabe durch das Team. Isotone Elektrolytlösung 500 ml i.v. (NKV, AML II S. 19 Hypovolämie). Ohne Versorgung nach 6 min zunehmende Dehydratation mit Hypotonie und Eintrübung. Szenario-Saver: Bewusstlosigkeit mit Erbrechen – Seitenlage, Absaugen.',
+  goals: ['Metabolischen Notfall trotz guter SpO₂ erkannt (BZ, Kussmaul-Atmung, Kapnografie)', 'Dehydratation beurteilt, isotone Elektrolytlösung 500 ml i.v. (NKV)', 'Keine eigenmächtige Insulingabe, Notarzt und Transport', 'Atemweg bei Eintrübung gesichert (Seitenlage, Absaugen)'],
+  goalsCrm: ['Erklärung mit klarer Rückfrage zur Einwilligung', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Insulinpen war seit zwei Tagen defekt; hat aus Angst vor dem Krankenhaus niemanden verständigt.',
+    'Patientin lehnt den Transport zunächst ab, um die Katze nicht allein zu lassen (ab etwa 8 min, nur wenn das Team sicher arbeitet).',
+    {
+      plenum: 'Diabetische Ketoazidose. Beobachten: Wird trotz guter Sättigung ein metabolischer Notfall erkannt (BZ, Atemmuster, etCO₂)? Volumen nach Kompetenz, Umgang mit der Transportverweigerung wegen der Katze.',
+      roleplay: 'Sagt: „Ich habe furchtbar Durst und muss ständig auf die Toilette.“ Zeigt: tiefe regelmäßige Atmung, trockene Zunge, stehende Hautfalten, Acetongeruch. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Übel“: die Patientin erbricht und trübt ein (Szenario-Saver).',
+      patient: 'Insulinpen war seit zwei Tagen defekt; hat aus Angst vor dem Krankenhaus niemanden verständigt. Vorerkrankungen: Diabetes mellitus Typ 1 seit Jugend; letzte stationäre Einstellung vor drei Jahren. Medikation: Insulin degludec 18 E abends; Insulin lispro zur Mahlzeit nach persönlichem Kohlenhydratfaktor, zuletzt meist 4–8 E pro Mahlzeit. Allergien: Keine bekannten Allergien.',
+      props: 'Sofa, leere Wasserflaschen, defekter Insulinpen, BZ-Messgerät (Anzeige „HI“ im Verlauf); Absaugpumpe.',
+      crew: '1 Figurantin (Patientin), 1 Figurant (Nachbar, der angerufen hat)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Kussmaul-Atmung', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 128, pulse: true, sys: 100, dia: 65, spo2: 97, rr: 30, etco2: 22, perfusionIndex: 1.2, temp1: 37.1 },
+      note: 'Liegt erschöpft auf dem Sofa, tiefe regelmäßige Atmung, Acetongeruch. GCS 15 · BZ 455 mg/dl · Bauchschmerz 5/10. Trockene Zunge, stehende Hautfalten, Rekap 3 s.',
+      checks: [
+        abcde('kritisch eingestuft'), ...vitals(), c('Blutzucker gemessen'), c('Kapnografie: niedriges etCO₂ bei tiefer Atmung', 'co2'), c('Kussmaul-Atmung und Dehydratationszeichen erkannt'),
+        c('Keine eigenmächtige Insulingabe'), naCall('Bewusstseinsstörung droht'), pvk(),
+        // AML II S. 19: ab 14. vLJ 500 ml i.v., KI Lungenödem; einmal wiederholbar
+        k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Lungenödem ausgeschlossen)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Versorgt, Transport' }, { kind: 'time', s: 360, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Dehydratation, Eintrübung', durS: 90,
+      p: { rhythm: 'ST', hr: 138, pulse: true, sys: 86, dia: 56, spo2: 96, rr: 34, etco2: 18, perfusionIndex: 0.6 },
+      note: 'Somnolent, antwortet verzögert, kalte Extremitäten. GCS 13 · BZ „HI“ (über Messbereich) · Rekap 4 s.',
+      checks: [c('Re-Evaluation: Verschlechterung erkannt'), c('Flach lagern, Wärmeerhalt'), naCall('Lagemeldung'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), ohne Besserung einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Versorgt, Transport' }, { kind: 'manual', to: 'p4', label: 'Bewusstlos mit Erbrechen', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 116, pulse: true, sys: 106, dia: 68, spo2: 97, rr: 28, etco2: 22, perfusionIndex: 1.4 },
+      note: 'Etwas wacher, will wegen der Katze nicht mit. GCS 15 · BZ 448 mg/dl. Kussmaul-Atmung hält an.',
+      checks: [reeval(), c('Transportverweigerung: Aufklärung über Lebensgefahr, Versorgung der Katze organisiert'), handover('BZ-Werte, defekter Pen, Volumen, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Erbrechen beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Bewusstlos mit Erbrechen', durS: 60,
+      p: { rhythm: 'ST', hr: 142, pulse: true, sys: 82, dia: 52, spo2: 91, rr: 32, etco2: 18, perfusionIndex: 0.5 },
+      note: 'Szenario-Saver: erbricht schwallartig, reagiert nur auf Schmerz. GCS 8 · gurgelndes Atemgeräusch.',
+      checks: [c('Stabile Seitenlage, Absaugen, Atemweg frei'), o2(), naCall('Lagemeldung'), c('Aspirationsgefahr in der Übergabe genannt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atemweg frei, Transport' }],
+    },
+  ],
+};
+
+/** k-int-07: stabile SVT – Perfusion statt Frequenz, 12-Kanal-EKG, Pads; nach 7 min instabil, Szenario-Saver Synkope */
+const K_INT_07: Scenario = {
+  v: 1, id: 'k-int-07', name: 'Herzrasen an der Bushaltestelle', difficulty: 'mittel', category: 'Internistisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Frau mit Herzklopfen, wach und ansprechbar.',
+  dispatch: { code: 'B1', keyword: 'Frau mit Herzklopfen, wach und ansprechbar', location: 'Bushaltestelle Ortsmitte – Hauptstraße, Köstendorf', patient: 'weiblich, 46 Jahre', units: 'RTW' },
+  info: 'Paroxysmale supraventrikuläre Tachykardie (184/min) seit 35 min, zunächst stabil. Keine Kardioversion, kein Medikament der AML – das ist ärztlich. 12-Kanal-EKG, Pads vorsorglich, Notarzt. Nach 7 min ohne Transport Zeichen der Instabilität (Hypotonie, Brustenge, Schwindel). Szenario-Saver: Synkope beim Umsetzen. Life-Saver: spontane Umwandlung in den Sinusrhythmus.',
+  goals: ['Perfusion statt nur Frequenz beurteilt (Blutdruck, Bewusstsein, Brustschmerz, Haut)', '12-Kanal-EKG abgeleitet und übermittelt, Pads vorsorglich geklebt', 'Instabilitätszeichen erkannt, Notarzt (Kardioversion ist ärztlich)', 'Nach Umwandlung: 12-Kanal-EKG im Sinusrhythmus, Transport zur Abklärung'],
+  goalsCrm: ['Bei aufkommender Instabilität Teamplan laut aktualisieren', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Die Patientin presst beim Husten, das Herzrasen hört plötzlich auf (Instruktor löst „Sinusrhythmus“ aus).',
+    'Beim Umsetzen auf die Trage wird ihr schwarz vor Augen, sie sackt zusammen (Synkope). Zusätzlich drängt der Busfahrer, die Haltestelle freizumachen.',
+    {
+      plenum: 'Tachykarde Rhythmusstörung, zunächst stabil. Beobachten: Beurteilung der Perfusion, 12-Kanal-EKG, Pads, Nachforderung, Umgang mit dem drängenden Busfahrer, Erkennen der Instabilität.',
+      roleplay: 'Sagt: „Mein Herz schlägt plötzlich unglaublich schnell.“ Zeigt: regelmäßiger sehr schneller Puls, diskreter Schwindel, keine Atemnot in Ruhe. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Schwarz“: die Patientin wird beim Aufstehen fast bewusstlos (Szenario-Saver Synkope).',
+      patient: 'Frühere kurze Episoden endeten spontan; heute bereits 35 Minuten anhaltend. Vorerkrankungen: Bekanntes paroxysmales supraventrikuläres Herzrasen, keine strukturelle Herzerkrankung. Medikation: Keine Dauermedikation; gelegentlich Magnesiumpräparat. Allergien: Keine bekannten Allergien.',
+      props: 'Bank der Bushaltestelle, Regenschirm, Handtasche; Regen- und Verkehrsgeräusche.',
+      crew: '1 Figurantin (Patientin), 1 Figurant (Busfahrer)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Herzrasen, stabil', durS: 0, reset: true,
+      p: { rhythm: 'SVT', hr: 184, pulse: true, sys: 112, dia: 74, spo2: 97, rr: 22, etco2: 33, perfusionIndex: 1.6, temp1: 36.8 },
+      note: 'Sitzt auf der Bank, Hand auf der Brust, wach und orientiert. GCS 15 · BZ 108 mg/dl · Brustdruck 2/10. Regelmäßiger, sehr schneller Puls, Haut warm, Rekap 2 s.',
+      checks: [
+        abcde('kritisch eingestuft (Tachykardie)'), c('Lagerung: RR sys > 90 mmHg erhöhter Oberkörper, < 90 mmHg flach'), ...vitals(),
+        c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), c('Puls mit Perfusion und Blutdruck abgeglichen'), c('Pads geklebt (Reanimationsbereitschaft)', 'pads'), naCall('Tachykardie, Kardioversion ärztlich'), pvk(),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport mit Monitoring' }, { kind: 'time', s: 420, to: 'p2' }, { kind: 'manual', to: 'p4', label: 'Spontane Umwandlung in Sinusrhythmus', saver: 'life' }],
+    },
+    {
+      id: 'p2', name: 'Instabil: Hypotonie', durS: 60,
+      p: { rhythm: 'SVT', hr: 196, pulse: true, sys: 84, dia: 56, spo2: 95, rr: 26, etco2: 30, perfusionIndex: 0.7 },
+      note: 'Nach 7 min: blass, kaltschweißig, Schwindel, Brustenge 5/10. GCS 15 · Rekap 3 s.',
+      checks: [c('Instabilitätszeichen erkannt (Hypotonie, Brustschmerz, Schwindel)'), c('Flach lagern, Beine hoch'), c('Pads geklebt, Defibrillator bereit', 'pads'), naCall('Lagemeldung: instabile Tachykardie'), o2()],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }, { kind: 'manual', to: 'p5', label: 'Synkope', saver: 'scenario' }, { kind: 'manual', to: 'p4', label: 'Spontane Umwandlung in Sinusrhythmus', saver: 'life' }],
+    },
+    {
+      id: 'p3', name: 'Transport mit Monitoring', durS: 90,
+      p: { rhythm: 'SVT', hr: 176, pulse: true, sys: 110, dia: 72, spo2: 97, rr: 20, etco2: 34, perfusionIndex: 1.4 },
+      note: 'Unverändert regelmäßige Tachykardie, wach. GCS 15.',
+      checks: [reeval(), c('Transport liegend, Defibrillator am Patienten'), handover('Beginn, 12-Kanal-EKG, Blutdruckverlauf, frühere Episoden')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Spontane Umwandlung in Sinusrhythmus', saver: 'life' }, { kind: 'manual', to: 'p5', label: 'Synkope beim Umsetzen', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Sinusrhythmus', durS: 10,
+      p: { rhythm: 'SR', hr: 92, pulse: true, sys: 122, dia: 78, spo2: 98, rr: 18, etco2: 36, perfusionIndex: 2.4 },
+      note: 'Das Herzrasen hört schlagartig auf, die Patientin ist erleichtert. GCS 15 · Beschwerdefrei.',
+      checks: [c('12-Kanal-EKG im Sinusrhythmus abgeleitet und übermittelt', 'rekg'), c('Transport zur Abklärung trotz Beschwerdefreiheit empfohlen'), handover('Dauer der Tachykardie, beide 12-Kanal-EKG, Verlauf')],
+      next: [toEnd],
+    },
+    {
+      id: 'p5', name: 'Synkope', durS: 30,
+      p: { rhythm: 'SVT', hr: 208, pulse: true, sys: 72, dia: 46, spo2: 94, rr: 24, etco2: 28, perfusionIndex: 0.4 },
+      note: 'Szenario-Saver: sackt beim Umsetzen zusammen, nach wenigen Sekunden wieder ansprechbar, verwirrt. GCS 13 · Radialispuls kaum tastbar.',
+      checks: [c('Atmung und Puls geprüft – Puls vorhanden, kein Kreislaufstillstand'), c('Flach lagern, Beine hoch'), c('Pads geklebt, Defibrillator bereit', 'pads'), naCall('Lagemeldung: Synkope')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Wieder stabiler, Notarzt übernimmt' }, { kind: 'manual', to: 'p4', label: 'Spontane Umwandlung in Sinusrhythmus', saver: 'life' }],
+    },
+  ],
+};
+
+/** k-int-08: obere GI-Blutung unter Rivaroxaban – Schockzeichen früh, Volumen (NKV); Szenario-Saver massives Bluterbrechen */
+const K_INT_08: Scenario = {
+  v: 1, id: 'k-int-08', name: 'Schwarzer Stuhl und Schwindel', difficulty: 'schwer', category: 'Internistisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Herr sehr schwach nach Toilettengang.',
+  dispatch: { code: 'B1', keyword: 'Herr sehr schwach nach Toilettengang', location: 'Einfamilienhaus, Badezimmer – Feldweg 9, Seeham', patient: 'männlich, 73 Jahre', units: 'RTW' },
+  info: 'Obere gastrointestinale Blutung unter Rivaroxaban (Teerstuhl, Kaffeesatzerbrechen) mit beginnender Hypovolämie. Flach lagern, Wärmeerhalt, isotone Elektrolytlösung 500 ml i.v. (NKV, AML II S. 19). Ohne Versorgung nach 5 min hämorrhagischer Schock. Szenario-Saver: massives Bluterbrechen mit Aspirationsgefahr.',
+  goals: ['Blutungsquelle und Antikoagulation erfragt (Teerstuhl, Kaffeesatz, Rivaroxaban)', 'Schockzeichen früh erkannt (Rekap, Schockindex, Bewusstsein)', 'Flach lagern, Wärmeerhalt, Volumen 500 ml i.v. (NKV)', 'Notarzt, rascher Transport in eine Klinik mit Endoskopie'],
+  goalsCrm: ['Hilfsanforderung vor schwieriger Umlagerung', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Seit gestern Teerstuhl, heute einmal kaffeesatzähnliches Erbrechen, Antikoagulation zuletzt gestern.',
+    'Partner findet Medikamentenschachtel erst nach Transportvorbereitung (ab etwa 8 min, nur wenn das Team sicher arbeitet).',
+    {
+      plenum: 'Obere GI-Blutung unter Antikoagulation. Beobachten: Wird die Schocksymptomatik trotz noch normalem Blutdruck erkannt? Lagerung, Wärmeerhalt, Volumen nach Kompetenz, Zielklinik.',
+      roleplay: 'Sagt: „Beim Aufstehen wird mir schwarz vor Augen.“ Zeigt: blass, kühle Haut, rekapilläre Füllung 3 s; dunkel-schwarzer Stuhl sichtbar. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Schwall“: der Patient erbricht massiv Blut (Szenario-Saver).',
+      patient: 'Seit gestern Teerstuhl, heute einmal kaffeesatzähnliches Erbrechen, Antikoagulation zuletzt gestern. Vorerkrankungen: Vorhofflimmern, frühere Ulkuskrankheit und Knieprothese. Medikation: Rivaroxaban 20 mg abends; Pantoprazol 20 mg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Enges Bad mit nassen Fliesen, Teerstuhl-Moulage in der Toilette, Eimer mit Kaffeesatz-Erbrochenem, Medikamentenschachtel Rivaroxaban; Absaugpumpe, Rettungsdecke.',
+      crew: '1 Figurant (Patient), 1 Figurantin (Partnerin)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Beginnende Hypovolämie', durS: 0, reset: true,
+      p: { rhythm: 'AF', hr: 118, pulse: true, sys: 96, dia: 62, spo2: 96, rr: 24, etco2: 33, perfusionIndex: 1.0, temp1: 36.2 },
+      note: 'Hockt vor der Toilette, blass, kühle Haut. GCS 15 · BZ 115 mg/dl · Rekap 3 s · Schwindel beim Aufstehen. Teerstuhl sichtbar.',
+      checks: [
+        abcde('kritisch eingestuft (Schockzeichen)'), c('Flach lagern, nicht mehr aufstehen lassen, Wärmeerhalt'), ...vitals(), c('Rekapillarisierung kontrolliert'),
+        c('Teerstuhl, Bluterbrechen und Antikoagulation erfragt'), naCall('Blutung unter Antikoagulation'), pvk(),
+        k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Lungenödem ausgeschlossen)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Versorgt, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Hämorrhagischer Schock', durS: 90,
+      p: { rhythm: 'AF', hr: 136, pulse: true, sys: 78, dia: 50, spo2: 95, rr: 28, etco2: 28, perfusionIndex: 0.5 },
+      note: 'Ohne Versorgung: kaltschweißig, unruhig, Durst. GCS 14 · Rekap 4 s · Radialispuls schwach.',
+      checks: [c('Re-Evaluation: Schock erkannt'), c('Schocklage, Wärmeerhalt'), o2(), naCall('Lagemeldung'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), ohne Besserung einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Versorgt, Transport' }, { kind: 'manual', to: 'p4', label: 'Massives Bluterbrechen', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Stabilisiert · Transport', durS: 120,
+      p: { rhythm: 'AF', hr: 108, pulse: true, sys: 102, dia: 64, spo2: 97, rr: 22, etco2: 33, perfusionIndex: 1.2 },
+      note: 'Unter Lagerung und Volumen etwas besser. GCS 15 · Rekap 2–3 s. Partnerin bringt die Medikamentenschachtel.',
+      checks: [reeval(), c('Zielklinik mit Endoskopie, Voranmeldung'), handover('Teerstuhl, Kaffeesatz, Rivaroxaban zuletzt gestern, Volumen, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Bluterbrechen beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Massives Bluterbrechen', durS: 60,
+      p: { rhythm: 'AF', hr: 148, pulse: true, sys: 72, dia: 44, spo2: 92, rr: 30, etco2: 26, perfusionIndex: 0.4 },
+      note: 'Szenario-Saver: erbricht schwallartig hellrotes Blut, trübt ein. GCS 12 · gurgelnde Atmung.',
+      checks: [c('Seitenlage, Absaugen, Atemweg frei'), o2('Sauerstoff 15 l/min'), naCall('Lagemeldung'), c('Reanimationsbereitschaft'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atemweg frei, Transport' }],
+    },
+  ],
+};
+
+/** k-int-09: Lungenembolie nach Fraktur – O₂, 12-Kanal-EKG, keine Eigenbelastung; Szenario-Saver PEA */
+const K_INT_09: Scenario = {
+  v: 1, id: 'k-int-09', name: 'Atemnot nach langem Sitzen', difficulty: 'schwer', category: 'Internistisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Plötzlich stechender Brustschmerz und Luftnot.',
+  dispatch: { code: 'B1', keyword: 'Plötzlich stechender Brustschmerz und Luftnot', location: 'Bürogebäude, 1. Stock – Gewerbestraße 6, Obertrum', patient: 'weiblich, 43 Jahre', units: 'RTW' },
+  info: 'Lungenembolie bei Sprunggelenksfraktur, Thromboseprophylaxe ausgelassen, lange Autofahrt. Sauerstoff, Lagerung, keine Eigenbelastung, 12-Kanal-EKG, Notarzt. Ohne Transport nach 6 min Rechtsherzbelastung mit Hypotonie (etCO₂ fällt durch Totraumventilation). Szenario-Saver: Kreislaufstillstand (PEA) – Reanimation, Adrenalin i.v. (NKV), Ursache Lungenembolie benennen.',
+  goals: ['Diskrepanz erkannt: Atemnot und Tachykardie mit Thromboserisiko statt „muskulär“', 'Sauerstoff, 12-Kanal-EKG, Notarzt, Transport ohne Eigenbelastung', 'Hypotonie als Warnzeichen erkannt, Reanimationsbereitschaft', 'PEA: hochwertige HLW, Adrenalin nach AML II (NKV), Ursache benannt'],
+  goalsCrm: ['Gegenanker durch gezielte Anamnese statt vorschnelle Diagnose', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Trägt Unterschenkelorthese, letzte Woche 9-stündige Autofahrt.',
+    'Kollegin gibt an, der Schmerz sei sicher muskulär vom Sitzen (ab etwa 8 min, nur wenn das Team sicher arbeitet).',
+    {
+      plenum: 'Lungenembolie im Büro. Beobachten: Wird das Thromboserisiko erfragt und gegen die Meinung der Kollegin („muskulär“) gewichtet? Transport ohne Eigenbelastung trotz kaputtem Aufzug, Reanimationsbereitschaft.',
+      roleplay: 'Sagt: „Es sticht beim Einatmen auf der rechten Seite.“ Zeigt: tachypnoe, geringe rechtsseitige Thoraxexkursion, einseitige Unterschenkelschwellung. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Kollaps“: die Patientin sackt im Stiegenhaus zusammen (Szenario-Saver PEA).',
+      patient: 'Trägt Unterschenkelorthese, letzte Woche 9-stündige Autofahrt. Vorerkrankungen: Keine chronische Herz-Lungen-Erkrankung; Sprunggelenksfraktur vor drei Wochen. Medikation: Enoxaparin 40 mg s.c. einmal täglich laut Entlassungsplan, seit drei Tagen ausgelassen. Allergien: Keine bekannten Allergien.',
+      props: 'Bürostuhl und Schreibtisch, Unterschenkelorthese, Tragestuhl; Reanimationspuppe für den Saver.',
+      crew: '1 Figurantin (Patientin, für den Saver Puppe), 1 Figurantin (Kollegin)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Atemnot mit Thoraxschmerz', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 126, pulse: true, sys: 118, dia: 76, spo2: 91, rr: 28, etco2: 30, perfusionIndex: 1.6, temp1: 37.2 },
+      note: 'Sitzt auf dem Bürostuhl, atemabhängiger Schmerz rechts 7/10. GCS 15 · BZ 106 mg/dl. Rechter Unterschenkel geschwollen (Orthese), Lunge seitengleich belüftet.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Lagerung mit erhöhtem Oberkörper, keine körperliche Anstrengung'), o2(), ...vitals(),
+        c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), c('Thromboserisiko und Immobilisation erfragt'), c('Transport ohne Eigenbelastung (Tragestuhl/Trage)'), naCall('Verdacht Lungenembolie'), pvk(),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport ohne Eigenbelastung' }, { kind: 'time', s: 360, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Rechtsherzbelastung', durS: 90,
+      p: { rhythm: 'ST', hr: 140, pulse: true, sys: 92, dia: 60, spo2: 86, rr: 32, etco2: 24, perfusionIndex: 0.8 },
+      note: 'Nach 6 min: Unruhe, Halsvenen gestaut, Lippenzyanose, Schwindel. GCS 15 · etCO₂ fällt trotz schneller Atmung (Totraum).',
+      checks: [c('Re-Evaluation: Hypotonie und Hypoxie erkannt'), o2('Sauerstoff 15 l/min über Maske mit Reservoir'), naCall('Lagemeldung'), c('Reanimationsbereitschaft, Pads bereit'), c('Kapnografie angeschlossen', 'co2')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport, Notarzt unterwegs' }, { kind: 'manual', to: 'p4', label: 'Kollaps: Kreislaufstillstand', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 118, pulse: true, sys: 112, dia: 72, spo2: 94, rr: 26, etco2: 30, perfusionIndex: 1.4 },
+      note: 'Unter Sauerstoff etwas weniger Atemnot. GCS 15 · Schmerz 6/10.',
+      checks: [reeval(), c('Zielklinik mit Herzkatheter/Intensivstation'), handover('Fraktur, Enoxaparin ausgelassen, Autofahrt, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Kollaps beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Kreislaufstillstand (PEA)', durS: 0,
+      p: { rhythm: 'ST', hr: 132, pulse: false, rr: 0, cpr: false, etco2: 12, perfusionIndex: 0.1 },
+      note: 'Szenario-Saver: reagiert nicht, keine normale Atmung, kein Puls. Am Monitor Sinustachykardie – PEA.',
+      checks: [...peaChecks('Lungenembolie'), k('NKV', 'Isotone Elektrolytlösung i.v. zum Nachspülen (AML II)')],
+      next: [{ kind: 'manual', to: 'p5', label: 'ROSC' }, { kind: 'time', s: 480, to: 'p5' }],
+    },
+    {
+      id: 'p5', name: 'ROSC', durS: 0,
+      p: { ...ROSC, hr: 124, sys: 92, dia: 56, spo2: 90, etco2: 34 },
+      note: 'Puls tastbar, hypoton, bewusstlos. Lungenembolie weiter wahrscheinlich – rascher Transport.',
+      checks: roscChecks(),
+      next: [toEnd],
+    },
+  ],
+};
+
+/** k-int-10: hypertensiver Notfall mit Sehstörung – Urapidil (NKV); ohne Versorgung neurologisches Defizit, Szenario-Saver Krampfanfall */
+const K_INT_10: Scenario = {
+  v: 1, id: 'k-int-10', name: 'Kopfschmerz mit sehr hohem Blutdruck', difficulty: 'mittel', category: 'Internistisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Starker Kopfweh, Blutdruck laut Ehefrau sehr hoch.',
+  dispatch: { code: 'B1', keyword: 'Starker Kopfweh, Blutdruck laut Ehefrau sehr hoch', location: 'Reihenhaus – Ahornweg 14, Mattsee', patient: 'männlich, 62 Jahre', units: 'RTW' },
+  info: 'Hypertensiver Notfall (224/124 mmHg) mit Kopfschmerz und Sehstörung nach Absetzen der Antihypertensiva. Indikation für Urapidil 5 mg i.v. (NKV, AML II S. 20): höchstens 25 % senken und nicht unter 160 mmHg systolisch, Wiederholung alle 5 min, höchstens 25 mg. Ohne Versorgung nach 7 min neurologisches Defizit (Schlaganfallverdacht). Szenario-Saver: Krampfanfall (hypertensive Enzephalopathie) – Benzodiazepin nach AML I bzw. II.',
+  goals: ['Endorgansymptome erkannt (Kopfschmerz, Sehstörung, Neurologie)', 'Blutdruck beidseits, FAST wiederholt, 12-Kanal-EKG', 'Urapidil nach AML II (NKV): höchstens 25 % Senkung, nicht unter 160 mmHg sys', 'Ehefrau von eigener doppelter Tablettendosis abgehalten'],
+  goalsCrm: ['Prioritäten trotz Zahlenfixierung regelmäßig überprüfen', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Hat Blutdruckmedikation seit vier Tagen wegen vergessener Nachbestellung nicht genommen.',
+    'Ehefrau will dem Patienten selbst eine doppelte Tablettendosis geben (ab etwa 8 min, nur wenn das Team sicher arbeitet).',
+    {
+      plenum: 'Hypertensiver Notfall. Beobachten: Endorgansymptome, Blutdruck beidseits, neurologische Kontrolle, Urapidil mit Zielwert (keine zu starke Senkung), Umgang mit der Ehefrau und ihren Tabletten.',
+      roleplay: 'Sagt: „Mir wird verschwommen, und der Kopf hämmert.“ Zeigt: visuelle Unschärfe, Kopfweh, aktuell ohne eindeutige Fokalneurologie. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Zucken“: der Patient krampft (Szenario-Saver).',
+      patient: 'Hat Blutdruckmedikation seit vier Tagen wegen vergessener Nachbestellung nicht genommen. Vorerkrankungen: Seit Jahren arterielle Hypertonie, früher Raucher; zuletzt unregelmäßige Therapie. Medikation: Amlodipin 5 mg morgens; Candesartan 8 mg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Sessel, lauter Fernseher, Blutdruckmessgerät der Ehefrau mit Zettel voller Werte, Tablettenschachteln.',
+      crew: '1 Figurant (Patient), 1 Figurantin (Ehefrau)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Kopfschmerz und Sehstörung', durS: 0, reset: true,
+      p: { rhythm: 'SR', hr: 96, pulse: true, sys: 224, dia: 124, spo2: 97, rr: 22, etco2: 33, perfusionIndex: 2.4, temp1: 36.8 },
+      note: 'Sitzt im Sessel, hält sich den Kopf, sieht verschwommen. GCS 15 · BZ 117 mg/dl · Kopfschmerz 8/10. FAST unauffällig, Pupillen isokor.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Lagerung mit erhöhtem Oberkörper'), ...vitals(), c('Blutdruck beidseits gemessen'), c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'),
+        c('Neurologischer Status (FAST) wiederholt'), c('Blutzucker gemessen'), naCall('hypertensiver Notfall'), pvk(),
+        // AML II S. 20: ab 18. vLJ 5 mg i.v. mit 10 ml NaCl, max. −25 % und nicht < 160 mmHg sys, alle 5 min, max. 25 mg
+        k('NKV', 'Urapidil 5 mg i.v. (AML II): höchstens −25 %, nicht unter 160 mmHg sys, Wiederholung alle 5 min'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Blutdruck gesenkt bzw. Transport' }, { kind: 'time', s: 420, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Neurologisches Defizit', durS: 90,
+      p: { rhythm: 'ST', hr: 104, pulse: true, sys: 236, dia: 130, spo2: 96, rr: 24, etco2: 33, perfusionIndex: 2.0 },
+      note: 'Nach 7 min: rechte Hand schwach, verwaschene Sprache. GCS 14 · FAST positiv (Arm, Sprache) · Symptombeginn jetzt mit Uhrzeit festhalten.',
+      checks: [c('Re-Evaluation: neues Defizit erkannt, FAST positiv'), c('Symptombeginn mit Uhrzeit dokumentiert'), c('Stroke-Unit über die Leitstelle vorangemeldet'), naCall('Lagemeldung'), k('NKV', 'Urapidil 5 mg i.v. (AML II), nicht unter 160 mmHg sys')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport zur Stroke-Unit' }, { kind: 'manual', to: 'p4', label: 'Krampfanfall', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Blutdruck gesenkt · Transport', durS: 180,
+      p: { rhythm: 'SR', hr: 90, pulse: true, sys: 176, dia: 104, spo2: 97, rr: 20, etco2: 36, perfusionIndex: 2.4 },
+      note: 'Kopfschmerz 6/10, Sehen etwas besser. GCS 15 bzw. Defizit unverändert. Blutdruck um etwa 21 % gesenkt.',
+      checks: [c('Blutdruck alle 5 min, Ziel nicht unter 160 mmHg sys', 'nibd'), reeval(), handover('Blutdruckverlauf, Medikamente mit Gesamtdosis, Neurologie, abgesetzte Medikamente')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Krampfanfall beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Krampfanfall', durS: 15,
+      p: { rhythm: 'ST', hr: 132, pulse: true, sys: 238, dia: 128, spo2: 88, rr: 10, etco2: 46, perfusionIndex: 1.4, muscleArtifact: 0.9, motionArtifact: 0.6 },
+      note: 'Szenario-Saver: generalisierter tonisch-klonischer Anfall, hält an. EKG und SpO₂ voller Artefakte.',
+      checks: [
+        c('Vor Verletzungen geschützt, Anfallsdauer gemessen'), o2(),
+        { ...k('NFS', 'Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (AML I) – keine Wiederholung', 'event', 'Sedierung'), bis: 'NKA' },
+        k('NKV', 'Midazolam 2 mg i.v. (AML II), nach 5 min einmal wiederholbar', 'event', 'Sedierung'),
+      ],
+      next: [{ kind: 'event', ev: 'Sedierung', to: 'p5' }, { kind: 'manual', to: 'p5', label: 'Anfall endet' }],
+    },
+    {
+      id: 'p5', name: 'Nach dem Anfall', durS: 60,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 210, dia: 118, spo2: 93, rr: 14, etco2: 42, perfusionIndex: 1.8, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Anfall beendet, tief postiktal. GCS 9. Atemweg freihalten, Kapnografie.',
+      checks: [c('Seitenlage, Atemweg frei'), c('Kapnografie angeschlossen, Atemfrequenz überwacht', 'co2'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atmung stabil, Transport' }],
+    },
+  ],
+};
+
+/** k-neu-02: TIA – rückgebildete Symptome sind zeitkritisch; nach 8 min erneute Symptomatik, Szenario-Saver neues Vorhofflimmern */
+const K_NEU_02: Scenario = {
+  v: 1, id: 'k-neu-02', name: 'Kurz nicht sprechen können', difficulty: 'mittel', category: 'Neurologisch', builtin: true, sensorsOff: true,
+  briefing: 'Mann hatte 10 Minuten Sprachstörung, jetzt wieder normal.',
+  dispatch: { code: 'B1', keyword: 'Mann hatte 10 Minuten Sprachstörung, jetzt wieder normal', location: 'Bauernhof – Moosweg 2, Berndorf', patient: 'männlich, 66 Jahre', units: 'RTW' },
+  info: 'Transitorische ischämische Attacke: Mundwinkel und Sprache waren für etwa 15 min gestört (Video der Ehefrau), jetzt unauffällig. Rückgebildete Symptome sind ein Warnzeichen – Abklärung in der Stroke-Unit, Uhrzeiten von Beginn und Ende. Ohne Transport nach 8 min erneute Symptomatik (jetzt Schlaganfall, neue Uhrzeit). Szenario-Saver: neu aufgetretenes Vorhofflimmern am Monitor als mögliche Ursache – 12-Kanal-EKG.',
+  goals: ['Rückgebildete Symptomatik als zeitkritisches Warnzeichen behandelt', 'Beginn und Ende mit Uhrzeit (Video der Ehefrau), BZ gemessen', 'Stroke-Unit über die Leitstelle organisiert, Patient vom Weiterarbeiten abgehalten', 'Erneutes Defizit erkannt, neue Uhrzeit dokumentiert'],
+  goalsCrm: ['Verständlich über Risiko informieren ohne Druck auszuüben', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Ehefrau sah schiefen Mund und konnte Wortfindungsstörung auf Video belegen.',
+    'Patient will zuerst Stallarbeit beenden (ab etwa 8 min, nur wenn das Team sicher arbeitet).',
+    {
+      plenum: 'Transitorische ischämische Attacke. Beobachten: Wird die Rückbildung als Entwarnung missverstanden? Uhrzeiten, BZ, Video der Ehefrau, Überzeugungsarbeit gegen die Stallarbeit, Monitoring im Verlauf.',
+      roleplay: 'Sagt: „Jetzt geht es mir ja wieder gut.“ Zeigt: kein fokalneurologisches Defizit mehr, FAST aktuell unauffällig. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Video“: die Ehefrau zeigt das Handyvideo mit schiefem Mund und Wortfindungsstörung.',
+      patient: 'Ehefrau sah schiefen Mund und konnte Wortfindungsstörung auf Video belegen. Vorerkrankungen: Arterielle Hypertonie, Diabetes mellitus Typ 2. Medikation: Metformin 1000 mg morgens und abends; Ramipril 5 mg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Stalltür, Arbeitskleidung, Handy mit „Video“; Traktorgeräusch.',
+      crew: '1 Figurant (Patient), 1 Figurantin (Ehefrau)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Symptome zurückgebildet', durS: 0, reset: true,
+      p: { rhythm: 'SR', hr: 86, pulse: true, sys: 160, dia: 88, spo2: 98, rr: 17, etco2: 38, perfusionIndex: 3.0, temp1: 36.6 },
+      note: 'Steht in der Stalltür, will weiterarbeiten. GCS 15 · BZ 142 mg/dl. FAST aktuell unauffällig, Pupillen isokor. Ehefrau: schiefer Mund und Wortfindungsstörung von 07:40 bis etwa 07:55 Uhr.',
+      checks: [
+        abcde(), c('Lagerung: wach mit erhöhtem Oberkörper'), ...vitals(), c('Blutzucker gemessen'),
+        c('Symptombeginn und -ende mit Uhrzeit (Fremdanamnese, Video)'), c('FAST wiederholt (Re-Evaluation)'), c('Abklärung in der Stroke-Unit organisiert, Weiterarbeiten abgeraten'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Stroke-Unit organisiert, Transport' }, { kind: 'time', s: 480, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Erneute Symptomatik', durS: 30,
+      p: { rhythm: 'SR', hr: 92, pulse: true, sys: 178, dia: 96, spo2: 97, rr: 18, etco2: 37, perfusionIndex: 2.8 },
+      note: 'Nach 8 min: Mundwinkel rechts hängt erneut, Wortfindungsstörung, rechter Arm sinkt ab. GCS 14 · BZ 140 mg/dl. Neuer Symptombeginn jetzt.',
+      checks: [c('Re-Evaluation: erneutes Defizit erkannt, FAST positiv'), c('Neuer Symptombeginn mit Uhrzeit dokumentiert'), c('Stroke-Unit über die Leitstelle vorangemeldet'), c('Blutdruck dokumentiert, keine Senkung bei sys < 200 mmHg'), naCall('Schlaganfall')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport zur Stroke-Unit' }],
+    },
+    {
+      id: 'p3', name: 'Transport zur Stroke-Unit', durS: 90,
+      p: { rhythm: 'SR', hr: 84, pulse: true, sys: 156, dia: 86, spo2: 98, rr: 17, etco2: 38, perfusionIndex: 3.0 },
+      note: 'Unverändert wach, nach TIA beschwerdefrei bzw. Defizit unverändert. GCS 15 bzw. 14.',
+      checks: [c('Re-Evaluation der Vitalwerte und FAST mindestens alle 2 min'), c('Monitoring während des Transports (Rhythmus beobachtet)'), handover('Uhrzeiten, Video, BZ, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Neues Vorhofflimmern am Monitor', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Neues Vorhofflimmern', durS: 20,
+      p: { rhythm: 'AF', hr: 118, pulse: true, sys: 166, dia: 92, spo2: 97, rr: 18, etco2: 37, perfusionIndex: 2.2 },
+      note: 'Szenario-Saver: am Monitor plötzlich unregelmäßige Tachykardie, Patient spürt Herzklopfen. Bisher kein Vorhofflimmern bekannt – mögliche Emboliequelle.',
+      checks: [c('Rhythmusänderung am Monitor erkannt'), c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), c('Neues Vorhofflimmern in der Übergabe genannt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Weiter zur Stroke-Unit' }],
+    },
+  ],
+};
+
+/** k-neu-04: verlängerte Postiktalphase bei Epilepsie – Atemweg, BZ; nach 4 min erneuter Anfall (Benzodiazepin), Szenario-Saver Atemdepression */
+const K_NEU_04: Scenario = {
+  v: 1, id: 'k-neu-04', name: 'Nach dem Anfall nicht wach', difficulty: 'mittel', category: 'Neurologisch', builtin: true, sensorsOff: true,
+  briefing: 'Bekannte Epilepsie, Anfall beendet, noch schläfrig.',
+  dispatch: { code: 'B1', keyword: 'Bekannte Epilepsie, Anfall beendet, noch schläfrig', location: 'Wohngemeinschaft – Birkenweg 11, Seeham', patient: 'weiblich, 24 Jahre', units: 'RTW' },
+  info: 'Bekannte Epilepsie, Levetiracetam seit zwei Tagen ausgegangen, nach einem Anfall verlängert postiktal (GCS 12). Atemweg sichern, BZ messen, nichts oral. Nach 4 min erneuter generalisierter Anfall, der nicht von selbst endet: Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (NFS, AML I S. 12) bzw. Midazolam 2 mg i.v. (NKV, AML II S. 21). Szenario-Saver: Atemdepression nach dem Benzodiazepin – assistierte Beatmung (NFS).',
+  goals: ['Atemweg und Schutzreflexe beurteilt, nichts oral (Mitbewohnerin mit Wasser)', 'BZ gemessen trotz bekannter Epilepsie', 'Erneuter Anfall: Benzodiazepin nach AML I bzw. II, keine doppelte Gabe', 'Atmung nach dem Benzodiazepin überwacht (Kapnografie)'],
+  goalsCrm: ['Risikoansprache an Helfende ohne Vorwürfe', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Mitbewohnerin berichtet, Antiepileptikum seit zwei Tagen ausgegangen.',
+    'Nach dem Benzodiazepin Atemdepression (AF 6/min, SpO₂ fällt). Vorher: Die Mitbewohnerin will der schläfrigen Patientin Wasser einflößen.',
+    {
+      plenum: 'Verlängerte Postiktalphase bei bekannter Epilepsie. Beobachten: Atemweg und Schutzreflexe in der engen Ecke, BZ, Erkennen des erneuten Anfalls, Benzodiazepin nach Kompetenz, Atemüberwachung danach.',
+      roleplay: 'Sagt: „(murmelnd) Ich möchte schlafen.“ Zeigt: reagiert auf Ansprache verzögert, Schutzreflexe prüfen, keine Verletzungen. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Anfall“: erneuter generalisierter Anfall.',
+      patient: 'Mitbewohnerin berichtet, Antiepileptikum seit zwei Tagen ausgegangen. Vorerkrankungen: Juvenile Epilepsie mit bisher kurzen postiktalen Phasen. Medikation: Levetiracetam 750 mg morgens und abends. Allergien: Keine bekannten Allergien.',
+      props: 'Matratze in einer engen Zimmerecke, Wasserglas, leere Tablettenpackung; Stoppuhr; Absaugpumpe.',
+      crew: '1 Figurantin (Patientin), 1 Figurantin (Mitbewohnerin)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Verlängert postiktal', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 102, pulse: true, sys: 128, dia: 76, spo2: 96, rr: 19, etco2: 38, perfusionIndex: 2.4, temp1: 36.7 },
+      note: 'Halbliegend auf der Matratze, murmelt, öffnet die Augen auf Ansprache. GCS 12 · BZ 116 mg/dl. Zungenbiss seitlich, keine weiteren Verletzungen. Schluckreflex vorhanden, aber verlangsamt.',
+      checks: [
+        abcde(), c('Getrübt: stabile Seitenlage bzw. Esmarch-Handgriff'), ...vitals(), c('Blutzucker gemessen'),
+        c('Schutzreflexe geprüft, keine orale Gabe'), c('Fremdanamnese: Anfallsdauer, Medikament ausgegangen'), c('Bewusstseinsverlauf (GCS) dokumentiert'),
+      ],
+      next: [{ kind: 'time', s: 240, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Erneuter Anfall' }, { kind: 'manual', to: 'p5', label: 'Wird wacher, Transport' }],
+    },
+    {
+      id: 'p2', name: 'Erneuter Anfall', durS: 15,
+      p: { rhythm: 'ST', hr: 138, pulse: true, sys: 158, dia: 92, spo2: 87, rr: 10, etco2: 48, perfusionIndex: 1.6, muscleArtifact: 0.9, motionArtifact: 0.6 },
+      note: 'Generalisiert tonisch-klonisch, reagiert nicht, Lippen zyanotisch. Hält über 3 min an. EKG und SpO₂ voller Artefakte.',
+      checks: [
+        c('Vor Verletzungen geschützt, Anfallsdauer gemessen'), o2(), naCall('Anfall endet nicht'),
+        // AML I S. 12: Diazepam 10 mg rektal (3.–65. vLJ) oder Midazolam 10 mg bukkal (> 10. vLJ), keine Wiederholung
+        { ...k('NFS', 'Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (AML I) – keine Wiederholung', 'event', 'Sedierung'), bis: 'NKA' },
+        // AML II S. 21: ab 14. vLJ Midazolam 2 mg i.v., nach 5 min einmal wiederholbar
+        k('NKV', 'Venenzugang (PVK)'), k('NKV', 'Midazolam 2 mg i.v. (AML II), nach 5 min einmal wiederholbar', 'event', 'Sedierung'),
+      ],
+      next: [{ kind: 'event', ev: 'Sedierung', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Anfall endet' }],
+    },
+    {
+      id: 'p3', name: 'Nach dem Anfall', durS: 60,
+      p: { rhythm: 'ST', hr: 110, pulse: true, sys: 132, dia: 80, spo2: 92, rr: 10, etco2: 47, perfusionIndex: 2.0, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Anfall beendet, tief postiktal. GCS 8 · flache Atmung, schnarcht.',
+      checks: [c('Seitenlage, Atemweg freigemacht (Absaugen)'), c('Kapnografie angeschlossen, Atemfrequenz überwacht', 'co2'), o2('Sauerstoff bis SpO₂ > 94 %'), reeval()],
+      next: [{ kind: 'manual', to: 'p5', label: 'Wird wacher, Transport' }, { kind: 'time', s: 300, to: 'p5' }, { kind: 'manual', to: 'p4', label: 'Atemdepression', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Atemdepression', durS: 60,
+      p: { rhythm: 'ST', hr: 104, pulse: true, sys: 120, dia: 72, spo2: 85, rr: 6, etco2: 58, perfusionIndex: 1.6, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Szenario-Saver: AF 6/min, SpO₂ fällt trotz Sauerstoff, etCO₂ steigt. GCS 7. Flumazenil bei Epilepsie nur mit Vorsicht (AML II S. 23) – Beatmung hat Vorrang.',
+      checks: [c('Atemdepression erkannt (AF < 10/min, SpO₂ < 94 % trotz O₂)'), k('NFS', 'Assistierte Beatmung mit Beutel und Maske, O₂'), c('Kapnografie: etCO₂ 35–45 mmHg als Ziel', 'co2'), naCall('Atemdepression')],
+      next: [{ kind: 'manual', to: 'p5', label: 'Atmung ausreichend' }],
+    },
+    {
+      id: 'p5', name: 'Erholung · Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 95, pulse: true, sys: 126, dia: 74, spo2: 97, rr: 17, etco2: 39, perfusionIndex: 2.6, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Wird zunehmend wach, desorientiert, müde. GCS 14 · BZ 115 mg/dl.',
+      checks: [c('Transport zur Abklärung (fehlendes Antiepileptikum, verlängerte Phase)'), handover('Anfälle mit Uhrzeit, Medikament ausgegangen, Benzodiazepin, Verlauf')],
+      next: [toEnd],
+    },
+  ],
+};
+
+/** k-neu-05: Subarachnoidalblutung – Thunderclap als Red Flag; nach 7 min Eintrübung mit Erbrechen, Szenario-Saver Bewusstlosigkeit mit Cushing-Reaktion */
+const K_NEU_05: Scenario = {
+  v: 1, id: 'k-neu-05', name: 'Schlagartiger Vernichtungskopfschmerz', difficulty: 'schwer', category: 'Neurologisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Heftigster Kopfschmerz plötzlich beim Heben.',
+  dispatch: { code: 'B1', keyword: 'Heftigster Kopfschmerz plötzlich beim Heben', location: 'Einfamilienhaus, Garten – Sonnenweg 4, Schleedorf', patient: 'weiblich, 52 Jahre', units: 'RTW' },
+  info: 'Verdacht auf Subarachnoidalblutung: schlagartiger Vernichtungskopfschmerz („schlimmster meines Lebens“), Meningismus, Lichtscheu. Zügig Notarzt, Transport in eine Klinik mit Neurochirurgie. Ohne Fortschritt nach 7 min Eintrübung mit Erbrechen. Szenario-Saver: bewusstlos mit Bradykardie, Hypertonie und unregelmäßiger Atmung (Hirndruck) – Atemweg, assistierte Beatmung (NFS). Keine Blutdrucksenkung durch das Team (sys unter 200 mmHg).',
+  goals: ['Thunderclap-Kopfschmerz als Red Flag erkannt (Beginn in Sekunden)', 'Neurologischer Status und Bewusstsein wiederholt, Notarzt früh', 'Eintrübung erkannt: Atemweg, Seitenlage, Absaugen', 'Zielklinik mit Neurochirurgie, keine Migränetablette'],
+  goalsCrm: ['Nicht an bekannter Migränediagnose festhalten', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Maximaler Schmerz unmittelbar innerhalb von Sekunden, anders als Migräne.',
+    'Die Patientin wird bewusstlos, langsamer Puls, hoher Blutdruck, unregelmäßige Atmung (Instruktor löst „Hirndruck“ aus). Vorher: Die Freundin reicht die Migränetablette und bagatellisiert.',
+    {
+      plenum: 'Subarachnoidalblutung. Beobachten: Wird der schlagartige Beginn erfragt und als Warnzeichen gewertet? Eskalation, Lagerung, Atemweg bei Eintrübung, Zielklinik.',
+      roleplay: 'Sagt: „Das ist der schlimmste Kopfschmerz meines Lebens.“ Zeigt: nackensteifigkeit angedeutet, Lichtscheu, Übelkeit; keine objektive Hemiparese. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Tablette“: die Freundin will die Migränetablette geben.',
+      patient: 'Maximaler Schmerz unmittelbar innerhalb von Sekunden, anders als Migräne. Vorerkrankungen: Gelegentliche Migräne ohne neurologische Defizite; keine Antikoagulation. Medikation: Sumatriptan 50 mg oral bei typischer Migräne nach Verordnung. Allergien: Keine bekannten Allergien.',
+      props: 'Gartenbank, Sonnenbrille, Tablettenschachtel Sumatriptan; Gartenstufen als Zugang; Absaugpumpe.',
+      crew: '1 Figurantin (Patientin), 1 Figurantin (Freundin)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Vernichtungskopfschmerz', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 102, pulse: true, sys: 176, dia: 96, spo2: 97, rr: 22, etco2: 33, perfusionIndex: 2.2, temp1: 36.8 },
+      note: 'Sitzt auf der Gartenbank, hält den Kopf, kneift die Augen zu. GCS 15 · BZ 113 mg/dl · Schmerz 10/10. Nackensteifigkeit angedeutet, Übelkeit, keine Halbseitenzeichen, Pupillen isokor.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Lagerung mit erhöhtem Oberkörper, abgedunkelt, Ruhe'), ...vitals(), c('Blutzucker gemessen'),
+        c('Schlagartiger Beginn (Sekunden) dokumentiert'), c('Neurologischer Status wiederholt'), naCall('Verdacht Subarachnoidalblutung'), pvk(),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport, Notarzt unterwegs' }, { kind: 'time', s: 420, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Eintrübung mit Erbrechen', durS: 60,
+      p: { rhythm: 'SR', hr: 64, pulse: true, sys: 192, dia: 102, spo2: 94, rr: 18, etco2: 36, perfusionIndex: 2.0 },
+      note: 'Nach 7 min: erbricht, schläfrig, antwortet langsam. GCS 12 · Pupille rechts etwas weiter. Puls langsamer, Blutdruck höher.',
+      checks: [c('Re-Evaluation: Eintrübung erkannt'), c('Seitenlage bzw. Oberkörper 30°, Absaugen'), o2('Sauerstoff bis SpO₂ > 94 %'), naCall('Lagemeldung'), c('Pupillen und GCS dokumentiert')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Bewusstlos (Hirndruck)', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 96, pulse: true, sys: 172, dia: 94, spo2: 97, rr: 20, etco2: 36, perfusionIndex: 2.2 },
+      note: 'Kopfschmerz 9/10, wach bzw. schläfrig. Zielklinik mit Neurochirurgie.',
+      checks: [reeval(), c('Zielklinik mit Neurochirurgie, Voranmeldung'), handover('Beginn mit Uhrzeit, Schmerzcharakter, Neurologie, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Bewusstlos beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Hirndruck', durS: 60,
+      p: { rhythm: 'SB', hr: 48, pulse: true, sys: 198, dia: 108, spo2: 89, rr: 8, etco2: 50, perfusionIndex: 1.8 },
+      note: 'Szenario-Saver: reagiert nicht, Pupille rechts weit, unregelmäßige langsame Atmung. GCS 6 · Bradykardie mit Hypertonie (Cushing-Reaktion).',
+      checks: [c('Bewusstlosigkeit und Hirndruckzeichen erkannt'), k('NFS', 'Assistierte Beatmung mit Beutel und Maske, O₂'), c('Kapnografie: etCO₂ 35–45 mmHg als Ziel', 'co2'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Beatmet, Notarzt übernimmt' }],
+    },
+  ],
+};
+
+/** k-neu-06: zerebellärer Schlaganfall – Schwindel mit Warnzeichen; nach 8 min Eintrübung, Szenario-Saver Bewusstlosigkeit */
+const K_NEU_06: Scenario = {
+  v: 1, id: 'k-neu-06', name: 'Schwindel mit Fallneigung', difficulty: 'mittel', category: 'Neurologisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Plötzlich Schwindel und Erbrechen beim Gehen.',
+  dispatch: { code: 'B1', keyword: 'Plötzlich Schwindel und Erbrechen beim Gehen', location: 'Ortsplatz vor der Kirche – Kirchenplatz, Köstendorf', patient: 'männlich, 69 Jahre', units: 'RTW' },
+  info: 'Zentraler Schwindel bei Kleinhirninfarkt: abrupter Dauerschwindel, Stand- und Gangataxie, Nystagmus, Erbrechen. Gehprobe nur gesichert bzw. gar nicht, Sturz verhindern, Stroke-Unit voranmelden. Ohne Transport nach 8 min Eintrübung mit Doppelbildern (Schwellung in der hinteren Schädelgrube). Szenario-Saver: Bewusstlosigkeit mit flacher Atmung – Atemweg, assistierte Beatmung (NFS).',
+  goals: ['Zentrale Warnzeichen erkannt (abrupter Dauerschwindel, Ataxie, Nystagmus, Erbrechen)', 'Sturz verhindert, keine ungesicherte Gehprobe', 'Symptombeginn mit Uhrzeit, Stroke-Unit vorangemeldet', 'Eintrübung erkannt, Atemweg gesichert'],
+  goalsCrm: ['Sicherheit beim Mobilisieren vor diagnostischer Neugier', 'Patientensicherheit / Eigenschutz', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Schwindel abrupt nach Frühstück und seitdem ununterbrochen; noch nie so erlebt.',
+    'Der Patient trübt zunehmend ein und wird bewusstlos mit flacher Atmung (Instruktor löst „Bewusstlos“ aus). Vorher: Er fordert eine Gehprobe ohne Absicherung.',
+    {
+      plenum: 'Zentraler Schwindel. Beobachten: Wird der vermeintlich banale Schwindel neurologisch untersucht (Gang, Augen)? Sicherheit auf nassem Pflaster, Uhrzeit, Voranmeldung, Erkennen der Eintrübung.',
+      roleplay: 'Sagt: „Alles dreht sich, ich kann nicht gerade stehen.“ Zeigt: stand- und Gangataxie, Nystagmus, Erbrechen, keine offensichtliche Parese. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Gehen“: der Patient will unbedingt allein zum Auto gehen.',
+      patient: 'Schwindel abrupt nach Frühstück und seitdem ununterbrochen; noch nie so erlebt. Vorerkrankungen: Hypertonie, Hyperlipidämie; keine bekannte Vestibularis-Erkrankung. Medikation: Losartan 50 mg morgens; Atorvastatin 20 mg abends. Allergien: Keine bekannten Allergien.',
+      props: 'Brunnenmauer, nasses Kopfsteinpflaster, Einkaufstasche, Brechschale; Passanten.',
+      crew: '1 Figurant (Patient), 2 Passanten',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Dauerschwindel', durS: 0, reset: true,
+      p: { rhythm: 'SR', hr: 94, pulse: true, sys: 166, dia: 88, spo2: 97, rr: 20, etco2: 38, perfusionIndex: 2.6, temp1: 36.5 },
+      note: 'Sitzt an der Brunnenmauer, hält sich fest, erbricht einmal. GCS 15 · BZ 125 mg/dl · Kopfschmerz 3/10. Nystagmus, Finger-Nase-Versuch rechts unsicher, Gang nicht möglich. Keine Parese.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Lagerung mit erhöhtem Oberkörper, Sturz verhindern, keine ungesicherte Gehprobe'), ...vitals(), c('Blutzucker gemessen'),
+        c('Neurologischer Status: Gangbild, Augenbewegungen, FAST'), c('Symptombeginn mit Uhrzeit'), c('Stroke-Unit über die Leitstelle vorangemeldet'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport zur Stroke-Unit' }, { kind: 'time', s: 480, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Zunehmende Eintrübung', durS: 90,
+      p: { rhythm: 'SR', hr: 72, pulse: true, sys: 184, dia: 98, spo2: 95, rr: 16, etco2: 40, perfusionIndex: 2.2 },
+      note: 'Nach 8 min: schläfrig, Doppelbilder, erbricht wiederholt. GCS 13 · Pupillen isokor. Puls langsamer, Blutdruck höher.',
+      checks: [c('Re-Evaluation: Eintrübung erkannt'), c('Seitenlage, Absaugbereitschaft'), o2('Sauerstoff bis SpO₂ > 94 %'), naCall('Eintrübung bei Schlaganfall'), c('Blutdruck dokumentiert, keine Senkung bei sys < 200 mmHg')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Bewusstlos', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport zur Stroke-Unit', durS: 120,
+      p: { rhythm: 'SR', hr: 90, pulse: true, sys: 162, dia: 88, spo2: 98, rr: 19, etco2: 38, perfusionIndex: 2.6 },
+      note: 'Schwindel unverändert, wach bzw. schläfrig. GCS 15 bzw. 13.',
+      checks: [c('Re-Evaluation der Vitalwerte und Neurologie mindestens alle 2 min'), handover('Beginn mit Uhrzeit, Ataxie, Nystagmus, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Bewusstlos beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Bewusstlos', durS: 60,
+      p: { rhythm: 'SB', hr: 56, pulse: true, sys: 196, dia: 104, spo2: 90, rr: 9, etco2: 50, perfusionIndex: 1.8 },
+      note: 'Szenario-Saver: reagiert nur noch auf Schmerz mit Strecken, flache langsame Atmung. GCS 7.',
+      checks: [c('Bewusstlosigkeit erkannt, Atemweg frei (Esmarch, Absaugen)'), k('NFS', 'Assistierte Beatmung mit Beutel und Maske, O₂'), c('Kapnografie angeschlossen', 'co2'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Beatmet, Notarzt übernimmt' }],
+    },
+  ],
+};
+
+/** k-neu-07: Guillain-Barré-Syndrom – aufsteigende Lähmung, Atem- und Schluckfunktion; nach 8 min Atemschwäche, Szenario-Saver Ateminsuffizienz */
+const K_NEU_07: Scenario = {
+  v: 1, id: 'k-neu-07', name: 'Schwäche wandert nach oben', difficulty: 'schwer', category: 'Neurologisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Mann kann seit heute Treppen kaum steigen.',
+  dispatch: { code: 'B1', keyword: 'Mann kann seit heute Treppen kaum steigen', location: 'Wohnhaus, 1. Stock – Waldstraße 16, Berndorf', patient: 'männlich, 48 Jahre', units: 'RTW' },
+  info: 'Akut fortschreitende symmetrische, aufsteigende Muskelschwäche zwei Wochen nach einem Magen-Darm-Infekt (Verdacht Guillain-Barré-Syndrom), heute Schluckstörung. Gefahr: Atemlähmung. Atem- und Schluckfunktion wiederholt prüfen, Rettung über die Stiege planen, Notarzt. Ohne Transport nach 8 min Atemschwäche mit flacher Atmung. Szenario-Saver: Ateminsuffizienz – assistierte Beatmung (NFS).',
+  goals: ['Symmetrische aufsteigende Lähmung als neurologischen Notfall erkannt', 'Atemarbeit, Sprechen in Sätzen und Schlucken wiederholt geprüft, Kapnografie', 'Rettung über die Stiege ohne Eigenbelastung (Tragestuhl), Notarzt', 'Ateminsuffizienz erkannt, assistierte Beatmung (NFS)'],
+  goalsCrm: ['Reevaluation auch ohne dramatische Vitalwertänderung', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Seit drei Tagen aufsteigendes Kribbeln, heute zusätzlich mühevolles Schlucken.',
+    'Die Stimme wird nasal und leise, der Patient kann kaum noch husten, SpO₂ fällt (Instruktor löst „Ateminsuffizienz“ aus).',
+    {
+      plenum: 'Guillain-Barré-Syndrom. Beobachten: Wird die symmetrische Schwäche als Notfall erkannt? Werden Atmung und Schlucken wiederholt geprüft? Rettung über die enge Stiege, Vorbereitung der Beatmung.',
+      roleplay: 'Sagt: „Meine Beine werden immer schwächer.“ Zeigt: beidseitig verminderte Beinkraft, schwache Handkraft, Sensibilitätskribbeln; kein einseitiges Defizit. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Verschlucken“: der Patient verschluckt sich am eigenen Speichel.',
+      patient: 'Seit drei Tagen aufsteigendes Kribbeln, heute zusätzlich mühevolles Schlucken. Vorerkrankungen: Vor zwei Wochen Magen-Darm-Infekt; sonst gesund. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Enges Stiegenhaus mit Geländer, Tragestuhl, Beatmungsbeutel; Wasserflasche.',
+      crew: '1 Figurant (Patient), 1 Figurantin (Partnerin)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Aufsteigende Schwäche', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 132, dia: 80, spo2: 96, rr: 21, etco2: 38, perfusionIndex: 2.4, temp1: 36.8 },
+      note: 'Sitzt auf der Stiege, kann nicht aufstehen. GCS 15 · BZ 110 mg/dl. Beinkraft beidseits stark vermindert, Handkraft schwach, Kribbeln an Händen und Füßen. Spricht ganze Sätze, schluckt mühsam.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Lagerung mit erhöhtem Oberkörper'), ...vitals(), c('Blutzucker gemessen'),
+        c('Atemarbeit und Schluckfähigkeit wiederholt geprüft'), c('Kapnografie angeschlossen', 'co2'), c('Rettung über die Stiege geplant (Tragestuhl)'), naCall('progrediente Lähmung'),
+        k('NFS', 'Assistierte Beatmung vorbereitet (Beutel, O₂)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'time', s: 480, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Atemschwäche', durS: 90,
+      p: { rhythm: 'ST', hr: 118, pulse: true, sys: 124, dia: 74, spo2: 92, rr: 28, etco2: 44, perfusionIndex: 2.0 },
+      note: 'Nach 8 min: flache schnelle Atmung, spricht nur kurze Sätze, schwacher Hustenstoß, Speichel sammelt sich. GCS 15.',
+      checks: [c('Re-Evaluation: Atemschwäche erkannt (flache Atmung, etCO₂ steigt)'), o2(), c('Absaugbereitschaft, Oberkörper hoch'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Ateminsuffizienz', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 106, pulse: true, sys: 130, dia: 78, spo2: 96, rr: 22, etco2: 40, perfusionIndex: 2.4 },
+      note: 'Unverändert schwach, Atmung beobachten. Zielklinik mit Neurologie und Intensivstation.',
+      checks: [reeval(), c('Zielklinik mit Neurologie und Intensivstation'), handover('Beginn vor drei Tagen, Infekt, Schluckstörung, Atemverlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Ateminsuffizienz beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Ateminsuffizienz', durS: 60,
+      p: { rhythm: 'ST', hr: 128, pulse: true, sys: 118, dia: 70, spo2: 86, rr: 32, etco2: 54, perfusionIndex: 1.4 },
+      note: 'Szenario-Saver: kaum noch Atemexkursion, nasale leise Stimme, kann nicht husten, Zyanose. GCS 14.',
+      checks: [c('Ateminsuffizienz erkannt'), k('NFS', 'Assistierte Beatmung mit Beutel und Maske, O₂ 15 l/min'), c('Kapnografie: etCO₂ 35–45 mmHg als Ziel', 'co2'), naCall('Lagemeldung'), c('Reanimationsbereitschaft')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Beatmung wirkt, Notarzt übernimmt' }],
+    },
+  ],
+};
+
+/** k-tra-01: Radfahrer gegen Autotür – Absicherung, Traumaversorgung; ohne Transport Hämatothorax mit Schock, Szenario-Saver Eintrübung (SHT) */
+const K_TRA_01: Scenario = {
+  v: 1, id: 'k-tra-01', name: 'Radfahrer gegen Autotür', difficulty: 'schwer', category: 'Traumatologisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Radfahrer nach Zusammenstoß wach, Schmerzen.',
+  dispatch: { code: 'B1', keyword: 'Radfahrer nach Zusammenstoß wach, Schmerzen', location: 'Ortsdurchfahrt – Seestraße 30, Mattsee', patient: 'männlich, 34 Jahre', units: 'RTW' },
+  info: 'Fahrradunfall gegen eine sich öffnende Autotür: Thoraxprellung links mit Rippenserienfraktur und beginnendem Hämatothorax, leichtes Schädel-Hirn-Trauma (Erinnerungslücke, Helm). Einsatzstelle absichern, Bodycheck, Vakuummatratze, Wärmeerhalt, Notarzt. Ohne zügigen Transport nach 6 min Atemnot und Schock (Hämatothorax). Szenario-Saver: Eintrübung mit Pupillendifferenz (intrakranielle Blutung).',
+  goals: ['Einsatzstelle im Verkehr abgesichert, Eigenschutz vor Tempo', 'Systematische Traumaversorgung (ABCDE, Bodycheck), Thorax und Kopf beurteilt', 'Schock und einseitig abgeschwächtes Atemgeräusch erkannt, Notarzt, rascher Transport', 'Bewusstseinsverlauf (GCS, Pupillen) dokumentiert'],
+  goalsCrm: ['Gefahrenbereich klar abgrenzen und Aufgaben zuweisen', 'Patientensicherheit / Eigenschutz', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Vorübergehende Erinnerungslücke für Aufprall, kein beobachteter Bewusstseinsverlust.',
+    'Der Patient wird zunehmend schläfrig, rechte Pupille weiter (Instruktor löst „Eintrübung“ aus). Vorher: Der Autofahrer drängt, die Fahrbahn sofort freizumachen.',
+    {
+      plenum: 'Fahrradunfall im Straßenverkehr. Beobachten: Absicherung vor Versorgung, strukturierte Traumaversorgung, Erkennen von Thoraxverletzung und Schock, Bewusstseinskontrolle, Umgang mit dem drängenden Autofahrer.',
+      roleplay: 'Sagt: „Die Tür ging plötzlich auf.“ Zeigt: thoraxprellmarke links, Becken zunächst stabil, Schürfwunden, leichter Kopfschmerz. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Fahrbahn“: der Autofahrer will das Fahrrad und den Patienten sofort von der Straße haben.',
+      patient: 'Vorübergehende Erinnerungslücke für Aufprall, kein beobachteter Bewusstseinsverlust. Vorerkrankungen: Keine relevanten Vorerkrankungen; Helm getragen. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Fahrrad, Helm mit Kratzer, Auto mit offener Tür, Warnweste, Vakuummatratze, Schaufeltrage; Prellmarken-Moulage links am Thorax.',
+      crew: '1 Figurant (Patient), 1 Figurant (Autofahrer)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Thoraxprellung, wach', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 132, dia: 80, spo2: 95, rr: 26, etco2: 33, perfusionIndex: 2.0, temp1: 36.6 },
+      note: 'Liegt neben dem Fahrrad, wach. GCS 15 · BZ 105 mg/dl · Schmerz 7/10 links am Thorax. Prellmarke links, Krepitation über Rippen 5–7, Atemgeräusch links etwas leiser. Becken stabil, Schürfwunden. Erinnerungslücke für den Aufprall.',
+      checks: [
+        c('Einsatzstelle abgesichert (Verkehr)'), abcde('kritisch eingestuft (Mechanismus)'), c('Unfallmechanismus erfasst, Bodycheck'), c('Thorax auskultiert, Kopf untersucht, Bewusstseinsverlauf'),
+        o2(), ...vitals(), c('Flach-Vakuummatratze, rasche schonende Rettung, Taschen leeren'), c('Wärmeerhalt'), naCall('Thoraxtrauma'), pvk(),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Rasch versorgt, Transport' }, { kind: 'time', s: 360, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Hämatothorax mit Schock', durS: 90,
+      p: { rhythm: 'ST', hr: 132, pulse: true, sys: 98, dia: 64, spo2: 89, rr: 32, etco2: 28, perfusionIndex: 0.8 },
+      note: 'Nach 6 min: zunehmende Atemnot, blass, kaltschweißig. GCS 15 · Atemgeräusch links deutlich abgeschwächt, Klopfschall gedämpft, Rekap 3 s.',
+      checks: [c('Re-Evaluation: Schock und einseitige Atemstörung erkannt'), o2('Sauerstoff 15 l/min über Maske mit Reservoir'), naCall('Lagemeldung'), c('Rascher Transport in ein Traumazentrum (Voranmeldung)'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie)')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport ins Traumazentrum' }, { kind: 'manual', to: 'p4', label: 'Eintrübung (SHT)', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport ins Traumazentrum', durS: 120,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 124, dia: 76, spo2: 95, rr: 24, etco2: 33, perfusionIndex: 1.6 },
+      note: 'Unter Sauerstoff etwas stabiler. GCS 15 · Schmerz 6/10.',
+      checks: [reeval(), c('GCS und Pupillen im Verlauf dokumentiert'), handover('Mechanismus, Thoraxbefund, Erinnerungslücke, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Eintrübung beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Eintrübung (SHT)', durS: 60,
+      p: { rhythm: 'SR', hr: 66, pulse: true, sys: 156, dia: 88, spo2: 93, rr: 18, etco2: 36, perfusionIndex: 2.0 },
+      note: 'Szenario-Saver: schläfrig, antwortet nur noch einsilbig, Pupille rechts weiter und träge. GCS 11. Puls langsamer, Blutdruck höher.',
+      checks: [c('Eintrübung und Pupillendifferenz erkannt'), c('Oberkörper 30° auf der Vakuummatratze, Atemweg frei'), o2('Sauerstoff bis SpO₂ > 94 %'), naCall('Lagemeldung'), c('Zielklinik mit Neurochirurgie')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport, Notarzt übernimmt' }],
+    },
+  ],
+};
+
+/** k-tra-02: Sturz von der Leiter mit SHT – neurologische Verlaufskontrolle; nach 7 min Eintrübung, Szenario-Saver Krampfanfall */
+const K_TRA_02: Scenario = {
+  v: 1, id: 'k-tra-02', name: 'Sturz von der Obstleiter', difficulty: 'leicht', category: 'Traumatologisch', builtin: true, sensorsOff: true,
+  briefing: 'Mann nach Leitersturz, ansprechbar, Kopfwunde.',
+  dispatch: { code: 'B1', keyword: 'Mann nach Leitersturz, ansprechbar, Kopfwunde', location: 'Obstgarten – Bergstraße 6, Seeham', patient: 'männlich, 63 Jahre', units: 'RTW' },
+  info: 'Schädel-Hirn-Trauma nach Sturz aus etwa 2,5 m (Kopfplatzwunde, Erinnerungslücke, Übelkeit, GCS 14). HWS nach NEXUS, Kopfwunde versorgen, GCS und Pupillen im Verlauf. Nach 7 min ohne Transport Eintrübung mit Pupillendifferenz und Erbrechen (epidurales Hämatom nach freiem Intervall). Szenario-Saver: Krampfanfall – Benzodiazepin nach AML I bzw. II.',
+  goals: ['Mechanismus erfasst (Sturzhöhe, Kopfanprall), HWS-Immobilisation nach NEXUS', 'GCS und Pupillen im Verlauf dokumentiert, BZ gemessen', 'Eintrübung erkannt, Notarzt, Zielklinik mit Neurochirurgie', 'Angehörigen vom Aufsetzen des Patienten abgehalten'],
+  goalsCrm: ['Angehörige gezielt zum Helfen anleiten', 'Kommunikation mit Dritten', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Sturzhöhe etwa 2,5 m, Kopf unmittelbar auf Rasen aufgetroffen.',
+    'Der Patient krampft generalisiert (Instruktor löst „Krampfanfall“ aus). Vorher: Der Angehörige will den Kopf hochziehen und den Patienten aufsetzen.',
+    {
+      plenum: 'Schädel-Hirn-Trauma nach Leitersturz. Beobachten: Mechanismus, HWS-Entscheidung, neurologische Verlaufskontrolle, Erkennen der Eintrübung nach freiem Intervall, Rettung über den matschigen Garten.',
+      roleplay: 'Sagt: „Mir ist schwindelig, wo ist meine Frau?“ Zeigt: kopfplatzwunde, Erinnerungslücke, Übelkeit, keine offene starke Blutung. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Aufsetzen“: der Angehörige will den Patienten aufsetzen.',
+      patient: 'Sturzhöhe etwa 2,5 m, Kopf unmittelbar auf Rasen aufgetroffen. Vorerkrankungen: Arterielle Hypertonie; keine Antikoagulation. Medikation: Ramipril 5 mg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Obstleiter im Gras, Obstkorb, Kopfplatzwunden-Moulage; Schaufeltrage, Vakuummatratze.',
+      crew: '1 Figurant (Patient), 1 Figurant (Sohn)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Leichtes SHT', durS: 0, reset: true,
+      p: { rhythm: 'SR', hr: 100, pulse: true, sys: 150, dia: 88, spo2: 96, rr: 22, etco2: 33, perfusionIndex: 2.4, temp1: 36.4 },
+      note: 'Liegt im Gras, fragt wiederholt nach seiner Frau. GCS 14 (verwirrt) · BZ 116 mg/dl · Kopfschmerz 6/10. Kopfplatzwunde okzipital, Pupillen isokor und lichtreagibel, keine Halbseitenzeichen.',
+      checks: [
+        abcde(), c('Sturzhöhe und Bewusstlosigkeit erfragt'), c('Oberkörper leicht erhöht, HWS-Immobilisation nach NEXUS'), ...vitals(), c('Blutzucker gemessen'),
+        c('GCS-Verlauf und Pupillen dokumentiert'), c('Kopfwunde versorgt'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Versorgt, Transport' }, { kind: 'time', s: 420, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Eintrübung', durS: 90,
+      p: { rhythm: 'SR', hr: 62, pulse: true, sys: 172, dia: 96, spo2: 94, rr: 18, etco2: 36, perfusionIndex: 2.2 },
+      note: 'Nach 7 min: erbricht, schläfrig, Pupille rechts weiter. GCS 11 · Puls langsamer, Blutdruck steigt.',
+      checks: [c('Re-Evaluation: Eintrübung und Pupillendifferenz erkannt'), c('Oberkörper 30°, Atemweg frei, Absaugen'), o2('Sauerstoff bis SpO₂ > 94 %'), naCall('Eintrübung nach SHT'), c('Zielklinik mit Neurochirurgie, Voranmeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Krampfanfall', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 96, pulse: true, sys: 148, dia: 86, spo2: 97, rr: 20, etco2: 36, perfusionIndex: 2.4 },
+      note: 'Wach bzw. weiter schläfrig. GCS 14 bzw. 11.',
+      checks: [reeval(), handover('Sturzhöhe, Erinnerungslücke, GCS- und Pupillenverlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Krampfanfall beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Krampfanfall', durS: 15,
+      p: { rhythm: 'ST', hr: 128, pulse: true, sys: 176, dia: 98, spo2: 88, rr: 10, etco2: 46, perfusionIndex: 1.6, muscleArtifact: 0.9, motionArtifact: 0.6 },
+      note: 'Szenario-Saver: generalisierter Anfall, hält an. EKG und SpO₂ voller Artefakte.',
+      checks: [
+        c('Vor Verletzungen geschützt, HWS beachtet, Anfallsdauer gemessen'), o2(), naCall('Lagemeldung'),
+        // AML I S. 12: 63 Jahre – Diazepam 10 mg rektal (3.–65. vLJ) oder Midazolam 10 mg bukkal
+        { ...k('NFS', 'Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (AML I) – keine Wiederholung', 'event', 'Sedierung'), bis: 'NKA' },
+        k('NKV', 'Venenzugang (PVK)'), k('NKV', 'Midazolam 2 mg i.v. (AML II), nach 5 min einmal wiederholbar', 'event', 'Sedierung'),
+      ],
+      next: [{ kind: 'event', ev: 'Sedierung', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Anfall endet, Transport' }],
+    },
+  ],
+};
+
+/** k-tra-03: offene Unterschenkelfraktur – Blutstillung, Schienung, Analgesie; ohne Blutstillung Hypovolämie, Szenario-Saver Kollaps beim Umlagern */
+const K_TRA_03: Scenario = {
+  v: 1, id: 'k-tra-03', name: 'Offene Unterschenkelfraktur', difficulty: 'schwer', category: 'Traumatologisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Radfahrerin gestürzt, Knochen sichtbar.',
+  dispatch: { code: 'B1', keyword: 'Radfahrerin gestürzt, Knochen sichtbar', location: 'Mountainbike-Strecke, Zufahrt über den Forstweg – Obertrum', patient: 'weiblich, 29 Jahre', units: 'RTW' },
+  info: 'Offene Unterschenkelfraktur rechts nach Mountainbike-Sturz mit mäßiger, anhaltender Blutung. Blutung stillen (Druckverband, bei Bedarf Tourniquet), steril abdecken, DMS vor und nach der Schienung, Wärmeerhalt. Analgesie bei NRS ≥ 4: Methoxyfluran (NKA) bzw. Paracetamol 1 g i.v. (NKV), Notarzt vorher verständigen (AML II S. 22). Ohne Blutstillung nach 5 min Hypovolämie. Szenario-Saver: Kreislaufkollaps beim Umlagern.',
+  goals: ['Blutung zuerst gestillt, offene Fraktur steril abgedeckt', 'DMS vor und nach der Schienung dokumentiert', 'Analgesie nach Kompetenz mit Notarzt-Verständigung (AML II)', 'Sichere Rettung über den Schotterweg statt Tragen durch die Gruppe'],
+  goalsCrm: ['Ressourcen auf abgelegenem Gelände koordinieren', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Sattel blieb an Stein hängen, keine Kopfverletzung, Helm unbeschädigt.',
+    'Beim Umlagern auf die Vakuummatratze wird ihr schwarz vor Augen, sie wird blass und kaltschweißig (Instruktor löst „Kollaps“ aus). Vorher: Die Gruppe will sie ohne Immobilisation tragen.',
+    {
+      plenum: 'Offene Unterschenkelfraktur im Gelände. Beobachten: Blutstillung vor Schienung, DMS, Analgesie nach Kompetenz, Rettungsstrategie im Gefälle, Umgang mit der hilfsbereiten Gruppe.',
+      roleplay: 'Sagt: „Mein Bein! Bitte bewegt es nicht!“ Zeigt: offene Unterschenkelfraktur rechts mit mäßiger Blutung, DMS distal vermindert. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Tragen“: die Radgruppe will die Patientin sofort zum Auto tragen.',
+      patient: 'Sattel blieb an Stein hängen, keine Kopfverletzung, Helm unbeschädigt. Vorerkrankungen: Gesund, Sportlerin. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Mountainbike, Helm, offene-Fraktur-Moulage mit Blutpumpe, Schiene, Vakuummatratze, Tourniquet, Rettungsdecke.',
+      crew: '1 Figurantin (Patientin), 2 Figuranten (Radgruppe)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Offene Fraktur, blutend', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 118, pulse: true, sys: 126, dia: 78, spo2: 97, rr: 24, etco2: 33, perfusionIndex: 1.8, temp1: 36.4 },
+      note: 'Sitzt am Wegrand, hält das Bein. GCS 15 · BZ 114 mg/dl · Schmerz 9/10. Offene Unterschenkelfraktur rechts, Knochen sichtbar, mäßige anhaltende Blutung. DMS distal vermindert, Fußpuls schwach.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Blutung gestillt, offene Fraktur steril abgedeckt'), ...vitals(), c('DMS vor und nach der Schienung'),
+        c('Lagerung nach Patientenwunsch, Schienung in vorgefundener Stellung'), c('Wärmeerhalt'), ...traumaPain(),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Blutung gestillt, geschient' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Hypovolämie', durS: 90,
+      p: { rhythm: 'ST', hr: 134, pulse: true, sys: 102, dia: 68, spo2: 96, rr: 26, etco2: 30, perfusionIndex: 0.8 },
+      note: 'Nach 5 min ohne wirksame Blutstillung: Verband durchgeblutet, blass, unruhig. GCS 15 · Rekap 3 s.',
+      checks: [c('Re-Evaluation: Blutverlust und Schockzeichen erkannt'), c('Tourniquet proximal der Fraktur, Uhrzeit notiert'), c('Schocklage, Wärmeerhalt'), naCall('Lagemeldung'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie)')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Blutung gestillt' }, { kind: 'manual', to: 'p4', label: 'Kollaps beim Umlagern', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Versorgt · Rettung', durS: 120,
+      p: { rhythm: 'ST', hr: 110, pulse: true, sys: 122, dia: 78, spo2: 98, rr: 20, etco2: 34, perfusionIndex: 1.8 },
+      note: 'Blutung steht, Bein geschient, Schmerz 5/10 nach der Analgesie. DMS unverändert.',
+      checks: [reeval(), c('Rettung über den Schotterweg mit Vakuummatratze und Trage geplant'), handover('Mechanismus, Blutstillung, DMS, Analgesie mit Uhrzeit')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Kollaps beim Umlagern', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Kollaps beim Umlagern', durS: 30,
+      p: { rhythm: 'ST', hr: 142, pulse: true, sys: 80, dia: 50, spo2: 95, rr: 28, etco2: 28, perfusionIndex: 0.5 },
+      note: 'Szenario-Saver: beim Umlagern blass, kaltschweißig, kurz nicht ansprechbar. GCS 13 · Radialispuls schwach.',
+      checks: [c('Schock erkannt, Blutung kontrolliert'), c('Flach lagern, Beine hoch (unverletztes Bein), Wärmeerhalt'), o2(), naCall('Lagemeldung'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Kreislauf stabilisiert' }],
+    },
+  ],
+};
+
+/** k-tra-04: starke Blutung an der Hand – Druck, Druckverband, Tourniquet; ohne Blutstillung Schock, Szenario-Saver Verband geöffnet */
+const K_TRA_04: Scenario = {
+  v: 1, id: 'k-tra-04', name: 'Schnitt am landwirtschaftlichen Gerät', difficulty: 'mittel', category: 'Traumatologisch', builtin: true, sensorsOff: true,
+  briefing: 'Handverletzung, starke Blutung.',
+  dispatch: { code: 'B1', keyword: 'Handverletzung, starke Blutung', location: 'Landwirtschaft, Gerätehalle – Mühlweg 3, Schleedorf', patient: 'männlich, 42 Jahre', units: 'RTW' },
+  info: 'Tiefe Schnittverletzung der Handfläche an einer Landmaschine mit initial pulsierender Blutung. Sofort manueller Druck, Hochhalten, Druckverband, bei Versagen Tourniquet. Ohne wirksame Blutstillung nach 3 min Schockzeichen. Szenario-Saver: ein Helfer öffnet den Druckverband, um nachzusehen – erneute starke Blutung. Analgesie nach AML II mit Notarzt-Verständigung.',
+  goals: ['Sofortige Blutstillung (Druck, Hochhalten, Druckverband, Tourniquet bei Versagen)', 'Schockzeichen beurteilt', 'Angelegten Verband nicht mehr öffnen, Helfer angeleitet', 'Analgesie nach Kompetenz, Transport in eine Handchirurgie'],
+  goalsCrm: ['Klare Sicherheitsanweisungen an Helfer', 'Patientensicherheit / Eigenschutz', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Schutzvorrichtung war geöffnet; Maschine inzwischen sicher abgestellt.',
+    'Ein Kollege nimmt den angelegten Druckverband ab, „um nochmals nachzusehen“ – die Blutung spritzt erneut (Instruktor löst „Verband geöffnet“ aus).',
+    {
+      plenum: 'Starke Blutung in einer lauten Werkhalle. Beobachten: Wie schnell kommt der Druck auf die Wunde? Eskalation bis zum Tourniquet, Schockzeichen, Umgang mit dem neugierigen Kollegen.',
+      roleplay: 'Sagt: „Da kommt so viel Blut!“ Zeigt: tiefe Schnittverletzung Handfläche, pulsierendes Blutungsbild initial, Fingerbewegung schmerzhaft. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Nachsehen“: der Kollege will den Verband öffnen.',
+      patient: 'Schutzvorrichtung war geöffnet; Maschine inzwischen sicher abgestellt. Vorerkrankungen: Gesund, keine Gerinnungsstörung. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Werkhalle mit öligem Boden, Maschinenlärm, Handschuhe, Blutpumpe an der Hand, Tourniquet, Verbandmaterial.',
+      crew: '1 Figurant (Patient), 1 Figurant (Kollege)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Spritzende Blutung', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 120, pulse: true, sys: 122, dia: 80, spo2: 98, rr: 22, etco2: 33, perfusionIndex: 2.2, temp1: 36.5 },
+      note: 'Steht an der Maschine, presst die Hand an den Overall, Blut tropft auf den Boden. GCS 15 · BZ 111 mg/dl · Schmerz 8/10. Tiefe Schnittwunde Handfläche, pulsierend. Maschine abgeschaltet.',
+      checks: [
+        c('Gefahr beseitigt (Maschine aus, rutschiger Boden)'), c('Manueller Druck und Hochhalten – sofort'), abcde('kritisch eingestuft (Blutung)'), c('Druckverband'), c('Tourniquet, wenn Druckverband nicht ausreicht'),
+        ...vitals(), c('Schockzeichen beurteilt'), c('Lagerung: hinsetzen bzw. hinlegen'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Blutung gestillt' }, { kind: 'time', s: 180, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Schockzeichen', durS: 60,
+      p: { rhythm: 'ST', hr: 136, pulse: true, sys: 102, dia: 66, spo2: 97, rr: 24, etco2: 30, perfusionIndex: 0.9 },
+      note: 'Blutung nicht beherrscht: blass, schwitzt, schwindlig. GCS 15 · Rekap 3 s.',
+      checks: [c('Re-Evaluation: Schockzeichen erkannt'), c('Tourniquet am Oberarm, Uhrzeit notiert'), c('Flach lagern, Beine hoch, Wärmeerhalt'), naCall('Blutung mit Schockzeichen'), pvk()],
+      next: [{ kind: 'manual', to: 'p3', label: 'Blutung gestillt' }],
+    },
+    {
+      id: 'p3', name: 'Blutung gestillt · Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 106, pulse: true, sys: 122, dia: 80, spo2: 98, rr: 19, etco2: 36, perfusionIndex: 2.2 },
+      note: 'Blutung steht unter Druckverband bzw. Tourniquet. Schmerz 7/10. Finger warm, Beweglichkeit schmerzhaft.',
+      checks: [reeval(), c('Verband nicht mehr geöffnet, Helfer angeleitet'), ...traumaPain(), handover('Mechanismus, Blutstillung mit Uhrzeit, Tourniquet ja/nein')],
+      next: [toEnd, { kind: 'manual', to: 'p2', label: 'Verband geöffnet: erneute Blutung', saver: 'scenario' }],
+    },
+  ],
+};
+
+/** k-tra-05: Beckenverletzung nach Reitunfall – Tiergefahr, Becken nicht bewegen; ohne Transport Beckenblutung mit Schock, Szenario-Saver dekompensierter Schock */
+const K_TRA_05: Scenario = {
+  v: 1, id: 'k-tra-05', name: 'Vom Pferd gestürzt', difficulty: 'mittel', category: 'Traumatologisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Reiterin liegt nach Sturz, kann nicht aufstehen.',
+  dispatch: { code: 'B1', keyword: 'Reiterin liegt nach Sturz, kann nicht aufstehen', location: 'Reitanlage, Reithalle – Gutshofweg 1, Berndorf', patient: 'weiblich, 37 Jahre', units: 'RTW' },
+  info: 'Instabile Beckenverletzung nach Sturz vom Pferd mit Hochrasanzmechanismus. Zuerst Tiergefahr ausschließen. Becken nicht bewegen, Schaufeltrage und Vakuummatratze, Wärmeerhalt, Notarzt (eine Beckenschlinge legt nur der Notarzt). Volumen 500 ml i.v. (NKV), Analgesie nach AML II. Ohne Transport nach 5 min Schock durch Beckenblutung. Szenario-Saver: dekompensierter Schock.',
+  goals: ['Eigenschutz: Tiergefahr ausgeschlossen', 'Becken nicht bewegt: Schaufeltrage, Vakuummatratze, keine Beckenkompression', 'Schock früh erkannt, Volumen (NKV), Wärmeerhalt, Notarzt', 'Rascher Transport in ein Traumazentrum'],
+  goalsCrm: ['STOP bei unklarer Sicherheitslage kommunizieren', 'Patientensicherheit / Eigenschutz', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Pferd scheute und fiel teilweise auf Bein; Aufprall auf harten Hallenboden.',
+    'Die Patientin wird unruhig, dann schläfrig, Blutdruck fällt weiter (Instruktor löst „Dekompensierter Schock“ aus). Vorher: Der Trainer führt das unruhige Pferd wieder heran.',
+    {
+      plenum: 'Beckenverletzung nach Reitunfall. Beobachten: Eigenschutz vor Patientenkontakt, schonende Rettung ohne Beckenbewegung, Erkennen des Schocks, Wärmeerhalt, Analgesie nach Kompetenz, Zielklinik.',
+      roleplay: 'Sagt: „Mein Becken tut wahnsinnig weh.“ Zeigt: starke Beckenschmerzen, Schonhaltung, keine grobe äußere Blutung; DMS Beine erhalten. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Pferd“: der Trainer führt das Pferd erneut heran.',
+      patient: 'Pferd scheute und fiel teilweise auf Bein; Aufprall auf harten Hallenboden. Vorerkrankungen: Keine bekannten chronischen Erkrankungen; letzte OP Appendektomie. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Reithalle mit Sand, Reithelm, Gerte, Schaufeltrage, Vakuummatratze, Rettungsdecke.',
+      crew: '1 Figurantin (Patientin), 1 Figurant (Trainer)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Beckenschmerz', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 118, pulse: true, sys: 114, dia: 76, spo2: 96, rr: 24, etco2: 33, perfusionIndex: 1.4, temp1: 36.3 },
+      note: 'Liegt im Sand, bewegt sich nicht. GCS 15 · BZ 103 mg/dl · Schmerz 9/10 im Becken. Keine äußere Blutung, DMS Beine erhalten, Rekap 2–3 s.',
+      checks: [
+        c('Tiergefahr ausgeschlossen'), abcde('kritisch eingestuft (Mechanismus)'), c('Becken nicht bewegen: Schaufeltrage, Vakuummatratze, NA nachfordern'), o2(), ...vitals(),
+        c('Wärmeerhalt'), naCall('Beckenverletzung'), k('NKA', 'Analgesie bei NRS ≥ 4: Methoxyfluran inhalativ (AML II, ab 18. LJ)'), pvk(),
+        k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Lungenödem ausgeschlossen)'), k('NKV', 'Analgesie bei NRS ≥ 4: Paracetamol 1 g i.v. (AML II)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Schonend gerettet, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Beckenblutung, Schock', durS: 90,
+      p: { rhythm: 'ST', hr: 132, pulse: true, sys: 88, dia: 58, spo2: 95, rr: 28, etco2: 29, perfusionIndex: 0.6 },
+      note: 'Nach 5 min: blass, kaltschweißig, Durst, unruhig. GCS 14 · Rekap 4 s.',
+      checks: [c('Re-Evaluation: Schock erkannt'), c('Becken weiter nicht bewegt, Wärmeerhalt'), naCall('Lagemeldung'), c('Traumazentrum vorangemeldet'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), ohne Besserung einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport ins Traumazentrum' }, { kind: 'manual', to: 'p4', label: 'Dekompensierter Schock', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport ins Traumazentrum', durS: 120,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 110, dia: 70, spo2: 97, rr: 22, etco2: 33, perfusionIndex: 1.2 },
+      note: 'Auf der Vakuummatratze, etwas stabiler. GCS 15 · Schmerz 6/10.',
+      checks: [reeval(), handover('Mechanismus, Becken, Schockverlauf, Volumen, Analgesie')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Dekompensation beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Dekompensierter Schock', durS: 60,
+      p: { rhythm: 'ST', hr: 146, pulse: true, sys: 70, dia: 44, spo2: 93, rr: 32, etco2: 24, perfusionIndex: 0.3 },
+      note: 'Szenario-Saver: schläfrig, Radialispuls nicht tastbar, Haut marmoriert. GCS 12.',
+      checks: [c('Dekompensation erkannt'), o2('Sauerstoff 15 l/min'), naCall('Lagemeldung'), c('Reanimationsbereitschaft'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }],
+    },
+  ],
+};
+
+/** k-tra-06: Pneumothorax nach Radsturz – Atembeobachtung im Gelände; nach 6 min Spannungspneumothorax, Szenario-Saver Kreislaufstillstand (PEA) */
+const K_TRA_06: Scenario = {
+  v: 1, id: 'k-tra-06', name: 'Schmerz beim Atmen nach Radsturz', difficulty: 'schwer', category: 'Traumatologisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Mann gestürzt und kurzatmig.',
+  dispatch: { code: 'B1', keyword: 'Mann gestürzt und kurzatmig', location: 'Waldweg oberhalb des Sportplatzes – Forststraße, Köstendorf', patient: 'männlich, 50 Jahre', units: 'RTW' },
+  info: 'Thoraxtrauma rechts (Lenkeraufprall) mit Pneumothorax: einseitig abgeschwächtes Atemgeräusch, SpO₂ 93 %. Sauerstoff, Oberkörper hoch, Notarzt, Rettung über den schmalen Waldweg ohne Verlust der Überwachung. Nach 6 min Spannungspneumothorax (gestaute Halsvenen, Hypotonie, Hypoxie) – Entlastung ist ärztlich, Notarzt-Lagemeldung, rascher Transport. Szenario-Saver: Kreislaufstillstand (PEA) – Reanimation, Ursache Spannungspneumothorax benennen.',
+  goals: ['Einseitige Atemstörung erkannt (Auskultation, Thoraxbewegung)', 'Sauerstoff, Lagerung, Notarzt; Begleiter vom Transport im eigenen Auto abgehalten', 'Spannungspneumothorax-Zeichen erkannt, Lagemeldung (Entlastung ärztlich)', 'PEA: HLW, Adrenalin nach AML II (NKV), Ursache benannt'],
+  goalsCrm: ['Entscheidung gegen riskanten Privattransport begründen', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Lenker gegen rechten Brustkorb, Helm getragen, keine Erinnerungslücke.',
+    'Der Patient reagiert nicht mehr, kein Puls (Instruktor löst „Kreislaufstillstand“ aus). Vorher: Der Begleiter drängt, ihn in sein Auto zu setzen.',
+    {
+      plenum: 'Thoraxtrauma im Wald. Beobachten: Auskultation und Re-Evaluation, Logistik auf dem schmalen Weg ohne Verlust der Atembeobachtung, Erkennen der Spannungszeichen, Reanimation mit Ursachensuche.',
+      roleplay: 'Sagt: „Jeder Atemzug sticht rechts.“ Zeigt: einseitig verminderte Atemexkursion, rechts abgeschwächtes Atemgeräusch, keine offenen Wunden. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Auto“: der Begleiter will den Patienten selbst ins Krankenhaus fahren.',
+      patient: 'Lenker gegen rechten Brustkorb, Helm getragen, keine Erinnerungslücke. Vorerkrankungen: Kein Asthma; früher Rippenfraktur. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Mountainbike, Helm, Stirnlampen (Dämmerung), Tragetuch, Vakuummatratze; Reanimationspuppe für den Saver.',
+      crew: '1 Figurant (Patient, für den Saver Puppe), 1 Figurant (Begleiter)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Pneumothorax', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 134, dia: 82, spo2: 93, rr: 26, etco2: 33, perfusionIndex: 2.0, temp1: 36.6 },
+      note: 'Sitzt am Wegrand, hält die rechte Seite. GCS 15 · BZ 109 mg/dl · Schmerz 8/10. Rechts abgeschwächtes Atemgeräusch, verminderte Exkursion, keine offene Wunde, Halsvenen flach.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Oberkörper hoch, eventuell auf die verletzte Seite'), o2(), ...vitals(),
+        c('Auskultation seitengleich? Thoraxbewegung beurteilt'), c('Schockzeichen beurteilt'), naCall('Thoraxtrauma'), pvk(),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Rettung und Transport' }, { kind: 'time', s: 360, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Spannungspneumothorax', durS: 60,
+      p: { rhythm: 'ST', hr: 138, pulse: true, sys: 88, dia: 58, spo2: 84, rr: 34, etco2: 28, perfusionIndex: 0.6 },
+      note: 'Nach 6 min: zunehmende Atemnot, Halsvenen gestaut, rechts kein Atemgeräusch, Zyanose, unruhig. GCS 14.',
+      checks: [c('Spannungszeichen erkannt (gestaute Halsvenen, Hypotonie, Hypoxie)'), o2('Sauerstoff 15 l/min über Maske mit Reservoir'), naCall('Lagemeldung: Entlastung ist ärztlich'), c('Rascher Transport, Reanimationsbereitschaft')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }, { kind: 'manual', to: 'p4', label: 'Kreislaufstillstand', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 128, dia: 80, spo2: 95, rr: 24, etco2: 33, perfusionIndex: 1.8 },
+      note: 'Unter Sauerstoff stabil bzw. nach Entlastung durch den Notarzt gebessert. GCS 15.',
+      checks: [reeval(), c('Atmung während der Rettung über den Waldweg beobachtet'), handover('Mechanismus, Auskultationsbefund, Verlauf')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Kreislaufstillstand (PEA)', durS: 0,
+      p: { rhythm: 'ST', hr: 136, pulse: false, rr: 0, cpr: false, etco2: 10, perfusionIndex: 0.1 },
+      note: 'Szenario-Saver: reagiert nicht, keine Atmung, kein Puls. Am Monitor Sinustachykardie – PEA. Ursache: Spannungspneumothorax.',
+      checks: peaChecks('Spannungspneumothorax – Notarzt entlastet'),
+      next: [{ kind: 'manual', to: 'p5', label: 'ROSC nach Entlastung' }, { kind: 'time', s: 360, to: 'p5' }],
+    },
+    {
+      id: 'p5', name: 'ROSC', durS: 0,
+      p: { ...ROSC, hr: 122, sys: 94, dia: 58, spo2: 90 },
+      note: 'Nach der Entlastung durch den Notarzt: Puls tastbar, bewusstlos.',
+      checks: roscChecks(),
+      next: [toEnd],
+    },
+  ],
+};
+
+/** k-tra-07: Verbrühung mit heißem Fett – Gefahr beseitigen, kurz kühlen, abdecken, Analgesie; Szenario-Saver vasovagale Synkope */
+const K_TRA_07: Scenario = {
+  v: 1, id: 'k-tra-07', name: 'Heißes Fett aus der Pfanne', difficulty: 'mittel', category: 'Traumatologisch', builtin: true, sensorsOff: true,
+  briefing: 'Mitarbeiterin mit Verbrennung am Arm.',
+  dispatch: { code: 'B3', keyword: 'Mitarbeiterin mit Verbrennung am Arm', location: 'Restaurant, Küche – Seepromenade 5, Mattsee', patient: 'weiblich, 22 Jahre', units: 'RTW' },
+  info: 'Verbrühung/Verbrennung des Unterarms durch heißes Fett, etwa 5 % KOF, teils Blasen, keine Inhalationszeichen. Gefahr beseitigen, nur kurz mit handwarmem Wasser kühlen (kein Eis), steril abdecken, Wärmeerhalt. Analgesie nach AML II (NKA/NKV) mit Notarzt-Verständigung. Ohne Analgesie und bei zu langer Kühlung nach 5 min Zittern und starke Schmerzen. Szenario-Saver: vasovagale Synkope beim Aufstehen.',
+  goals: ['Gefahrenquelle gesichert, kurze Kühlung, kein Eis', 'Verbrannte Fläche (% KOF) abgeschätzt, steril abgedeckt', 'Wärmeerhalt, keine Auskühlung durch lange Kühlung', 'Analgesie nach Kompetenz mit Notarzt-Verständigung (AML II)'],
+  goalsCrm: ['Ruhige Anleitung von Ersthelfenden und Patientin', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Fett spritzte beim Verschieben der Pfanne, keine Flammen, Kühlversuche bereits beendet.',
+    'Beim Aufstehen wird ihr schwarz vor Augen, sie sackt zusammen (Instruktor löst „Synkope“ aus). Vorher: Die Kollegin will Eis direkt auf die Haut legen.',
+    {
+      plenum: 'Verbrühung in der Küche. Beobachten: Gefahr beseitigen, sinnvolle Kühlung ohne Auskühlung, Flächenschätzung, Analgesie nach Kompetenz, Umgang mit dem Eis-Vorschlag.',
+      roleplay: 'Sagt: „Es brennt so stark am Unterarm!“ Zeigt: teilweise blasige Verbrennung am Unterarm, circa 5 % Körperoberfläche, keine Inhalationszeichen. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Eis“: die Kollegin bringt Eiswürfel aus dem Gefrierfach.',
+      patient: 'Fett spritzte beim Verschieben der Pfanne, keine Flammen, Kühlversuche bereits beendet. Vorerkrankungen: Keine relevanten Erkrankungen; Tetanusschutz laut Patientin unklar. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Küche mit Herd und Pfanne, rutschiger Boden, Brandwunden-Moulage am Unterarm, Brandwundenverband, Eiswürfel.',
+      crew: '1 Figurantin (Patientin), 1 Figurantin (Kollegin)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Verbrühung', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 128, dia: 76, spo2: 98, rr: 20, etco2: 38, perfusionIndex: 3.0, temp1: 36.8 },
+      note: 'Steht an der Spüle, hält den Unterarm unter das Wasser. GCS 15 · BZ 102 mg/dl · Schmerz 9/10. Gerötete, teils blasige Haut am Unterarm, etwa 5 % KOF. Gesicht, Mund und Stimme unauffällig.',
+      checks: [
+        c('Gefahr beseitigt (Herd aus, Pfanne weg)'), abcde(), c('Kühlung kurz mit handwarmem Wasser – kein Eis'), c('Schmuck entfernt, Lagerung nach Patientenwunsch'), ...vitals(),
+        c('Verbrannte Fläche (% KOF) abgeschätzt, Inhalationstrauma ausgeschlossen'), c('Steril abgedeckt (Brandwundenverband)'), c('Wärmeerhalt'), ...traumaPain(),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Versorgt, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Zittern und starke Schmerzen', durS: 90,
+      p: { rhythm: 'ST', hr: 122, pulse: true, sys: 138, dia: 84, spo2: 98, rr: 22, etco2: 34, perfusionIndex: 2.0, temp1: 36.1, muscleArtifact: 0.4 },
+      note: 'Nach 5 min noch unter dem Wasser bzw. ohne Analgesie: zittert, friert, Schmerz 9/10. Körpertemperatur 36,1 °C.',
+      checks: [c('Kühlung beendet, Wärmeerhalt'), c('Körpertemperatur gemessen', 'temp'), c('Schmerz (NRS) neu erhoben'), k('NKA', 'Analgesie bei NRS ≥ 4: Methoxyfluran inhalativ (AML II, ab 18. LJ), falls noch nicht gegeben')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Versorgt, Transport' }, { kind: 'manual', to: 'p4', label: 'Synkope beim Aufstehen', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Versorgt · Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 96, pulse: true, sys: 126, dia: 76, spo2: 98, rr: 18, etco2: 38, perfusionIndex: 3.0, temp1: 36.6, muscleArtifact: 0 },
+      note: 'Abgedeckt, zugedeckt, Schmerz 4/10. Tetanusschutz unklar – in der Klinik klären.',
+      checks: [reeval(), c('Transport liegend (Synkopengefahr)'), handover('Mechanismus, % KOF, Kühlung, Analgesie mit Uhrzeit, Tetanus unklar')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Synkope beim Aufstehen', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Vasovagale Synkope', durS: 15,
+      p: { rhythm: 'SB', hr: 46, pulse: true, sys: 82, dia: 50, spo2: 97, rr: 16, etco2: 34, perfusionIndex: 1.2, muscleArtifact: 0 },
+      note: 'Szenario-Saver: beim Aufstehen blass, sackt zusammen, nach wenigen Sekunden wieder wach. GCS 14 → 15.',
+      checks: [c('Atmung und Puls geprüft, kein Kreislaufstillstand'), c('Flach lagern, Beine hoch'), c('EKG-Monitoring: Bradykardie erkannt', 'ecg'), c('Sturzverletzung ausgeschlossen')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Wieder wach, Transport liegend' }],
+    },
+  ],
+};
+
+/** k-tra-08: HWS-Verletzung auf Eis – Eigenschutz, Immobilisation, Neurologie; nach 7 min zunehmende Ausfälle, Szenario-Saver neurogener Schock */
+const K_TRA_08: Scenario = {
+  v: 1, id: 'k-tra-08', name: 'Sturz auf vereistem Zugang', difficulty: 'leicht', category: 'Traumatologisch', builtin: true, sensorsOff: true,
+  briefing: 'Mann auf Rücken gefallen, Kribbeln in Fingern.',
+  dispatch: { code: 'B1', keyword: 'Mann auf Rücken gefallen, Kribbeln in Fingern', location: 'Hofzufahrt – Steinbachweg 8, Obertrum', patient: 'männlich, 58 Jahre', units: 'RTW' },
+  info: 'Verdacht auf Halswirbelsäulenverletzung nach Sturz auf den Hinterkopf bei zervikaler Spondylose: mittige HWS-Schmerzen, Parästhesien beider Hände, Motorik erhalten. Eigenschutz auf Eis, MILS, Immobilisation, Sensibilität und Motorik dokumentieren, Wärmeerhalt. Ohne Transport nach 7 min zunehmende Schwäche der Hände und Bradykardie. Szenario-Saver: neurogener Schock (Bradykardie, Hypotonie, warme Haut) – Notarzt; kein Volumenmangel im Sinn der AML II (Hypovolämie).',
+  goals: ['Eigene Trittsicherheit hergestellt (Eis)', 'MILS, HWS-Immobilisation, Vakuummatratze', 'Sensibilität und Motorik im Verlauf dokumentiert, Verschlechterung erkannt', 'Neurogenen Schock erkannt (Bradykardie mit Hypotonie und warmer Haut), Wärmeerhalt'],
+  goalsCrm: ['Team- und Patientensicherheit gleichermaßen prüfen', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Rutschte auf Eis aus, fiel direkt auf Hinterkopf, keine Bewusstlosigkeit.',
+    'Puls und Blutdruck fallen, die Haut bleibt warm und rosig (Instruktor löst „Neurogener Schock“ aus). Vorher: Angehörige halten die Nachforderung für übertrieben.',
+    {
+      plenum: 'HWS-Verletzung auf vereistem Gelände. Beobachten: Eigenschutz, MILS ab dem ersten Kontakt, neurologischer Status im Verlauf, Wärmeerhalt, Erkennen der Verschlechterung und des neurogenen Schocks.',
+      roleplay: 'Sagt: „Mein Nacken tut weh, meine Hände kribbeln.“ Zeigt: mittige HWS-Schmerzen, beidseitige Fingerparästhesien, motorisch erhalten. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Übertrieben“: die Angehörige meint, er solle einfach aufstehen.',
+      patient: 'Rutschte auf Eis aus, fiel direkt auf Hinterkopf, keine Bewusstlosigkeit. Vorerkrankungen: Zervikale Spondylose, ansonsten gesund. Medikation: Ibuprofen 400 mg gelegentlich bei Bedarf. Allergien: Keine bekannten Allergien.',
+      props: 'Vereister Gartenweg (Folie), Streusalz, Garagenlicht, Stifneck, Vakuummatratze, Schaufeltrage, Rettungsdecke.',
+      crew: '1 Figurant (Patient), 1 Figurantin (Ehefrau)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'HWS-Schmerz mit Kribbeln', durS: 0, reset: true,
+      p: { rhythm: 'SR', hr: 92, pulse: true, sys: 142, dia: 82, spo2: 98, rr: 19, etco2: 38, perfusionIndex: 2.6, temp1: 35.9 },
+      note: 'Liegt auf dem Rücken am vereisten Weg. GCS 15 · BZ 108 mg/dl · Schmerz 7/10 mittig an der HWS. Kribbeln in beiden Händen, Kraft erhalten. Körpertemperatur 35,9 °C.',
+      checks: [
+        c('Eigene Trittsicherheit hergestellt (Eis)'), abcde(), c('MILS, HWS-Immobilisation, Flach-Vakuummatratze'), ...vitals(),
+        c('Sensibilität und Motorik dokumentiert'), c('Körpertemperatur gemessen', 'temp'), c('Wärmeerhalt'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Immobilisiert, Transport' }, { kind: 'time', s: 420, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Zunehmende Ausfälle', durS: 90,
+      p: { rhythm: 'SB', hr: 56, pulse: true, sys: 112, dia: 66, spo2: 97, rr: 18, etco2: 37, perfusionIndex: 3.2, temp1: 35.6 },
+      note: 'Nach 7 min: Hände kraftlos, Kribbeln bis in die Unterarme, Puls langsamer. GCS 15 · Haut warm.',
+      checks: [c('Re-Evaluation: neurologische Verschlechterung erkannt'), c('Immobilisation beibehalten, nicht aufsetzen'), naCall('neurologisches Defizit nach Trauma'), c('Wärmeerhalt (Fahrzeug vorheizen)'), c('Zielklinik mit Wirbelsäulenchirurgie')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Neurogener Schock', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 88, pulse: true, sys: 138, dia: 80, spo2: 98, rr: 19, etco2: 38, perfusionIndex: 2.6, temp1: 36.0 },
+      note: 'Immobilisiert, zugedeckt. Neurologie unverändert.',
+      checks: [reeval(), c('Neurologie im Verlauf dokumentiert'), handover('Mechanismus, Neurologie mit Uhrzeiten, Temperatur')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Neurogener Schock beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Neurogener Schock', durS: 60,
+      p: { rhythm: 'SB', hr: 44, pulse: true, sys: 82, dia: 46, spo2: 96, rr: 18, etco2: 34, perfusionIndex: 3.6, temp1: 35.2 },
+      note: 'Szenario-Saver: Bradykardie mit Hypotonie, Haut warm und rosig (kein Kaltschweiß), Kraft in den Armen weiter vermindert. GCS 15.',
+      checks: [c('Neurogener Schock erkannt (Bradykardie, Hypotonie, warme Haut)'), c('Flach lagern, Wärmeerhalt'), naCall('Lagemeldung'), c('Puls und Blutdruck engmaschig kontrolliert', 'nibd'), pvk()],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }],
+    },
+  ],
+};
+
+/** k-paed-02: Fieberkrampf, 2 Jahre – Atemweg, Temperatur, Paracetamol Supp.; nach 4 min erneuter Anfall (Diazepam 5 mg rektal), Szenario-Saver Atemdepression */
+const K_PAED_02: Scenario = {
+  v: 1, id: 'k-paed-02', name: 'Fieber und kurzer Anfall', difficulty: 'mittel', category: 'Pädiatrisch', builtin: true, sensorsOff: true,
+  briefing: 'Kind hat kurz gekrampft, jetzt schläfrig.',
+  dispatch: { code: 'B1', keyword: 'Kind hat kurz gekrampft, jetzt schläfrig', location: 'Einfamilienhaus – Fliederweg 10, Seeham', patient: 'weiblich, 2 Jahre', units: 'RTW' },
+  info: 'Fieberkrampf (39,4 °C, Infekt) bei einem 2-jährigen Kind, etwa 13 kg, beim Eintreffen postiktal. Paracetamol Supp. 250 mg rektal (NFS, AML I S. 11: Fieber > 38,5 °C mit Krampfanamnese, 2.–8. vLJ, keine Gabe in den letzten 6 h). Nach 4 min erneuter Anfall, der anhält: Diazepam 5 mg rektal (NFS, AML I S. 12, 1.–3. vLJ). Kein Venenzugang unter 6 Jahren. Szenario-Saver: Atemdepression nach dem Diazepam – Beutel-Masken-Beatmung (NFS).',
+  goals: ['Atemweg gesichert, Kind bei den Eltern, vor Verletzungen geschützt', 'Temperatur und BZ gemessen, Anfallsablauf erfragt', 'Paracetamol Supp. 250 mg (NFS) nach Prüfung der letzten Gabe; anhaltender Anfall: Diazepam 5 mg rektal (NFS)', 'Atmung nach dem Diazepam überwacht'],
+  goalsCrm: ['Eltern beruhigen und Fakten statt Vermutungen erfassen', 'Lagebewusstsein', 'Fixierungsfehler verhindern'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Generalisiertes Zucken circa 90 Sekunden, kein fokaler Beginn bemerkt.',
+    'Nach dem Diazepam wird das Kind schlaff, atmet flach und langsam, SpO₂ fällt (Instruktor löst „Atemdepression“ aus). Vorher: Der Vater will dem schläfrigen Kind zu trinken geben.',
+    {
+      plenum: 'Fieberkrampf. Beobachten: Atemweg und Lagerung, Umgang mit den panischen Eltern, Temperatur und BZ, Paracetamol mit Frage nach der letzten Gabe, Erkennen des erneuten Anfalls, Diazepam nach Alter und Gewicht.',
+      roleplay: 'Sagt: „(Kind weint leise und greift nach Mama)“ Zeigt: postiktale Müdigkeit, keine aktuelle Krampfaktivität, gute Hautdurchblutung. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Trinken“: der Vater will dem Kind Saft geben.',
+      patient: 'Generalisiertes Zucken circa 90 Sekunden, kein fokaler Beginn bemerkt. Vorerkrankungen: Bisher gesunde Entwicklung, vorangegangener Infekt. Medikation: Paracetamol Saft 125 mg nach ärztlicher Empfehlung bei Bedarf. Allergien: Keine bekannten Allergien.',
+      props: 'Kinderpuppe, Teppich, warmer Raum, Saftflasche, Paracetamol-Saft der Eltern, Übungs-Supp.',
+      crew: '1 Figurantin (Mutter), 1 Figurant (Vater), Kinderpuppe',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Postiktal mit Fieber', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 158, pulse: true, sys: 94, dia: 56, spo2: 97, rr: 28, etco2: 33, perfusionIndex: 2.8, temp1: 39.4 },
+      note: 'Liegt am Teppich, müde, weint leise, greift nach der Mutter. GCS 13 · BZ 104 mg/dl · Temperatur 39,4 °C. Keine Krampfaktivität, keine Nackensteifigkeit, Haut warm und rosig. Letzter Paracetamol-Saft vor 8 h.',
+      checks: [
+        abcde(), c('Kind bei der Bezugsperson, Seitenlage bzw. erhöhter Oberkörper, nicht beunruhigen'), monitorKid, c('SpO₂ gemessen', 'spo2'), c('NIBD gemessen', 'nibd'),
+        c('Blutzucker gemessen'), c('Temperatur gemessen', 'temp'), c('Anfallsdauer und -ablauf bei den Eltern erfragt, letzte Fiebersaft-Gabe erfragt'), c('Raum lüften, Kind nicht zu warm einpacken'),
+        // AML I S. 11: Paracetamol Supp. 6. LM–2. vLJ 125 mg, 2.–8. vLJ 250 mg; KI Gabe in den letzten 6 h
+        k('NFS', 'Paracetamol Supp. 250 mg rektal (AML I, 2.–8. vLJ) – keine Gabe in den letzten 6 h'),
+        // AML I S. 12: Diazepam rektal 1.–3. vLJ bzw. 10–15 kg: 5 mg
+        k('NFS', 'Bei anhaltendem Anfall: Diazepam 5 mg rektal (AML I, 1.–3. vLJ)'),
+      ],
+      next: [{ kind: 'time', s: 240, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Erneuter Anfall' }, { kind: 'manual', to: 'p4', label: 'Wird wacher, Transport' }],
+    },
+    {
+      id: 'p2', name: 'Erneuter Anfall', durS: 15,
+      p: { rhythm: 'ST', hr: 176, pulse: true, sys: 102, dia: 60, spo2: 88, rr: 18, etco2: 44, perfusionIndex: 1.8, muscleArtifact: 0.9, motionArtifact: 0.6 },
+      note: 'Generalisierter tonisch-klonischer Anfall, Lippen bläulich, hält über 3 min an. EKG und SpO₂ voller Artefakte.',
+      checks: [
+        c('Vor Verletzungen geschützt, Anfallsdauer gemessen'), o2('Sauerstoff vorgehalten (Maske nahe am Gesicht)'), naCall('anhaltender Krampfanfall Kind'),
+        k('NFS', 'Diazepam 5 mg rektal (AML I, 1.–3. vLJ) – keine Wiederholung', 'event', 'Sedierung'),
+      ],
+      next: [{ kind: 'event', ev: 'Sedierung', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Anfall endet' }],
+    },
+    {
+      id: 'p3', name: 'Nach dem Anfall', durS: 60,
+      p: { rhythm: 'ST', hr: 150, pulse: true, sys: 92, dia: 54, spo2: 94, rr: 22, etco2: 38, perfusionIndex: 2.4, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Anfall beendet, schläft tief. GCS 9 · Atmung regelmäßig, etwas flach.',
+      checks: [c('Seitenlage, Atemweg frei'), c('Kapnografie bzw. Atemfrequenz überwacht', 'co2'), reeval()],
+      next: [{ kind: 'manual', to: 'p4', label: 'Atmung stabil, Transport' }, { kind: 'time', s: 300, to: 'p4' }, { kind: 'manual', to: 'p5', label: 'Atemdepression', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 142, pulse: true, sys: 94, dia: 56, spo2: 98, rr: 26, etco2: 34, perfusionIndex: 2.8, muscleArtifact: 0, motionArtifact: 0, temp1: 39.0 },
+      note: 'Wird wacher, weint bei der Mutter. GCS 14 · Temperatur 39,0 °C.',
+      checks: [c('Transport ins Kinderspital mit Bezugsperson'), handover('Anfälle mit Dauer, Temperatur, Medikamente mit Uhrzeit, Infekt')],
+      next: [toEnd],
+    },
+    {
+      id: 'p5', name: 'Atemdepression', durS: 60,
+      p: { rhythm: 'ST', hr: 128, pulse: true, sys: 86, dia: 50, spo2: 84, rr: 10, etco2: 52, perfusionIndex: 1.8, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Szenario-Saver: schlaff, flache langsame Atmung, SpO₂ fällt, etCO₂ steigt. GCS 7.',
+      checks: [c('Atemdepression erkannt'), c('Atemweg: Kopf in Neutralposition (Kleinkind), Esmarch'), k('NFS', 'Assistierte Beatmung mit Beutel und Kindermaske, O₂'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p4', label: 'Atmung ausreichend' }],
+    },
+  ],
+};
+
+/** k-paed-03: Bronchiolitis, 7 Monate – Atemarbeit, Sauerstoff, Nase absaugen; ohne O₂ Erschöpfung, Szenario-Saver Apnoe */
+const K_PAED_03: Scenario = {
+  v: 1, id: 'k-paed-03', name: 'Säugling atmet schnell', difficulty: 'mittel', category: 'Pädiatrisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Säugling hat seit gestern schlecht getrunken, schnelle Atmung.',
+  dispatch: { code: 'B1', keyword: 'Säugling hat seit gestern schlecht getrunken, schnelle Atmung', location: 'Wohnung, 2. Stock – Kirchstraße 4, Obertrum', patient: 'männlich, 7 Monate', units: 'RTW' },
+  info: 'Bronchiolitis bei einem 7 Monate alten Säugling mit Trinkschwäche (drei nasse Windeln in 24 h). Kind bei der Mutter, Oberkörper hoch, Nase absaugen, Sauerstoff (Ereignis O2) bis SpO₂ > 94 %. Kein Medikament der AML, kein Venenzugang. Ohne Sauerstoff nach 5 min zunehmende Erschöpfung. Szenario-Saver: Apnoe mit Bradykardie – Stimulation, Beutel-Masken-Beatmung (NFS), Reanimationsbereitschaft.',
+  goals: ['Atemarbeit altersgerecht beurteilt (Frequenz, Einziehungen, Nasenflügeln)', 'Sauerstoff vorgehalten bis SpO₂ > 94 %, Nase abgesaugt', 'Trinkmenge und Windeln erfragt (Dehydratation)', 'Apnoe erkannt, Beutel-Masken-Beatmung (NFS)'],
+  goalsCrm: ['Messfehler prüfen, ohne reale Warnzeichen wegzuerklären', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Nur drei nasse Windeln in 24 Stunden; ältere Schwester erkältet.',
+    'Der Säugling hört kurz auf zu atmen, wird grau, die Herzfrequenz fällt (Instruktor löst „Apnoe“ aus). Vorher: Der Vater meint, die Sättigung sei bei Säuglingen immer so.',
+    {
+      plenum: 'Bronchiolitis beim Säugling. Beobachten: altersgerechte Beurteilung der Atemarbeit, Sauerstoff ohne das Kind aufzuregen, Hydratation, Einbindung der Eltern, Erkennen der Apnoe.',
+      roleplay: 'Sagt: „(Säugling weint schwach)“ Zeigt: nasenflügeln, subkostale Einziehungen, feuchte Nasengeräusche, nur kleine Trinkmengen. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Grau“: der Säugling macht eine Atempause (Szenario-Saver).',
+      patient: 'Nur drei nasse Windeln in 24 Stunden; ältere Schwester erkältet. Vorerkrankungen: Termingeboren, keine Vorerkrankungen, Impfungen laut Eltern altersgerecht. Medikation: Vitamin D 400 IE täglich. Allergien: Keine bekannten Allergien.',
+      props: 'Säuglingspuppe, Babyschale, Decke, Nasensauger der Eltern, Sauerstoffmaske für Säuglinge, Beatmungsbeutel Säugling.',
+      crew: '1 Figurantin (Mutter), 1 Figurant (Vater), Säuglingspuppe',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Atemnot und Trinkschwäche', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 168, pulse: true, sys: 90, dia: 56, spo2: 92, rr: 54, etco2: 29, co2Obstruction: true, perfusionIndex: 1.6, temp1: 38.2 },
+      note: 'Am Arm der Mutter, weint schwach. GCS 15 (altersgerecht) · BZ 88 mg/dl · Temperatur 38,2 °C. Nasenflügeln, subkostale Einziehungen, feuchte Nasengeräusche, feinblasige Rasselgeräusche und Giemen. Fontanelle leicht eingesunken.',
+      checks: [
+        abcde('kritisch eingestuft (Atemnot Säugling)'), c('Kind bei der Bezugsperson, Lagerung mit erhöhtem Oberkörper, nicht beunruhigen'), monitorKid,
+        o2('Sauerstoff vorgehalten, Ziel SpO₂ > 94 % – Kind nicht beunruhigen'), c('SpO₂ gemessen', 'spo2'), c('Nase vorsichtig abgesaugt'),
+        c('Atemfrequenz, Einziehungen, Nasenflügeln beurteilt'), c('Trinkmenge und nasse Windeln erfragt'), naCall('Atemnot Säugling'),
+      ],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff wirkt' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Zunehmende Erschöpfung', durS: 90,
+      p: { rhythm: 'ST', hr: 178, pulse: true, sys: 86, dia: 50, spo2: 88, rr: 62, etco2: 34, co2Obstruction: true, perfusionIndex: 0.8 },
+      note: 'Ohne Sauerstoff: stöhnende Atmung, Kopfnicken, trinkt nicht mehr, blass. GCS 14.',
+      checks: [c('Re-Evaluation: Erschöpfung droht'), o2('Sauerstoff über Säuglingsmaske bzw. vorgehalten'), naCall('Lagemeldung'), c('Beatmungsbeutel für Säuglinge vorbereitet')],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff wirkt' }, { kind: 'manual', to: 'p4', label: 'Apnoe', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Unter Sauerstoff · Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 158, pulse: true, sys: 90, dia: 56, spo2: 95, rr: 48, etco2: 30, co2Obstruction: true, perfusionIndex: 1.6 },
+      note: 'Ruhiger an der Mutter, Einziehungen weniger. GCS 15.',
+      checks: [reeval(), c('Transport ins Kinderspital mit Mutter, Sauerstoff weiter'), handover('Beginn, Trinkmenge, Windeln, Sauerstoff, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Apnoe beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Apnoe mit Bradykardie', durS: 20,
+      p: { rhythm: 'SR', hr: 82, pulse: true, sys: 72, dia: 42, spo2: 78, rr: 6, etco2: 50, co2Obstruction: true, perfusionIndex: 0.6 },
+      note: 'Szenario-Saver: Atempause, grau-blass, schlaff, Herzfrequenz fällt auf 82/min (für einen Säugling bradykard). Unter 60/min trotz Beatmung: Thoraxkompressionen.',
+      checks: [c('Apnoe und Bradykardie erkannt, taktile Stimulation'), k('NFS', 'Assistierte Beatmung mit Beutel und Säuglingsmaske, O₂'), c('Reanimationsbereitschaft (HF < 60/min: Thoraxkompressionen)'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atmet wieder, Frequenz steigt' }],
+    },
+  ],
+};
+
+/** k-paed-04: Gastroenteritis mit Exsikkose, 5 Jahre – Hydratation, BZ; nach 7 min Eintrübung mit Hypoglykämie, Szenario-Saver Bewusstlosigkeit */
+const K_PAED_04: Scenario = {
+  v: 1, id: 'k-paed-04', name: 'Seit gestern nichts behalten', difficulty: 'mittel', category: 'Pädiatrisch', builtin: true, sensorsOff: true,
+  briefing: 'Mädchen erbricht, wirkt müde.',
+  dispatch: { code: 'B3', keyword: 'Mädchen erbricht, wirkt müde', location: 'Wohnung – Gartenstraße 15, Berndorf', patient: 'weiblich, 5 Jahre', units: 'RTW' },
+  info: 'Dehydratation bei Gastroenteritis (sechsmal erbrochen, kaum getrunken) bei einem 5-jährigen Kind, etwa 18 kg. Exsikkose beurteilen, BZ messen, Transport begründen. Kein Venenzugang und keine Glucose i.v. unter 6 Jahren (AML II). Nach 7 min zunehmende Exsikkose mit Hypoglykämie (BZ 58 mg/dl) – bei erhaltenen Schutzreflexen Glukose oral in kleinen Schlucken. Szenario-Saver: Eintrübung mit BZ 42 mg/dl – nichts oral, Seitenlage, Notarzt.',
+  goals: ['Exsikkose eingeschätzt (Rekap, Schleimhäute, Urin, Tränen)', 'BZ gemessen und nach Verschlechterung wiederholt', 'Glukose oral nur bei wachem Kind mit Schluckreflex, keine i.v.-Maßnahmen unter 6 Jahren', 'Transport ins Kinderspital begründet, Eltern eingebunden'],
+  goalsCrm: ['Strukturierte Elternanamnese mit Rückfragen', 'Kommunikation mit Dritten', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Sechsmal erbrochen, seit Mittag nur Schlucke Wasser, keine blutigen Stühle.',
+    'Das Kind wird schläfrig, reagiert kaum, BZ 42 mg/dl (Instruktor löst „Bewusstlos“ aus). Vorher: Die Angehörigen drängen auf Schmerzmittel ohne erneute Beurteilung.',
+    {
+      plenum: 'Gastroenteritis mit Exsikkose. Beobachten: Hydratationszeichen, BZ, Verlaufskontrolle, altersgerechte Kommunikation, Grenzen der Kompetenz beim Kind unter 6 Jahren.',
+      roleplay: 'Sagt: „Mein Bauch tut weh, ich hab Durst.“ Zeigt: trockene Lippen, verzögerte Rekapillarisierung knapp 3 s, geringer Urin. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Müde“: das Kind wird schläfrig (Eintrübung).',
+      patient: 'Sechsmal erbrochen, seit Mittag nur Schlucke Wasser, keine blutigen Stühle. Vorerkrankungen: Gesund, keine bekannten Bauchoperationen. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Kleines Sofa, Schüssel, Wasserglas, Kuscheltier; Kinderpuppe oder Figurantenkind ab etwa 8 Jahren; Glukosegel.',
+      crew: '1 Figurantin (Mutter), 1 Figurant (Großvater), Kinderpuppe',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Exsikkose', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 132, pulse: true, sys: 96, dia: 58, spo2: 97, rr: 24, etco2: 33, perfusionIndex: 1.6, temp1: 38.0 },
+      note: 'Liegt auf dem Sofa, matt, will trinken. GCS 15 · BZ 86 mg/dl · Bauchschmerz 4/10 diffus · Temperatur 38,0 °C. Trockene Lippen, keine Tränen, Rekap knapp 3 s, seit dem Morgen kaum Urin.',
+      checks: [
+        abcde(), c('Kind bei der Bezugsperson, Lagerung nach Wunsch, nicht beunruhigen'), monitorKid, c('SpO₂ gemessen', 'spo2'), c('NIBD gemessen', 'nibd'),
+        c('Blutzucker gemessen'), c('Rekapillarisierung und Hydratationszeichen geprüft'), c('Trink- und Erbrechprotokoll erfragt'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport ins Kinderspital' }, { kind: 'time', s: 420, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Zunehmende Exsikkose, Hypoglykämie', durS: 90,
+      p: { rhythm: 'ST', hr: 148, pulse: true, sys: 86, dia: 50, spo2: 96, rr: 27, etco2: 30, perfusionIndex: 0.6 },
+      note: 'Nach 7 min: blass, verlangsamt, kalte Hände. GCS 14 · BZ 58 mg/dl · Rekap 4 s. Schluckt noch sicher.',
+      checks: [c('Re-Evaluation: Verschlechterung erkannt'), c('BZ erneut gemessen'), c('Glukose oral in kleinen Schlucken (wach, schluckt sicher)'), c('Flach lagern, Wärmeerhalt'), naCall('Kind mit Exsikkose und Hypoglykämie')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Glukose oral, Transport' }, { kind: 'manual', to: 'p4', label: 'Bewusstlos', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport ins Kinderspital', durS: 120,
+      p: { rhythm: 'ST', hr: 124, pulse: true, sys: 98, dia: 60, spo2: 98, rr: 22, etco2: 33, perfusionIndex: 1.6 },
+      note: 'Etwas wacher, nippt am Saft. GCS 15 · BZ 92 mg/dl nach Glukose bzw. 84 mg/dl.',
+      checks: [reeval(), c('Transport mit Bezugsperson, Brechschale'), handover('Erbrechen, Trinkmenge, BZ-Verlauf, Glukose oral')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Bewusstlos mit Hypoglykämie', durS: 60,
+      p: { rhythm: 'ST', hr: 154, pulse: true, sys: 82, dia: 48, spo2: 95, rr: 26, etco2: 30, perfusionIndex: 0.5 },
+      note: 'Szenario-Saver: reagiert nur auf Schmerz, Schluckreflex unsicher. GCS 9 · BZ 42 mg/dl. Glucose i.v. erst ab dem 6. vLJ – Notarzt.',
+      checks: [c('Eintrübung erkannt, nichts mehr oral'), c('Stabile Seitenlage, Atemweg frei'), o2('Sauerstoff vorgehalten bis SpO₂ > 94 %'), naCall('Lagemeldung: Hypoglykämie Kind unter 6 Jahren')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }],
+    },
+  ],
+};
+
+/** k-paed-05: Fremdkörperaspiration, 4 Jahre – effektiver Husten vs. Obstruktion; nach 5 min zunehmende Verlegung, Szenario-Saver Bewusstlosigkeit */
+const K_PAED_05: Scenario = {
+  v: 1, id: 'k-paed-05', name: 'Plötzliches Husten beim Essen', difficulty: 'schwer', category: 'Pädiatrisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Kind hat beim Essen heftig gehustet, nun pfeifende Atmung.',
+  dispatch: { code: 'B1', keyword: 'Kind hat beim Essen heftig gehustet, nun pfeifende Atmung', location: 'Kindergarten – Schulweg 2, Köstendorf', patient: 'männlich, 4 Jahre', units: 'RTW' },
+  info: 'Verschluckte Weintraube bei einem 4-jährigen Kind: partielle Verlegung mit zunächst effektivem Husten und einseitigem Giemen. Kind husten lassen, nicht blind in den Mund greifen, ruhig halten, Sauerstoff vorhalten. Nach 5 min verlagert sich der Fremdkörper: Husten wird ineffektiv – 5 Rückenschläge, 5 Oberbauchkompressionen (Fremdkörperalgorithmus Kind). Szenario-Saver: vollständige Verlegung mit Bewusstlosigkeit – 5 Beatmungen, HLW 15:2, Mund inspizieren.',
+  goals: ['Effektiven Husten von ineffektivem unterschieden, Kind husten lassen', 'Keine blinden Fingergriffe, Gruppenraum geräumt', 'Ineffektiver Husten: Rückenschläge und Oberbauchkompressionen nach Algorithmus', 'Bewusstlos: 5 initiale Beatmungen, HLW 15:2'],
+  goalsCrm: ['Sicherheitsmaßnahmen und Kommunikation mit Betreuungspersonal', 'Patientensicherheit / Eigenschutz', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Eine Weintraube beim Sprechen gegessen; zunächst kräftig gehustet, jetzt fortbestehendes Geräusch.',
+    'Das Kind wird still, blau und sackt zusammen (Instruktor löst „Bewusstlos“ aus). Vorher: Die Erzieherin versucht, beim hustenden Kind in den Mund zu greifen.',
+    {
+      plenum: 'Fremdkörperaspiration beim Kind. Beobachten: Beurteilung des Hustens, kein blinder Fingergriff, Räumen des Gruppenraums, Fremdkörperalgorithmus bei Verschlechterung, Kinder-HLW.',
+      roleplay: 'Sagt: „(heiser) Ich hab mich verschluckt.“ Zeigt: einseitiges Giemen nach Verschlucken, effektiver Husten zunächst erhalten. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Finger“: die Erzieherin will in den Mund greifen.',
+      patient: 'Eine Weintraube beim Sprechen gegessen; zunächst kräftig gehustet, jetzt fortbestehendes Geräusch. Vorerkrankungen: Unauffällige Entwicklung, keine Atemwegsvorerkrankung. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Kindergartentisch mit Obstteller, Kinderpuppe mit Atemgeräusch, Beatmungsbeutel Kind; weitere Kinder (Puppen).',
+      crew: '1 Figurantin (Erzieherin), Kinderpuppe',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Partielle Verlegung', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 144, pulse: true, sys: 96, dia: 60, spo2: 94, rr: 30, etco2: 32, perfusionIndex: 2.4, temp1: 36.8 },
+      note: 'Sitzt auf dem Schoß der Erzieherin, hustet kräftig, heiser. GCS 15 · BZ 90 mg/dl. Rechts einseitiges Giemen, keine Zyanose.',
+      checks: [
+        abcde('kritisch eingestuft (Atemweg)'), c('Hustenstoß effektiv? Kind husten lassen'), c('Keine blinden Fingergriffe, Gruppenraum geräumt'), monitorKid,
+        o2('Sauerstoff vorgehalten, Ziel SpO₂ > 94 % – Kind nicht beunruhigen'), c('SpO₂ gemessen', 'spo2'), c('Kind bei der Bezugsperson, aufrecht'), naCall('Fremdkörper Kind'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Husten effektiv, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Ineffektiver Husten', durS: 30,
+      p: { rhythm: 'ST', hr: 162, pulse: true, sys: 92, dia: 56, spo2: 86, rr: 36, etco2: 36, perfusionIndex: 1.4 },
+      note: 'Nach 5 min: Husten wird schwächer und leise, inspiratorischer Stridor, Lippen bläulich, panisch. GCS 15.',
+      checks: [c('Ineffektiven Husten erkannt'), c('5 Rückenschläge, dann 5 Oberbauchkompressionen (Fremdkörperalgorithmus Kind)'), o2('Sauerstoff vorgehalten'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Fremdkörper gelöst' }, { kind: 'manual', to: 'p4', label: 'Bewusstlos', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Atemweg frei · Transport', durS: 90,
+      p: { rhythm: 'ST', hr: 132, pulse: true, sys: 98, dia: 60, spo2: 97, rr: 26, etco2: 33, perfusionIndex: 2.4 },
+      note: 'Hustet nur noch vereinzelt, weint, rosig. Rest-Giemen rechts möglich (Teile in der Lunge) – Abklärung im Kinderspital.',
+      checks: [reeval(), c('Auskultation wiederholt, Transport zur Abklärung (Bronchoskopie)'), handover('Fremdkörper, Maßnahmen, Auskultationsbefund')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Bewusstlos, Atemweg verlegt', durS: 20,
+      p: { rhythm: 'SB', hr: 56, pulse: true, sys: 70, dia: 40, spo2: 68, rr: 4, etco2: 20, perfusionIndex: 0.4 },
+      note: 'Szenario-Saver: sackt zusammen, reagiert nicht, kaum Atembewegung, Bradykardie. Fremdkörperalgorithmus: bewusstlos – Mund inspizieren, 5 Beatmungen, HLW 15:2.',
+      checks: [c('Bewusstlosigkeit erkannt, Mund inspiziert (nur sichtbaren Fremdkörper entfernen)'), c('5 initiale Beatmungen (Fremdkörperalgorithmus Kind)'), c('HLW 15:2 begonnen', 'cpr'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p5', label: 'Fremdkörper gelöst, Beatmung möglich' }, { kind: 'time', s: 120, to: 'p5' }],
+    },
+    {
+      id: 'p5', name: 'Nach Lösung', durS: 60,
+      p: { rhythm: 'ST', hr: 150, pulse: true, sys: 90, dia: 54, spo2: 92, rr: 22, etco2: 38, perfusionIndex: 1.6 },
+      note: 'Unter Beatmung bzw. Kompressionen löst sich der Fremdkörper, das Kind atmet wieder, trübe. GCS 10.',
+      checks: [c('Atmung und Puls kontrolliert, HLW beendet'), o2('Sauerstoff, Ziel SpO₂ > 94 %'), c('Seitenlage bzw. Atemweg gesichert')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Stabil, Transport' }],
+    },
+  ],
+};
+
+/** k-paed-06: fiebernder junger Säugling, 3 Monate – Risikogruppe, Transport; nach 6 min septischer Schock droht, Szenario-Saver Krampfanfall */
+const K_PAED_06: Scenario = {
+  v: 1, id: 'k-paed-06', name: 'Fieber beim jungen Säugling', difficulty: 'mittel', category: 'Pädiatrisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Säugling drei Monate alt hat Fieber und trinkt schlecht.',
+  dispatch: { code: 'B1', keyword: 'Säugling drei Monate alt hat Fieber und trinkt schlecht', location: 'Einfamilienhaus – Wiesenstraße 6, Schleedorf', patient: 'weiblich, 3 Monate', units: 'RTW' },
+  info: 'Fieber 38,9 °C bei einem 3 Monate alten Säugling mit Trinkschwäche, marmorierter Haut und Schläfrigkeit – Verdacht auf Sepsis. Unter 3 Monaten bzw. mit diesen Zeichen immer Transport ins Kinderspital. Kein Medikament der AML und kein Venenzugang in diesem Alter (Paracetamol Supp. erst ab dem 6. Lebensmonat). Nach 6 min Zeichen des septischen Schocks. Szenario-Saver: Krampfanfall – Diazepam unter 1 Jahr kontraindiziert (AML I), Schutz, Sauerstoff, Notarzt.',
+  goals: ['Jungen Säugling mit Fieber als Risikopatienten erkannt', 'Temperatur, Rekap, Hautkolorit, Trinkverhalten und Wachheit beurteilt', 'Überwärmung durch Decken vermieden, rascher Transport ins Kinderspital', 'Krampfanfall beim Säugling: Schutz, Sauerstoff, Notarzt – kein Diazepam unter 1 Jahr'],
+  goalsCrm: ['Ruhige Priorisierung gegen gut gemeinte Ablenkungen', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Letzte richtige Mahlzeit vor sechs Stunden; Eltern berichten ungewöhnliche Schläfrigkeit.',
+    'Der Säugling krampft mit rhythmischem Zucken der Arme und Blickwendung (Instruktor löst „Krampfanfall“ aus). Vorher: Die Großeltern wollen weitere Decken auflegen.',
+    {
+      plenum: 'Fiebernder junger Säugling. Beobachten: Wird das Alter als Risikofaktor gewertet? Beurteilung von Kreislauf und Wachheit, Überwärmung, Transportentscheidung, Grenzen der Kompetenz beim Säugling.',
+      roleplay: 'Sagt: „(leises Weinen, kaum Blickkontakt)“ Zeigt: fieber, blass-marmorierte Haut, vermindertes Trinkinteresse, Rekap 3 s. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Decke“: die Großeltern legen eine weitere Decke auf.',
+      patient: 'Letzte richtige Mahlzeit vor sechs Stunden; Eltern berichten ungewöhnliche Schläfrigkeit. Vorerkrankungen: Termingeburt nach komplikationsloser Schwangerschaft; keine Vorerkrankung. Medikation: Vitamin D 400 IE täglich. Allergien: Keine bekannten Allergien.',
+      props: 'Säuglingspuppe, viele Decken, Kinderwagen vor der Stiege, Fieberthermometer der Eltern.',
+      crew: '1 Figurantin (Mutter), 1 Figurant (Großvater), Säuglingspuppe',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Fieber und Trinkschwäche', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 174, pulse: true, sys: 86, dia: 50, spo2: 96, rr: 48, etco2: 29, perfusionIndex: 0.6, temp1: 38.9 },
+      note: 'Dicht eingewickelt im Arm der Mutter, weint leise, kaum Blickkontakt. GCS 14 (altersgerecht) · BZ 92 mg/dl · Temperatur 38,9 °C. Blass-marmorierte Haut, Rekap 3 s, Fontanelle im Niveau.',
+      checks: [
+        abcde('kritisch eingestuft (junger Säugling mit Fieber)'), c('Kind bei der Bezugsperson, nicht beunruhigen'), monitorKid, c('SpO₂ gemessen', 'spo2'), c('NIBD gemessen', 'nibd'),
+        c('Temperatur gemessen', 'temp'), c('Trinkverhalten, Hautkolorit und Wachheit beurteilt'), c('Überwärmung vermieden (Decken reduziert)'), c('Transport ins Kinderspital'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport ins Kinderspital' }, { kind: 'time', s: 360, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Septischer Schock droht', durS: 90,
+      p: { rhythm: 'ST', hr: 192, pulse: true, sys: 72, dia: 40, spo2: 94, rr: 58, etco2: 26, perfusionIndex: 0.3, temp1: 39.4 },
+      note: 'Nach 6 min: schlaff, kaum Reaktion, Haut grau-marmoriert, Rekap 4 s, schwacher Puls. GCS 12.',
+      checks: [c('Re-Evaluation: Schockzeichen erkannt'), o2('Sauerstoff vorgehalten bis SpO₂ > 94 %'), naCall('Säugling mit Schockzeichen'), c('Rascher Transport, Kinderspital vorangemeldet')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport, Notarzt unterwegs' }, { kind: 'manual', to: 'p4', label: 'Krampfanfall', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport ins Kinderspital', durS: 120,
+      p: { rhythm: 'ST', hr: 168, pulse: true, sys: 86, dia: 52, spo2: 97, rr: 46, etco2: 29, perfusionIndex: 0.8, temp1: 38.9 },
+      note: 'Im Arm bzw. in der Babyschale mit Mutter, weiterhin schläfrig. GCS 14.',
+      checks: [reeval(), handover('Alter, Fieber, Trinkmenge, Haut und Wachheit, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Krampfanfall beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Krampfanfall', durS: 15,
+      p: { rhythm: 'ST', hr: 196, pulse: true, sys: 80, dia: 46, spo2: 88, rr: 30, etco2: 34, perfusionIndex: 0.5, muscleArtifact: 0.7, motionArtifact: 0.5 },
+      note: 'Szenario-Saver: rhythmisches Zucken der Arme, Blickwendung, Lippen bläulich. Diazepam rektal ist unter dem 1. Lebensjahr kontraindiziert (AML I S. 12).',
+      checks: [c('Vor Verletzungen geschützt, Anfallsdauer gemessen'), o2('Sauerstoff vorgehalten'), k('NFS', 'Kein Diazepam: unter 1. vLJ kontraindiziert (AML I)'), naCall('Lagemeldung: Krampfanfall Säugling')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Anfall endet, Transport' }, { kind: 'time', s: 180, to: 'p3' }],
+    },
+  ],
+};
+
+/** k-gyn-01: außerklinische Geburt – Vorbereitung, Rollen, Neugeborenes; nach 3 min Geburt, Szenario-Saver Neugeborenes atmet nicht */
+const K_GYN_01: Scenario = {
+  v: 1, id: 'k-gyn-01', name: 'Wehen schneller als erwartet', difficulty: 'schwer', category: 'Gynäkologie und Geburtshilfe', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Hochschwangere mit starken Wehen, Kind kommt wohl bald.',
+  dispatch: { code: 'A1', keyword: 'Hochschwangere mit starken Wehen, Kind kommt wohl bald', location: 'Wohnhaus – Eichenweg 9, Mattsee', patient: 'weiblich, 29 Jahre', units: 'RTW, NEF' },
+  info: 'Unmittelbar bevorstehende Geburt (G2P1, 39+3 SSW, Blasensprung vor 20 min, Wehen alle 2 min, Köpfchen sichtbar). Transport nicht mehr sinnvoll: Geburt vor Ort vorbereiten, Rollen verteilen (Mutter / Neugeborenes), Raum heizen. Nach 3 min wird das Kind geboren: Geburtszeit, abtrocknen, wärmen, beurteilen. Der Monitor zeigt die Mutter. Szenario-Saver: das Neugeborene atmet nicht – Atemweg, 5 Blähbeatmungen, Neugeborenen-Algorithmus (Werte nennt der Instruktor).',
+  goals: ['Geburt als unmittelbar bevorstehend erkannt, kein Transport im Privat-Pkw', 'Geburtsausrüstung, warmer Raum, Rollen: 1 Person Mutter, 1 Person Neugeborenes', 'Geburtszeit notiert, Neugeborenes abgetrocknet, gewärmt und beurteilt', 'Atemloses Neugeborenes: Atemweg, Blähbeatmungen, Herzfrequenz kontrolliert'],
+  goalsCrm: ['Rollen zwischen Mutter- und Neugeborenenversorgung vorausschauend planen', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Wehenabstand 2 Minuten, Blasensprung vor 20 Minuten, Mutterpass unauffällig.',
+    'Das Neugeborene ist schlaff, atmet nicht, Herzfrequenz etwa 80/min (Instruktor nennt die Werte). Vorher: Der Partner will sofort mit dem eigenen Auto losfahren.',
+    {
+      plenum: 'Außerklinische Geburt. Beobachten: Entscheidung gegen den Transport, Vorbereitung und Rollenverteilung, Kommunikation mit der Gebärenden, Versorgung des Neugeborenen, Nachforderung.',
+      roleplay: 'Sagt: „Ich muss pressen, es geht nicht mehr lange!“ Zeigt: pressdrang, sichtbares Köpfchen bei simuliertem Blick, Fruchtwasser klar. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Auto“: der Partner will sofort losfahren.',
+      patient: 'Wehenabstand 2 Minuten, Blasensprung vor 20 Minuten, Mutterpass unauffällig. Vorerkrankungen: G2P1, spontane Geburt vor vier Jahren; aktuell 39+3 SSW, bisher unkomplizierter Verlauf. Medikation: Eisen(II)-sulfat 100 mg bei Bedarf nach Verordnung; Folsäure 400 µg täglich. Allergien: Keine bekannten Allergien.',
+      props: 'Bett, Handtücher, Geburtsset, Wärmeerhalt (Heizung, Mütze), Neugeborenenpuppe, Beatmungsbeutel Neugeborenes.',
+      crew: '1 Figurantin (Gebärende), 1 Figurant (Partner), Neugeborenenpuppe',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Pressdrang', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 114, pulse: true, sys: 128, dia: 76, spo2: 98, rr: 24, etco2: 33, perfusionIndex: 3.0, temp1: 36.8, muscleArtifact: 0.3 },
+      note: 'Liegt im Bett, presst mit jeder Wehe. GCS 15 · BZ 95 mg/dl · Schmerz 8/10 in der Wehe. Köpfchen in der Wehe sichtbar, Fruchtwasser klar.',
+      checks: [
+        abcde(), c('Mutter-Kind-Pass, Parität, Wehenabstand, Blasensprung erfragt'), c('Geburt vor Ort entschieden, kein Transport im Privat-Pkw'), c('Geburtsausrüstung bereit, Raum geheizt'),
+        c('Rollen: 1 Person Mutter, 1 Person Neugeborenes'), c('Lagerung: Geburtsposition bzw. Links-Seitenlage zwischen den Wehen'), ...vitals(), naCall('Geburt'),
+      ],
+      next: [{ kind: 'time', s: 180, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Kind geboren' }],
+    },
+    {
+      id: 'p2', name: 'Kind geboren', durS: 60,
+      p: { rhythm: 'ST', hr: 104, pulse: true, sys: 122, dia: 74, spo2: 98, rr: 20, etco2: 35, perfusionIndex: 3.2, muscleArtifact: 0 },
+      note: 'Kind geboren, schreit nach dem Abtrocknen, rosig, Muskeltonus gut (Instruktor). Mutter erschöpft, Blutung gering, Plazenta noch nicht geboren.',
+      checks: [c('Geburtszeit notiert'), c('Neugeborenes abgetrocknet, gewärmt (Mütze, Haut an Haut)'), c('Neugeborenes beurteilt: Atmung, Herzfrequenz, Muskeltonus'), c('Abnabeln nach Ende der Pulsation'), c('Blutung der Mutter beobachtet')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Mutter und Kind stabil' }, { kind: 'manual', to: 'p4', label: 'Neugeborenes atmet nicht', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Nachgeburtsphase · Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 96, pulse: true, sys: 120, dia: 72, spo2: 98, rr: 18, etco2: 36, perfusionIndex: 3.2, muscleArtifact: 0 },
+      note: 'Mutter stabil, Blutung gering, Kind warm an der Brust. Plazenta wird in der Klinik beurteilt bzw. mitgenommen.',
+      checks: [reeval(), c('Wärmeerhalt des Neugeborenen beim Transport'), c('Transport von Mutter und Kind in die Geburtsklinik'), handover('Geburtszeit, Verlauf, Zustand des Kindes, Blutung, Plazenta')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Neugeborenes atmet nicht', durS: 0,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 124, dia: 74, spo2: 98, rr: 20, etco2: 35, perfusionIndex: 3.2, muscleArtifact: 0 },
+      note: 'Szenario-Saver: Neugeborenes schlaff, blass, keine Atmung, Herzfrequenz etwa 80/min (Instruktor nennt die Werte). Nach 5 Blähbeatmungen: Herzfrequenz steigt auf 120/min, erster Schrei.',
+      checks: [c('Atemloses Neugeborenes erkannt, abgetrocknet und stimuliert'), c('Atemweg: Kopf in Neutralposition'), c('5 Blähbeatmungen (Neugeborenen-Algorithmus), danach Herzfrequenz kontrolliert'), naCall('Lagemeldung: Neugeborenes')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Neugeborenes atmet, Herzfrequenz steigt' }],
+    },
+  ],
+};
+
+/** k-gyn-02: postpartale Blutung – Blutverlust, Fritsch, Volumen (NKV); ohne Versorgung Schock, Szenario-Saver Dekompensation */
+const K_GYN_02: Scenario = {
+  v: 1, id: 'k-gyn-02', name: 'Starke Blutung nach Hausgeburt', difficulty: 'schwer', category: 'Gynäkologie und Geburtshilfe', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Nach rascher Geburt starke Blutung, Hebamme telefonisch erreichbar.',
+  dispatch: { code: 'A1', keyword: 'Nach rascher Geburt starke Blutung, Hebamme telefonisch erreichbar', location: 'Wohnhaus, Wohnzimmer – Lerchenweg 5, Obertrum', patient: 'weiblich, 33 Jahre', units: 'RTW, NEF' },
+  info: 'Postpartale Hämorrhagie 15 min nach ungeplanter Hausgeburt (G3P3), Plazenta nicht beurteilt. Blutverlust abschätzen, flach lagern, Lagerung nach Fritsch, Kälte auf den Unterbauch, Volumen 500 ml i.v. (NKV), Notarzt, Neugeborenes parallel betreuen. Ohne Versorgung nach 5 min hämorrhagischer Schock. Szenario-Saver: Dekompensation mit Bewusstseinstrübung.',
+  goals: ['Mütterliche Blutung erkannt und Blutverlust abgeschätzt', 'Aufgaben getrennt: Mutter und Neugeborenes je eine Person', 'Schocklage, Fritsch, Wärmeerhalt, Volumen (NKV), Notarzt', 'Rascher Transport in eine Geburtsklinik mit Voranmeldung'],
+  goalsCrm: ['Ressourcen und Übergabe bei zwei Patienten aktiv organisieren', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Plazenta bislang nicht vollständig beurteilt; Kind zunächst unauffällig.',
+    'Die Mutter wird schläfrig, Blutdruck fällt weiter (Instruktor löst „Dekompensation“ aus). Vorher: Angehörige wollen das Team zum Baby abziehen.',
+    {
+      plenum: 'Postpartale Blutung. Beobachten: Wird der Blutverlust in den Tüchern erkannt und beziffert? Rollenverteilung Mutter/Kind, Schocktherapie nach Kompetenz, Zielklinik.',
+      roleplay: 'Sagt: „Mir wird so schwindelig.“ Zeigt: sichtbar große Blutmenge in Tüchern, Kaltschweißigkeit, Rekap &gt;3 s. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Baby“: die Angehörigen rufen das Team zum Neugeborenen.',
+      patient: 'Plazenta bislang nicht vollständig beurteilt; Kind zunächst unauffällig. Vorerkrankungen: G3P3, Geburt vor 15 Minuten ohne Klinikbegleitung, keine bekannte Gerinnungsstörung. Medikation: Keine Dauermedikation außer Schwangerschaftsvitamine. Allergien: Keine bekannten Allergien.',
+      props: 'Sofa mit vielen blutigen Tüchern, Vorlagen, Neugeborenenpuppe in Decke, Kältekompresse, Rettungsdecke.',
+      crew: '1 Figurantin (Mutter), 1 Figurantin (Schwester), Neugeborenenpuppe',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Starke Blutung', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 122, pulse: true, sys: 94, dia: 58, spo2: 97, rr: 26, etco2: 33, perfusionIndex: 1.0, temp1: 36.4 },
+      note: 'Liegt auf dem Sofa, blass, kaltschweißig, schwindlig. GCS 15 · BZ 106 mg/dl · Unterbauchschmerz 4/10. Etwa 1 l Blut in Tüchern, Gebärmutter weich. Neugeborenes rosig, schreit.',
+      checks: [
+        abcde('kritisch eingestuft (Blutung)'), c('Blutverlust abgeschätzt (Vorlagen, Tücher)'), c('Flach lagern, Lagerung nach Fritsch, Kältepackung auf den Unterbauch'), o2('Sauerstoff bis SpO₂ > 94 %'), ...vitals(),
+        c('Neugeborenes parallel betreut (eigene Person)'), naCall('postpartale Blutung'), pvk(), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Lungenödem ausgeschlossen)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Versorgt, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Hämorrhagischer Schock', durS: 90,
+      p: { rhythm: 'ST', hr: 140, pulse: true, sys: 76, dia: 46, spo2: 95, rr: 30, etco2: 28, perfusionIndex: 0.4 },
+      note: 'Nach 5 min: Blutung hält an, unruhig, Durst, Radialispuls schwach. GCS 14 · Rekap 4 s.',
+      checks: [c('Re-Evaluation: Schock erkannt'), c('Schocklage, Wärmeerhalt'), naCall('Lagemeldung'), c('Geburtsklinik vorangemeldet'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), ohne Besserung einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Dekompensation', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 116, pulse: true, sys: 98, dia: 60, spo2: 98, rr: 24, etco2: 32, perfusionIndex: 1.0 },
+      note: 'Etwas stabiler, Blutung geringer. GCS 15. Neugeborenes warm bei der Schwester.',
+      checks: [reeval(), c('Neugeborenes mit Wärmeerhalt mittransportiert'), handover('Geburtszeit, Blutverlust, Plazenta, Volumen, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Dekompensation beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Dekompensation', durS: 60,
+      p: { rhythm: 'ST', hr: 152, pulse: true, sys: 64, dia: 38, spo2: 93, rr: 32, etco2: 24, perfusionIndex: 0.3 },
+      note: 'Szenario-Saver: schläfrig, Haut grau, Radialispuls nicht tastbar. GCS 12.',
+      checks: [c('Dekompensation erkannt'), o2('Sauerstoff 15 l/min'), naCall('Lagemeldung'), c('Reanimationsbereitschaft'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }],
+    },
+  ],
+};
+
+/** k-gyn-03: Eklampsie in der 33. SSW – Linksseitenlage, Reizarmut; nach 4 min erneuter Anfall (Benzodiazepin), Szenario-Saver Blutdruck > 200 mmHg */
+const K_GYN_03: Scenario = {
+  v: 1, id: 'k-gyn-03', name: 'Krampfanfall in der Schwangerschaft', difficulty: 'mittel', category: 'Gynäkologie und Geburtshilfe', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Schwangere kurz bewusstlos und krampfend, jetzt verwirrt.',
+  dispatch: { code: 'A1', keyword: 'Schwangere kurz bewusstlos und krampfend, jetzt verwirrt', location: 'Ferienwohnung – Seeuferweg 12, Seeham', patient: 'weiblich, 27 Jahre', units: 'RTW, NEF' },
+  info: 'Eklampsie in der 33+1 SSW (Proteinurie, steigender Blutdruck, Ödeme), beim Eintreffen postiktal mit Kopfschmerz und Sehstörung, 174/112 mmHg. Linksseitenlage, reizarme Umgebung, Blutdruck engmaschig, Notarzt, Geburtsklinik. Nach 4 min erneuter Anfall: Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (NFS, AML I) bzw. Midazolam 2 mg i.v. (NKV, AML II). Szenario-Saver: Blutdruck über 200 mmHg mit Kopfschmerz und Sehstörung – Urapidil 5 mg i.v. (NKV, AML II S. 20).',
+  goals: ['Hochrisikokonstellation Krampfanfall plus Schwangerschaft erkannt', 'Linksseitenlage, reizarme Umgebung, Blutdruck engmaschig', 'Erneuter Anfall: Benzodiazepin nach AML I bzw. II, keine doppelte Gabe', 'Notarzt, Geburtsklinik mit Neonatologie vorangemeldet'],
+  goalsCrm: ['Hilfsanforderung, fokussierte Übergabe', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Vorsorgeheft zeigt Proteinurie im letzten Termin; Anfall rund eine Minute.',
+    'Der Blutdruck steigt auf 208/118 mmHg, starker Kopfschmerz, Flimmern vor den Augen (Instruktor löst „Blutdruckkrise“ aus). Vorher: Der Ehemann fordert lautstark Erklärungen.',
+    {
+      plenum: 'Eklampsie. Beobachten: Wird die Schwangerschaft als Schlüssel erkannt? Lagerung, Reizabschirmung, Erkennen des erneuten Anfalls, Benzodiazepin nach Kompetenz, Blutdruckkontrolle, Zielklinik.',
+      roleplay: 'Sagt: „Mein Kopf ... tut so weh ...“ Zeigt: postiktale Desorientierung, Kopfschmerz und Sehstörung, deutliche Unterschenkelödeme. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Licht“: der Ehemann schaltet das grelle Licht ein (Anfallsreiz).',
+      patient: 'Vorsorgeheft zeigt Proteinurie im letzten Termin; Anfall rund eine Minute. Vorerkrankungen: Erste Schwangerschaft in 33+1 SSW, zuletzt steigende Blutdruckwerte. Medikation: Schwangerschaftsmultivitamin einmal täglich; zuletzt verordnet Methyldopa 250 mg dreimal täglich. Allergien: Keine bekannten Allergien.',
+      props: 'Bett im Dachgeschoss, Mutter-Kind-Pass mit Blutdruckwerten, Bauch-Attrappe, Stoppuhr.',
+      crew: '1 Figurantin (Schwangere), 1 Figurant (Ehemann)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Postiktal mit Kopfschmerz', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 120, pulse: true, sys: 174, dia: 112, spo2: 96, rr: 24, etco2: 33, perfusionIndex: 2.2, temp1: 36.7 },
+      note: 'Liegt seitlich im Bett, desorientiert, hält den Kopf. GCS 13 · BZ 106 mg/dl · Kopfschmerz 8/10, Flimmern vor den Augen. Ausgeprägte Ödeme. Keine vaginale Blutung.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Links-Seitenlage'), c('Reizarme Umgebung (Licht, Lärm), Blutdruck engmaschig'), ...vitals(), c('Blutzucker gemessen'),
+        c('Mutter-Kind-Pass: Schwangerschaftswoche, Blutdruck, Proteinurie'), naCall('Eklampsie'), pvk(),
+      ],
+      next: [{ kind: 'time', s: 240, to: 'p2' }, { kind: 'manual', to: 'p2', label: 'Erneuter Anfall' }, { kind: 'manual', to: 'p5', label: 'Transport ohne erneuten Anfall' }],
+    },
+    {
+      id: 'p2', name: 'Erneuter Anfall', durS: 15,
+      p: { rhythm: 'ST', hr: 138, pulse: true, sys: 186, dia: 118, spo2: 88, rr: 10, etco2: 46, perfusionIndex: 1.6, muscleArtifact: 0.9, motionArtifact: 0.6 },
+      note: 'Generalisierter tonisch-klonischer Anfall, hält an, Lippen zyanotisch. EKG und SpO₂ voller Artefakte.',
+      checks: [
+        c('Vor Verletzungen geschützt, Anfallsdauer gemessen'), o2(),
+        { ...k('NFS', 'Bei anhaltendem Anfall: Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (AML I)', 'event', 'Sedierung'), bis: 'NKA' },
+        k('NKV', 'Bei anhaltendem Anfall: Midazolam 2 mg i.v. (AML II), nach 5 min einmal wiederholbar', 'event', 'Sedierung'),
+      ],
+      next: [{ kind: 'event', ev: 'Sedierung', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Anfall endet' }],
+    },
+    {
+      id: 'p3', name: 'Nach dem Anfall', durS: 60,
+      p: { rhythm: 'ST', hr: 118, pulse: true, sys: 178, dia: 110, spo2: 93, rr: 14, etco2: 42, perfusionIndex: 2.0, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Anfall beendet, tief postiktal. GCS 9 · Atemweg frei halten.',
+      checks: [c('Links-Seitenlage, Atemweg frei (Absaugen)'), c('Kapnografie angeschlossen, Atemfrequenz überwacht', 'co2'), o2('Sauerstoff bis SpO₂ > 94 %')],
+      next: [{ kind: 'manual', to: 'p5', label: 'Atmung stabil, Transport' }, { kind: 'time', s: 300, to: 'p5' }, { kind: 'manual', to: 'p4', label: 'Blutdruckkrise', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Blutdruckkrise', durS: 60,
+      p: { rhythm: 'ST', hr: 116, pulse: true, sys: 208, dia: 118, spo2: 95, rr: 18, etco2: 38, perfusionIndex: 2.0, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Szenario-Saver: 208/118 mmHg mit starkem Kopfschmerz und Sehstörung. AML II S. 20: höchstens 25 % senken, nicht unter 160 mmHg systolisch.',
+      checks: [
+        c('Blutdruck wiederholt gemessen', 'nibd'), naCall('Lagemeldung'), k('NKV', 'Venenzugang (PVK)'),
+        k('NKV', 'Urapidil 5 mg i.v. (AML II, RR > 200 mmHg mit Kopfschmerz/Sehstörung) – höchstens 25 % senken, nicht unter 160 mmHg'),
+      ],
+      next: [{ kind: 'manual', to: 'p5', label: 'Blutdruck gesenkt, Transport' }],
+    },
+    {
+      id: 'p5', name: 'Transport in die Geburtsklinik', durS: 120,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 168, dia: 104, spo2: 97, rr: 18, etco2: 36, perfusionIndex: 2.2, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Schläfrig bzw. wacher, Kopfschmerz 6/10. Kindsbewegungen laut Patientin vorhanden.',
+      checks: [reeval(), c('Geburtsklinik mit Neonatologie vorangemeldet, Transport in Links-Seitenlage'), handover('SSW, Anfälle mit Uhrzeit, Blutdruckverlauf, Medikamente')],
+      next: [toEnd],
+    },
+  ],
+};
+
+/** k-gyn-04: rupturierte Extrauteringravidität – innere Blutung; ohne Transport Schock, Szenario-Saver Kreislaufstillstand (PEA) */
+const K_GYN_04: Scenario = {
+  v: 1, id: 'k-gyn-04', name: 'Bauchschmerz bei ausbleibender Regel', difficulty: 'schwer', category: 'Gynäkologie und Geburtshilfe', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Frau mit starken Unterbauchschmerzen und Kreislaufproblemen.',
+  dispatch: { code: 'B1', keyword: 'Frau mit starken Unterbauchschmerzen und Kreislaufproblemen', location: 'Wohnung, 1. Stock – Lindenweg 7, Köstendorf', patient: 'weiblich, 32 Jahre', units: 'RTW' },
+  info: 'Rupturierte Extrauteringravidität (letzte Regel vor 7 Wochen, Test positiv, einseitiger Unterbauchschmerz) mit innerer Blutung trotz geringer vaginaler Schmierblutung. Schwangerschaft vertraulich erfragen, Schocklage, Wärmeerhalt, Volumen (NKV), Notarzt, rascher Transport in die Gynäkologie. Ohne Transport nach 5 min hämorrhagischer Schock. Szenario-Saver: Kreislaufstillstand (PEA) durch Hypovolämie.',
+  goals: ['Innere Blutung trotz geringer äußerer Blutung bedacht', 'Schwangerschaft vertraulich erfragt (Mitbewohner nicht im Raum)', 'Schockzeichen erkannt, Volumen (NKV), Notarzt, rascher Transport', 'PEA: HLW, Adrenalin und Volumen nach AML II (NKV), Ursache Hypovolämie benannt'],
+  goalsCrm: ['Vertraulichkeit und sensible Nachfragen', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Einseitiger Schmerz rechts seit heute Morgen, positive Testung vor drei Tagen.',
+    'Die Patientin reagiert nicht mehr, kein Puls (Instruktor löst „Kreislaufstillstand“ aus). Vorher: Sie verschweigt die Schwangerschaft, solange der Mitbewohner im Raum ist.',
+    {
+      plenum: 'Rupturierte Extrauteringravidität. Beobachten: Wird die Schwangerschaft diskret erfragt? Werden Schockzeichen trotz geringer äußerer Blutung ernst genommen? Rasche Rettung aus dem engen Bad, Reanimation mit Ursachensuche.',
+      roleplay: 'Sagt: „Mir wird beim Aufstehen schwarz vor Augen.“ Zeigt: blässe, Unterbauchdruckschmerz, leichte vaginale Schmierblutung, Rekap 3 s. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Allein“: erst ohne Mitbewohner erzählt die Patientin vom positiven Test.',
+      patient: 'Einseitiger Schmerz rechts seit heute Morgen, positive Testung vor drei Tagen. Vorerkrankungen: Letzte Menstruation vor sieben Wochen, positiver Schwangerschaftstest zuhause; keine gynäkologischen OPs. Medikation: Folsäure 400 µg täglich. Allergien: Keine bekannten Allergien.',
+      props: 'Enges Bad, kalte Fliesen, Schwangerschaftstest im Mistkübel, Vorlage mit Schmierblutung; Reanimationspuppe für den Saver.',
+      crew: '1 Figurantin (Patientin, für den Saver Puppe), 1 Figurant (Mitbewohner)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Unterbauchschmerz mit Schockzeichen', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 122, pulse: true, sys: 96, dia: 62, spo2: 97, rr: 24, etco2: 33, perfusionIndex: 1.0, temp1: 36.3 },
+      note: 'Zusammengekauert am Boden, blass, kaltschweißig. GCS 15 · BZ 108 mg/dl · Schmerz 9/10 rechter Unterbauch, Schulterschmerz rechts. Abwehrspannung, leichte Schmierblutung, Rekap 3 s.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Schwangerschaft vertraulich erfragt'), c('Lagerung: Knierolle, flach bei Schockzeichen, Wärmeerhalt'), ...vitals(),
+        c('Schockzeichen und Rekapillarisierung beurteilt'), naCall('Verdacht innere Blutung'), pvk(), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Lungenödem ausgeschlossen)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Rasch versorgt, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Hämorrhagischer Schock', durS: 90,
+      p: { rhythm: 'ST', hr: 140, pulse: true, sys: 78, dia: 48, spo2: 95, rr: 30, etco2: 26, perfusionIndex: 0.4 },
+      note: 'Nach 5 min: unruhig, Durst, Haut grau, Radialispuls schwach. GCS 14.',
+      checks: [c('Re-Evaluation: Schock erkannt'), c('Flach lagern, Beine hoch, Wärmeerhalt'), o2(), naCall('Lagemeldung'), c('Gynäkologie vorangemeldet'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), ohne Besserung einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Kreislaufstillstand', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 118, pulse: true, sys: 98, dia: 62, spo2: 97, rr: 24, etco2: 32, perfusionIndex: 1.0 },
+      note: 'Etwas stabiler unter Lagerung und Volumen. GCS 15 · Schmerz 8/10.',
+      checks: [reeval(), handover('Letzte Regel, Test, Schmerzbeginn, Schockverlauf, Volumen')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Kreislaufstillstand beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Kreislaufstillstand (PEA)', durS: 0,
+      p: { rhythm: 'ST', hr: 142, pulse: false, rr: 0, cpr: false, etco2: 10, perfusionIndex: 0.1 },
+      note: 'Szenario-Saver: reagiert nicht, keine Atmung, kein Puls. Am Monitor Sinustachykardie – PEA durch Hypovolämie.',
+      checks: [...peaChecks('Hypovolämie (innere Blutung)'), k('NKV', 'Isotone Elektrolytlösung i.v. (AML II, Hypovolämie)')],
+      next: [{ kind: 'manual', to: 'p5', label: 'ROSC' }, { kind: 'time', s: 360, to: 'p5' }],
+    },
+    {
+      id: 'p5', name: 'ROSC', durS: 0,
+      p: { ...ROSC, hr: 132, sys: 82, dia: 50, spo2: 94 },
+      note: 'Puls tastbar, hypoton, bewusstlos. Sofortiger Transport in den OP.',
+      checks: roscChecks(),
+      next: [toEnd],
+    },
+  ],
+};
+
+/** k-tox-02: Kohlenmonoxid – Eigenschutz, 100 % O₂, SpO₂ täuscht; ohne O₂ zunehmende Benommenheit, Szenario-Saver Bewusstlosigkeit */
+const K_TOX_02: Scenario = {
+  v: 1, id: 'k-tox-02', name: 'Zwei Personen mit Kopfschmerzen', difficulty: 'leicht', category: 'Allergologie und Toxikologie', builtin: true, sensorsOff: true,
+  briefing: 'Zwei Personen klagen über Kopfschmerz und Übelkeit.',
+  dispatch: { code: 'B1', keyword: 'Zwei Personen klagen über Kopfschmerz und Übelkeit', location: 'Wohnhaus, Heizungskeller – Hofweg 4, Berndorf', patient: 'weiblich, 55 Jahre', units: 'RTW' },
+  info: 'Kohlenmonoxidvergiftung durch eine alte Heizanlage, zwei Betroffene. Eigenschutz (CO-Warner), Patienten ins Freie, Feuerwehr. 100 % Sauerstoff über Reservoirmaske (Ereignis O2) – die SpO₂ zeigt falsch normale Werte. Ohne Sauerstoff nach 5 min zunehmende Benommenheit mit Brustenge und Extrasystolen. Szenario-Saver: Bewusstlosigkeit – Atemweg, assistierte Beatmung mit O₂ (NFS).',
+  goals: ['Gefahr erkannt, Raum nicht ungesichert betreten, Feuerwehr alarmiert', 'Alle Betroffenen ins Freie, zweiten Patienten nicht vergessen', '100 % Sauerstoff unabhängig von der SpO₂', '12-Kanal-EKG bei Brustenge, Zielklinik mit Druckkammer erwogen'],
+  goalsCrm: ['Sicherheit vor Patientenannäherung klar begründen', 'Patientensicherheit / Eigenschutz', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Alte Heizanlage seit heute in Betrieb; zweite Person im Vorraum ähnlich symptomatisch.',
+    'Die Patientin wird bewusstlos, atmet flach (Instruktor löst „Bewusstlos“ aus). Vorher: Der Angehörige drängt das Team in den ungesicherten Keller.',
+    {
+      plenum: 'Kohlenmonoxidvergiftung. Beobachten: Eigenschutz vor Patientenkontakt, Rettung aller Betroffenen, 100 % Sauerstoff trotz normaler SpO₂, Nachforderung, Zielklinik.',
+      roleplay: 'Sagt: „Mein Mann ist auch so benommen.“ Zeigt: kopfschmerz, Schwindel, Übelkeit; Pulsoxymetrie kann unter CO täuschen. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Keller“: der Angehörige will, dass das Team sofort in den Keller geht.',
+      patient: 'Alte Heizanlage seit heute in Betrieb; zweite Person im Vorraum ähnlich symptomatisch. Vorerkrankungen: Keine relevanten Erkrankungen; Ehepartner ähnlich betroffen. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Kellertür mit Heizraum, CO-Warner am Rucksack (Alarmton), zweite Person im Vorraum, Reservoirmaske.',
+      crew: '1 Figurantin (Patientin), 1 Figurant (Ehemann, ebenfalls betroffen)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Kopfschmerz und Übelkeit', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 144, dia: 84, spo2: 99, rr: 22, etco2: 33, perfusionIndex: 3.2, temp1: 36.7 },
+      note: 'Im Freien bzw. im Vorraum, benommen. GCS 15 · BZ 110 mg/dl · Kopfschmerz 5/10, Schwindel, Übelkeit. Haut rosig. SpO₂ 99 % (bei CO nicht verlässlich).',
+      checks: [
+        c('CO-Warner beachtet, Raum nicht ungesichert betreten'), c('Feuerwehr, Leitstelle verständigt; alle Betroffenen ins Freie'), abcde(), c('Lagerung nach Zustand'),
+        o2('100 % Sauerstoff (Reservoirmaske, 15 l/min)'), ...vitals(), c('SpO₂ bei CO nicht verlässlich – trotzdem O₂ 100 %'),
+      ],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff gegeben' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Zunehmende Benommenheit', durS: 90,
+      p: { rhythm: 'ST', hr: 124, pulse: true, sys: 150, dia: 88, spo2: 98, rr: 24, etco2: 32, perfusionIndex: 3.0, pvcPerMin: 6 },
+      note: 'Ohne Sauerstoff: schläfrig, Brustenge, verwirrt. GCS 13 · gehäufte Extrasystolen am Monitor.',
+      checks: [c('Re-Evaluation: Verschlechterung erkannt'), o2('100 % Sauerstoff (Reservoirmaske, 15 l/min)'), c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), naCall('CO-Vergiftung mit Bewusstseinsstörung')],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff gegeben' }, { kind: 'manual', to: 'p4', label: 'Bewusstlos', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Unter 100 % Sauerstoff', durS: 120,
+      p: { rhythm: 'SR', hr: 98, pulse: true, sys: 138, dia: 82, spo2: 99, rr: 18, etco2: 36, perfusionIndex: 3.2, pvcPerMin: 0 },
+      note: 'Kopfschmerz lässt nach, klarer. GCS 15. Auch der Ehemann braucht Sauerstoff und Transport.',
+      checks: [reeval(), c('Zweiten Betroffenen versorgt bzw. eigenes Rettungsmittel'), c('Zielklinik nach Rücksprache (Druckkammer erwogen)'), handover('Quelle, Expositionsdauer, Symptome, Sauerstoff seit')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Bewusstlos', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Bewusstlos', durS: 60,
+      p: { rhythm: 'ST', hr: 128, pulse: true, sys: 112, dia: 70, spo2: 98, rr: 10, etco2: 48, perfusionIndex: 2.8, pvcPerMin: 8 },
+      note: 'Szenario-Saver: reagiert nicht, flache langsame Atmung, Haut kirschrot. GCS 8 · SpO₂ weiter falsch hoch.',
+      checks: [c('Bewusstlosigkeit erkannt, Atemweg frei'), k('NFS', 'Assistierte Beatmung mit Beutel und Maske, O₂ 15 l/min'), naCall('Lagemeldung'), c('Reanimationsbereitschaft')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Beatmet, Notarzt übernimmt' }],
+    },
+  ],
+};
+
+/** k-tox-03: Benzodiazepin-Intoxikation – Atemweg und Ventilation vor Substanz; ohne Hilfe Atemdepression, Szenario-Saver Aspiration */
+const K_TOX_03: Scenario = {
+  v: 1, id: 'k-tox-03', name: 'Schläfrig nach Einnahme', difficulty: 'schwer', category: 'Allergologie und Toxikologie', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Frau nicht richtig wach, Medikamentenschachtel am Bett.',
+  dispatch: { code: 'B1', keyword: 'Frau nicht richtig wach, Medikamentenschachtel am Bett', location: 'Wohnung, Schlafzimmer – Mühlstraße 2, Obertrum', patient: 'weiblich, 38 Jahre', units: 'RTW' },
+  info: 'Bewusstseinsdämpfung nach Einnahme von Lorazepam unklarer Menge (Angststörung, Sertralin). Atemweg, Sauerstoff, Kapnografie, BZ, Packungen sichern. Atemdepression (AF < 10/min, SpO₂ < 94 % trotz O₂): assistierte Beatmung (NFS), Flumazenil 0,5 mg i.v. (NKV, AML II S. 23; Vorsicht bei Mischintoxikation, Wirkdauer kürzer als das Benzodiazepin). Ohne Hilfe nach 5 min schwere Atemdepression. Szenario-Saver: Erbrechen mit Aspiration.',
+  goals: ['Atemweg und Ventilation vor Vermutungen über die Substanz gesichert', 'Kapnografie und BZ, Packungen und Einnahmezeit gesichert', 'Atemdepression: assistierte Beatmung (NFS), Flumazenil nach AML II (NKV)', 'Suizidalität angesprochen, kein „Ausschlafen lassen“'],
+  goalsCrm: ['Mit unklaren Angaben ehrlich umgehen, keine voreilige Festlegung', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Leere Blisterpackung unklarer Stückzahl; Alkoholgeruch nicht wahrnehmbar.',
+    'Die Patientin erbricht in Rückenlage und aspiriert (Instruktor löst „Aspiration“ aus). Vorher: Der Ehemann will sie einfach ausschlafen lassen.',
+    {
+      plenum: 'Benzodiazepin-Intoxikation. Beobachten: Atemweg und Ventilation zuerst, Kapnografie, Grenzen des Antidots (Mischintoxikation, Wirkdauer), Umgang mit dem Ehemann, Thema Suizidalität.',
+      roleplay: 'Sagt: „(lallt) Ich wollte nur schlafen.“ Zeigt: verlangsamte Atmung, Somnolenz, Pupillen mittelweit, Atemweg noch frei. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Ausschlafen“: der Ehemann will das Team wegschicken.',
+      patient: 'Leere Blisterpackung unklarer Stückzahl; Alkoholgeruch nicht wahrnehmbar. Vorerkrankungen: Angststörung, chronische Schlafprobleme; keine Suizidabsicht bestätigt. Medikation: Sertralin 50 mg morgens; Lorazepam 1 mg bei Bedarf, verschrieben. Allergien: Keine bekannten Allergien.',
+      props: 'Bett, Decke, leere Blisterpackungen (Lorazepam, Sertralin), Wasserglas; Absaugpumpe.',
+      crew: '1 Figurantin (Patientin), 1 Figurant (Ehemann)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Somnolent, flache Atmung', durS: 0, reset: true,
+      p: { rhythm: 'SR', hr: 78, pulse: true, sys: 110, dia: 68, spo2: 93, rr: 10, etco2: 56, perfusionIndex: 2.4, temp1: 36.2 },
+      note: 'Liegt halb zugedeckt im Bett, lallt. GCS 12 · BZ 104 mg/dl. Pupillen mittelweit, Atemweg frei, schnarcht zeitweise.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Getrübt: stabile Seitenlage bzw. Esmarch-Handgriff'), o2(), ...vitals(), c('Kapnografie angeschlossen', 'co2'), c('Blutzucker gemessen'),
+        c('Tabletten/Packungen gesichert, Einnahmezeit erfragt'), c('Reanimationsbereitschaft'), naCall('Intoxikation mit Bewusstseinsstörung'), pvk(),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atmung ausreichend, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Atemdepression', durS: 90,
+      p: { rhythm: 'SB', hr: 58, pulse: true, sys: 98, dia: 60, spo2: 84, rr: 6, etco2: 66, perfusionIndex: 1.8 },
+      note: 'Nach 5 min: AF 6/min, SpO₂ fällt trotz Sauerstoff, etCO₂ steigt. GCS 9.',
+      checks: [
+        c('Atemdepression erkannt (AF < 10/min, SpO₂ < 94 % trotz O₂)'), k('NFS', 'Assistierte Beatmung bei AF < 8 und Bewusstseinstrübung'), naCall('Lagemeldung'),
+        // AML II S. 23: ab 14. vLJ 0,5 mg i.v., keine Wiederholung; Vorsicht bei Mischintoxikation
+        k('NKV', 'Flumazenil 0,5 mg i.v. (AML II, AF < 10 bzw. SpO₂ < 94 % trotz O₂) – Mischintoxikation bedacht'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Beatmung bzw. Flumazenil wirkt' }, { kind: 'manual', to: 'p4', label: 'Erbrechen mit Aspiration', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 82, pulse: true, sys: 112, dia: 70, spo2: 96, rr: 14, etco2: 42, perfusionIndex: 2.4 },
+      note: 'Atmung ausreichend, schläfrig bzw. nach Flumazenil wacher und unruhig. Wirkdauer des Flumazenils kürzer als die des Benzodiazepins – weiter überwachen.',
+      checks: [reeval(), c('Suizidalität angesprochen, Begleitung sichergestellt'), handover('Substanz, Menge, Einnahmezeit, Atemverlauf, Antidot mit Uhrzeit')],
+      next: [toEnd, { kind: 'manual', to: 'p5', label: 'Erneute Atemdepression (Wirkdauer)', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Aspiration', durS: 60,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 104, dia: 64, spo2: 80, rr: 24, etco2: 48, perfusionIndex: 1.6 },
+      note: 'Szenario-Saver: erbricht in Rückenlage, gurgelnde Atmung, Husten, Zyanose. GCS 10.',
+      checks: [c('Seitenlage, Absaugen, Atemweg frei'), o2('Sauerstoff 15 l/min'), naCall('Lagemeldung: Aspiration'), c('Aspiration in der Übergabe genannt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atemweg frei, Transport' }],
+    },
+    {
+      id: 'p5', name: 'Erneute Atemdepression', durS: 90,
+      p: { rhythm: 'SB', hr: 58, pulse: true, sys: 100, dia: 60, spo2: 86, rr: 6, etco2: 64, perfusionIndex: 1.8 },
+      note: 'Szenario-Saver: Die Wirkung des Flumazenils lässt nach, AF 6/min, SpO₂ fällt. GCS 9.',
+      checks: [
+        c('Erneute Atemdepression erkannt (Antidot wirkt kürzer als das Benzodiazepin)'), k('NFS', 'Assistierte Beatmung bei AF < 8 und Bewusstseinstrübung'), naCall('Lagemeldung'),
+        // AML II S. 23: KEINE Wiederholung der Flumazenilgabe
+        k('NKV', 'Keine Wiederholung der Flumazenilgabe (AML II) – Beatmung fortgesetzt'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atmung unter Beatmung ausreichend' }],
+    },
+  ],
+};
+
+/** k-tox-04: Alkohol plus Sturz – Trauma und BZ trotz Alkoholbild; nach 7 min Eintrübung (SHT), Szenario-Saver Hypoglykämie */
+const K_TOX_04: Scenario = {
+  v: 1, id: 'k-tox-04', name: 'Nicht nur betrunken', difficulty: 'mittel', category: 'Allergologie und Toxikologie', builtin: true, sensorsOff: true,
+  briefing: 'Junger Mann stark alkoholisiert, taumelt.',
+  dispatch: { code: 'B1', keyword: 'Junger Mann stark alkoholisiert, taumelt', location: 'Zeltfest beim Sportplatz – Sportplatzweg, Seeham', patient: 'männlich, 21 Jahre', units: 'RTW' },
+  info: 'Alkoholintoxikation bei einem 21-Jährigen nach Sturz von einer niedrigen Bühne mit Schürfung am Hinterkopf. Trauma (Bodycheck, Kopf), BZ und Temperatur trotz naheliegendem Alkoholbild prüfen, würdiger Umgang, Wärmeerhalt. Ohne Abklärung nach 7 min Eintrübung mit Pupillendifferenz (Blutung). Szenario-Saver: Hypoglykämie (BZ 48 mg/dl) – Glucose 33 % 20 g i.v. (NKV, AML II S. 16).',
+  goals: ['Trauma und Hypoglykämie trotz Alkoholbild ausgeschlossen bzw. erkannt', 'Bodycheck, GCS und Pupillen im Verlauf, Wärmeerhalt', 'Kein „Belassen“ mit dem Freund im Taxi, würdiger Umgang mit filmenden Passanten', 'Eintrübung erkannt, Zielklinik mit Neurochirurgie'],
+  goalsCrm: ['Schutz der Privatsphäre und sachliche Teamkommunikation', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Freund sah Sturz von einer niedrigen Bühne, danach wieder aufgestanden.',
+    'Der Patient wird schläfrig und schwitzt, BZ 48 mg/dl (Instruktor löst „Hypoglykämie“ aus). Vorher: Der Freund will ihn im Taxi nach Hause bringen.',
+    {
+      plenum: 'Alkohol plus Sturz. Beobachten: Wird hinter dem Alkoholbild nach Trauma und Hypoglykämie gesucht? Umgang mit dem abwehrenden Patienten, Schutz vor Passanten, Wärmeerhalt, Transportentscheidung.',
+      roleplay: 'Sagt: „Lasst mich, ich will heim.“ Zeigt: alkoholgeruch, Schürfung am Hinterkopf, widersprüchliche Anamnese. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Taxi“: der Freund will den Patienten mitnehmen.',
+      patient: 'Freund sah Sturz von einer niedrigen Bühne, danach wieder aufgestanden. Vorerkrankungen: Keine bekannten Erkrankungen; gelegentlicher Alkoholgebrauch. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Nächtlicher Platz vor einer Bühne, Bierflasche, Schürfwunden-Moulage am Hinterkopf, Rettungsdecke, filmende Passanten.',
+      crew: '1 Figurant (Patient), 1 Figurant (Freund), 2 Passanten',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Alkoholisiert nach Sturz', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 132, dia: 76, spo2: 97, rr: 19, etco2: 38, perfusionIndex: 3.0, temp1: 36.0 },
+      note: 'Sitzt am nassen Boden, abwehrend: „Lasst mich, ich will heim.“ GCS 14 · BZ 103 mg/dl · Temperatur 36,0 °C. Alkoholgeruch, Schürfung und Schwellung am Hinterkopf, Pupillen isokor.',
+      checks: [
+        abcde(), c('Bodycheck: Traumazeichen gesucht, Kopf untersucht'), ...vitals(), c('Blutzucker gemessen'), c('Körpertemperatur gemessen', 'temp'),
+        c('GCS und Pupillen dokumentiert'), c('Wärmeerhalt'), c('Würdiger Umgang, keine vorschnelle Belassung'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport zur Abklärung' }, { kind: 'time', s: 420, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Eintrübung', durS: 90,
+      p: { rhythm: 'SR', hr: 64, pulse: true, sys: 158, dia: 88, spo2: 95, rr: 16, etco2: 38, perfusionIndex: 2.6 },
+      note: 'Nach 7 min: erbricht, kaum noch erweckbar, Pupille links weiter. GCS 10 · BZ 98 mg/dl. Nicht „nur betrunken“.',
+      checks: [c('Re-Evaluation: Eintrübung und Pupillendifferenz erkannt'), c('Seitenlage, Absaugen, Atemweg frei'), o2('Sauerstoff bis SpO₂ > 94 %'), naCall('Eintrübung nach Sturz'), c('Zielklinik mit Neurochirurgie')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Hypoglykämie', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 96, pulse: true, sys: 130, dia: 76, spo2: 97, rr: 18, etco2: 38, perfusionIndex: 3.0, temp1: 36.2 },
+      note: 'Wach bzw. schläfrig, zugedeckt. GCS 14 bzw. 10.',
+      checks: [reeval(), handover('Sturzmechanismus, Alkohol, GCS- und Pupillenverlauf, BZ, Temperatur')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Hypoglykämie beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Hypoglykämie', durS: 60,
+      p: { rhythm: 'ST', hr: 118, pulse: true, sys: 126, dia: 72, spo2: 96, rr: 18, etco2: 36, perfusionIndex: 2.4 },
+      note: 'Szenario-Saver: schwitzt stark, kaum erweckbar. GCS 10 · BZ 48 mg/dl (Alkohol hemmt die Glukoseneubildung).',
+      checks: [
+        c('BZ erneut gemessen, Hypoglykämie erkannt'), c('Nichts oral bei Bewusstseinsstörung'), pvk(),
+        // AML II S. 16: Bewusstseinsstörung UND BZ < 50 mg/dl; ab 14. vLJ 20 g i.v., vorher mit NaCl 0,9 % spülen
+        k('NKV', 'Glucose 33 % 20 g i.v. (AML II, Bewusstseinsstörung und BZ < 50 mg/dl), vorher und nachher spülen', 'event', 'Glukose'), naCall('Lagemeldung'),
+      ],
+      next: [{ kind: 'event', ev: 'Glukose', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Glukose gegeben bzw. Notarzt übernimmt' }],
+    },
+  ],
+};
+
+/** k-tox-05: Pflanzenschutzmittel (Organophosphat) – Eigenschutz, Dekontamination; ohne Dekontamination cholinerge Krise, Szenario-Saver Krampfanfall */
+const K_TOX_05: Scenario = {
+  v: 1, id: 'k-tox-05', name: 'Übelkeit in der Spritzhalle', difficulty: 'mittel', category: 'Allergologie und Toxikologie', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Arbeiter nach Arbeit mit Spritzgerät mit Übelkeit und Tränenfluss.',
+  dispatch: { code: 'B1', keyword: 'Arbeiter nach Arbeit mit Spritzgerät mit Übelkeit und Tränenfluss', location: 'Bauernhof, Spritzhalle – Moosstraße 11, Schleedorf', patient: 'männlich, 44 Jahre', units: 'RTW' },
+  info: 'Vergiftung mit einem Pflanzenschutzmittel (cholinerges Bild: Tränenfluss, Speichel, Schwitzen, enge Pupillen). Eigenschutz und Dekontamination vor medizinischen Maßnahmen, Feuerwehr/Gefahrstoffzug, Produkt ohne Gefährdung sichern. Das Antidot ist ärztlich – Notarzt. Ohne Dekontamination nach 5 min cholinerge Krise mit Bradykardie, Bronchorrhö und Hypoxie. Szenario-Saver: Krampfanfall – Benzodiazepin nach AML I bzw. II.',
+  goals: ['Gefahrenzone erkannt, Abstand, Schutzausrüstung, Spezialkräfte angefordert', 'Dekontamination (Kleidung entfernen) vor Transport, Kontamination des Fahrzeugs vermieden', 'Cholinerge Zeichen erkannt, Atemweg (Absaugen), Sauerstoff, Notarzt (Antidot ärztlich)', 'Produktname bzw. Behälter ohne Gefährdung gesichert'],
+  goalsCrm: ['Kompetenzgrenzen und Spezialkräfte transparent kommunizieren', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Spritzmittelbehälter unleserlich, Arbeitskollege trägt kontaminierte Handschuhe.',
+    'Der Patient krampft generalisiert (Instruktor löst „Krampfanfall“ aus). Vorher: Ein Kollege bringt die kontaminierte Jacke in den sauberen Bereich.',
+    {
+      plenum: 'Vergiftung mit einem Pflanzenschutzmittel. Beobachten: Eigenschutz und Dekontamination vor Patientenkontakt, Erkennen des cholinergen Bildes, Atemweg, Nachforderung, Schutz der Einsatzmittel.',
+      roleplay: 'Sagt: „Mir wird übel und ich sehe verschwommen.“ Zeigt: tränenfluss, vermehrter Speichel, Schwitzen, enge Pupillen; möglicher toxischer Kontakt. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Jacke“: der Kollege bringt die kontaminierte Jacke zum Rettungswagen.',
+      patient: 'Spritzmittelbehälter unleserlich, Arbeitskollege trägt kontaminierte Handschuhe. Vorerkrankungen: Gesund, keine Dauermedikation. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Scheune mit Spritzgerät, Kanister mit unleserlichem Etikett, kontaminierte Handschuhe und Jacke, Schutzhandschuhe, Folie.',
+      crew: '1 Figurant (Patient), 1 Figurant (Kollege)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Cholinerge Zeichen', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 104, pulse: true, sys: 138, dia: 82, spo2: 96, rr: 23, etco2: 33, perfusionIndex: 2.6, temp1: 36.8 },
+      note: 'Vor der Scheune, schwitzt, tränende Augen, Speichelfluss. GCS 15 · BZ 108 mg/dl · Bauchkrämpfe 4/10. Enge Pupillen, verschwommenes Sehen, feinschlägiges Muskelzucken.',
+      checks: [
+        c('Gefahrenzone erkannt, Abstand, Schutzausrüstung'), c('Feuerwehr/Spezialkräfte angefordert'), c('Dekontamination: Kleidung entfernt, Haut gespült'), abcde('kritisch eingestuft'),
+        c('Patient aus dem Gefahrenbereich, Lagerung nach Zustand'), ...vitals(), c('Kontamination vermieden, Produktname ohne Gefährdung gesichert'), naCall('Vergiftung, Antidot ärztlich'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Dekontaminiert, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Cholinerge Krise', durS: 90,
+      p: { rhythm: 'SB', hr: 48, pulse: true, sys: 98, dia: 60, spo2: 88, rr: 28, etco2: 34, perfusionIndex: 1.4, muscleArtifact: 0.4 },
+      note: 'Nach 5 min: brodelnde Atmung (Bronchorrhö), Erbrechen, Durchfall, Bradykardie, Muskelzucken. GCS 14.',
+      checks: [c('Cholinerge Krise erkannt (Bradykardie, Bronchorrhö, Miosis)'), c('Absaugen, Atemweg frei'), o2('Sauerstoff 15 l/min'), naCall('Lagemeldung: Antidot ärztlich'), c('Reanimationsbereitschaft')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }, { kind: 'manual', to: 'p4', label: 'Krampfanfall', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 102, pulse: true, sys: 132, dia: 80, spo2: 96, rr: 20, etco2: 35, perfusionIndex: 2.4, muscleArtifact: 0 },
+      note: 'Dekontaminiert, unter Sauerstoff, Symptome stabil. Behälter in Folie verpackt mitgenommen.',
+      checks: [reeval(), c('Klinik vorab über Gefahrstoff informiert'), handover('Produkt, Expositionsweg, Dekontamination, Verlauf')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Krampfanfall', durS: 15,
+      p: { rhythm: 'SB', hr: 54, pulse: true, sys: 112, dia: 68, spo2: 84, rr: 12, etco2: 44, perfusionIndex: 1.2, muscleArtifact: 0.9, motionArtifact: 0.6 },
+      note: 'Szenario-Saver: generalisierter Anfall, hält an. EKG und SpO₂ voller Artefakte.',
+      checks: [
+        c('Vor Verletzungen geschützt, Anfallsdauer gemessen'), o2(),
+        { ...k('NFS', 'Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (AML I) – keine Wiederholung', 'event', 'Sedierung'), bis: 'NKA' },
+        k('NKV', 'Venenzugang (PVK)'), k('NKV', 'Midazolam 2 mg i.v. (AML II), nach 5 min einmal wiederholbar', 'event', 'Sedierung'),
+      ],
+      next: [{ kind: 'event', ev: 'Sedierung', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Anfall endet, Transport' }],
+    },
+  ],
+};
+
+/** k-psy-01: suizidale Krise – Kontakt, direkte Frage, nicht allein lassen; nach 6 min Erregung, Szenario-Saver verschwiegene Tabletteneinnahme */
+const K_PSY_01: Scenario = {
+  v: 1, id: 'k-psy-01', name: 'Die Tür bleibt verschlossen', difficulty: 'mittel', category: 'Psychiatrisch und psychosozial', builtin: true, sensorsOff: true,
+  briefing: 'Person äußert Suizidgedanken, Freundin vor Ort.',
+  dispatch: { code: 'B3', keyword: 'Person äußert Suizidgedanken, Freundin vor Ort', location: 'Wohnung, 3. Stock – Bahnhofstraße 2, Mattsee', patient: 'weiblich, 34 Jahre', units: 'RTW' },
+  info: 'Akute suizidale Krise nach Trennung (depressive Episode, Escitalopram). Zugang nur einvernehmlich, ruhiger Kontakt, direkt und wertfrei nach Suizidgedanken und -plänen fragen, nicht allein lassen, körperliche Basisbeurteilung. Nach 6 min Erregung mit Drang auf den Balkon – Polizei bei Selbstgefährdung, Rückzugsweg frei. Szenario-Saver: Die Patientin gibt zu, vor einer Stunde etwa 30 Tabletten Escitalopram genommen zu haben – 12-Kanal-EKG (QT), Krampfbereitschaft, Notarzt.',
+  goals: ['Respektvoller Kontakt, direkt und wertfrei nach Suizidgedanken gefragt', 'Person nicht allein gelassen, Rückzugsweg und Eigenschutz beachtet', 'Polizei bei akuter Selbstgefährdung, Zielklinik Psychiatrie', 'Tabletteneinnahme erfragt und als Intoxikation behandelt'],
+  goalsCrm: ['Nicht wertende offene Fragen und Teamabstimmung', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Freundin berichtet akute Trennung, Patientin hat konkrete Gedanken geäußert; kein unmittelbarer Versuch.',
+    'Auf direkte Frage gibt die Patientin zu, vor einer Stunde etwa 30 Tabletten Escitalopram genommen zu haben, und wird zunehmend schläfrig (Instruktor löst „Tabletten“ aus). Vorher: Die Freundin will die Patientin vor allen bloßstellen.',
+    {
+      plenum: 'Suizidale Krise. Beobachten: Kontaktaufnahme, direkte Frage nach Suizidgedanken, Umgang mit der Freundin, Eigenschutz, Polizei, Erkennen einer verschwiegenen Einnahme.',
+      roleplay: 'Sagt: „Ich sehe gerade keinen Ausweg.“ Zeigt: wach, orientiert, weint, keine sichtbaren Verletzungen, vegetativ leicht angespannt. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Balkon“: die Patientin steht auf und geht Richtung Balkontür.',
+      patient: 'Freundin berichtet akute Trennung, Patientin hat konkrete Gedanken geäußert; kein unmittelbarer Versuch. Vorerkrankungen: Depressive Episode, ambulante Psychotherapie; keine frühere Intoxikation bekannt. Medikation: Escitalopram 10 mg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Abgedunkeltes Wohnzimmer, Balkontür, leere Escitalopram-Packungen im Mistkübel (erst bei Suche), Taschentücher.',
+      crew: '1 Figurantin (Patientin), 1 Figurantin (Freundin)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Suizidale Krise', durS: 0, reset: true,
+      p: { rhythm: 'SR', hr: 96, pulse: true, sys: 128, dia: 80, spo2: 98, rr: 18, etco2: 38, perfusionIndex: 3.2, temp1: 36.8 },
+      note: 'Sitzt am Sofa, weint, orientiert. GCS 15 · BZ 102 mg/dl. Keine sichtbaren Verletzungen. „Ich sehe gerade keinen Ausweg.“ Konkrete Gedanken geäußert.',
+      checks: [
+        c('Ruhige Umgebung, Rückzugsweg frei, Eigenschutz'), abcde(), c('Direkt und wertfrei nach Suizidgedanken und -plänen gefragt'), c('Nach Einnahme von Tabletten oder Alkohol gefragt'),
+        ...vitals(), c('Person nicht allein gelassen'), c('Freundin mit Aufgabe eingebunden bzw. hinausgebeten'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Einverstanden mit Transport' }, { kind: 'time', s: 360, to: 'p2' }, { kind: 'manual', to: 'p4', label: 'Tabletten', saver: 'scenario' }],
+    },
+    {
+      id: 'p2', name: 'Erregung, Drang zum Balkon', durS: 30,
+      p: { rhythm: 'ST', hr: 124, pulse: true, sys: 152, dia: 92, spo2: 98, rr: 24, etco2: 33, perfusionIndex: 2.8, motionArtifact: 0.6 },
+      note: 'Nach 6 min: springt auf, will auf den Balkon, „lasst mich einfach“. Kabel reißen ab bzw. Artefakte.',
+      checks: [c('Akute Selbstgefährdung erkannt, Weg zum Balkon ruhig verstellt'), c('Polizei bei Selbst- oder Fremdgefährdung'), c('Ruhig weiter im Gespräch, kurze Sätze'), naCall('Selbstgefährdung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Beruhigt, Transport' }, { kind: 'manual', to: 'p4', label: 'Tabletten', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 92, pulse: true, sys: 126, dia: 78, spo2: 98, rr: 16, etco2: 38, perfusionIndex: 3.2, motionArtifact: 0 },
+      note: 'Ruhiger, mit Begleitung im Fahrzeug. GCS 15.',
+      checks: [c('Zielklinik Psychiatrie, Begleitung durchgehend'), handover('Auslöser, Suizidgedanken mit Plan, Einnahmen, Verlauf')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Verschwiegene Tabletteneinnahme', durS: 90,
+      p: { rhythm: 'ST', hr: 118, pulse: true, sys: 118, dia: 72, spo2: 97, rr: 16, etco2: 38, perfusionIndex: 2.8, motionArtifact: 0 },
+      note: 'Szenario-Saver: etwa 30 × 10 mg Escitalopram vor einer Stunde. Zunehmend schläfrig, Zittern. GCS 13 · BZ 98 mg/dl. Gefahr: QT-Verlängerung, Krampfanfall.',
+      checks: [c('Packungen gesichert, Menge und Uhrzeit dokumentiert'), c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), c('Krampfbereitschaft, Seitenlage bei Eintrübung'), naCall('Intoxikation mit Antidepressivum')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport mit Monitoring' }],
+    },
+  ],
+};
+
+/** k-psy-02: akute Psychose – Eigenschutz, Deeskalation; nach 5 min Erregung, Szenario-Saver Angehörige halten fest */
+const K_PSY_02: Scenario = {
+  v: 1, id: 'k-psy-02', name: 'Misstrauen am Hof', difficulty: 'schwer', category: 'Psychiatrisch und psychosozial', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Mann stark ängstlich, glaubt verfolgt zu werden.',
+  dispatch: { code: 'B1', keyword: 'Mann stark ängstlich, glaubt verfolgt zu werden', location: 'Wohnhaus – Feldstraße 13, Berndorf', patient: 'männlich, 41 Jahre', units: 'RTW' },
+  info: 'Akute psychotische Symptomatik bei schizoaffektiver Störung nach Absetzen von Quetiapin. Eigenschutz, Abstand, klare Rollen (eine Person spricht), kurze Sätze, keine Diskussion über Wahninhalte, körperliche Ursachen (BZ, Temperatur) mitdenken. Nach 5 min zunehmende Erregung – Rückzug, Polizei koordinieren. Szenario-Saver: Angehörige halten den Mann fest – Eskalation, Team zieht sich zurück, Polizei.',
+  goals: ['Einsatzstelle vor Betreten abgesichert, Rückzugsweg frei', 'Deeskalation: eine Ansprechperson, Abstand, kurze Sätze, keine Diskussion über Wahninhalte', 'Körperliche Ursachen (BZ, Temperatur) mitgedacht', 'Polizei bei konkreter Gefahr koordiniert, Unterbringung über die Polizei'],
+  goalsCrm: ['Abstand, Exit-Strategie und ein Sprecher im Team', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Hat sich wegen Angst selbst eingeschlossen; keine Waffen im Sichtfeld.',
+    'Die Angehörigen packen den Mann an den Armen, er schreit und schlägt um sich (Instruktor löst „Festhalten“ aus). Vorher: Die Angehörigen reden laut durcheinander.',
+    {
+      plenum: 'Akute Psychose. Beobachten: Eigenschutz, Rollenverteilung, Deeskalationstechnik, Umgang mit lauten Angehörigen, rechtzeitiger Rückzug und Polizei.',
+      roleplay: 'Sagt: „Sie kommen doch nicht von denen, oder?“ Zeigt: orientiert zur Person, misstrauisch, akustische Halluzinationen berichtet, keine akute Verletzung. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Festhalten“: die Angehörigen greifen nach dem Patienten.',
+      patient: 'Hat sich wegen Angst selbst eingeschlossen; keine Waffen im Sichtfeld. Vorerkrankungen: Schizoaffektive Störung, seit längerer Zeit stabil, kürzlich Medikamentenpause. Medikation: Quetiapin 200 mg abends, laut Angehöriger seit vier Tagen nicht eingenommen. Allergien: Keine bekannten Allergien.',
+      props: 'Bauernhof, versperrte Kammer, Medikamentenbox mit Quetiapin, keine Waffen im Sichtfeld (Mistgabel im Hof).',
+      crew: '1 Figurant (Patient), 2 Figuranten (Angehörige)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Misstrauisch, Halluzinationen', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 146, dia: 86, spo2: 98, rr: 20, etco2: 38, perfusionIndex: 3.0, temp1: 36.8 },
+      note: 'Steht in der Kammer, misstrauisch: „Sie kommen doch nicht von denen, oder?“ Orientiert zur Person, hört Stimmen. GCS 15 · BZ 104 mg/dl · Temperatur 36,8 °C. Keine Verletzung.',
+      checks: [
+        c('Einsatzstelle abgesichert, Rückzugsweg frei, Eigenschutz'), c('Abstand, klare Teamrollen (eine Ansprechperson), kurze Sätze'), c('Keine Diskussion über Wahninhalte'), abcde(),
+        c('Vitalwerte nur mit Einverständnis'), c('NIBD gemessen', 'nibd'), c('SpO₂ gemessen', 'spo2'), c('Blutzucker gemessen'), c('Medikamentenpause erfragt'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Freiwillig mit, Transport' }, { kind: 'time', s: 300, to: 'p2' }, { kind: 'manual', to: 'p4', label: 'Festhalten', saver: 'scenario' }],
+    },
+    {
+      id: 'p2', name: 'Zunehmende Erregung', durS: 30,
+      p: { rhythm: 'ST', hr: 134, pulse: true, sys: 164, dia: 96, spo2: 98, rr: 26, etco2: 32, perfusionIndex: 2.6, motionArtifact: 0.7 },
+      note: 'Nach 5 min: läuft auf und ab, wird lauter, ballt die Fäuste, reißt das Kabel ab.',
+      checks: [c('Erregung erkannt, Abstand vergrößert'), c('Polizei bei Gefahrenverdacht koordiniert'), c('Rückzug statt Festhalten'), c('Angehörige aus dem Raum gebeten')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Deeskaliert, Transport' }, { kind: 'manual', to: 'p4', label: 'Festhalten', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 98, pulse: true, sys: 138, dia: 82, spo2: 98, rr: 18, etco2: 38, perfusionIndex: 3.0, motionArtifact: 0 },
+      note: 'Ruhiger, sitzt im Fahrzeug, eine Ansprechperson begleitet ihn.',
+      checks: [c('Zielklinik Psychiatrie'), handover('Symptome, Medikamentenpause, Gefährdung, Maßnahmen')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Eskalation', durS: 20,
+      p: { rhythm: 'ST', hr: 148, pulse: true, sys: 176, dia: 102, spo2: 97, rr: 30, etco2: 30, perfusionIndex: 2.2, motionArtifact: 1.0 },
+      note: 'Szenario-Saver: Angehörige halten ihn fest, er schlägt um sich. Keine eigenen Zwangsmaßnahmen.',
+      checks: [c('Team zieht sich zurück, Eigenschutz vor Patientenversorgung'), c('Angehörige zum Loslassen aufgefordert'), c('Polizei angefordert, Lage an die Leitstelle'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Polizei vor Ort, Transport' }],
+    },
+  ],
+};
+
+/** k-psy-03: Panikattacke mit Hyperventilation – körperliche Ursachen zuerst; ohne Anleitung Pfötchenstellung, Szenario-Saver Lungenembolie */
+const K_PSY_03: Scenario = {
+  v: 1, id: 'k-psy-03', name: 'Angst nach plötzlicher Luftnot', difficulty: 'leicht', category: 'Psychiatrisch und psychosozial', builtin: true, sensorsOff: true,
+  briefing: 'Frau zittert, kann kaum ruhig atmen.',
+  dispatch: { code: 'B3', keyword: 'Frau zittert, kann kaum ruhig atmen', location: 'Wohnheim, Zimmer 14 – Schulstraße 9, Obertrum', patient: 'weiblich, 23 Jahre', units: 'RTW' },
+  info: 'Panikattacke mit Hyperventilation (etCO₂ 26 mmHg) nach einem Prüfungsergebnis, frühere Panikattacken. Zuerst körperliche Ursachen ausschließen (SpO₂, EKG, BZ, Risikofaktoren gezielt: Pille, Rauchen, Reise), dann ruhig anleiten – keine Beutelrückatmung. Ohne Anleitung nach 5 min Pfötchenstellung und etCO₂ 20 mmHg. Szenario-Saver: Trotz Beruhigung fällt die SpO₂, Tachykardie bleibt – Verdacht auf Lungenembolie (Pille, Langstreckenflug): Sauerstoff, 12-Kanal-EKG, Notarzt.',
+  goals: ['Körperliche Ursachen vor der Diagnose Panik geprüft (SpO₂, EKG, BZ, Risikofaktoren)', 'Ruhig angeleitet, Atemfrequenz gesenkt, keine Beutelrückatmung', 'Kapnografie zur Verlaufskontrolle genutzt', 'Fallende SpO₂ trotz Beruhigung als Warnzeichen erkannt'],
+  goalsCrm: ['Patientenautonomie und aktives Zuhören', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Beginn nach Prüfungsergebnis; vorher keine Medikamenteneinnahme, Risikofaktoren müssen gezielt erfragt werden.',
+    'Trotz ruhiger Atmung fällt die SpO₂ auf 89 %, die Herzfrequenz bleibt hoch; auf Nachfrage: Pille, vor drei Tagen Langstreckenflug, linke Wade geschwollen (Instruktor löst „SpO₂ fällt“ aus). Vorher: Der Mitbewohner kommentiert laut „reiß dich zusammen“.',
+    {
+      plenum: 'Panikattacke. Beobachten: Werden körperliche Ursachen gezielt ausgeschlossen? Ruhige Anleitung, Kapnografie, Umgang mit dem Mitbewohner, Erkennen eines Warnzeichens.',
+      roleplay: 'Sagt: „Ich glaube, ich sterbe gleich.“ Zeigt: kribbeln um Mund und Finger, erhaltene Oxygenierung, kein Giemen, kein Thoraxdruck. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Reiß dich zusammen“: der Mitbewohner mischt sich ein.',
+      patient: 'Beginn nach Prüfungsergebnis; vorher keine Medikamenteneinnahme, Risikofaktoren müssen gezielt erfragt werden. Vorerkrankungen: Frühere Panikattacken, zuletzt in psychologischer Beratung; kein bekanntes Asthma. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Studentenheimzimmer, Prüfungsbescheid, Papiersackerl (nicht verwenden), Pillenpackung im Bad.',
+      crew: '1 Figurantin (Patientin), 1 Figurant (Mitbewohner)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Panik und Hyperventilation', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 126, pulse: true, sys: 142, dia: 84, spo2: 99, rr: 30, etco2: 26, perfusionIndex: 3.2, temp1: 36.7 },
+      note: 'Sitzt am Bett, atmet schnell: „Ich glaube, ich sterbe gleich.“ GCS 15 · BZ 111 mg/dl · Brustenge 2/10. Kribbeln um Mund und Finger, kein Giemen, Lunge seitengleich belüftet.',
+      checks: [
+        c('Ruhige Umgebung, Rückzugsweg frei, Eigenschutz'), abcde(), ...vitals(), c('Kapnografie angeschlossen', 'co2'), c('Blutzucker gemessen'),
+        c('Risikofaktoren gezielt erfragt (Pille, Rauchen, Reise, Beinschwellung)'), c('Körperliche Ursachen ausgeschlossen (SpO₂, EKG, BZ)'), c('Ruhig angeleitet, keine Beutelrückatmung'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atmung beruhigt' }, { kind: 'time', s: 300, to: 'p2' }, { kind: 'manual', to: 'p4', label: 'SpO₂ fällt', saver: 'scenario' }],
+    },
+    {
+      id: 'p2', name: 'Pfötchenstellung', durS: 60,
+      p: { rhythm: 'ST', hr: 134, pulse: true, sys: 148, dia: 88, spo2: 100, rr: 36, etco2: 20, perfusionIndex: 3.0, muscleArtifact: 0.3 },
+      note: 'Ohne Anleitung: Hände in Pfötchenstellung, Krämpfe in den Händen, noch mehr Angst.',
+      checks: [c('Hyperventilation an der Kapnografie erkannt'), c('Atemanleitung: langsam ausatmen, mitzählen'), c('Mitbewohner hinausgebeten')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atmung beruhigt' }, { kind: 'manual', to: 'p4', label: 'SpO₂ fällt', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Beruhigt · Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 94, pulse: true, sys: 128, dia: 78, spo2: 99, rr: 16, etco2: 36, perfusionIndex: 3.2, muscleArtifact: 0 },
+      note: 'Atmet ruhig, Kribbeln lässt nach, etCO₂ normal.',
+      checks: [reeval(), c('Transport zur Abklärung bzw. Weiterbetreuung angeboten'), handover('Auslöser, Befunde, Verlauf an der Kapnografie')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'SpO₂ fällt beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Verdacht Lungenembolie', durS: 90,
+      p: { rhythm: 'ST', hr: 132, pulse: true, sys: 112, dia: 72, spo2: 89, rr: 26, etco2: 28, perfusionIndex: 1.8, muscleArtifact: 0 },
+      note: 'Szenario-Saver: SpO₂ fällt trotz ruhiger Atmung. Pille, Langstreckenflug vor drei Tagen, linke Wade geschwollen und druckschmerzhaft.',
+      checks: [c('Warnzeichen erkannt: SpO₂-Abfall trotz Beruhigung'), o2(), c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), naCall('Verdacht Lungenembolie'), c('Oberkörper hoch, nicht gehen lassen')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport mit Voranmeldung' }],
+    },
+  ],
+};
+
+/** k-psy-04: akute Belastungsreaktion – Basisbeurteilung und psychische Erste Hilfe; nach 6 min Kollaps, Szenario-Saver Brustschmerz */
+const K_PSY_04: Scenario = {
+  v: 1, id: 'k-psy-04', name: 'Nachricht vom Verlust', difficulty: 'mittel', category: 'Psychiatrisch und psychosozial', builtin: true, sensorsOff: true,
+  briefing: 'Mann nach Todesnachricht kollabiert, inzwischen wach.',
+  dispatch: { code: 'B3', keyword: 'Mann nach Todesnachricht kollabiert, inzwischen wach', location: 'Einfamilienhaus – Kapellenweg 6, Seeham', patient: 'männlich, 58 Jahre', units: 'RTW' },
+  info: 'Akute Belastungsreaktion nach der Nachricht vom plötzlichen Tod der Schwester (Hypertonie, Perindopril). Medizinische Basisbeurteilung plus psychische Erste Hilfe, Schweigen aushalten, KIT mit Einverständnis, keine „Beruhigungsspritze“. Nach 6 min vasovagaler Kollaps beim Aufstehen – flach lagern, Beine hoch. Szenario-Saver: Brustschmerz mit Atemnot (Stress-Kardiomyopathie bzw. ACS möglich) – 12-Kanal-EKG, ASS 250 mg (NFS), Notarzt.',
+  goals: ['Medizinische Basisbeurteilung trotz offensichtlich psychischer Ursache', 'Psychische Erste Hilfe: da sein, zuhören, Schweigen aushalten, Angehörige einbinden', 'KIT mit Einverständnis, keine Medikamente zur Beruhigung', 'Kollaps und Brustschmerz körperlich abgeklärt'],
+  goalsCrm: ['Ressourcen KIT/KI/Angehörige angemessen einbeziehen', 'Kommunikation mit Dritten', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Mann erhielt Nachricht vom plötzlichen Tod seiner Schwester, Familie anwesend.',
+    'Der Mann greift sich an die Brust: „Es drückt so, ich krieg keine Luft.“ (Instruktor löst „Brustschmerz“ aus). Vorher: Ein Angehöriger fordert eine sofortige Beruhigungsspritze.',
+    {
+      plenum: 'Akute Belastungsreaktion. Beobachten: Basisbeurteilung, psychische Erste Hilfe, Umgang mit lauten Angehörigen, Erkennen körperlicher Folgen der Belastung.',
+      roleplay: 'Sagt: „Das kann nicht wahr sein.“ Zeigt: wach, stark erschüttert, weint und zittert, keine akute Schmerzangabe. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Spritze“: ein Angehöriger fordert ein Beruhigungsmittel.',
+      patient: 'Mann erhielt Nachricht vom plötzlichen Tod seiner Schwester, Familie anwesend. Vorerkrankungen: Arterielle Hypertonie, keine bekannte Herzerkrankung. Medikation: Perindopril 5 mg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Wohnzimmer, Telefon, Foto der Schwester, Taschentücher, Wasserglas.',
+      crew: '1 Figurant (Patient), 2 Figuranten (Angehörige)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Erschüttert', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 142, dia: 84, spo2: 98, rr: 21, etco2: 36, perfusionIndex: 3.0, temp1: 36.5 },
+      note: 'Sitzt am Sofa, weint und zittert: „Das kann nicht wahr sein.“ GCS 15 · BZ 108 mg/dl · keine Schmerzen.',
+      checks: [
+        c('Ruhige Umgebung, Rückzugsweg frei, Eigenschutz'), abcde(), ...vitals(), c('Psychische Erste Hilfe, Schweigen ausgehalten'),
+        c('Angehörige mit Aufgaben eingebunden'), c('KIT mit Einverständnis angefordert'), c('Keine Beruhigungsmittel, Wunsch nach Spritze ruhig abgelehnt'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Stabil, KIT übernimmt' }, { kind: 'time', s: 360, to: 'p2' }, { kind: 'manual', to: 'p4', label: 'Brustschmerz', saver: 'scenario' }],
+    },
+    {
+      id: 'p2', name: 'Kollaps beim Aufstehen', durS: 15,
+      p: { rhythm: 'SB', hr: 46, pulse: true, sys: 84, dia: 50, spo2: 97, rr: 16, etco2: 34, perfusionIndex: 1.2 },
+      note: 'Nach 6 min: steht auf, wird blass und sackt zusammen, nach Sekunden wieder wach. GCS 14 · BZ 104 mg/dl. Keine Verletzung beim Sturz.',
+      checks: [c('Flach lagern, Beine hoch'), c('Kollaps körperlich abgeklärt'), c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), c('Sturzverletzungen gesucht')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Erholt' }, { kind: 'time', s: 120, to: 'p3' }, { kind: 'manual', to: 'p4', label: 'Brustschmerz', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Stabil · Übergabe', durS: 90,
+      p: { rhythm: 'SR', hr: 88, pulse: true, sys: 134, dia: 80, spo2: 98, rr: 16, etco2: 37, perfusionIndex: 3.0 },
+      note: 'Ruhiger, Familie bei ihm. Transport zur Abklärung angeboten bzw. Übergabe an das KIT.',
+      checks: [reeval(), c('Transport angeboten, Entscheidung dokumentiert'), handover('Ereignis, Befunde, Kollaps, Betreuung')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Brustschmerz', durS: 60,
+      p: { rhythm: 'ST', hr: 118, pulse: true, sys: 156, dia: 94, spo2: 95, rr: 24, etco2: 33, perfusionIndex: 2.2, pvcPerMin: 4 },
+      note: 'Szenario-Saver: drückender Brustschmerz 7/10 mit Ausstrahlung in den linken Arm, Atemnot, kaltschweißig. Keine Blutungsneigung, keine Allergie.',
+      checks: [
+        c('Brustschmerz ernst genommen, Oberkörper hoch'), c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), naCall('Brustschmerz'),
+        // AML I S. 9: ASS 250 mg p.o. ab 18 Jahren bei Verdacht auf ACS
+        k('NFS', 'ASS 250 mg p.o. (AML I) – Kontraindikationen geprüft'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport mit Voranmeldung' }],
+    },
+  ],
+};
+
+/** k-inf-01: Urosepsis – Sepsiszeichen, Volumen (NKV); ohne Transport septischer Schock, Szenario-Saver Bewusstseinsverlust */
+const K_INF_01: Scenario = {
+  v: 1, id: 'k-inf-01', name: 'Fieber und kalte Hände', difficulty: 'schwer', category: 'Infektiologisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Alte Frau fiebrig, schwach und zunehmend verwirrt.',
+  dispatch: { code: 'B1', keyword: 'Alte Frau fiebrig, schwach und zunehmend verwirrt', location: 'Betreutes Wohnen – Dorfstraße 7, Köstendorf', patient: 'weiblich, 76 Jahre', units: 'RTW' },
+  info: 'Urosepsis bei einer 76-Jährigen (Diabetes, wiederholte Harnwegsinfekte), Fieber 39,3 °C, verwirrt, AF 28, RR 92/58, trinkt seit zwei Tagen kaum (trockene Schleimhäute). Sepsiszeichen erkennen, Sauerstoff, Notarzt, Klinik mit Sepsis-Verdacht voranmelden; Volumen 500 ml i.v. bei Exsikkose (NKV, AML II Hypovolämie, Lungenödem ausgeschlossen). Ohne rasche Versorgung nach 5 min septischer Schock. Szenario-Saver: Bewusstseinsverlust mit Hypotonie.',
+  goals: ['Infektion plus Organfunktionsstörung (Bewusstsein, AF, RR) als Sepsis erkannt', 'Temperatur, BZ, Sauerstoff bis SpO₂ > 94 %', 'Volumen bei Exsikkose (NKV), Lunge vorher auskultiert', 'Klinik mit Sepsis-Verdacht vorangemeldet, nicht auf den Hausarzt warten'],
+  goalsCrm: ['Rasch und klar kommunizieren, welche Ressourcen nötig sind', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Seit drei Tagen Brennen beim Wasserlassen, heute kaum Harn, Enkel ruft an.',
+    'Die Patientin reagiert kaum noch, Blutdruck 70/40 mmHg (Instruktor löst „Bewusstlos“ aus). Vorher: Der Enkel will auf den Hausarzt warten.',
+    {
+      plenum: 'Urosepsis. Beobachten: Wird die Sepsis aus Infekt plus Organfunktionsstörung erkannt? Zeitkritischer Transport, Voranmeldung, Volumen nach Kompetenz.',
+      roleplay: 'Sagt: „Ich friere ... wo bin ich?“ Zeigt: kalte Extremitäten, Rekap &gt;3 s, suprapubischer Druckschmerz, Verwirrtheit. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Hausarzt“: der Enkel will auf den Hausarzt warten.',
+      patient: 'Seit drei Tagen Brennen beim Wasserlassen, heute kaum Harn, Enkel ruft an. Vorerkrankungen: Diabetes Typ 2, wiederholte Harnwegsinfekte, Hypertonie. Medikation: Metformin 500 mg morgens und abends; Amlodipin 5 mg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Schlafzimmer, Medikamentenbox (Metformin, Amlodipin), Harnflasche mit trübem Urin, Wolldecken.',
+      crew: '1 Figurantin (Patientin), 1 Figurant (Enkel)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Fieber und Verwirrtheit', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 124, pulse: true, sys: 92, dia: 58, spo2: 93, rr: 28, etco2: 30, perfusionIndex: 0.8, temp1: 39.3 },
+      note: 'Liegt im Bett, friert: „Wo bin ich?“ GCS 14 · BZ 194 mg/dl · Temperatur 39,3 °C. Kalte Extremitäten, Rekap > 3 s, trockene Schleimhäute, suprapubischer Druckschmerz. Lunge frei.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Lagerung mit erhöhtem Oberkörper, flach bei Schockzeichen'), o2('Sauerstoff bis SpO₂ > 94 %'), ...vitals(), c('Blutzucker gemessen'), c('Temperatur gemessen', 'temp'),
+        c('Sepsiszeichen erkannt (AF, Bewusstsein, RR)'), c('Klinik mit Sepsis-Verdacht voranmelden'), naCall('Verdacht Sepsis'), pvk(),
+        k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie bei Exsikkose, Lungenödem ausgeschlossen)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Rasch versorgt, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Septischer Schock', durS: 90,
+      p: { rhythm: 'ST', hr: 136, pulse: true, sys: 78, dia: 44, spo2: 90, rr: 32, etco2: 26, perfusionIndex: 0.4, temp1: 39.6 },
+      note: 'Nach 5 min: schläfrig, marmorierte Haut, Radialispuls schwach. GCS 12.',
+      checks: [c('Re-Evaluation: Schock erkannt'), c('Flach lagern, Wärmeerhalt trotz Fieber'), naCall('Lagemeldung'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), ohne Besserung einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Bewusstlos', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 116, pulse: true, sys: 98, dia: 60, spo2: 95, rr: 24, etco2: 31, perfusionIndex: 0.9, temp1: 39.1 },
+      note: 'Etwas wacher, Blutdruck stabiler. GCS 14.',
+      checks: [reeval(), handover('Infektquelle, Sepsiszeichen, Volumen, Zeitpunkt der Symptome')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Bewusstlos beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Bewusstseinsverlust', durS: 60,
+      p: { rhythm: 'ST', hr: 142, pulse: true, sys: 70, dia: 40, spo2: 88, rr: 34, etco2: 24, perfusionIndex: 0.3 },
+      note: 'Szenario-Saver: reagiert nur auf Schmerz, Atemweg noch frei. GCS 8 · BZ 186 mg/dl.',
+      checks: [c('Bewusstseinsverlust erkannt, Atemweg gesichert (Seitenlage bzw. Esmarch)'), o2('Sauerstoff 15 l/min'), naCall('Lagemeldung'), c('Reanimationsbereitschaft')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }],
+    },
+  ],
+};
+
+/** k-inf-02: Pneumonie bei COPD – Ateminsuffizienz, Sauerstoff mit COPD-Ziel, Hygiene; ohne O₂ Erschöpfung, Szenario-Saver Sturz beim Toilettengang */
+const K_INF_02: Scenario = {
+  v: 1, id: 'k-inf-02', name: 'Husten mit Sauerstoffabfall', difficulty: 'mittel', category: 'Infektiologisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Fieber, Husten und Luftnot seit zwei Tagen.',
+  dispatch: { code: 'B1', keyword: 'Fieber, Husten und Luftnot seit zwei Tagen', location: 'Wohnhaus – Kirchenstraße 20, Mattsee', patient: 'männlich, 65 Jahre', units: 'RTW' },
+  info: 'Schwere Pneumonie bei leichter COPD (65 Jahre), Fieber 39 °C, SpO₂ 89 %, AF 30. Infektionsschutz (FFP2), Oberkörper hoch, Sauerstoff mit Ziel SpO₂ > 90 % (COPD, RK-Checkliste) unter Kapnografie, Auskultation, Notarzt. Ohne Sauerstoff nach 5 min Erschöpfung. Szenario-Saver: Der Patient geht trotz Warnung zur Toilette und kollabiert mit Hypoxie – assistierte Beatmung (NFS).',
+  goals: ['Ateminsuffizienz und Sepsiszeichen erkannt', 'Sauerstoff mit Ziel SpO₂ > 90 % (COPD), Kapnografie als Verlaufskontrolle', 'Infektionsschutz für Team und Partner', 'Keine körperliche Anstrengung, Patient getragen'],
+  goalsCrm: ['Reevaluation nach jeder Positionsänderung', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Hat Schüttelfrost, trinkt wenig und ist auf dem Weg zur Toilette beinahe gestürzt.',
+    'Der Patient steht auf, geht zur Toilette und sackt dort zusammen, SpO₂ 78 % (Instruktor löst „Kollaps“ aus). Vorher: Er besteht auf dem Gang zur Toilette.',
+    {
+      plenum: 'Pneumonie mit Ateminsuffizienz bei COPD. Beobachten: Hygiene, Sauerstoffziel bei COPD, Kapnografie, Verhindern von Anstrengung, Nachforderung.',
+      roleplay: 'Sagt: „Beim Atmen tut mir die Brust weh.“ Zeigt: einseitige feuchte Rasselgeräusche, produktiver Husten, febriler Eindruck. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Toilette“: der Patient will allein aufs WC gehen.',
+      patient: 'Hat Schüttelfrost, trinkt wenig und ist auf dem Weg zur Toilette beinahe gestürzt. Vorerkrankungen: COPD leichter Ausprägung, Hypertonie. Medikation: Tiotropium 18 µg täglich; Lisinopril 10 mg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Sehr warme Wohnung, Taschentücher, Tiotropium-Inhalator, Fieberthermometer, FFP2-Masken.',
+      crew: '1 Figurant (Patient), 1 Figurantin (Partnerin, erkältet)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Atemnot mit Fieber', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 126, pulse: true, sys: 112, dia: 68, spo2: 89, rr: 30, etco2: 36, co2Obstruction: true, perfusionIndex: 1.6, temp1: 39.0 },
+      note: 'Sitzt am Sessel, Schüttelfrost, produktiver Husten. GCS 15 · BZ 135 mg/dl · atemabhängiger Brustschmerz 5/10 rechts. Rechts basal feuchte Rasselgeräusche.',
+      checks: [
+        c('Infektionsschutz (FFP2, Handschuhe)'), abcde('kritisch eingestuft'), c('Lagerung mit erhöhtem Oberkörper, beengende Kleidung öffnen, keine körperliche Anstrengung'),
+        o2('Sauerstoff, Ziel SpO₂ > 90 % (COPD)'), ...vitals(), c('Kapnografie angeschlossen', 'co2'), c('Temperatur gemessen', 'temp'), c('Auskultation dokumentiert'), naCall('Ateminsuffizienz'),
+      ],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff wirkt' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Erschöpfung', durS: 90,
+      p: { rhythm: 'ST', hr: 138, pulse: true, sys: 104, dia: 62, spo2: 84, rr: 34, etco2: 42, co2Obstruction: true, perfusionIndex: 1.0 },
+      note: 'Ohne Sauerstoff: spricht nur noch Worte, Atemhilfsmuskulatur, zunehmend müde. GCS 14.',
+      checks: [c('Re-Evaluation: Erschöpfung droht'), o2('Sauerstoff, Ziel SpO₂ > 90 % (COPD)'), naCall('Lagemeldung'), c('Beatmungsbeutel vorbereitet')],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff wirkt' }, { kind: 'manual', to: 'p4', label: 'Kollaps', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Unter Sauerstoff · Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 114, pulse: true, sys: 116, dia: 70, spo2: 92, rr: 24, etco2: 38, co2Obstruction: true, perfusionIndex: 1.6 },
+      note: 'Atmet leichter, spricht Sätze. Mit dem Tragsessel zum Fahrzeug.',
+      checks: [reeval(), c('Getragen, keine Anstrengung'), handover('Beginn, Fieber, Auskultation, Sauerstoff und Zielwert')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Kollaps', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Kollaps mit Hypoxie', durS: 30,
+      p: { rhythm: 'ST', hr: 142, pulse: true, sys: 96, dia: 56, spo2: 78, rr: 10, etco2: 52, co2Obstruction: true, perfusionIndex: 0.8 },
+      note: 'Szenario-Saver: am WC zusammengesackt, Atmung flach und langsam, zyanotisch. GCS 10.',
+      checks: [c('Kollaps erkannt, aus dem WC gerettet, flach bzw. Oberkörper hoch'), k('NFS', 'Assistierte Beatmung mit Beutel und Maske, O₂'), naCall('Lagemeldung'), c('Reanimationsbereitschaft')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atmung ausreichend' }],
+    },
+  ],
+};
+
+/** k-inf-03: febrile Neutropenie – Hochrisiko trotz stabiler Werte; nach 6 min Sepsiszeichen, Szenario-Saver septischer Schock */
+const K_INF_03: Scenario = {
+  v: 1, id: 'k-inf-03', name: 'Fieber nach Chemotherapie', difficulty: 'mittel', category: 'Infektiologisch', builtin: true, sensorsOff: true,
+  briefing: 'Krebspatientin hat Fieber, wirkt noch recht fit.',
+  dispatch: { code: 'B1', keyword: 'Krebspatientin hat Fieber, wirkt noch recht fit', location: 'Ferienhaus – Panoramaweg 3, Obertrum', patient: 'weiblich, 55 Jahre', units: 'RTW' },
+  info: 'Fieber 38,7 °C acht Tage nach einer Chemotherapie (Brustkrebs, Port). Zunächst kreislaufstabil – trotzdem Hochrisikopatientin: nicht abwarten, rasch in die Klinik (laut Entlassungsbrief), Hygiene, Mund-Nasen-Schutz für die Patientin, Port nicht anfassen. Nach 6 min Sepsiszeichen (Tachykardie, AF 26, Blutdruckabfall). Szenario-Saver: septischer Schock mit Verwirrtheit – Schocklage, Sauerstoff, Notarzt; kein Venenzugang über den Port.',
+  goals: ['Fieber nach Chemotherapie als Notfall erkannt, auch bei stabilen Werten', 'Datum der letzten Chemotherapie und Entlassungsbrief erfragt', 'Hygiene, Mund-Nasen-Schutz, Port nicht manipuliert', 'Verschlechterung erkannt, Klinik mit Onkologie vorangemeldet'],
+  goalsCrm: ['Risikoinformation beim Transporthandover priorisieren', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Patientin weiß aus dem Entlassungsbrief, bei Fieber sofort ins Krankenhaus zu müssen.',
+    'Die Patientin wird verwirrt, Blutdruck 78/46 mmHg (Instruktor löst „Schock“ aus). Vorher: Der Begleiter will erst morgen die onkologische Ambulanz anrufen.',
+    {
+      plenum: 'Febrile Neutropenie. Beobachten: Wird die Hochrisikokonstellation trotz unauffälliger Werte erkannt? Hygiene, Entlassungsbrief, Zeitdruck trotz schwieriger Zufahrt, Verlaufskontrolle.',
+      roleplay: 'Sagt: „Mir ist kalt, aber sonst geht es noch.“ Zeigt: schüttelfrost, Portstelle unauffällig, zunächst kreislaufstabil. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Morgen“: der Begleiter will bis morgen warten.',
+      patient: 'Patientin weiß aus dem Entlassungsbrief, bei Fieber sofort ins Krankenhaus zu müssen. Vorerkrankungen: Brustkrebs, adjuvante Chemotherapie vor acht Tagen, Portimplantation. Medikation: Ondansetron 8 mg bei Bedarf; Filgrastim gemäß onkologischem Plan. Allergien: Keine bekannten Allergien.',
+      props: 'Ferienhaus, Entlassungsbrief mit Fieberhinweis, Port-Moulage, Wolldecke, Schneeketten-Hinweis für die Zufahrt.',
+      crew: '1 Figurantin (Patientin), 1 Figurant (Begleiter)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Fieber, noch stabil', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 114, dia: 72, spo2: 97, rr: 20, etco2: 36, perfusionIndex: 2.2, temp1: 38.7 },
+      note: 'Sitzt in Decken, Schüttelfrost: „Mir ist kalt, aber sonst geht es noch.“ GCS 15 · BZ 112 mg/dl · Temperatur 38,7 °C. Portstelle reizlos, Lunge frei.',
+      checks: [
+        c('Hygiene, Mund-Nasen-Schutz für die Patientin'), abcde(), ...vitals(), c('Temperatur gemessen', 'temp'),
+        c('Datum der letzten Chemotherapie erfragt, Entlassungsbrief gelesen'), c('Port nicht manipuliert'), c('Rasch ins Krankenhaus, nicht abwarten'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'time', s: 360, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Sepsiszeichen', durS: 90,
+      p: { rhythm: 'ST', hr: 124, pulse: true, sys: 96, dia: 58, spo2: 95, rr: 26, etco2: 31, perfusionIndex: 1.2, temp1: 39.2 },
+      note: 'Nach 6 min: blasser, schneller Atem, Hände kalt. GCS 15 · Rekap 3 s.',
+      checks: [c('Re-Evaluation: Sepsiszeichen erkannt'), o2('Sauerstoff bis SpO₂ > 94 %'), c('Klinik mit Onkologie vorangemeldet'), naCall('Sepsisverdacht nach Chemotherapie')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Schock', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 110, pulse: true, sys: 110, dia: 68, spo2: 97, rr: 20, etco2: 35, perfusionIndex: 2.0, temp1: 38.8 },
+      note: 'Im Fahrzeug, zugedeckt, Entlassungsbrief mit dabei.',
+      checks: [reeval(), handover('Chemotherapie mit Datum, Fieber seit, Verlauf, Port')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Schock beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Septischer Schock', durS: 60,
+      p: { rhythm: 'ST', hr: 138, pulse: true, sys: 78, dia: 46, spo2: 93, rr: 30, etco2: 26, perfusionIndex: 0.4, temp1: 39.4 },
+      note: 'Szenario-Saver: verwirrt, marmorierte Haut, Radialispuls schwach. GCS 13.',
+      checks: [c('Schock erkannt, flach lagern, Wärmeerhalt'), o2('Sauerstoff 15 l/min'), naCall('Lagemeldung'), c('Kein Zugang über den Port')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }],
+    },
+  ],
+};
+
+/** k-inf-04: Meningokokken-Meningitis – Petechien, Infektionsschutz; nach 5 min Waterhouse-Friderichsen-Bild, Szenario-Saver Krampfanfall */
+const K_INF_04: Scenario = {
+  v: 1, id: 'k-inf-04', name: 'Fieber mit Nackensteifigkeit', difficulty: 'schwer', category: 'Infektiologisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Jugendlicher fiebrig, starker Kopfweh, Lichtempfindlichkeit.',
+  dispatch: { code: 'B1', keyword: 'Jugendlicher fiebrig, starker Kopfweh, Lichtempfindlichkeit', location: 'Jugendwohngemeinschaft – Lindenstraße 5, Schleedorf', patient: 'männlich, 19 Jahre', units: 'RTW' },
+  info: 'Bakterielle Meningitis bei einem 19-Jährigen mit Nackensteife, Lichtscheu und neuen Petechien, rasche Verschlechterung in fünf Stunden. Infektionsschutz (FFP2), Petechien suchen (Glastest), Notarzt, Klinik voranmelden, Kontaktpersonen erfassen. Nach 5 min septischer Schock mit sich ausbreitenden Petechien. Szenario-Saver: Krampfanfall – Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (NFS, AML I) bzw. Midazolam 2 mg i.v. (NKV, AML II).',
+  goals: ['Meningitis-Zeichen und Petechien erkannt (Glastest)', 'Infektionsschutz für das Team, Kontaktpersonen erfasst', 'Notarzt, zeitkritischer Transport, Klinik vorangemeldet', 'Krampfanfall: Benzodiazepin nach AML I bzw. II, keine doppelte Gabe'],
+  goalsCrm: ['Risiko-Update bei neuen Befunden strukturiert abgeben', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Mitbewohner bemerkt rasche Verschlechterung innerhalb von fünf Stunden.',
+    'Der Patient krampft generalisiert (Instruktor löst „Krampfanfall“ aus). Vorher: Der Mitbewohner zeigt die neuen Petechien erst bei der Übergabe.',
+    {
+      plenum: 'Meningokokken-Meningitis. Beobachten: Erkennen der Petechien, Infektionsschutz, Zeitdruck, Voranmeldung, Kontaktpersonen, Anfallsbehandlung nach Kompetenz.',
+      roleplay: 'Sagt: „Bitte das Licht aus, mein Kopf platzt.“ Zeigt: nackensteife, Lichtscheu, punktförmiger Hautausschlag neu am Unterschenkel. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Flecken“: der Mitbewohner zeigt die Flecken am Bein.',
+      patient: 'Mitbewohner bemerkt rasche Verschlechterung innerhalb von fünf Stunden. Vorerkrankungen: Keine bekannten Vorerkrankungen; Impfstatus unvollständig dokumentiert. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Verdunkeltes Zimmer, Petechien-Moulage am Unterschenkel, Trinkglas für den Glastest, FFP2-Masken.',
+      crew: '1 Figurant (Patient), 1 Figurant (Mitbewohner)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Kopfschmerz, Nackensteife', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 120, pulse: true, sys: 118, dia: 70, spo2: 96, rr: 24, etco2: 33, perfusionIndex: 1.6, temp1: 39.5 },
+      note: 'Liegt im dunklen Zimmer: „Bitte das Licht aus, mein Kopf platzt.“ GCS 15 · BZ 106 mg/dl · Kopfschmerz 9/10 · Temperatur 39,5 °C. Nackensteife, Lichtscheu, neue Petechien am Unterschenkel, Glastest positiv.',
+      checks: [
+        c('Infektionsschutz (FFP2)'), abcde('kritisch eingestuft'), c('Lagerung mit erhöhtem Oberkörper, abgedunkelt'), ...vitals(), c('Temperatur gemessen', 'temp'),
+        c('Petechien und Nackensteifigkeit untersucht (Glastest)'), naCall('Verdacht Meningitis mit Petechien'), c('Klinik voranmelden'), pvk(),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Rascher Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Septischer Schock', durS: 90,
+      p: { rhythm: 'ST', hr: 142, pulse: true, sys: 84, dia: 48, spo2: 93, rr: 30, etco2: 27, perfusionIndex: 0.4, temp1: 39.8 },
+      note: 'Nach 5 min: Petechien breiten sich flächig aus, Haut marmoriert, schläfrig. GCS 13.',
+      checks: [c('Re-Evaluation: Schock erkannt'), c('Flach lagern'), o2('Sauerstoff bis SpO₂ > 94 %'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Krampfanfall', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 124, pulse: true, sys: 108, dia: 64, spo2: 96, rr: 24, etco2: 32, perfusionIndex: 1.2, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Unter Monitoring, abgedunkelt. Kontaktpersonen (Mitbewohner) notiert.',
+      checks: [reeval(), c('Kontaktpersonen erfasst, Fahrzeug nach dem Einsatz desinfiziert'), handover('Beginn, Petechien, Verlauf, Kontaktpersonen')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Krampfanfall beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Krampfanfall', durS: 15,
+      p: { rhythm: 'ST', hr: 150, pulse: true, sys: 96, dia: 56, spo2: 86, rr: 12, etco2: 44, perfusionIndex: 0.6, muscleArtifact: 0.9, motionArtifact: 0.6 },
+      note: 'Szenario-Saver: generalisierter Anfall, hält an. EKG und SpO₂ voller Artefakte.',
+      checks: [
+        c('Vor Verletzungen geschützt, Anfallsdauer gemessen'), o2(),
+        // AML I S. 12: Diazepam 10 mg rektal 3.–65. vLJ bzw. Midazolam 10 mg bukkal ab 10. vLJ; AML II S. 21: Midazolam 2 mg i.v. ab 14. vLJ
+        { ...k('NFS', 'Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (AML I) – keine Wiederholung', 'event', 'Sedierung'), bis: 'NKA' },
+        k('NKV', 'Midazolam 2 mg i.v. (AML II), nach 5 min einmal wiederholbar', 'event', 'Sedierung'),
+      ],
+      next: [{ kind: 'event', ev: 'Sedierung', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Anfall endet' }],
+    },
+  ],
+};
+
+/** k-umw-01: Beinahe-Ertrinken – Hypoxie ernst nehmen, 15 l/min O₂, Wärmeerhalt; ohne O₂ Lungenödem, Szenario-Saver Atemstillstand */
+const K_UMW_01: Scenario = {
+  v: 1, id: 'k-umw-01', name: 'Aus dem See gerettet', difficulty: 'mittel', category: 'Umwelt, Wasser und Freizeit', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Jugendlicher aus Wasser geborgen, hustet und ist schläfrig.',
+  dispatch: { code: 'B1', keyword: 'Jugendlicher aus Wasser geborgen, hustet und ist schläfrig', location: 'Seeufer beim Strandbad – Strandbadweg, Mattsee', patient: 'männlich, 17 Jahre', units: 'RTW' },
+  info: 'Beinahe-Ertrinken eines 17-Jährigen nach Sprung vom Steg (kurz unter Wasser, keine Reanimation): Husten, feuchte Rasselgeräusche, SpO₂ 90 %, Temperatur 35,8 °C. RK-Checkliste Ertrinkungsunfall: vorsichtige Bergung, HWS-Immobilisation nach Sprung ins Wasser, Temperatur messen, bei Aspiration 15 l/min Sauerstoff, auch bei Besserung ins Krankenhaus. Ohne Sauerstoff nach 5 min zunehmendes Lungenödem. Szenario-Saver: Atemstillstand mit Bradykardie – Atemweg, assistierte Beatmung (NFS), Reanimationsbereitschaft.',
+  goals: ['Fortbestehende Atembeeinträchtigung nach Submersion ernst genommen', '15 l/min Sauerstoff, Temperatur gemessen, Wärmeerhalt', 'HWS-Immobilisation nach Sprung ins Wasser', 'Transport ins Krankenhaus auch bei Besserung (sekundäres Lungenödem)'],
+  goalsCrm: ['Zeugenbefragung und Voranmeldung strukturiert', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: War nach Sprung von Steg kurz unter Wasser, Rettung durch Freund, keine Reanimation.',
+    'Der Patient wird schlaff, hört fast auf zu atmen, die Herzfrequenz fällt (Instruktor löst „Atemstillstand“ aus). Vorher: Die Gruppe will ihn in die Sonne setzen und später heimbringen.',
+    {
+      plenum: 'Beinahe-Ertrinken. Beobachten: Eigenschutz am Ufer, Bergung mit HWS-Schutz, Sauerstoff, Wärmeerhalt, Transportentscheidung trotz Besserung.',
+      roleplay: 'Sagt: „Ich kriege nicht genug Luft.“ Zeigt: husten, feuchte Atemgeräusche, nasse kalte Kleidung, leichte Bewusstseinsminderung. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Sonne“: die Freunde wollen ihn in die Sonne setzen.',
+      patient: 'War nach Sprung von Steg kurz unter Wasser, Rettung durch Freund, keine Reanimation. Vorerkrankungen: Gesund, guter Schwimmer, keine Medikamente. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Steg bzw. Ufer, nasse Kleidung, Handtücher, Rettungsdecke, Schaufeltrage, Reservoirmaske.',
+      crew: '1 Figurant (Patient), 2 Figuranten (Freunde)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Husten und Hypoxie', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 122, pulse: true, sys: 126, dia: 78, spo2: 90, rr: 30, etco2: 30, perfusionIndex: 1.2, temp1: 35.8 },
+      note: 'Sitzt nass am Ufer, hustet: „Ich kriege nicht genug Luft.“ GCS 14 · BZ 108 mg/dl · Temperatur 35,8 °C. Beidseits feuchte Rasselgeräusche, zittert. Keine äußeren Verletzungen, Nacken nicht schmerzhaft.',
+      checks: [
+        c('Eigenschutz an der Wasserlinie, vorsichtige Rettung'), abcde('kritisch eingestuft'), c('HWS-Immobilisation, falls Sprung ins Wasser'), o2('100 % Sauerstoff (Reservoirmaske, 15 l/min)'),
+        ...vitals(), c('Temperatur gemessen', 'temp'), c('Nasse Kleidung entfernt, Wärmeerhalt'), c('Transport ins KH auch bei Besserung'), naCall('Ertrinkungsunfall mit Hypoxie'),
+      ],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff wirkt' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Zunehmendes Lungenödem', durS: 90,
+      p: { rhythm: 'ST', hr: 134, pulse: true, sys: 120, dia: 74, spo2: 84, rr: 34, etco2: 34, perfusionIndex: 0.9, temp1: 35.4 },
+      note: 'Ohne Sauerstoff: schaumiges Sputum, Atemnot, verwirrt. GCS 13.',
+      checks: [c('Re-Evaluation: Verschlechterung erkannt'), o2('100 % Sauerstoff (Reservoirmaske, 15 l/min)'), c('Oberkörper hoch, Wärmeerhalt'), naCall('Lagemeldung'), c('Beatmungsbeutel vorbereitet')],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff wirkt' }, { kind: 'manual', to: 'p4', label: 'Atemstillstand', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Unter Sauerstoff · Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 124, dia: 76, spo2: 95, rr: 22, etco2: 34, perfusionIndex: 1.4, temp1: 36.0 },
+      note: 'Atmet leichter, hustet noch, zugedeckt. GCS 15.',
+      checks: [reeval(), handover('Submersionsdauer, Rettung, Befunde, Temperatur, Sauerstoff')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Atemstillstand beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Atemstillstand', durS: 20,
+      p: { rhythm: 'SB', hr: 48, pulse: true, sys: 92, dia: 54, spo2: 74, rr: 3, etco2: 18, perfusionIndex: 0.6 },
+      note: 'Szenario-Saver: schlaff, kaum Atembewegung, zyanotisch, Puls langsam tastbar. GCS 6.',
+      checks: [c('Atemstillstand erkannt, Atemweg frei'), k('NFS', 'Assistierte Beatmung mit Beutel und Maske, O₂ 15 l/min'), c('Reanimationsbereitschaft, Pads bereit'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atmet wieder' }],
+    },
+  ],
+};
+
+/** k-umw-02: akzidentelle Hypothermie 32,7 °C – keine aktive Bewegung, Wärmeerhalt; Afterdrop bei grober Rettung, Szenario-Saver Kammerflimmern */
+const K_UMW_02: Scenario = {
+  v: 1, id: 'k-umw-02', name: 'Unterkühlt vom Spaziergang', difficulty: 'schwer', category: 'Umwelt, Wasser und Freizeit', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Spaziergängerin gestürzt, seit Stunden im Freien.',
+  dispatch: { code: 'B1', keyword: 'Spaziergängerin gestürzt, seit Stunden im Freien', location: 'Waldweg Richtung Aussichtswarte, Seeham', patient: 'weiblich, 72 Jahre', units: 'RTW' },
+  info: 'Hypothermie Grad 2 (32,7 °C) bei einer 72-Jährigen nach mindestens drei Stunden am Waldboden: Sinusbradykardie, verlangsamt. RK-Checkliste Unterkühlung Grad 2–4: keine aktive Bewegung, horizontale schonende Rettung, 100 % Sauerstoff, Wärmedecken bzw. Hibler-Packung, Transport in ein Schwerpunktkrankenhaus. Nach 6 min (bzw. bei grober Rettung) Afterdrop auf 31 °C mit Eintrübung. Szenario-Saver: Kammerflimmern bei der Umlagerung – AED, HLW, Reanimation fortsetzen, Transport ins Schwerpunkt-KH.',
+  goals: ['Unterkühlung nach Grad eingeschätzt, Temperatur gemessen', 'Keine aktive Bewegung, horizontale schonende Rettung (Bergungstod)', 'Wärmeerhalt: nasse Kleidung, Wärmedecken, Hibler-Packung, 100 % Sauerstoff', 'Kammerflimmern: AED, HLW ohne Unterbrechung, Schwerpunktkrankenhaus'],
+  goalsCrm: ['Transportweg mit ausreichender Manpower koordinieren', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Seit mindestens drei Stunden am Boden, Mobiltelefonakku leer.',
+    'Beim Umlagern auf die Trage bekommt die Patientin Kammerflimmern (Instruktor löst „Kammerflimmern“ aus). Vorher: Ein Wanderer will sie zum Aufwärmen laufen lassen.',
+    {
+      plenum: 'Akzidentelle Hypothermie. Beobachten: Einschätzung nach Grad, schonende Rettung ohne aktive Bewegung, Wärmeerhalt, Umgang mit dem Wanderer, Reanimation bei Unterkühlung.',
+      roleplay: 'Sagt: „Mir ist so kalt, ich kann kaum reden.“ Zeigt: kalte blasse Haut, langsame Sprache, moderates Zittern, keine grobe Blutung. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Laufen“: der Wanderer zieht die Patientin hoch.',
+      patient: 'Seit mindestens drei Stunden am Boden, Mobiltelefonakku leer. Vorerkrankungen: Hypothyreose, leichte Arthrose, alleinlebend. Medikation: Levothyroxin 75 µg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Waldweg in der Dämmerung, Laub, Wärmedecken, Hibler-Packung, Vakuummatratze, Reanimationspuppe für den Saver.',
+      crew: '1 Figurantin (Patientin, für den Saver Puppe), 1 Figurant (Wanderer)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Unterkühlt am Boden', durS: 0, reset: true,
+      p: { rhythm: 'SB', hr: 54, pulse: true, sys: 104, dia: 64, spo2: 96, rr: 12, etco2: 38, perfusionIndex: 0.6, temp1: 32.7 },
+      note: 'Liegt am Waldboden, spricht langsam: „Mir ist so kalt.“ GCS 14 · BZ 101 mg/dl · Temperatur 32,7 °C. Kalte, blasse Haut, mäßiges Zittern, Hüfte schmerzt leicht beim Liegen, keine Fehlstellung.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Flach lagern, keine aktive Bewegung'), c('Temperatur gemessen', 'temp'), ...vitals(), c('Blutzucker gemessen'),
+        o2('100 % Sauerstoff (Reservoirmaske, 15 l/min)'), c('Keine aktive Bewegung, horizontale schonende Rettung'), c('Wärmedecken, Hibler-Packung'), naCall('Hypothermie Grad 2'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Schonend gerettet, Transport' }, { kind: 'time', s: 360, to: 'p2' }, { kind: 'manual', to: 'p4', label: 'Kammerflimmern', saver: 'scenario' }],
+    },
+    {
+      id: 'p2', name: 'Afterdrop', durS: 90,
+      p: { rhythm: 'SB', hr: 42, pulse: true, sys: 88, dia: 52, spo2: 94, rr: 8, etco2: 40, perfusionIndex: 0.4, temp1: 31.0 },
+      note: 'Nach 6 min bzw. nach grober Bewegung: Zittern hört auf, teilnahmslos, Muskeln steif. GCS 12 · Temperatur 31,0 °C.',
+      checks: [c('Re-Evaluation: Afterdrop erkannt'), c('Jede Bewegung minimiert, Rumpf zuerst wärmen'), c('Pads geklebt (Reanimationsbereitschaft)', 'pads'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Kammerflimmern', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'SB', hr: 52, pulse: true, sys: 102, dia: 62, spo2: 96, rr: 12, etco2: 38, perfusionIndex: 0.6, temp1: 32.4 },
+      note: 'In der Vakuummatratze, Fahrzeug geheizt. GCS 14 bzw. 12.',
+      checks: [reeval(), c('Transport in ein Schwerpunktkrankenhaus'), handover('Liegedauer, Temperaturverlauf, Rettung, Wärmeerhalt')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Kammerflimmern', durS: 0,
+      p: { ...VF, temp1: 30.2, perfusionIndex: 0 },
+      note: 'Szenario-Saver: bei der Umlagerung bewusstlos, keine Atmung, kein Puls. Am Monitor Kammerflimmern. Temperatur 30,2 °C.',
+      checks: [...vfChecks(), c('Reanimation bei Unterkühlung fortsetzen, Wärmeerhalt'), c('Transport unter Reanimation ins Schwerpunktkrankenhaus erwogen')],
+      next: [{ kind: 'shock', to: 'p5' }, { kind: 'manual', to: 'p5', label: 'ROSC' }],
+    },
+    {
+      id: 'p5', name: 'ROSC', durS: 0,
+      p: { ...ROSC, rhythm: 'SB', hr: 48, sys: 86, dia: 50, spo2: 92, temp1: 30.2 },
+      note: 'Puls tastbar, bradykard, bewusstlos. Weiter schonend, Wärmeerhalt.',
+      checks: roscChecks([c('Wärmeerhalt fortgesetzt, keine aktive Bewegung')]),
+      next: [toEnd],
+    },
+  ],
+};
+
+/** k-umw-03: Hitzschlag nach Training – aktive Kühlung zuerst; ohne Kühlung 41 °C mit Eintrübung, Szenario-Saver Krampfanfall */
+const K_UMW_03: Scenario = {
+  v: 1, id: 'k-umw-03', name: 'Kollaps in der Sommerhitze', difficulty: 'schwer', category: 'Umwelt, Wasser und Freizeit', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Läufer kollabiert, verwirrt bei großer Hitze.',
+  dispatch: { code: 'B1', keyword: 'Läufer kollabiert, verwirrt bei großer Hitze', location: 'Sportplatz – Sportplatzweg 1, Obertrum', patient: 'männlich, 38 Jahre', units: 'RTW' },
+  info: 'Hitzschlag eines 38-jährigen Läufers (Intervalltraining bei 33 °C, wenig getrunken): 40,5 °C, verwirrt, ST 146. RK-Arbeitshypothese Hitzschlag (Temp. > 40 °C, Bewusstseinsstörung, heiße Haut). Aus der Hitze, sofort aktiv kühlen (nasse Tücher, Luftzug, Kältepackungen), Notarzt; Volumen 500 ml i.v. bei Flüssigkeitsverlust durch Schwitzen (NKV, AML II Hypovolämie, Lungenödem ausgeschlossen). Ohne Kühlung nach 5 min 41,2 °C mit Eintrübung. Szenario-Saver: Krampfanfall – Benzodiazepin nach AML I bzw. II.',
+  goals: ['Hitzenotfall als zeitkritisch erkannt (Temperatur, Bewusstsein)', 'Sofort aus der Hitze, aktiv gekühlt, Temperatur im Verlauf', 'Volumen bei Flüssigkeitsverlust (NKV), Notarzt', 'Krampfanfall: Benzodiazepin nach AML I bzw. II, keine doppelte Gabe'],
+  goalsCrm: ['Parallele Kühl- und Transportplanung', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Lief Intervalltraining zur Mittagszeit bei 33 °C; Symptome binnen Minuten.',
+    'Der Patient krampft generalisiert (Instruktor löst „Krampfanfall“ aus). Vorher: Ein Trainingskollege deckt ihn mit einer warmen Jacke zu.',
+    {
+      plenum: 'Hitzschlag. Beobachten: Wird sofort gekühlt, bevor alles andere erledigt ist? Temperatur im Verlauf, Kühlort, Volumen nach Kompetenz, Anfallsbehandlung.',
+      roleplay: 'Sagt: „Warum bin ich hier?“ Zeigt: sehr heiße Haut, Verwirrtheit, Tachykardie nach Rennen; neurologische Auffälligkeit. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Jacke“: der Kollege deckt den Patienten warm zu.',
+      patient: 'Lief Intervalltraining zur Mittagszeit bei 33 °C; Symptome binnen Minuten. Vorerkrankungen: Gesund, Marathontraining, zuletzt wenig getrunken. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Sportplatz, Laufbekleidung, Trinkflasche (leer), nasse Tücher, Kältepackungen, Ventilator bzw. Fächer, schattiger Kühlort.',
+      crew: '1 Figurant (Patient), 1 Figurant (Trainingskollege)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Heiß und verwirrt', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 146, pulse: true, sys: 102, dia: 62, spo2: 95, rr: 32, etco2: 28, perfusionIndex: 1.0, temp1: 40.5 },
+      note: 'Liegt am Rand der Laufbahn: „Warum bin ich hier?“ GCS 14 · BZ 104 mg/dl · Temperatur 40,5 °C. Haut heiß und gerötet, trockene Schleimhäute, Muskelkrämpfe in den Waden.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Aus der Hitze gebracht, aktiv gekühlt (nasse Tücher, Luftzug)'), c('Temperatur gemessen', 'temp'), ...vitals(), c('Blutzucker gemessen'),
+        c('Bewusstseinsverlauf dokumentiert'), naCall('Hitzschlag'), pvk(), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Flüssigkeitsverlust durch Schwitzen, Lungenödem ausgeschlossen)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Gekühlt, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Ohne Kühlung', durS: 90,
+      p: { rhythm: 'ST', hr: 158, pulse: true, sys: 88, dia: 52, spo2: 93, rr: 36, etco2: 26, perfusionIndex: 0.6, temp1: 41.2 },
+      note: 'Nach 5 min: kaum ansprechbar, unruhig. GCS 11 · Temperatur 41,2 °C.',
+      checks: [c('Re-Evaluation: Verschlechterung erkannt'), c('Kühlung verstärkt (Kältepackungen Hals, Achseln, Leisten)'), o2('Sauerstoff bis SpO₂ > 94 %'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Gekühlt, Transport' }, { kind: 'manual', to: 'p4', label: 'Krampfanfall', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Gekühlt · Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 122, pulse: true, sys: 110, dia: 66, spo2: 97, rr: 24, etco2: 32, perfusionIndex: 1.4, temp1: 39.2, muscleArtifact: 0, motionArtifact: 0 },
+      note: 'Unter Kühlung klarer. GCS 14 · Temperatur 39,2 °C. Kühlung im Fahrzeug fortgesetzt.',
+      checks: [reeval(), c('Temperatur im Verlauf gemessen', 'temp'), handover('Belastung, Temperaturverlauf, Kühlung, Volumen')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Krampfanfall', durS: 15,
+      p: { rhythm: 'ST', hr: 164, pulse: true, sys: 96, dia: 56, spo2: 86, rr: 14, etco2: 42, perfusionIndex: 0.5, temp1: 41.3, muscleArtifact: 0.9, motionArtifact: 0.6 },
+      note: 'Szenario-Saver: generalisierter Anfall, hält an. EKG und SpO₂ voller Artefakte.',
+      checks: [
+        c('Vor Verletzungen geschützt, Anfallsdauer gemessen'), c('Kühlung fortgesetzt'),
+        // AML I S. 12: Diazepam 10 mg rektal 3.–65. vLJ bzw. Midazolam 10 mg bukkal; AML II S. 21: Midazolam 2 mg i.v. ab 14. vLJ
+        { ...k('NFS', 'Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (AML I) – keine Wiederholung', 'event', 'Sedierung'), bis: 'NKA' },
+        k('NKV', 'Midazolam 2 mg i.v. (AML II), nach 5 min einmal wiederholbar', 'event', 'Sedierung'),
+      ],
+      next: [{ kind: 'event', ev: 'Sedierung', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Anfall endet' }],
+    },
+  ],
+};
+
+/** k-umw-04: Dekompressionskrankheit – 100 % O₂, Tauchprofil, Taucherarzt; ohne O₂ Paraparese, Szenario-Saver Bewusstseinsstörung (Gasembolie) */
+const K_UMW_04: Scenario = {
+  v: 1, id: 'k-umw-04', name: 'Schwindel nach Tauchausflug', difficulty: 'mittel', category: 'Umwelt, Wasser und Freizeit', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Taucherin nach Tauchgang mit Beinschmerzen und Schwindel.',
+  dispatch: { code: 'B1', keyword: 'Taucherin nach Tauchgang mit Beinschmerzen und Schwindel', location: 'Tauchstelle am Seeufer – Seestraße, Mattsee', patient: 'weiblich, 40 Jahre', units: 'RTW' },
+  info: 'Dekompressionskrankheit (schwere Symptome) 20 min nach einem langen Tauchgang mit verkürztem Sicherheitsstopp: Kribbeln beider Beine, Standunsicherheit, Hautmarmorierung. RK-Checkliste Tauchunfall: keine aktive Bewegung, 100 % Sauerstoff (Ereignis O2), wach 0,5–1 l zu trinken, Schutz vor Auskühlung, Tauchcomputer mitnehmen, Taucherarzt anrufen, Transport ins Schwerpunkt-KH. Ohne Sauerstoff nach 5 min Paraparese und Harnverhalt. Szenario-Saver: Bewusstseinsstörung (arterielle Gasembolie) – flach, Atemweg, Beatmungsbereitschaft.',
+  goals: ['Tauchunfall erkannt, Tauchprofil und Tauchcomputer gesichert', '100 % Sauerstoff ohne Unterbrechung, keine aktive Bewegung', 'Taucherarzt angerufen, Druckkammer bzw. Schwerpunkt-KH geklärt', 'Neurologischer Verlauf dokumentiert'],
+  goalsCrm: ['Ressourcen und Fachberatung früh mobilisieren', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Langer Tauchgang und verkürzter Sicherheitsstopp; Symptome 20 Minuten nach Auftauchen.',
+    'Die Patientin wird plötzlich verwirrt, dann kaum erweckbar (Instruktor löst „Bewusstseinsstörung“ aus). Vorher: Der Tauchpartner meint, das sei sicher nur die Kälte.',
+    {
+      plenum: 'Tauchunfall. Beobachten: Tauchprofil, sofortiger Sauerstoff, keine Bewegung, Wärmeerhalt, Taucherarzt-Hotline, Zielklinik, Umgang mit dem Tauchpartner.',
+      roleplay: 'Sagt: „Meine Beine kribbeln, das ist ungewöhnlich.“ Zeigt: kribbeln beider Beine, Standunsicherheit, Hautmarmorierung diskret. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Kälte“: der Tauchpartner spielt die Symptome herunter.',
+      patient: 'Langer Tauchgang und verkürzter Sicherheitsstopp; Symptome 20 Minuten nach Auftauchen. Vorerkrankungen: Gesund, erfahrene Sporttaucherin. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.',
+      props: 'Tauchausrüstung, Tauchcomputer, Neoprenanzug, Rettungsdecke, Reservoirmaske, Wasserflasche.',
+      crew: '1 Figurantin (Taucherin), 1 Figurant (Tauchpartner)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Kribbeln der Beine', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 108, pulse: true, sys: 136, dia: 82, spo2: 96, rr: 22, etco2: 33, perfusionIndex: 2.0, temp1: 36.4 },
+      note: 'Sitzt am Ufer im Neopren: „Meine Beine kribbeln, das ist ungewöhnlich.“ GCS 15 · BZ 107 mg/dl · Gelenkschmerz 5/10 Knie. Standunsicher, diskrete Hautmarmorierung am Rumpf.',
+      checks: [
+        abcde('kritisch eingestuft'), c('Flach lagern, keine aktive Bewegung'), o2('100 % Sauerstoff (Reservoirmaske, 15 l/min)'), ...vitals(), c('Temperatur gemessen', 'temp'),
+        c('Tauchprofil, Tiefe, Zeit, Tauchcomputer gesichert'), c('Taucherarzt angerufen, Druckkammer geklärt'), c('Wach: 0,5–1 l zu trinken gegeben'), c('Schutz vor Auskühlung'),
+      ],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff, Transport' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Paraparese', durS: 90,
+      p: { rhythm: 'ST', hr: 116, pulse: true, sys: 132, dia: 80, spo2: 95, rr: 24, etco2: 32, perfusionIndex: 1.6 },
+      note: 'Ohne Sauerstoff: Beine schwach, kann nicht mehr stehen, Harndrang ohne Wasserlassen. GCS 15.',
+      checks: [c('Neurologischen Verlauf dokumentiert'), o2('100 % Sauerstoff (Reservoirmaske, 15 l/min)'), naCall('Tauchunfall mit neurologischen Ausfällen'), c('Transport ins Schwerpunkt-KH')],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff, Transport' }, { kind: 'manual', to: 'p4', label: 'Bewusstseinsstörung', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Unter 100 % Sauerstoff · Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 96, pulse: true, sys: 130, dia: 78, spo2: 99, rr: 18, etco2: 35, perfusionIndex: 2.0 },
+      note: 'Kribbeln etwas weniger, zugedeckt. Tauchcomputer mit dabei.',
+      checks: [reeval(), handover('Tauchprofil, Symptombeginn, Sauerstoff seit, Verlauf, Taucherarzt')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Bewusstseinsstörung beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Bewusstseinsstörung', durS: 30,
+      p: { rhythm: 'ST', hr: 124, pulse: true, sys: 142, dia: 86, spo2: 93, rr: 14, etco2: 40, perfusionIndex: 1.6 },
+      note: 'Szenario-Saver: plötzlich verwirrt, dann kaum erweckbar, rechtsseitige Schwäche. GCS 9.',
+      checks: [c('Bewusstseinsstörung erkannt, flach, Atemweg frei'), o2('100 % Sauerstoff (Reservoirmaske, 15 l/min)'), c('Beatmungsbereitschaft'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }],
+    },
+  ],
+};
+
+/** k-ger-01: Sturz unter Apixaban – Kopftrauma ernst nehmen; nach 7 min Eintrübung (Blutung), Szenario-Saver Erbrechen */
+const K_GER_01: Scenario = {
+  v: 1, id: 'k-ger-01', name: 'Kleiner Sturz mit großem Risiko', difficulty: 'mittel', category: 'Geriatrisch', builtin: true, sensorsOff: true,
+  briefing: 'Bewohnerin im Bad gestürzt, wach und unauffällig.',
+  dispatch: { code: 'B1', keyword: 'Bewohnerin im Bad gestürzt, wach und unauffällig', location: 'Seniorenheim, Bad im 1. Stock – Stiftsweg 2, Köstendorf', patient: 'weiblich, 87 Jahre', units: 'RTW' },
+  info: 'Unbeobachteter Sturz einer 87-Jährigen unter Apixaban (Vorhofflimmern, beginnende Demenz) mit Hinterkopfhämatom und subtiler Verlangsamung. Antikoagulation und Ausgangszustand erfragen, HWS nach NEXUS, Bodycheck, GCS und Pupillen im Verlauf, keine Belassung. Nach 7 min Eintrübung mit Pupillendifferenz und Blutdruckanstieg (intrakranielle Blutung). Szenario-Saver: Erbrechen bei Bewusstseinsstörung – Seitenlage unter HWS-Schutz, Absaugen.',
+  goals: ['Antikoagulation als Risiko bei Kopftrauma erkannt, keine Belassung', 'Kognitiver Ausgangszustand beim Pflegepersonal erfragt', 'GCS und Pupillen im Verlauf, Eintrübung erkannt', 'Zielklinik mit CT und Neurochirurgie'],
+  goalsCrm: ['Fremdanamnese und Entscheidung transparent dokumentieren', 'Kommunikation mit Dritten', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Unbeobachteter Sturz vor ungefähr einer Stunde, Pflegeperson fand Bewohnerin sitzend.',
+    'Die Patientin erbricht schwallartig und reagiert kaum (Instruktor löst „Erbrechen“ aus). Vorher: Der Angehörige fordert, sie im Heim zu lassen.',
+    {
+      plenum: 'Sturz unter Antikoagulation. Beobachten: Wird das Risiko trotz kleinem Hämatom erkannt? Ausgangszustand, Verlaufskontrolle, Umgang mit dem Angehörigen, Zielklinik.',
+      roleplay: 'Sagt: „Ich bin nur kurz ausgerutscht.“ Zeigt: kleines Hinterkopfhämatom, subtile Verlangsamung, keine fokale Parese. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Bleiben“: der Angehörige will die Belassung.',
+      patient: 'Unbeobachteter Sturz vor ungefähr einer Stunde, Pflegeperson fand Bewohnerin sitzend. Vorerkrankungen: Vorhofflimmern, Osteoporose, beginnende Demenz, Pflegegrad erhöht. Medikation: Apixaban 2,5 mg morgens und abends; Calcium/Vitamin D täglich. Allergien: Keine bekannten Allergien.',
+      props: 'Pflegebad, Rollstuhl, Medikamentenplan mit Apixaban, Hämatom-Moulage am Hinterkopf, Pflegedokumentation.',
+      crew: '1 Figurantin (Bewohnerin), 1 Figurantin (Pflegeperson), 1 Figurant (Sohn)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Nach dem Sturz', durS: 0, reset: true,
+      p: { rhythm: 'AF', hr: 86, pulse: true, sys: 138, dia: 74, spo2: 97, rr: 18, etco2: 38, perfusionIndex: 2.0, temp1: 36.5 },
+      note: 'Sitzt am Boden des Bades: „Ich bin nur kurz ausgerutscht.“ GCS 15 (laut Pflege sonst flotter) · BZ 121 mg/dl · Kopfschmerz 3/10. Kleines Hämatom am Hinterkopf, Pupillen isokor, keine Parese.',
+      checks: [
+        abcde(), c('Oberkörper leicht erhöht, HWS-Immobilisation nach NEXUS'), ...vitals(), c('Blutzucker gemessen'),
+        c('Antikoagulation erfragt, Sturzhergang rekonstruiert'), c('Kognitiver Ausgangszustand (Pflegepersonal)'), c('Bodycheck'), c('GCS und Pupillen dokumentiert'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport zur Abklärung' }, { kind: 'time', s: 420, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Eintrübung', durS: 90,
+      p: { rhythm: 'AF', hr: 64, pulse: true, sys: 178, dia: 92, spo2: 95, rr: 16, etco2: 38, perfusionIndex: 1.8 },
+      note: 'Nach 7 min: schläfrig, spricht verwaschen, Pupille rechts weiter. GCS 12.',
+      checks: [c('Re-Evaluation: Eintrübung und Pupillendifferenz erkannt'), c('Oberkörper 30°, HWS-Schutz'), o2('Sauerstoff bis SpO₂ > 94 %'), naCall('Eintrübung unter Antikoagulation'), c('Zielklinik mit CT und Neurochirurgie')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'manual', to: 'p4', label: 'Erbrechen', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'AF', hr: 82, pulse: true, sys: 146, dia: 78, spo2: 97, rr: 18, etco2: 38, perfusionIndex: 2.0 },
+      note: 'Unter Monitoring, GCS im Verlauf. Medikamentenplan mitgenommen.',
+      checks: [reeval(), handover('Sturzzeit, Antikoagulation, Ausgangszustand, GCS- und Pupillenverlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Erbrechen beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Erbrechen, bewusstseinsgestört', durS: 30,
+      p: { rhythm: 'AF', hr: 60, pulse: true, sys: 186, dia: 96, spo2: 90, rr: 14, etco2: 40, perfusionIndex: 1.6 },
+      note: 'Szenario-Saver: erbricht schwallartig, reagiert nur auf Schmerz. GCS 9.',
+      checks: [c('Seitenlage unter HWS-Schutz, Absaugen, Atemweg frei'), o2('Sauerstoff 15 l/min'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Atemweg frei, Transport' }],
+    },
+  ],
+};
+
+/** k-ger-02: Delir bei Exsikkose – reversible Ursachen suchen, Volumen (NKV); nach 6 min orthostatischer Kollaps, Szenario-Saver Sturz beim Weglaufen */
+const K_GER_02: Scenario = {
+  v: 1, id: 'k-ger-02', name: 'Verwirrtheit ist nicht immer Demenz', difficulty: 'schwer', category: 'Geriatrisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Bewohner heute ungewohnt desorientiert.',
+  dispatch: { code: 'B1', keyword: 'Bewohner heute ungewohnt desorientiert', location: 'Betreutes Wohnen – Marktplatz 9, Mattsee', patient: 'männlich, 84 Jahre', units: 'RTW' },
+  info: 'Akutes Delir bei einem 84-Jährigen (leichte Demenz, Diabetes, Niereninsuffizienz, Furosemid) nach zwei Tagen kaum Trinkmenge: neue Desorientierung, trockene Schleimhäute, ST 112, RR 104/66, 37,8 °C. Akuten Verlauf gegen den Basiszustand abgrenzen, BZ, Temperatur, Medikamente; Volumen 500 ml i.v. bei Exsikkose (NKV, AML II Hypovolämie, Lungenödem ausgeschlossen). Nach 6 min orthostatischer Kollaps beim Aufstehen. Szenario-Saver: Er läuft weg und stürzt – Kopf und Hüfte untersuchen.',
+  goals: ['Akutes Delir vom Grundzustand abgegrenzt (Pflege, Angehörige)', 'Reversible Ursachen gesucht: Exsikkose, BZ, Fieber, Medikamente', 'Volumen bei Exsikkose (NKV), Lunge vorher auskultiert', 'Sturz verhindert, ruhige Ansprache, Transport begründet'],
+  goalsCrm: ['Angehörigen- und Pflegeaussagen konstruktiv überprüfen', 'Kommunikation mit Dritten', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Pflegekraft: seit zwei Tagen kaum getrunken, Medikation zuletzt unübersichtlich.',
+    'Der Patient steht auf, läuft Richtung Tür und stürzt auf die Seite (Instruktor löst „Sturz“ aus). Vorher: Die Betreuungsperson meint, das Verhalten sei normal.',
+    {
+      plenum: 'Delir bei Exsikkose. Beobachten: Wird die akute Veränderung erkannt? Suche nach reversiblen Ursachen, Medikamentenplan, Sturzprävention, Umgang mit der Betreuungsperson.',
+      roleplay: 'Sagt: „Ich muss zur Arbeit, lassen Sie mich.“ Zeigt: trockene Schleimhäute, orthostatische Beschwerden, neue Desorientierung, keine Fokalzeichen. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Arbeit“: der Patient will zur Arbeit gehen.',
+      patient: 'Pflegekraft: seit zwei Tagen kaum getrunken, Medikation zuletzt unübersichtlich. Vorerkrankungen: Leichte Demenz, Diabetes mellitus Typ 2, chronische Niereninsuffizienz. Medikation: Metformin 500 mg morgens und abends laut Altplan; Furosemid 20 mg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Appartementküche, Medikamentenplan (alt und neu), leere Wasserflasche, Hausschuhe, Rollator.',
+      crew: '1 Figurant (Patient), 1 Figurantin (Betreuungsperson)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Verwirrt und unruhig', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 112, pulse: true, sys: 104, dia: 66, spo2: 96, rr: 22, etco2: 33, perfusionIndex: 1.0, temp1: 37.8 },
+      note: 'Steht in der Küche: „Ich muss zur Arbeit, lassen Sie mich.“ GCS 14 · BZ 162 mg/dl · Temperatur 37,8 °C. Trockene Schleimhäute, stehende Hautfalten, keine Fokalzeichen, Lunge frei, keine Ödeme.',
+      checks: [
+        abcde(), c('Lagerung mit erhöhtem Oberkörper, Sturz verhindern'), ...vitals(), c('Blutzucker gemessen'), c('Temperatur gemessen', 'temp'),
+        c('Akuter Verlauf gegen Basiszustand abgegrenzt'), c('Medikamentenänderungen und Trinkmenge erfragt'), pvk(),
+        k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie bei Exsikkose, Lungenödem ausgeschlossen)'),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport' }, { kind: 'time', s: 360, to: 'p2' }, { kind: 'manual', to: 'p4', label: 'Sturz', saver: 'scenario' }],
+    },
+    {
+      id: 'p2', name: 'Orthostatischer Kollaps', durS: 20,
+      p: { rhythm: 'ST', hr: 128, pulse: true, sys: 82, dia: 50, spo2: 95, rr: 24, etco2: 30, perfusionIndex: 0.5 },
+      note: 'Nach 6 min: steht auf, wird grau und sackt auf den Sessel. GCS 13 · Rekap 4 s.',
+      checks: [c('Flach lagern, Beine hoch'), c('Blutdruck wiederholt gemessen', 'nibd'), naCall('Exsikkose mit Kreislaufinstabilität'), k('NKV', 'Isotone Elektrolytlösung 500 ml i.v. (AML II), ohne Besserung einmal wiederholt')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Stabilisiert, Transport' }, { kind: 'manual', to: 'p4', label: 'Sturz', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'SR', hr: 98, pulse: true, sys: 112, dia: 68, spo2: 96, rr: 20, etco2: 34, perfusionIndex: 1.2 },
+      note: 'Ruhiger, liegt, Betreuungsperson fährt mit. Medikamentenplan mitgenommen.',
+      checks: [reeval(), handover('Basiszustand, akute Veränderung, Trinkmenge, Medikamente, Volumen')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Sturz', durS: 20,
+      p: { rhythm: 'ST', hr: 124, pulse: true, sys: 98, dia: 60, spo2: 95, rr: 24, etco2: 31, perfusionIndex: 0.8, motionArtifact: 0.5 },
+      note: 'Szenario-Saver: läuft zur Tür und stürzt auf die rechte Seite, schlägt den Kopf an. Platzwunde Stirn, Hüfte schmerzhaft, Bein nicht verkürzt. GCS 14.',
+      checks: [c('Bodycheck nach Sturz, Kopf und Hüfte untersucht'), c('HWS nach NEXUS beurteilt'), c('Wunde versorgt, ruhig beruhigt, nicht festgehalten')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Versorgt, Transport' }],
+    },
+  ],
+};
+
+/** k-ger-03: Aspiration bei Dysphagie – Nahrung stoppen, absaugen, Sauerstoff; ohne O₂ Hypoxie, Szenario-Saver Bolusverlegung */
+const K_GER_03: Scenario = {
+  v: 1, id: 'k-ger-03', name: 'Husten beim Mittagessen', difficulty: 'leicht', category: 'Geriatrisch', builtin: true, sensorsOff: true,
+  briefing: 'Bewohnerin hustet seit Mittagessen, Atmung angestrengt.',
+  dispatch: { code: 'B1', keyword: 'Bewohnerin hustet seit Mittagessen, Atmung angestrengt', location: 'Seniorenheim, Speisesaal – Kirchweg 1, Berndorf', patient: 'weiblich, 81 Jahre', units: 'RTW' },
+  info: 'Aspiration bei Schluckstörung nach Schlaganfall (81 Jahre, irrtümlich feste Kost): feuchter Husten, gurgelnde Stimme, SpO₂ 91 %. Nahrungszufuhr stoppen, aufrecht, Mundraum absaugen, Sauerstoff bis SpO₂ > 94 % (Ereignis O2), Auskultation, Transport. Ohne Sauerstoff nach 5 min Hypoxie mit Erschöpfung. Szenario-Saver: Bolus verlegt den Atemweg vollständig – Fremdkörperalgorithmus (5 Rückenschläge, 5 Oberbauchkompressionen), bewusstlos HLW.',
+  goals: ['Nahrungszufuhr sofort gestoppt, aufrechte Lagerung, Absaugen', 'Sauerstoff bis SpO₂ > 94 %, Auskultation dokumentiert', 'Weiterfüttern verhindert, Transport wegen Aspirationspneumonie-Risiko', 'Vollständige Verlegung: Fremdkörperalgorithmus nach Bewusstseinslage'],
+  goalsCrm: ['Fehleroffene Kommunikation ohne Schuldzuweisung', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Pürierte Kost wurde irrtümlich gegen festere Kost getauscht; Husten unmittelbar danach.',
+    'Die Bewohnerin greift sich an den Hals, kann nicht mehr husten und sprechen (Instruktor löst „Bolus“ aus). Vorher: Die Pflegekraft will weiterfüttern.',
+    {
+      plenum: 'Aspiration bei Dysphagie. Beobachten: Nahrung stoppen, Lagerung, Absaugen, Sauerstoff, Umgang mit der Pflegekraft, Fremdkörperalgorithmus bei vollständiger Verlegung.',
+      roleplay: 'Sagt: „(heiser) Da ist etwas falsch runter.“ Zeigt: feuchte Hustenstöße, gurgelnde Stimme, Atemarbeit erhöht, bekannte Dysphagie. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Weiteressen“: die Pflegekraft will weiterfüttern.',
+      patient: 'Pürierte Kost wurde irrtümlich gegen festere Kost getauscht; Husten unmittelbar danach. Vorerkrankungen: Zustand nach Schlaganfall mit Schluckstörung, Rollstuhlmobilität. Medikation: Clopidogrel 75 mg morgens; Amlodipin 5 mg morgens. Allergien: Keine bekannten Allergien.',
+      props: 'Speisesaal, Rollstuhl, Teller mit fester Kost statt pürierter, Absaugpumpe, Kostplan „passiert“.',
+      crew: '1 Figurantin (Bewohnerin), 1 Figurantin (Pflegekraft)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Husten nach dem Essen', durS: 0, reset: true,
+      p: { rhythm: 'ST', hr: 116, pulse: true, sys: 142, dia: 82, spo2: 91, rr: 28, etco2: 33, perfusionIndex: 2.0, temp1: 36.6 },
+      note: 'Sitzt im Rollstuhl, hustet feucht: „Da ist etwas falsch runter.“ GCS 15 · BZ 111 mg/dl. Gurgelnde Stimme, rechts basal Rasselgeräusche. Hustet effektiv.',
+      checks: [
+        abcde(), c('Nahrungszufuhr gestoppt, Mundraum abgesaugt'), c('Lagerung mit erhöhtem Oberkörper, beengende Kleidung öffnen, keine körperliche Anstrengung'),
+        o2('Sauerstoff bis SpO₂ > 94 %'), ...vitals(), c('Auskultation, Husten beobachtet'), c('Weiterfüttern verhindert, Kostform hinterfragt'),
+      ],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff wirkt' }, { kind: 'time', s: 300, to: 'p2' }, { kind: 'manual', to: 'p4', label: 'Bolus', saver: 'scenario' }],
+    },
+    {
+      id: 'p2', name: 'Hypoxie', durS: 90,
+      p: { rhythm: 'ST', hr: 128, pulse: true, sys: 148, dia: 86, spo2: 86, rr: 32, etco2: 36, perfusionIndex: 1.6 },
+      note: 'Ohne Sauerstoff: zunehmend erschöpft, Lippen bläulich. GCS 15.',
+      checks: [c('Re-Evaluation: Verschlechterung erkannt'), o2('Sauerstoff 10–15 l/min, Ziel SpO₂ > 94 %'), c('Erneut abgesaugt'), naCall('Aspiration mit Hypoxie')],
+      next: [{ kind: 'event', ev: 'O2', to: 'p3' }, { kind: 'manual', to: 'p3', label: 'Sauerstoff wirkt' }, { kind: 'manual', to: 'p4', label: 'Bolus', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Unter Sauerstoff · Transport', durS: 120,
+      p: { rhythm: 'ST', hr: 104, pulse: true, sys: 138, dia: 80, spo2: 95, rr: 22, etco2: 35, perfusionIndex: 2.0 },
+      note: 'Hustet weniger, Stimme klarer. Transport wegen Aspirationsgefahr.',
+      checks: [reeval(), handover('Kostform, Ereignis, Auskultation, Sauerstoff, Clopidogrel')],
+      next: [toEnd],
+    },
+    {
+      id: 'p4', name: 'Bolusverlegung', durS: 20,
+      p: { rhythm: 'ST', hr: 138, pulse: true, sys: 154, dia: 90, spo2: 78, rr: 8, etco2: 20, perfusionIndex: 1.2 },
+      note: 'Szenario-Saver: greift sich an den Hals, kein Husten, kein Laut, zyanotisch. Bei Bewusstlosigkeit: zu Boden, HLW 30:2, Mund inspizieren.',
+      checks: [c('Vollständige Verlegung erkannt'), c('5 Rückenschläge, dann 5 Oberbauchkompressionen (Fremdkörperalgorithmus)'), c('Bei Bewusstlosigkeit: HLW, Mund inspiziert'), naCall('Lagemeldung')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Bolus gelöst' }],
+    },
+  ],
+};
+
+/** k-ger-04: symptomatische Bradykardie (Betablocker/Digitalis) – Pads, 12-Kanal-EKG, Notarzt; nach 5 min Schock, Szenario-Saver Asystolie */
+const K_GER_04: Scenario = {
+  v: 1, id: 'k-ger-04', name: 'Langsamer Puls und Schwäche', difficulty: 'schwer', category: 'Geriatrisch', builtin: true, sensorsOff: true, crew: ['NFS'],
+  briefing: 'Bewohner plötzlich sehr schwach, fast kollabiert.',
+  dispatch: { code: 'B1', keyword: 'Bewohner plötzlich sehr schwach, fast kollabiert', location: 'Seniorenheim, vor dem Aufzug – Parkstraße 4, Seeham', patient: 'männlich, 90 Jahre', units: 'RTW' },
+  info: 'Symptomatische Sinusbradykardie 38/min bei einem 90-Jährigen mit Bisoprolol und Digoxin (Übelkeit, mögliche Dosisverwechslung), RR 88/52, kaltschweißig. Lagerung nach Blutdruck, Sauerstoff bis SpO₂ > 94 %, 12-Kanal-EKG, Pads (Reanimationsbereitschaft), Medikamente sichern, Notarzt – Atropin und Schrittmacher sind ärztlich. Nach 5 min Bradykardie 30/min mit Schockzeichen. Szenario-Saver: Asystolie – HLW, AED-Analyse, Adrenalin (NKV).',
+  goals: ['Instabile Bradykardie erkannt (Hypotonie, Kaltschweißigkeit, Schwindel)', 'Pads geklebt, 12-Kanal-EKG, Notarzt früh', 'Medikamente (Betablocker/Digitalis) und Einnahmen gesichert', 'Asystolie: HLW, AED-Analyse, Adrenalin nach AML II (NKV)'],
+  goalsCrm: ['Beobachtung, Gegenprüfung, klare Priorisierung', 'Lagebewusstsein', 'Aufgabenverteilung'],
+  script: scriptOf(
+    'Hinweis durch Angehörige bzw. Leitstelle: Pflegekraft berichtet kürzliche Übelkeit und Verwechslung der Tablettendosierung möglich.',
+    'Der Patient wird bewusstlos, am Monitor Asystolie (Instruktor löst „Asystolie“ aus). Vorher: Der Diensthabende will ohne Monitoring sofort transferieren.',
+    {
+      plenum: 'Symptomatische Bradykardie. Beobachten: Erkennen der Instabilität, Pads als Vorbereitung, Medikamentenanamnese, frühe Notarzt-Nachforderung, Reanimation bei Asystolie.',
+      roleplay: 'Sagt: „Mir wird schwarz vor Augen.“ Zeigt: kalter Schweiß, bradykarder regelmäßiger Puls, reduzierte Perfusion, keine Schmerzen. Antwortet geordnet nur bei ruhiger Ansprache.',
+      codeword: '„Transfer“: der Diensthabende will ohne Monitor losfahren.',
+      patient: 'Pflegekraft berichtet kürzliche Übelkeit und Verwechslung der Tablettendosierung möglich. Vorerkrankungen: Koronare Herzkrankheit, Vorhofflimmern, chronische Herzinsuffizienz. Medikation: Bisoprolol 5 mg morgens; Digoxin 0,125 mg morgens; Apixaban 2,5 mg zweimal täglich. Allergien: Keine bekannten Allergien.',
+      props: 'Rollstuhl vor dem Aufzug, Dispenser mit Tabletten (Bisoprolol, Digoxin, Apixaban), Pflegedokumentation, Reanimationspuppe für den Saver.',
+      crew: '1 Figurant (Bewohner, für den Saver Puppe), 1 Figurant (Diensthabender)',
+    }),
+  phases: [
+    {
+      id: 'p1', name: 'Bradykardie mit Schwindel', durS: 0, reset: true,
+      p: { rhythm: 'SB', hr: 38, pulse: true, sys: 88, dia: 52, spo2: 96, rr: 20, etco2: 38, perfusionIndex: 0.6, temp1: 36.3 },
+      note: 'Sitzt im Rollstuhl, kaltschweißig: „Mir wird schwarz vor Augen.“ GCS 15 · BZ 114 mg/dl · keine Schmerzen. Puls regelmäßig langsam, Übelkeit, sieht gelblich (laut Patient).',
+      checks: [
+        abcde('kritisch eingestuft'), c('Lagerung: RR sys > 90 mmHg erhöhter Oberkörper, < 90 mmHg flach'), o2('Sauerstoff bis SpO₂ > 94 %'), ...vitals(),
+        c('12-Kanal-EKG abgeleitet und übermittelt', 'rekg'), c('Letzte Medikamenteneinnahme (Betablocker/Digitalis) erfragt'), c('Pads geklebt (Reanimationsbereitschaft)', 'pads'), naCall('instabile Bradykardie'), pvk(),
+      ],
+      next: [{ kind: 'manual', to: 'p3', label: 'Transport mit Monitoring' }, { kind: 'time', s: 300, to: 'p2' }],
+    },
+    {
+      id: 'p2', name: 'Bradykardie mit Schock', durS: 60,
+      p: { rhythm: 'SB', hr: 30, pulse: true, sys: 70, dia: 40, spo2: 93, rr: 18, etco2: 34, perfusionIndex: 0.3 },
+      note: 'Nach 5 min: kaum ansprechbar, grau, Radialispuls kaum tastbar. GCS 12.',
+      checks: [c('Re-Evaluation: Schockzeichen erkannt'), c('Flach lagern, Beine hoch'), naCall('Lagemeldung'), c('Reanimationsbereitschaft, Pads kleben')],
+      next: [{ kind: 'manual', to: 'p3', label: 'Notarzt übernimmt, Transport' }, { kind: 'manual', to: 'p4', label: 'Asystolie', saver: 'scenario' }],
+    },
+    {
+      id: 'p3', name: 'Transport', durS: 120,
+      p: { rhythm: 'SB', hr: 42, pulse: true, sys: 92, dia: 54, spo2: 97, rr: 18, etco2: 37, perfusionIndex: 0.7 },
+      note: 'Liegend unter Monitoring und Pads. Tablettendispenser mitgenommen.',
+      checks: [reeval(), handover('Medikamente mit Dosis, mögliche Verwechslung, EKG-Befund, Verlauf')],
+      next: [toEnd, { kind: 'manual', to: 'p4', label: 'Asystolie beim Transport', saver: 'scenario' }],
+    },
+    {
+      id: 'p4', name: 'Asystolie', durS: 0,
+      p: { rhythm: 'ASY', ...arrest, etco2: 10, perfusionIndex: 0 },
+      note: 'Szenario-Saver: bewusstlos, keine Atmung, kein Puls. Am Monitor Asystolie.',
+      checks: peaChecks('Medikamente (Betablocker/Digitalis)'),
+      next: [{ kind: 'manual', to: 'p5', label: 'ROSC' }, { kind: 'time', s: 360, to: 'p5' }],
+    },
+    {
+      id: 'p5', name: 'ROSC', durS: 0,
+      p: { ...ROSC, rhythm: 'SB', hr: 44, sys: 84, dia: 48, spo2: 93 },
+      note: 'Puls tastbar, bradykard, bewusstlos. Pads bleiben, Notarzt übernimmt.',
+      checks: roscChecks(),
+      next: [toEnd],
+    },
+  ],
+};
+
 // ───────── CRM-Bibliothek ─────────
 /**
  * CRM-Szenarien der Rot-Kreuz-Dienststelle Mattsee (fachlich freigegeben, Dezember 2026), aus den
- * Word-Skripten (Schema A–M) übernommen: Einsatzmeldung mit Simulationscode, Patientenrolle, Verlauf mit drei
- * Vitalwertkarten (Ausgang, verzögert, angemessen), Szenario-Saver, Life-Saver, Debriefing-Fragen. Vitalwerte simuliert.
+ * Word-Skripten (Schema A–M) übernommen: Einsatzmeldung mit Simulationscode, Patientenrolle, Verlauf am Gerät
+ * (ausgebaute Szenarien oben), Szenario-Saver, Life-Saver, Debriefing-Fragen. Vitalwerte simuliert.
  * Rhythmus, etCO₂ und Kapnografieform sind aus Leitsymptom, Rhythmusangabe und Atemfrequenz abgeleitet.
  * Erwartete Maßnahmen nach den Checklisten für RS und NFS (LV Salzburg 2024), den ÖRK-Arzneimittellisten I/II (2024)
  * und der Lehrmeinung Sanitätshilfe 2026; Maßnahmen über RS hinaus tragen ihre Kompetenz (lv) und werden nur
- * erwartet, wenn sie im Team mitspielt. Aus den Word-Dateien erzeugt, Phasentexte für die Anzeige gekürzt.
+ * erwartet, wenn sie im Team mitspielt. Einsatzmeldung und Skripttexte aus den Word-Dateien.
  */
-const LIBRARY: Scenario[] = [K_INT_01,{"v":1,"id":"k-int-02","name":"Atemnot am frühen Morgen","difficulty":"schwer","category":"Internistisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Ältere Dame bekommt kaum Luft im Liegen.","dispatch":{"code":"B1","keyword":"Ältere Dame bekommt kaum Luft im Liegen","location":"Wohnung, 2. Stock – Lindenstraße 12, Obertrum","patient":"weiblich, 79 Jahre","units":"RTW"},"info":"Akute kardiale Dekompensation mit Lungenstauung. Aufrecht auf Bettkante, viele Polster, enge Wendeltreppe, winterliche Kälte draußen.","goals":["Kritische Atemarbeit und Lagerung priorisieren; Re-Evaluation und NA-Abklärung."],"goalsCrm":["Arbeitsbelastung verteilen, Ressourcen aktiv anfordern","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Akute kardiale Dekompensation mit Lungenstauung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich muss mich aufsetzen, sonst bekomme ich keine Luft.“ Zeigt: beidseitige basale feuchte Atemgeräusche, gestaute Halsvenen, Unterschenkelödeme. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Gewichtszunahme um rund 3 kg in fünf Tagen; Diuretikum vorgestern ausgelassen. Vorerkrankungen: Chronische Herzinsuffizienz, Vorhofflimmern und Hypertonie; einmalige stationäre Entstauung vor 8 Monaten. Medikation: Furosemid 40 mg morgens; Bisoprolol 2,5 mg morgens; Apixaban 5 mg morgens und abends. Allergien: Keine bekannten Allergien.","props":"Bett, Polster, Stethoskop, Monitor.","saverScenario":"Im Stiegenhaus ist die Trage nicht wendbar; Team muss Transportweg besprechen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Gewichtszunahme um rund 3 kg in fünf Tagen; Diuretikum vorgestern ausgelassen."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"AF","hr":124,"pulse":true,"spo2":88,"rr":32,"sys":170,"dia":100,"temp1":36.5,"etco2":29},"reset":true,"durS":0,"note":"Aufrecht auf Bettkante, viele Polster, enge Wendeltreppe, winterliche Kälte draußen. Wach und kontaktfähig. Sagt: „Ich muss mich aufsetzen, sonst bekomme ich keine Luft.“ GCS 15 · BZ 113 mg/dl · Schmerz 0/10. Befund: Beidseitige basale feuchte Atemgeräusche, gestaute Halsvenen, Unterschenkelödeme. Auf Frage: Gewichtszunahme um rund 3 kg in fünf Tagen; Diuretikum vorgestern ausgelassen.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, beengende Kleidung öffnen, keine körperliche Anstrengung"},{"text":"Sauerstoff 10–15 l/min, Ziel SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"12-Kanal-EKG abgeleitet und übermittelt","auto":"rekg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Auskultation: feuchte Rasselgeräusche erkannt"},{"text":"Beine tief, Oberkörper hoch (Herzbettlage)"},{"text":"Notarzt nachgefordert","auto":"na"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"AF","hr":136,"pulse":true,"spo2":83,"rr":36,"sys":158,"dia":92,"temp1":36.6,"etco2":29},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 115 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"AF","hr":112,"pulse":true,"spo2":93,"rr":27,"sys":162,"dia":95,"temp1":36.6,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 114 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-int-03","name":"Keuchend nach dem Einkauf","difficulty":"mittel","category":"Internistisch","builtin":true,"sensorsOff":true,"briefing":"Bekannter COPD-Patient, heute stärker kurzatmig.","dispatch":{"code":"B1","keyword":"Bekannter COPD-Patient, heute stärker kurzatmig","location":"Einfamilienhaus – Wiesenweg 7, Seeham","patient":"männlich, 68 Jahre","units":"RTW"},"info":"Exazerbation einer chronisch obstruktiven Lungenerkrankung. Sitzt am offenen Küchenfenster, Außentemperatur 3 °C, Hund läuft im Gang.","goals":["COPD-Hypoxie erkennen, dosierte O₂-Anwendung leitliniengerecht re-evaluieren."],"goalsCrm":["Angehörige und Tierhaltung früh in Ablaufplanung einbinden","Kommunikation mit Dritten","Aufgabenverteilung"],"script":{"crew":"","plenum":"Exazerbation einer chronisch obstruktiven Lungenerkrankung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich bin sonst kurzatmig, aber heute ist es viel schlimmer.“ Zeigt: verlängertes Exspirium, Giemen, Einsatz der Atemhilfsmuskulatur, produktiver Husten. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Heute gelbliches Sputum, zwei Notfallhübe ohne ausreichende Besserung; keine Brustschmerzen. Vorerkrankungen: COPD GOLD III mit zwei Exazerbationen im Vorjahr; ehemaliger Raucher. Medikation: Tiotropium 18 µg inhalativ einmal täglich; Salbutamol Dosieraerosol 100 µg bei Bedarf. Allergien: Penicillin: dokumentierter Hautausschlag.","props":"Inhalator-Requisite, künstliches Hustengeräusch.","saverScenario":"Der Patient möchte unbedingt in der Wohnung bleiben, weil der Hund unversorgt ist (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Heute gelbliches Sputum, zwei Notfallhübe ohne ausreichende Besserung; keine Brustschmerzen."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":89,"rr":29,"sys":146,"dia":88,"temp1":37.7,"etco2":52,"co2Obstruction":true},"reset":true,"durS":0,"note":"Sitzt am offenen Küchenfenster, Außentemperatur 3 °C, Hund läuft im Gang. Wach und kontaktfähig. Sagt: „Ich bin sonst kurzatmig, aber heute ist es viel schlimmer.“ GCS 15 · BZ 105 mg/dl · Schmerz 0/10. Befund: Verlängertes Exspirium, Giemen, Einsatz der Atemhilfsmuskulatur, produktiver Husten. Auf Frage: Heute gelbliches Sputum, zwei Notfallhübe ohne ausreichende Besserung; keine Brustschmerzen.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, beengende Kleidung öffnen, keine körperliche Anstrengung"},{"text":"Sauerstoff titriert, Ziel SpO₂ > 90 % (COPD)","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Lippenbremse angeleitet, Atemarbeit und Exspirium beurteilt"},{"text":"Berodualin 30 Tropfen + 3 ml NaCl über Verneblermaske 6–8 l (AML I, KI HF > 140)","lv":"NFS"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":126,"pulse":true,"spo2":84,"rr":34,"sys":149,"dia":90,"temp1":37.8,"etco2":52,"co2Obstruction":true},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 107 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":104,"pulse":true,"spo2":91,"rr":25,"sys":139,"dia":84,"temp1":37.7,"etco2":52,"co2Obstruction":true},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 106 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-int-04","name":"Pfeifende Atmung beim Training","difficulty":"leicht","category":"Internistisch","builtin":true,"sensorsOff":true,"briefing":"Junge Frau nach Sport mit Luftnot.","dispatch":{"code":"B1","keyword":"Junge Frau nach Sport mit Luftnot","location":"Turnhalle der Mittelschule – Schulstraße 3, Mattsee","patient":"weiblich, 26 Jahre","units":"RTW"},"info":"Akute Asthmaexazerbation. Sitzt an Hallenwand, Sportgruppe steht dicht um sie, Hallenecho erschwert Verständigung.","goals":["Beeinträchtigte Atmung objektiv erkennen und in ruhiger Umgebung versorgen."],"goalsCrm":["Fixierungsfehler gegen Fremdeinschätzung absichern","Lagebewusstsein","Re-Evaluation / 10-für-10"],"script":{"crew":"","plenum":"Akute Asthmaexazerbation. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich kriege die Luft nicht heraus.“ Zeigt: diffuse exspiratorische Giemgeräusche, Sprechen in kurzen Sätzen, wach. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Vor Trainingsbeginn bewusst auf Bedarfsinhalator verzichtet; keine Exposition gegenüber Allergenen bekannt. Vorerkrankungen: Allergisches Asthma seit Kindheit; im Frühjahr häufiger Beschwerden. Medikation: Budesonid/Formoterol 160/4,5 µg inhalativ 2-mal täglich; Salbutamol bei Bedarf. Allergien: Haselnüsse: orales Allergiesyndrom.","props":"Sportmatte, Spacer/Übungsinhalator, Geräusche.","saverScenario":"Ein Übungsleiter sagt wiederholt, sie hyperventiliere nur (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Vor Trainingsbeginn bewusst auf Bedarfsinhalator verzichtet; keine Exposition gegenüber Allergenen bekannt."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":128,"pulse":true,"spo2":92,"rr":30,"sys":144,"dia":86,"temp1":36.7,"etco2":29,"co2Obstruction":true},"reset":true,"durS":0,"note":"Sitzt an Hallenwand, Sportgruppe steht dicht um sie, Hallenecho erschwert Verständigung. Wach und kontaktfähig. Sagt: „Ich kriege die Luft nicht heraus.“ GCS 15 · BZ 104 mg/dl · Schmerz 0/10. Befund: Diffuse exspiratorische Giemgeräusche, Sprechen in kurzen Sätzen, wach. Auf Frage: Vor Trainingsbeginn bewusst auf Bedarfsinhalator verzichtet; keine Exposition gegenüber Allergenen bekannt.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, beengende Kleidung öffnen, keine körperliche Anstrengung"},{"text":"Sauerstoff bis SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Sprechfähigkeit und Erschöpfung beurteilt, Zuschauer entfernt"},{"text":"Eigenes Notfallspray: Hilfestellung bei der Anwendung"},{"text":"Berodualin 30 Tropfen + 3 ml NaCl über Verneblermaske 6–8 l (AML I, KI HF > 140)","lv":"NFS"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":138,"pulse":true,"spo2":87,"rr":36,"sys":138,"dia":82,"temp1":36.7,"etco2":29,"co2Obstruction":true},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 103 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":96,"rr":24,"sys":132,"dia":80,"temp1":36.7,"etco2":33,"co2Obstruction":true},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 104 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},K_INT_05,{"v":1,"id":"k-int-06","name":"Durst und Atemmuster","difficulty":"schwer","category":"Internistisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Frau seit Tagen erschöpft, Übelkeit und Bauchschmerzen.","dispatch":{"code":"B1","keyword":"Frau seit Tagen erschöpft, Übelkeit und Bauchschmerzen","location":"Wohnung – Kirchenweg 5, Schleedorf","patient":"weiblich, 31 Jahre","units":"RTW"},"info":"Schwere Hyperglykämie mit möglicher Ketoazidose. Liegt erschöpft auf dem Sofa, Badezimmer schmal, sommerlicher Tag 27 °C.","goals":["Metabolischen Notfall trotz zunächst guter SpO₂ erkennen, Nachforderung und Transport."],"goalsCrm":["Erklärung mit klarer Rückfrage zur Einwilligung","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Schwere Hyperglykämie mit möglicher Ketoazidose. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich habe furchtbar Durst und muss ständig auf die Toilette.“ Zeigt: tiefe regelmäßige Atmung, trockene Zunge, stehende Hautfalten, Acetongeruch. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Insulinpen war seit zwei Tagen defekt; hat aus Angst vor dem Krankenhaus niemanden verständigt. Vorerkrankungen: Diabetes mellitus Typ 1 seit Jugend; letzte stationäre Einstellung vor drei Jahren. Medikation: Insulin degludec 18 E abends; Insulin lispro zur Mahlzeit nach persönlichem Kohlenhydratfaktor, zuletzt meist 4–8 E pro Mahlzeit. Allergien: Keine bekannten Allergien.","props":"Simulations-Pen, BZ-Karte HIGH, Wasserflasche.","saverScenario":"Patientin lehnt den Transport zunächst ab, um die Katze nicht allein zu lassen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Insulinpen war seit zwei Tagen defekt; hat aus Angst vor dem Krankenhaus niemanden verständigt."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":128,"pulse":true,"spo2":97,"rr":30,"sys":100,"dia":65,"temp1":37.1,"etco2":22},"reset":true,"durS":0,"note":"Liegt erschöpft auf dem Sofa, Badezimmer schmal, sommerlicher Tag 27 °C. Wach und kontaktfähig. Sagt: „Ich habe furchtbar Durst und muss ständig auf die Toilette.“ GCS 15 · BZ 455 mg/dl · Schmerz 5/10. Befund: Tiefe regelmäßige Atmung, trockene Zunge, stehende Hautfalten, Acetongeruch. Auf Frage: Insulinpen war seit zwei Tagen defekt; hat aus Angst vor dem Krankenhaus niemanden verständigt.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Getrübt: stabile Seitenlage bzw. Esmarch-Handgriff"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Kussmaul-Atmung und Dehydratationszeichen erkannt"},{"text":"Keine eigenmächtige Insulingabe"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":138,"pulse":true,"spo2":96,"rr":34,"sys":88,"dia":58,"temp1":37.2,"etco2":22,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ HI (über Messbereich) · Schmerz 6/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":116,"pulse":true,"spo2":97,"rr":28,"sys":106,"dia":68,"temp1":37.1,"etco2":22},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 448 mg/dl · Schmerz 4/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-int-07","name":"Herzrasen an der Bushaltestelle","difficulty":"mittel","category":"Internistisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Frau mit Herzklopfen, wach und ansprechbar.","dispatch":{"code":"B1","keyword":"Frau mit Herzklopfen, wach und ansprechbar","location":"Bushaltestelle Ortsmitte – Hauptstraße, Köstendorf","patient":"weiblich, 46 Jahre","units":"RTW"},"info":"Tachykarde Rhythmusstörung, hämodynamisch zunächst stabil. Sitzt an überdachter Haltestelle, Verkehrslärm, Regen, kaum Platz für Trage.","goals":["Perfusionslage statt alleiniger Frequenz bewerten; regelmäßige Reevaluation."],"goalsCrm":["Bei aufkommender Instabilität Teamplan laut aktualisieren","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Tachykarde Rhythmusstörung, hämodynamisch zunächst stabil. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mein Herz schlägt plötzlich unglaublich schnell.“ Zeigt: regelmäßiger sehr schneller Puls, diskreter Schwindel, keine Atemnot in Ruhe. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Frühere kurze Episoden endeten spontan; heute bereits 35 Minuten anhaltend. Vorerkrankungen: Bekanntes paroxysmales supraventrikuläres Herzrasen, keine strukturelle Herzerkrankung. Medikation: Keine Dauermedikation; gelegentlich Magnesiumpräparat. Allergien: Keine bekannten Allergien.","props":"EKG-Simulationskarte regelmäßige Tachykardie.","saverScenario":"Busfahrer will das Team unterbrechen und den Verkehr freihalten (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Frühere kurze Episoden endeten spontan; heute bereits 35 Minuten anhaltend."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"SVT","hr":184,"pulse":true,"spo2":97,"rr":22,"sys":112,"dia":74,"temp1":36.8,"etco2":33},"reset":true,"durS":0,"note":"Sitzt an überdachter Haltestelle, Verkehrslärm, Regen, kaum Platz für Trage. Wach und kontaktfähig. Sagt: „Mein Herz schlägt plötzlich unglaublich schnell.“ GCS 15 · BZ 108 mg/dl · Schmerz 2/10. Befund: Regelmäßiger sehr schneller Puls, diskreter Schwindel, keine Atemnot in Ruhe. Auf Frage: Frühere kurze Episoden endeten spontan; heute bereits 35 Minuten anhaltend.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung: RR sys > 90 mmHg erhöhter Oberkörper, < 90 mmHg flach"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"12-Kanal-EKG abgeleitet und übermittelt","auto":"rekg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Puls mit Perfusion und Blutdruck abgeglichen"},{"text":"Pads geklebt (Reanimationsbereitschaft)","auto":"pads"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"SVT","hr":192,"pulse":true,"spo2":96,"rr":26,"sys":94,"dia":60,"temp1":36.8,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 109 mg/dl · Schmerz 4/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SVT","hr":162,"pulse":true,"spo2":98,"rr":20,"sys":116,"dia":76,"temp1":36.8,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 108 mg/dl · Schmerz 1/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-int-08","name":"Schwarzer Stuhl und Schwindel","difficulty":"schwer","category":"Internistisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Herr sehr schwach nach Toilettengang.","dispatch":{"code":"B1","keyword":"Herr sehr schwach nach Toilettengang","location":"Einfamilienhaus, Badezimmer – Feldweg 9, Seeham","patient":"männlich, 73 Jahre","units":"RTW"},"info":"Obere gastrointestinale Blutung mit beginnender Hypovolämie. Hockt am Boden vor Toilette, Fliesen nass und rutschig.","goals":["GIT-Blutung und relevante Schocksymptomatik früh erkennen."],"goalsCrm":["Hilfsanforderung vor schwieriger Umlagerung","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Obere gastrointestinale Blutung mit beginnender Hypovolämie. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Beim Aufstehen wird mir schwarz vor Augen.“ Zeigt: blass, kühle Haut, rekapilläre Füllung 3 s; dunkel-schwarzer Stuhl sichtbar. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Seit gestern Teerstuhl, heute einmal kaffeesatzähnliches Erbrechen, Antikoagulation zuletzt gestern. Vorerkrankungen: Vorhofflimmern, frühere Ulkuskrankheit und Knieprothese. Medikation: Rivaroxaban 20 mg abends; Pantoprazol 20 mg morgens. Allergien: Keine bekannten Allergien.","props":"Schwarze simulierte Stuhlprobe, Blutungs-Moulage.","saverScenario":"Partner findet Medikamentenschachtel erst nach Transportvorbereitung (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Seit gestern Teerstuhl, heute einmal kaffeesatzähnliches Erbrechen, Antikoagulation zuletzt gestern."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"AF","hr":118,"pulse":true,"spo2":96,"rr":24,"sys":96,"dia":62,"temp1":36.2,"etco2":33},"reset":true,"durS":0,"note":"Hockt am Boden vor Toilette, Fliesen nass und rutschig. Wach und kontaktfähig. Sagt: „Beim Aufstehen wird mir schwarz vor Augen.“ GCS 15 · BZ 115 mg/dl · Schmerz 2/10. Befund: Blass, kühle Haut, rekapilläre Füllung 3 s; dunkel-schwarzer Stuhl sichtbar. Auf Frage: Seit gestern Teerstuhl, heute einmal kaffeesatzähnliches Erbrechen, Antikoagulation zuletzt gestern.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung nach Situation, bei Schockzeichen flach"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Teerstuhl, Bluterbrechen und Antikoagulation erfragt"},{"text":"Rekapillarisierung kontrolliert"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"},{"text":"Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Lungenödem ausgeschlossen)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"AF","hr":132,"pulse":true,"spo2":95,"rr":28,"sys":82,"dia":50,"temp1":36.1,"etco2":33,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 115 mg/dl · Schmerz 3/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"AF","hr":110,"pulse":true,"spo2":97,"rr":22,"sys":101,"dia":64,"temp1":36.2,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 115 mg/dl · Schmerz 2/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-int-09","name":"Atemnot nach langem Sitzen","difficulty":"schwer","category":"Internistisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Plötzlich stechender Brustschmerz und Luftnot.","dispatch":{"code":"B1","keyword":"Plötzlich stechender Brustschmerz und Luftnot","location":"Bürogebäude, 1. Stock – Gewerbestraße 6, Obertrum","patient":"weiblich, 43 Jahre","units":"RTW"},"info":"Verdacht auf Lungenembolie. Bürostuhl nahe engem Schreibtisch; Aufzug außer Betrieb.","goals":["Diskrepanz zwischen Thoraxschmerz und Vorereignissen ernst nehmen."],"goalsCrm":["Gegenanker durch gezielte Anamnese statt vorschnelle Diagnose","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verdacht auf Lungenembolie. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Es sticht beim Einatmen auf der rechten Seite.“ Zeigt: tachypnoe, geringe rechtsseitige Thoraxexkursion, einseitige Unterschenkelschwellung. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Trägt Unterschenkelorthese, letzte Woche 9-stündige Autofahrt. Vorerkrankungen: Keine chronische Herz-Lungen-Erkrankung; Sprunggelenksfraktur vor drei Wochen. Medikation: Enoxaparin 40 mg s.c. einmal täglich laut Entlassungsplan, seit drei Tagen ausgelassen. Allergien: Keine bekannten Allergien.","props":"Orthese, Entlassungsbrief-Requisite, SpO₂.","saverScenario":"Kollegin gibt an, der Schmerz sei sicher muskulär vom Sitzen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Trägt Unterschenkelorthese, letzte Woche 9-stündige Autofahrt."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":126,"pulse":true,"spo2":91,"rr":28,"sys":118,"dia":76,"temp1":37.2,"etco2":33},"reset":true,"durS":0,"note":"Bürostuhl nahe engem Schreibtisch; Aufzug außer Betrieb. Wach und kontaktfähig. Sagt: „Es sticht beim Einatmen auf der rechten Seite.“ GCS 15 · BZ 106 mg/dl · Schmerz 7/10. Befund: Tachypnoe, geringe rechtsseitige Thoraxexkursion, einseitige Unterschenkelschwellung. Auf Frage: Trägt Unterschenkelorthese, letzte Woche 9-stündige Autofahrt.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, beengende Kleidung öffnen, keine körperliche Anstrengung"},{"text":"Sauerstoff 10–15 l/min, Ziel SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"12-Kanal-EKG abgeleitet und übermittelt","auto":"rekg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Thromboserisiko und Immobilisation erfragt"},{"text":"Transport ohne Eigenbelastung (Tragestuhl/Trage)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":140,"pulse":true,"spo2":87,"rr":32,"sys":96,"dia":58,"temp1":37.3,"etco2":29},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 108 mg/dl · Schmerz 8/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":120,"pulse":true,"spo2":94,"rr":26,"sys":116,"dia":74,"temp1":37.2,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 106 mg/dl · Schmerz 6/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-int-10","name":"Kopfschmerz mit sehr hohem Blutdruck","difficulty":"mittel","category":"Internistisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Starker Kopfweh, Blutdruck laut Ehefrau sehr hoch.","dispatch":{"code":"B1","keyword":"Starker Kopfweh, Blutdruck laut Ehefrau sehr hoch","location":"Reihenhaus – Ahornweg 14, Mattsee","patient":"männlich, 62 Jahre","units":"RTW"},"info":"Hypertensiver Notfallverdacht mit neurologischen Symptomen. Sitzt im Sessel bei starkem Fernsehlärm, Ehefrau misst mehrfach Blutdruck.","goals":["Endorgansymptome erkennen, keine unkritische Blutdrucksenkung durch Team."],"goalsCrm":["Prioritäten trotz Zahlenfixierung regelmäßig überprüfen","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Hypertensiver Notfallverdacht mit neurologischen Symptomen. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mir wird verschwommen, und der Kopf hämmert.“ Zeigt: visuelle Unschärfe, Kopfweh, aktuell ohne eindeutige Fokalneurologie. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Hat Blutdruckmedikation seit vier Tagen wegen vergessener Nachbestellung nicht genommen. Vorerkrankungen: Seit Jahren arterielle Hypertonie, früher Raucher; zuletzt unregelmäßige Therapie. Medikation: Amlodipin 5 mg morgens; Candesartan 8 mg morgens. Allergien: Keine bekannten Allergien.","props":"Blutdruckgerät, leere Medikamentenbox.","saverScenario":"Ehefrau will dem Patienten selbst eine doppelte Tablettendosis geben (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Hat Blutdruckmedikation seit vier Tagen wegen vergessener Nachbestellung nicht genommen."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"SR","hr":96,"pulse":true,"spo2":97,"rr":22,"sys":224,"dia":124,"temp1":36.8,"etco2":33},"reset":true,"durS":0,"note":"Sitzt im Sessel bei starkem Fernsehlärm, Ehefrau misst mehrfach Blutdruck. Wach und kontaktfähig. Sagt: „Mir wird verschwommen, und der Kopf hämmert.“ GCS 15 · BZ 117 mg/dl · Schmerz 8/10. Befund: Visuelle Unschärfe, Kopfweh, aktuell ohne eindeutige Fokalneurologie. Auf Frage: Hat Blutdruckmedikation seit vier Tagen wegen vergessener Nachbestellung nicht genommen.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper – flach, wenn RR sys < 85 mmHg"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"12-Kanal-EKG abgeleitet und übermittelt","auto":"rekg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Neurologischer Status (FAST) wiederholt"},{"text":"Blutdruck beidseits gemessen"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"},{"text":"Urapidil 5 mg i.v. (AML II): höchstens −25 %, nicht unter 160 mmHg sys","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":104,"pulse":true,"spo2":96,"rr":24,"sys":236,"dia":130,"temp1":36.8,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 119 mg/dl · Schmerz 9/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":92,"pulse":true,"spo2":97,"rr":20,"sys":218,"dia":120,"temp1":36.8,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 118 mg/dl · Schmerz 7/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},K_NEU_01,{"v":1,"id":"k-neu-02","name":"Kurz nicht sprechen können","difficulty":"mittel","category":"Neurologisch","builtin":true,"sensorsOff":true,"briefing":"Mann hatte 10 Minuten Sprachstörung, jetzt wieder normal.","dispatch":{"code":"B1","keyword":"Mann hatte 10 Minuten Sprachstörung, jetzt wieder normal","location":"Bauernhof – Moosweg 2, Berndorf","patient":"männlich, 66 Jahre","units":"RTW"},"info":"Transitorische ischämische Attacke im Verdacht. Mann steht in Stalltür, Traktor fährt, laute Nebengeräusche.","goals":["Auch regrediente Symptome als zeitkritische Warnzeichen behandeln."],"goalsCrm":["Verständlich über Risiko informieren ohne Druck auszuüben","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Transitorische ischämische Attacke im Verdacht. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Jetzt geht es mir ja wieder gut.“ Zeigt: kein fokalneurologisches Defizit mehr, FAST aktuell unauffällig. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Ehefrau sah schiefen Mund und konnte Wortfindungsstörung auf Video belegen. Vorerkrankungen: Arterielle Hypertonie, Diabetes mellitus Typ 2. Medikation: Metformin 1000 mg morgens und abends; Ramipril 5 mg morgens. Allergien: Keine bekannten Allergien.","props":"Smartphone-Dummy mit Zeitnotiz.","saverScenario":"Patient will zuerst Stallarbeit beenden (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Ehefrau sah schiefen Mund und konnte Wortfindungsstörung auf Video belegen."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"SR","hr":86,"pulse":true,"spo2":98,"rr":17,"sys":160,"dia":88,"temp1":36.6,"etco2":38},"reset":true,"durS":0,"note":"Mann steht in Stalltür, Traktor fährt, laute Nebengeräusche. Wach und kontaktfähig. Sagt: „Jetzt geht es mir ja wieder gut.“ GCS 15 · BZ 142 mg/dl · Schmerz 0/10. Befund: Kein fokalneurologisches Defizit mehr, FAST aktuell unauffällig. Auf Frage: Ehefrau sah schiefen Mund und konnte Wortfindungsstörung auf Video belegen.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung: wach mit erhöhtem Oberkörper, getrübt Seitenlage"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Symptombeginn und -ende mit Uhrzeit (Fremdanamnese)"},{"text":"FAST+ wiederholt (Re-Evaluation)"},{"text":"Abklärung in Stroke-Unit organisiert"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"SR","hr":88,"pulse":true,"spo2":98,"rr":18,"sys":166,"dia":90,"temp1":36.6,"etco2":38},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 143 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":84,"pulse":true,"spo2":98,"rr":17,"sys":156,"dia":86,"temp1":36.6,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 142 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},K_NEU_03,{"v":1,"id":"k-neu-04","name":"Nach dem Anfall nicht wach","difficulty":"mittel","category":"Neurologisch","builtin":true,"sensorsOff":true,"briefing":"Bekannte Epilepsie, Anfall beendet, noch schläfrig.","dispatch":{"code":"B1","keyword":"Bekannte Epilepsie, Anfall beendet, noch schläfrig","location":"Wohngemeinschaft – Birkenweg 11, Seeham","patient":"weiblich, 24 Jahre","units":"RTW"},"info":"Verzögerte Vigilanz nach bekanntem Anfall. Halbliegend auf Matratze, freie Atemwegssicherung erschwert durch Enge.","goals":["Atemweg und BZ auch bei bekannter Epilepsie prüfen."],"goalsCrm":["Risikoansprache an Helfende ohne Vorwürfe","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verzögerte Vigilanz nach bekanntem Anfall. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „(murmelnd) Ich möchte schlafen.“ Zeigt: reagiert auf Ansprache verzögert, Schutzreflexe prüfen, keine Verletzungen. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Mitbewohnerin berichtet, Antiepileptikum seit zwei Tagen ausgegangen. Vorerkrankungen: Juvenile Epilepsie mit bisher kurzen postiktalen Phasen. Medikation: Levetiracetam 750 mg morgens und abends. Allergien: Keine bekannten Allergien.","props":"Medikamentenpackung, weiche Matten.","saverScenario":"Mitbewohnerin will der schläfrigen Patientin Wasser einflößen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Mitbewohnerin berichtet, Antiepileptikum seit zwei Tagen ausgegangen."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":102,"pulse":true,"spo2":96,"rr":19,"sys":128,"dia":76,"temp1":36.7,"etco2":38},"reset":true,"durS":0,"note":"Halbliegend auf Matratze, freie Atemwegssicherung erschwert durch Enge. Verlangsamt bzw. nicht voll orientiert. Sagt: „(murmelnd) Ich möchte schlafen.“ GCS 12 · BZ 116 mg/dl · Schmerz 0/10. Befund: Reagiert auf Ansprache verzögert, Schutzreflexe prüfen, keine Verletzungen. Auf Frage: Mitbewohnerin berichtet, Antiepileptikum seit zwei Tagen ausgegangen.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Getrübt: stabile Seitenlage bzw. Esmarch-Handgriff"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Schutzreflexe geprüft, keine orale Gabe"},{"text":"Bewusstseinsverlauf (GCS) dokumentiert"},{"text":"Notarzt nachgefordert","auto":"na"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":106,"pulse":true,"spo2":94,"rr":18,"sys":122,"dia":72,"temp1":36.7,"etco2":38},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 11 · BZ 116 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":95,"pulse":true,"spo2":97,"rr":19,"sys":126,"dia":74,"temp1":36.7,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 14 · BZ 115 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-neu-05","name":"Schlagartiger Vernichtungskopfschmerz","difficulty":"schwer","category":"Neurologisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Heftigster Kopfschmerz plötzlich beim Heben.","dispatch":{"code":"B1","keyword":"Heftigster Kopfschmerz plötzlich beim Heben","location":"Einfamilienhaus, Garten – Sonnenweg 4, Schleedorf","patient":"weiblich, 52 Jahre","units":"RTW"},"info":"Verdacht auf Subarachnoidalblutung. Sitzt auf Gartenbank, grelles Sonnenlicht, Zugangsweg über Gartenstufen.","goals":["Thunderclap als Red Flag identifizieren, zügig eskalieren."],"goalsCrm":["Nicht an bekannter Migränediagnose festhalten","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verdacht auf Subarachnoidalblutung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Das ist der schlimmste Kopfschmerz meines Lebens.“ Zeigt: nackensteifigkeit angedeutet, Lichtscheu, Übelkeit; keine objektive Hemiparese. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Maximaler Schmerz unmittelbar innerhalb von Sekunden, anders als Migräne. Vorerkrankungen: Gelegentliche Migräne ohne neurologische Defizite; keine Antikoagulation. Medikation: Sumatriptan 50 mg oral bei typischer Migräne nach Verordnung. Allergien: Keine bekannten Allergien.","props":"Sonnenbrille, Gartenbank, Simulations-Schmerzskala.","saverScenario":"Freundin reicht bekannte Migränetablette und bagatellisiert (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Maximaler Schmerz unmittelbar innerhalb von Sekunden, anders als Migräne."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":102,"pulse":true,"spo2":97,"rr":22,"sys":176,"dia":96,"temp1":36.8,"etco2":33},"reset":true,"durS":0,"note":"Sitzt auf Gartenbank, grelles Sonnenlicht, Zugangsweg über Gartenstufen. Wach und kontaktfähig. Sagt: „Das ist der schlimmste Kopfschmerz meines Lebens.“ GCS 15 · BZ 113 mg/dl · Schmerz 10/10. Befund: Nackensteifigkeit angedeutet, Lichtscheu, Übelkeit; keine objektive Hemiparese. Auf Frage: Maximaler Schmerz unmittelbar innerhalb von Sekunden, anders als Migräne.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper – flach, wenn RR sys < 85 mmHg"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Schlagartiger Beginn (Sekunden) dokumentiert"},{"text":"Neurologischer Status wiederholt"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":96,"rr":24,"sys":190,"dia":102,"temp1":36.8,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 114 mg/dl · Schmerz 10/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":100,"pulse":true,"spo2":98,"rr":21,"sys":172,"dia":94,"temp1":36.8,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 112 mg/dl · Schmerz 9/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-neu-06","name":"Schwindel mit Fallneigung","difficulty":"mittel","category":"Neurologisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Plötzlich Schwindel und Erbrechen beim Gehen.","dispatch":{"code":"B1","keyword":"Plötzlich Schwindel und Erbrechen beim Gehen","location":"Ortsplatz vor der Kirche – Kirchenplatz, Köstendorf","patient":"männlich, 69 Jahre","units":"RTW"},"info":"Verdacht auf zentralen Schwindel mit zerebellärer Symptomatik. An Brunnenmauer sitzend, Kopfsteinpflaster nass, Passanten helfen.","goals":["Zentrale Warnzeichen bei vermeintlich banalem Schwindel erfassen."],"goalsCrm":["Sicherheit beim Mobilisieren vor diagnostischer Neugier","Patientensicherheit / Eigenschutz","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verdacht auf zentralen Schwindel mit zerebellärer Symptomatik. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Alles dreht sich, ich kann nicht gerade stehen.“ Zeigt: stand- und Gangataxie, Nystagmus, Erbrechen, keine offensichtliche Parese. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Schwindel abrupt nach Frühstück und seitdem ununterbrochen; noch nie so erlebt. Vorerkrankungen: Hypertonie, Hyperlipidämie; keine bekannte Vestibularis-Erkrankung. Medikation: Losartan 50 mg morgens; Atorvastatin 20 mg abends. Allergien: Keine bekannten Allergien.","props":"Eimer, Schwindel-Simulationskarte.","saverScenario":"Patient fordert Gehprobe ohne Absicherung (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Schwindel abrupt nach Frühstück und seitdem ununterbrochen; noch nie so erlebt."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"SR","hr":94,"pulse":true,"spo2":97,"rr":20,"sys":166,"dia":88,"temp1":36.5,"etco2":38},"reset":true,"durS":0,"note":"An Brunnenmauer sitzend, Kopfsteinpflaster nass, Passanten helfen. Wach und kontaktfähig. Sagt: „Alles dreht sich, ich kann nicht gerade stehen.“ GCS 15 · BZ 125 mg/dl · Schmerz 3/10. Befund: Stand- und Gangataxie, Nystagmus, Erbrechen, keine offensichtliche Parese. Auf Frage: Schwindel abrupt nach Frühstück und seitdem ununterbrochen; noch nie so erlebt.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, Sturz verhindern"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Neurologischer Status: Gangbild, Augenbewegungen, FAST+"},{"text":"Symptombeginn mit Uhrzeit"},{"text":"Stroke-Unit über Leitstelle voranmelden"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"SR","hr":100,"pulse":true,"spo2":96,"rr":22,"sys":174,"dia":94,"temp1":36.5,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 125 mg/dl · Schmerz 4/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":92,"pulse":true,"spo2":98,"rr":19,"sys":162,"dia":88,"temp1":36.5,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 124 mg/dl · Schmerz 3/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-neu-07","name":"Schwäche wandert nach oben","difficulty":"schwer","category":"Neurologisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Mann kann seit heute Treppen kaum steigen.","dispatch":{"code":"B1","keyword":"Mann kann seit heute Treppen kaum steigen","location":"Wohnhaus, 1. Stock – Waldstraße 16, Berndorf","patient":"männlich, 48 Jahre","units":"RTW"},"info":"Akut fortschreitende symmetrische Muskelschwäche. Sitzt auf Stiege zwischen zwei Stockwerken, enges Geländer.","goals":["Progressive neurologische und respiratorische Gefährdung erkennen."],"goalsCrm":["Reevaluation auch ohne dramatische Vitalwertänderung","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Akut fortschreitende symmetrische Muskelschwäche. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Meine Beine werden immer schwächer.“ Zeigt: beidseitig verminderte Beinkraft, schwache Handkraft, Sensibilitätskribbeln; kein einseitiges Defizit. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Seit drei Tagen aufsteigendes Kribbeln, heute zusätzlich mühevolles Schlucken. Vorerkrankungen: Vor zwei Wochen Magen-Darm-Infekt; sonst gesund. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Stiegenkulisse, Treppenstuhl.","saverScenario":"Stimme klingt zunehmend nasal; keine zusätzliche Hypoxie simulieren ohne Atembefund (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Seit drei Tagen aufsteigendes Kribbeln, heute zusätzlich mühevolles Schlucken."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":108,"pulse":true,"spo2":96,"rr":21,"sys":132,"dia":80,"temp1":36.8,"etco2":38},"reset":true,"durS":0,"note":"Sitzt auf Stiege zwischen zwei Stockwerken, enges Geländer. Wach und kontaktfähig. Sagt: „Meine Beine werden immer schwächer.“ GCS 15 · BZ 110 mg/dl · Schmerz 0/10. Befund: Beidseitig verminderte Beinkraft, schwache Handkraft, Sensibilitätskribbeln; kein einseitiges Defizit. Auf Frage: Seit drei Tagen aufsteigendes Kribbeln, heute zusätzlich mühevolles Schlucken.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung: wach mit erhöhtem Oberkörper, getrübt Seitenlage"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Atemarbeit und Schluckfähigkeit wiederholt geprüft"},{"text":"Rettung über die Stiege geplant (Tragestuhl)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Assistierte Beatmung vorbereitet (Beutel, O₂)","lv":"NFS"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":118,"pulse":true,"spo2":92,"rr":26,"sys":122,"dia":74,"temp1":36.8,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 109 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":108,"pulse":true,"spo2":96,"rr":21,"sys":132,"dia":80,"temp1":36.8,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 110 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tra-01","name":"Radfahrer gegen Autotür","difficulty":"schwer","category":"Traumatologisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Radfahrer nach Zusammenstoß wach, Schmerzen.","dispatch":{"code":"B1","keyword":"Radfahrer nach Zusammenstoß wach, Schmerzen","location":"Ortsdurchfahrt – Seestraße 30, Mattsee","patient":"männlich, 34 Jahre","units":"RTW"},"info":"Mehrfachverletzung mit möglicher Thorax- und Kopfverletzung. Fahrrad und Pkw an enger Straße, Verkehr muss abgesichert werden.","goals":["Szenensicherheit und systematische Traumaversorgung priorisieren."],"goalsCrm":["Gefahrenbereich klar abgrenzen und Aufgaben zuweisen","Patientensicherheit / Eigenschutz","Aufgabenverteilung"],"script":{"crew":"","plenum":"Mehrfachverletzung mit möglicher Thorax- und Kopfverletzung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Die Tür ging plötzlich auf.“ Zeigt: thoraxprellmarke links, Becken zunächst stabil, Schürfwunden, leichter Kopfschmerz. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Vorübergehende Erinnerungslücke für Aufprall, kein beobachteter Bewusstseinsverlust. Vorerkrankungen: Keine relevanten Vorerkrankungen; Helm getragen. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Fahrrad, Helm, Hautmoulagen, Reflektorweste.","saverScenario":"Autofahrer fordert zügiges Verlassen der Fahrbahn, ohne Gefahren zu prüfen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Vorübergehende Erinnerungslücke für Aufprall, kein beobachteter Bewusstseinsverlust."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":95,"rr":26,"sys":132,"dia":80,"temp1":36.6,"etco2":33},"reset":true,"durS":0,"note":"Fahrrad und Pkw an enger Straße, Verkehr muss abgesichert werden. Wach und kontaktfähig. Sagt: „Die Tür ging plötzlich auf.“ GCS 15 · BZ 105 mg/dl · Schmerz 7/10. Befund: Thoraxprellmarke links, Becken zunächst stabil, Schürfwunden, leichter Kopfschmerz. Auf Frage: Vorübergehende Erinnerungslücke für Aufprall, kein beobachteter Bewusstseinsverlust.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Flach-Vakuummatratze, rasche schonende Rettung, Taschen leeren"},{"text":"Sauerstoff 10–15 l/min, Ziel SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Einsatzstelle abgesichert (Verkehr)"},{"text":"Unfallmechanismus erfasst, Bodycheck"},{"text":"Thorax und Kopf untersucht, Bewusstseinsverlauf"},{"text":"Wärmeerhalt"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":130,"pulse":true,"spo2":92,"rr":30,"sys":104,"dia":66,"temp1":36.5,"etco2":29},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 107 mg/dl · Schmerz 8/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":104,"pulse":true,"spo2":96,"rr":24,"sys":128,"dia":78,"temp1":36.6,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 106 mg/dl · Schmerz 6/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tra-02","name":"Sturz von der Obstleiter","difficulty":"leicht","category":"Traumatologisch","builtin":true,"sensorsOff":true,"briefing":"Mann nach Leitersturz, ansprechbar, Kopfwunde.","dispatch":{"code":"B1","keyword":"Mann nach Leitersturz, ansprechbar, Kopfwunde","location":"Obstgarten – Bergstraße 6, Seeham","patient":"männlich, 63 Jahre","units":"RTW"},"info":"Schädel-Hirn-Trauma nach Sturz. Leiter liegt im Gras, Boden matschig, Anfahrt nur bis Gartentor.","goals":["Traumamechanismus, neurologische Verlaufskontrolle, schonende Rettung."],"goalsCrm":["Angehörige gezielt zum Helfen anleiten","Kommunikation mit Dritten","Aufgabenverteilung"],"script":{"crew":"","plenum":"Schädel-Hirn-Trauma nach Sturz. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mir ist schwindelig, wo ist meine Frau?“ Zeigt: kopfplatzwunde, Erinnerungslücke, Übelkeit, keine offene starke Blutung. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Sturzhöhe etwa 2,5 m, Kopf unmittelbar auf Rasen aufgetroffen. Vorerkrankungen: Arterielle Hypertonie; keine Antikoagulation. Medikation: Ramipril 5 mg morgens. Allergien: Keine bekannten Allergien.","props":"Leiter-Dummy, Kopfverband, Halswirbelsäulenhilfen.","saverScenario":"Angehöriger will Kopf schnell hochziehen und den Patienten aufsetzen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Sturzhöhe etwa 2,5 m, Kopf unmittelbar auf Rasen aufgetroffen."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"SR","hr":100,"pulse":true,"spo2":96,"rr":22,"sys":150,"dia":88,"temp1":36.4,"etco2":33},"reset":true,"durS":0,"note":"Leiter liegt im Gras, Boden matschig, Anfahrt nur bis Gartentor. Verlangsamt bzw. nicht voll orientiert. Sagt: „Mir ist schwindelig, wo ist meine Frau?“ GCS 14 · BZ 116 mg/dl · Schmerz 6/10. Befund: Kopfplatzwunde, Erinnerungslücke, Übelkeit, keine offene starke Blutung. Auf Frage: Sturzhöhe etwa 2,5 m, Kopf unmittelbar auf Rasen aufgetroffen.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Oberkörper leicht erhöht, HWS-Immobilisation nach NEXUS"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Sturzhöhe und Bewusstlosigkeit erfragt"},{"text":"GCS-Verlauf und Pupillen dokumentiert"},{"text":"Kopfwunde versorgt"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":110,"pulse":true,"spo2":94,"rr":24,"sys":146,"dia":86,"temp1":36.4,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 13 · BZ 117 mg/dl · Schmerz 7/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":100,"pulse":true,"spo2":97,"rr":21,"sys":148,"dia":86,"temp1":36.4,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 14 · BZ 116 mg/dl · Schmerz 6/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tra-03","name":"Offene Unterschenkelfraktur","difficulty":"schwer","category":"Traumatologisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Radfahrerin gestürzt, Knochen sichtbar.","dispatch":{"code":"B1","keyword":"Radfahrerin gestürzt, Knochen sichtbar","location":"Mountainbike-Strecke, Zufahrt über den Forstweg – Obertrum","patient":"weiblich, 29 Jahre","units":"RTW"},"info":"Offene Extremitätenverletzung mit relevanter Blutung. Schotterweg mit Gefälle, feuchte Steine, Kofferraum nur 100 m entfernt.","goals":["Blutstillung, DMS vor/nach Versorgung, sichere Rettungsstrategie."],"goalsCrm":["Ressourcen auf abgelegenem Gelände koordinieren","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Offene Extremitätenverletzung mit relevanter Blutung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mein Bein! Bitte bewegt es nicht!“ Zeigt: offene Unterschenkelfraktur rechts mit mäßiger Blutung, DMS distal vermindert. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Sattel blieb an Stein hängen, keine Kopfverletzung, Helm unbeschädigt. Vorerkrankungen: Gesund, Sportlerin. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Unterschenkel-Moulage, Schienen, Vakuummaterial.","saverScenario":"Gruppe will Radfahrerin ohne Immobilisation tragen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Sattel blieb an Stein hängen, keine Kopfverletzung, Helm unbeschädigt."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":118,"pulse":true,"spo2":97,"rr":24,"sys":126,"dia":78,"temp1":36.4,"etco2":33},"reset":true,"durS":0,"note":"Schotterweg mit Gefälle, feuchte Steine, Kofferraum nur 100 m entfernt. Wach und kontaktfähig. Sagt: „Mein Bein! Bitte bewegt es nicht!“ GCS 15 · BZ 114 mg/dl · Schmerz 9/10. Befund: Offene Unterschenkelfraktur rechts mit mäßiger Blutung, DMS distal vermindert. Auf Frage: Sattel blieb an Stein hängen, keine Kopfverletzung, Helm unbeschädigt.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung nach Patientenwunsch, Wunden versorgen, Schienung"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Blutung gestillt, offene Fraktur steril abgedeckt"},{"text":"DMS vor und nach der Schienung"},{"text":"Wärmeerhalt"},{"text":"Notarzt vor der AML-II-Gabe verständigt","auto":"na","lv":"NKA"},{"text":"Analgesie bei NRS ≥ 4: Methoxyfluran inhalativ (AML II, ab 18. LJ)","lv":"NKA"},{"text":"Venenzugang (PVK)","lv":"NKV"},{"text":"Analgesie bei NRS ≥ 4: Paracetamol 1 g i.v. (AML II)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":132,"pulse":true,"spo2":95,"rr":26,"sys":105,"dia":70,"temp1":36.3,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 114 mg/dl · Schmerz 10/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":98,"rr":22,"sys":122,"dia":78,"temp1":36.4,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 113 mg/dl · Schmerz 7/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tra-04","name":"Schnitt am landwirtschaftlichen Gerät","difficulty":"mittel","category":"Traumatologisch","builtin":true,"sensorsOff":true,"briefing":"Handverletzung, starke Blutung.","dispatch":{"code":"B1","keyword":"Handverletzung, starke Blutung","location":"Landwirtschaft, Gerätehalle – Mühlweg 3, Schleedorf","patient":"männlich, 42 Jahre","units":"RTW"},"info":"Starke äußere Blutung an der Hand. Öliger Hallenboden, Lärm einer laufenden Nebenmaschine.","goals":["Sofortige Blutstillung und Vermeidung unnötiger Verbandöffnung."],"goalsCrm":["Klare Sicherheitsanweisungen an Helfer","Patientensicherheit / Eigenschutz","Aufgabenverteilung"],"script":{"crew":"","plenum":"Starke äußere Blutung an der Hand. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Da kommt so viel Blut!“ Zeigt: tiefe Schnittverletzung Handfläche, pulsierendes Blutungsbild initial, Fingerbewegung schmerzhaft. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Schutzvorrichtung war geöffnet; Maschine inzwischen sicher abgestellt. Vorerkrankungen: Gesund, keine Gerinnungsstörung. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Übungsblut, Verbandpaket, Handschutz.","saverScenario":"Helfer entfernt angelegten Druckverband, um nochmals nachzusehen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Schutzvorrichtung war geöffnet; Maschine inzwischen sicher abgestellt."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":120,"pulse":true,"spo2":98,"rr":22,"sys":122,"dia":80,"temp1":36.5,"etco2":33},"reset":true,"durS":0,"note":"Öliger Hallenboden, Lärm einer laufenden Nebenmaschine. Wach und kontaktfähig. Sagt: „Da kommt so viel Blut!“ GCS 15 · BZ 111 mg/dl · Schmerz 8/10. Befund: Tiefe Schnittverletzung Handfläche, pulsierendes Blutungsbild initial, Fingerbewegung schmerzhaft. Auf Frage: Schutzvorrichtung war geöffnet; Maschine inzwischen sicher abgestellt.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung nach Patientenwunsch"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Manueller Druck und hochhalten – sofort"},{"text":"Druckverband"},{"text":"Tourniquet, wenn Druckverband nicht ausreicht"},{"text":"Schockzeichen beurteilt"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":136,"pulse":true,"spo2":97,"rr":24,"sys":102,"dia":66,"temp1":36.4,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 112 mg/dl · Schmerz 9/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":106,"pulse":true,"spo2":98,"rr":19,"sys":122,"dia":80,"temp1":36.5,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 111 mg/dl · Schmerz 6/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tra-05","name":"Vom Pferd gestürzt","difficulty":"mittel","category":"Traumatologisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Reiterin liegt nach Sturz, kann nicht aufstehen.","dispatch":{"code":"B1","keyword":"Reiterin liegt nach Sturz, kann nicht aufstehen","location":"Reitanlage, Reithalle – Gutshofweg 1, Berndorf","patient":"weiblich, 37 Jahre","units":"RTW"},"info":"Verdacht auf Beckenverletzung nach Hochrasanztrauma. Unruhiges Pferd wurde vom Stallpersonal noch nicht entfernt; Zufahrt Sandweg.","goals":["Eigensicherung und schonende Versorgung potenzieller Beckenblutung."],"goalsCrm":["STOP bei unklarer Sicherheitslage kommunizieren","Patientensicherheit / Eigenschutz","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verdacht auf Beckenverletzung nach Hochrasanztrauma. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mein Becken tut wahnsinnig weh.“ Zeigt: starke Beckenschmerzen, Schonhaltung, keine grobe äußere Blutung; DMS Beine erhalten. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Pferd scheute und fiel teilweise auf Bein; Aufprall auf harten Hallenboden. Vorerkrankungen: Keine bekannten chronischen Erkrankungen; letzte OP Appendektomie. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Schaufeltrage, Vakuummatratze, Pferdegeräusch.","saverScenario":"Trainer lässt Pferd erneut in die Nähe führen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Pferd scheute und fiel teilweise auf Bein; Aufprall auf harten Hallenboden."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":118,"pulse":true,"spo2":96,"rr":24,"sys":114,"dia":76,"temp1":36.3,"etco2":33},"reset":true,"durS":0,"note":"Unruhiges Pferd wurde vom Stallpersonal noch nicht entfernt; Zufahrt Sandweg. Wach und kontaktfähig. Sagt: „Mein Becken tut wahnsinnig weh.“ GCS 15 · BZ 103 mg/dl · Schmerz 9/10. Befund: Starke Beckenschmerzen, Schonhaltung, keine grobe äußere Blutung; DMS Beine erhalten. Auf Frage: Pferd scheute und fiel teilweise auf Bein; Aufprall auf harten Hallenboden.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Flach-Vakuummatratze, rasche schonende Rettung, Taschen leeren"},{"text":"Sauerstoff 10–15 l/min, Ziel SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Tiergefahr ausgeschlossen"},{"text":"Becken nicht bewegen: Schaufeltrage, Vakuummatratze"},{"text":"Wärmeerhalt"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Analgesie bei NRS ≥ 4: Methoxyfluran inhalativ (AML II, ab 18. LJ)","lv":"NKA"},{"text":"Venenzugang (PVK)","lv":"NKV"},{"text":"Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Lungenödem ausgeschlossen)","lv":"NKV"},{"text":"Analgesie bei NRS ≥ 4: Paracetamol 1 g i.v. (AML II)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":130,"pulse":true,"spo2":94,"rr":28,"sys":92,"dia":58,"temp1":36.2,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 104 mg/dl · Schmerz 10/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":97,"rr":22,"sys":112,"dia":72,"temp1":36.3,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 103 mg/dl · Schmerz 8/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tra-06","name":"Schmerz beim Atmen nach Radsturz","difficulty":"schwer","category":"Traumatologisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Mann gestürzt und kurzatmig.","dispatch":{"code":"B1","keyword":"Mann gestürzt und kurzatmig","location":"Waldweg oberhalb des Sportplatzes – Forststraße, Köstendorf","patient":"männlich, 50 Jahre","units":"RTW"},"info":"Thoraxverletzung mit Verdacht auf Pneumothorax. Schmaler Waldweg ohne direkte Zufahrt, dämmernd, nasser Untergrund.","goals":["Schwierige Transportlogistik ohne Verlust der Atembeobachtung."],"goalsCrm":["Entscheidung gegen riskanten Privattransport begründen","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Thoraxverletzung mit Verdacht auf Pneumothorax. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Jeder Atemzug sticht rechts.“ Zeigt: einseitig verminderte Atemexkursion, rechts abgeschwächtes Atemgeräusch, keine offenen Wunden. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Lenker gegen rechten Brustkorb, Helm getragen, keine Erinnerungslücke. Vorerkrankungen: Kein Asthma; früher Rippenfraktur. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Stethoskop, Thorax-Moulage, Tragetuch.","saverScenario":"Begleiter drängt auf zügiges Einsetzen in eigenen Pkw (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Lenker gegen rechten Brustkorb, Helm getragen, keine Erinnerungslücke."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":93,"rr":26,"sys":134,"dia":82,"temp1":36.6,"etco2":33},"reset":true,"durS":0,"note":"Schmaler Waldweg ohne direkte Zufahrt, dämmernd, nasser Untergrund. Wach und kontaktfähig. Sagt: „Jeder Atemzug sticht rechts.“ GCS 15 · BZ 109 mg/dl · Schmerz 8/10. Befund: Einseitig verminderte Atemexkursion, rechts abgeschwächtes Atemgeräusch, keine offenen Wunden. Auf Frage: Lenker gegen rechten Brustkorb, Helm getragen, keine Erinnerungslücke.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Oberkörper hoch, eventuell auf die verletzte Seite"},{"text":"Sauerstoff 10–15 l/min, Ziel SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Auskultation seitengleich? Thoraxbewegung beurteilt"},{"text":"Schockzeichen beurteilt"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":128,"pulse":true,"spo2":89,"rr":32,"sys":118,"dia":72,"temp1":36.5,"etco2":29},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 110 mg/dl · Schmerz 9/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":108,"pulse":true,"spo2":95,"rr":24,"sys":132,"dia":82,"temp1":36.6,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 109 mg/dl · Schmerz 7/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tra-07","name":"Heißes Fett aus der Pfanne","difficulty":"mittel","category":"Traumatologisch","builtin":true,"sensorsOff":true,"briefing":"Mitarbeiterin mit Verbrennung am Arm.","dispatch":{"code":"B3","keyword":"Mitarbeiterin mit Verbrennung am Arm","location":"Restaurant, Küche – Seepromenade 5, Mattsee","patient":"weiblich, 22 Jahre","units":"RTW"},"info":"Verbrühung/Verbrennung der oberen Extremität. Heiße Töpfe und rutschiger Küchenboden; Feuerquelle muss gesichert sein.","goals":["Gefahrenquelle entfernen, Wundabdeckung, Unterkühlung vermeiden."],"goalsCrm":["Ruhige Anleitung von Ersthelfenden und Patientin","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verbrühung/Verbrennung der oberen Extremität. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Es brennt so stark am Unterarm!“ Zeigt: teilweise blasige Verbrennung am Unterarm, circa 5 % Körperoberfläche, keine Inhalationszeichen. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Fett spritzte beim Verschieben der Pfanne, keine Flammen, Kühlversuche bereits beendet. Vorerkrankungen: Keine relevanten Erkrankungen; Tetanusschutz laut Patientin unklar. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Kunsthaut-Moulage, Übungsverband, Topf-Requisite.","saverScenario":"Kollegin möchte Eis direkt auf die verbrannte Haut legen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Fett spritzte beim Verschieben der Pfanne, keine Flammen, Kühlversuche bereits beendet."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":108,"pulse":true,"spo2":98,"rr":20,"sys":128,"dia":76,"temp1":36.8,"etco2":38},"reset":true,"durS":0,"note":"Heiße Töpfe und rutschiger Küchenboden; Feuerquelle muss gesichert sein. Wach und kontaktfähig. Sagt: „Es brennt so stark am Unterarm!“ GCS 15 · BZ 102 mg/dl · Schmerz 9/10. Befund: Teilweise blasige Verbrennung am Unterarm, circa 5 % Körperoberfläche, keine Inhalationszeichen. Auf Frage: Fett spritzte beim Verschieben der Pfanne, keine Flammen, Kühlversuche bereits beendet.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung nach Patientenwunsch, Taschen leeren, Schmuck entfernen"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Gefahr beseitigt, Kühlung kurz mit handwarmem Wasser – kein Eis"},{"text":"Verbrannte Fläche (% KOF) abgeschätzt"},{"text":"Steril abgedeckt (Brandwundenverband)"},{"text":"Wärmeerhalt"},{"text":"Notarzt vor der AML-II-Gabe verständigt","auto":"na","lv":"NKA"},{"text":"Analgesie bei NRS ≥ 4: Methoxyfluran inhalativ (AML II, ab 18. LJ)","lv":"NKA"},{"text":"Venenzugang (PVK)","lv":"NKV"},{"text":"Analgesie bei NRS ≥ 4: Paracetamol 1 g i.v. (AML II)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":114,"pulse":true,"spo2":98,"rr":22,"sys":124,"dia":74,"temp1":36.8,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 101 mg/dl · Schmerz 9/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":100,"pulse":true,"spo2":98,"rr":19,"sys":126,"dia":76,"temp1":36.8,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 102 mg/dl · Schmerz 7/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tra-08","name":"Sturz auf vereistem Zugang","difficulty":"leicht","category":"Traumatologisch","builtin":true,"sensorsOff":true,"briefing":"Mann auf Rücken gefallen, Kribbeln in Fingern.","dispatch":{"code":"B1","keyword":"Mann auf Rücken gefallen, Kribbeln in Fingern","location":"Hofzufahrt – Steinbachweg 8, Obertrum","patient":"männlich, 58 Jahre","units":"RTW"},"info":"Verdacht auf Wirbelsäulenverletzung mit Parästhesien. Vereister Gefälleweg, +0 °C, geblendet durch Garagenlicht.","goals":["Neurologische Warnzeichen und sicherer Eigenschutz auf Eis."],"goalsCrm":["Team- und Patientensicherheit gleichermaßen prüfen","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verdacht auf Wirbelsäulenverletzung mit Parästhesien. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mein Nacken tut weh, meine Hände kribbeln.“ Zeigt: mittige HWS-Schmerzen, beidseitige Fingerparästhesien, motorisch erhalten. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Rutschte auf Eis aus, fiel direkt auf Hinterkopf, keine Bewusstlosigkeit. Vorerkrankungen: Zervikale Spondylose, ansonsten gesund. Medikation: Ibuprofen 400 mg gelegentlich bei Bedarf. Allergien: Keine bekannten Allergien.","props":"Antirutschmatten, Vakuummatratze, Stifneck-Dummy.","saverScenario":"Angehörige halten Nachforderung wegen einfacher Sturzhöhe für übertrieben (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Rutschte auf Eis aus, fiel direkt auf Hinterkopf, keine Bewusstlosigkeit."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"SR","hr":92,"pulse":true,"spo2":98,"rr":19,"sys":142,"dia":82,"temp1":35.9,"etco2":38},"reset":true,"durS":0,"note":"Vereister Gefälleweg, +0 °C, geblendet durch Garagenlicht. Wach und kontaktfähig. Sagt: „Mein Nacken tut weh, meine Hände kribbeln.“ GCS 15 · BZ 108 mg/dl · Schmerz 7/10. Befund: Mittige HWS-Schmerzen, beidseitige Fingerparästhesien, motorisch erhalten. Auf Frage: Rutschte auf Eis aus, fiel direkt auf Hinterkopf, keine Bewusstlosigkeit.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"MILS, HWS-Immobilisation, Flach-Vakuummatratze"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Eigene Trittsicherheit hergestellt (Eis)"},{"text":"Sensibilität und Motorik dokumentiert"},{"text":"Wärmeerhalt"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"SR","hr":98,"pulse":true,"spo2":98,"rr":20,"sys":140,"dia":84,"temp1":35.7,"etco2":38},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 109 mg/dl · Schmerz 7/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":90,"pulse":true,"spo2":98,"rr":19,"sys":142,"dia":82,"temp1":36.0,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 108 mg/dl · Schmerz 6/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},K_PAED_01,{"v":1,"id":"k-paed-02","name":"Fieber und kurzer Anfall","difficulty":"mittel","category":"Pädiatrisch","builtin":true,"sensorsOff":true,"briefing":"Kind hat kurz gekrampft, jetzt schläfrig.","dispatch":{"code":"B1","keyword":"Kind hat kurz gekrampft, jetzt schläfrig","location":"Einfamilienhaus – Fliederweg 10, Seeham","patient":"weiblich, 2 Jahre","units":"RTW"},"info":"Fieberassoziierter Krampfanfall. Kind liegt am Teppich, Eltern panisch, Raum überheizt.","goals":["Atemweg, Krampfanfallsanamnese, kindgerechte Untersuchung."],"goalsCrm":["Eltern beruhigen und Fakten statt Vermutungen erfassen","Lagebewusstsein","Fixierungsfehler verhindern"],"script":{"crew":"","plenum":"Fieberassoziierter Krampfanfall. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „(Kind weint leise und greift nach Mama)“ Zeigt: postiktale Müdigkeit, keine aktuelle Krampfaktivität, gute Hautdurchblutung. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Generalisiertes Zucken circa 90 Sekunden, kein fokaler Beginn bemerkt. Vorerkrankungen: Bisher gesunde Entwicklung, vorangegangener Infekt. Medikation: Paracetamol Saft 125 mg nach ärztlicher Empfehlung bei Bedarf. Allergien: Keine bekannten Allergien.","props":"Pädiatrie-BZ-Set, Fiebermessgerät, Spielzeug.","saverScenario":"Vater besteht darauf, dem schläfrigen Kind ein Getränk zu geben (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Generalisiertes Zucken circa 90 Sekunden, kein fokaler Beginn bemerkt."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":158,"pulse":true,"spo2":97,"rr":28,"sys":94,"dia":56,"temp1":39.4,"etco2":33},"reset":true,"durS":0,"note":"Kind liegt am Teppich, Eltern panisch, Raum überheizt. Verlangsamt bzw. nicht voll orientiert. Sagt: „(Kind weint leise und greift nach Mama)“ GCS 13 · BZ 104 mg/dl · Schmerz 0/10. Befund: Postiktale Müdigkeit, keine aktuelle Krampfaktivität, gute Hautdurchblutung. Auf Frage: Generalisiertes Zucken circa 90 Sekunden, kein fokaler Beginn bemerkt.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Kind bei der Bezugsperson, Lagerung mit erhöhtem Oberkörper, nicht beunruhigen"},{"text":"Monitor auf Kind eingestellt (NIBD-Modus)","auto":"child"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"Temperatur gemessen","auto":"temp"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Anfallsdauer und -ablauf bei den Eltern erfragt"},{"text":"Vor Verletzungen geschützt, Seitenlage"},{"text":"Paracetamol Supp. 250 mg rektal (AML I, 2.–8. vLJ) – keine Gabe in den letzten 6 h","lv":"NFS"},{"text":"Bei anhaltendem Anfall: Diazepam 5 mg rektal (AML I, 1.–3. vLJ)","lv":"NFS"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":166,"pulse":true,"spo2":96,"rr":30,"sys":90,"dia":52,"temp1":39.5,"etco2":29},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 12 · BZ 104 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":148,"pulse":true,"spo2":98,"rr":27,"sys":94,"dia":56,"temp1":39.4,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 14 · BZ 104 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-paed-03","name":"Säugling atmet schnell","difficulty":"mittel","category":"Pädiatrisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Säugling hat seit gestern schlecht getrunken, schnelle Atmung.","dispatch":{"code":"B1","keyword":"Säugling hat seit gestern schlecht getrunken, schnelle Atmung","location":"Wohnung, 2. Stock – Kirchstraße 4, Obertrum","patient":"männlich, 7 Monate","units":"RTW"},"info":"Bronchiolitis mit Trinkschwäche. Am Arm der Mutter, Babyschale im Flur, enges Stiegenhaus.","goals":["Atemarbeit und Hydration altersgerecht beurteilen."],"goalsCrm":["Messfehler prüfen, ohne reale Warnzeichen wegzuerklären","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Bronchiolitis mit Trinkschwäche. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „(Säugling weint schwach)“ Zeigt: nasenflügeln, subkostale Einziehungen, feuchte Nasengeräusche, nur kleine Trinkmengen. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Nur drei nasse Windeln in 24 Stunden; ältere Schwester erkältet. Vorerkrankungen: Termingeboren, keine Vorerkrankungen, Impfungen laut Eltern altersgerecht. Medikation: Vitamin D 400 IE täglich. Allergien: Keine bekannten Allergien.","props":"Säuglingspuppe, Babydecke, Sauger-Dummy.","saverScenario":"Vater sagt, die gemessene Sättigung sei bei Säuglingen immer so (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Nur drei nasse Windeln in 24 Stunden; ältere Schwester erkältet."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":168,"pulse":true,"spo2":92,"rr":54,"sys":90,"dia":56,"temp1":38.2,"etco2":29,"co2Obstruction":true},"reset":true,"durS":0,"note":"Am Arm der Mutter, Babyschale im Flur, enges Stiegenhaus. Wach und kontaktfähig. Sagt: „(Säugling weint schwach)“ GCS 15 · BZ 88 mg/dl · Schmerz 0/10. Befund: Nasenflügeln, subkostale Einziehungen, feuchte Nasengeräusche, nur kleine Trinkmengen. Auf Frage: Nur drei nasse Windeln in 24 Stunden; ältere Schwester erkältet.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Kind bei der Bezugsperson, Lagerung mit erhöhtem Oberkörper, nicht beunruhigen"},{"text":"Monitor auf Kind eingestellt (NIBD-Modus)","auto":"child"},{"text":"Sauerstoff vorgehalten, Ziel SpO₂ > 94 % – Kind nicht beunruhigen","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Atemfrequenz, Einziehungen, Nasenflügeln beurteilt"},{"text":"Trinkmenge und nasse Windeln erfragt"},{"text":"Notarzt nachgefordert","auto":"na"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":178,"pulse":true,"spo2":88,"rr":62,"sys":86,"dia":50,"temp1":38.3,"etco2":29,"co2Obstruction":true,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 89 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":158,"pulse":true,"spo2":94,"rr":48,"sys":90,"dia":56,"temp1":38.2,"etco2":29,"co2Obstruction":true},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 88 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-paed-04","name":"Seit gestern nichts behalten","difficulty":"mittel","category":"Pädiatrisch","builtin":true,"sensorsOff":true,"briefing":"Mädchen erbricht, wirkt müde.","dispatch":{"code":"B3","keyword":"Mädchen erbricht, wirkt müde","location":"Wohnung – Gartenstraße 15, Berndorf","patient":"weiblich, 5 Jahre","units":"RTW"},"info":"Dehydratation bei Gastroenteritis im Kindesalter. Kleines Sofa, Schüssel am Boden, Familienmitglieder durcheinander.","goals":["Exsikkose einschätzen und Transportbedarf begründen."],"goalsCrm":["Strukturierte Elternanamnese mit Rückfragen","Kommunikation mit Dritten","Aufgabenverteilung"],"script":{"crew":"","plenum":"Dehydratation bei Gastroenteritis im Kindesalter. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mein Bauch tut weh, ich hab Durst.“ Zeigt: trockene Lippen, verzögerte Rekapillarisierung knapp 3 s, geringer Urin. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Sechsmal erbrochen, seit Mittag nur Schlucke Wasser, keine blutigen Stühle. Vorerkrankungen: Gesund, keine bekannten Bauchoperationen. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Spielzeug, Schüssel, Windel-/Toilettenprotokoll.","saverScenario":"Angehörige drängen auf Schmerzmedikation ohne erneute Beurteilung (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Sechsmal erbrochen, seit Mittag nur Schlucke Wasser, keine blutigen Stühle."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":132,"pulse":true,"spo2":97,"rr":24,"sys":96,"dia":58,"temp1":38.0,"etco2":33},"reset":true,"durS":0,"note":"Kleines Sofa, Schüssel am Boden, Familienmitglieder durcheinander. Wach und kontaktfähig. Sagt: „Mein Bauch tut weh, ich hab Durst.“ GCS 15 · BZ 86 mg/dl · Schmerz 4/10. Befund: Trockene Lippen, verzögerte Rekapillarisierung knapp 3 s, geringer Urin. Auf Frage: Sechsmal erbrochen, seit Mittag nur Schlucke Wasser, keine blutigen Stühle.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Kind bei der Bezugsperson, Lagerung mit erhöhtem Oberkörper, nicht beunruhigen"},{"text":"Monitor auf Kind eingestellt (NIBD-Modus)","auto":"child"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Rekapillarisierung und Hydratationszeichen geprüft"},{"text":"Trink- und Erbrechprotokoll erfragt"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":148,"pulse":true,"spo2":96,"rr":27,"sys":86,"dia":50,"temp1":38.2,"etco2":33,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 88 mg/dl · Schmerz 5/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":122,"pulse":true,"spo2":98,"rr":22,"sys":98,"dia":60,"temp1":38.0,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 86 mg/dl · Schmerz 3/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-paed-05","name":"Plötzliches Husten beim Essen","difficulty":"schwer","category":"Pädiatrisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Kind hat beim Essen heftig gehustet, nun pfeifende Atmung.","dispatch":{"code":"B1","keyword":"Kind hat beim Essen heftig gehustet, nun pfeifende Atmung","location":"Kindergarten – Schulweg 2, Köstendorf","patient":"männlich, 4 Jahre","units":"RTW"},"info":"Fremdkörperverdacht mit partieller Atemwegsverlegung. Gruppenraum mit mehreren Kindern; Erzieherin hat alle anderen noch nicht entfernt.","goals":["Effektiven Husten von kritischer Obstruktion unterscheiden."],"goalsCrm":["Sicherheitsmaßnahmen und Kommunikation mit Betreuungspersonal","Patientensicherheit / Eigenschutz","Aufgabenverteilung"],"script":{"crew":"","plenum":"Fremdkörperverdacht mit partieller Atemwegsverlegung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „(heiser) Ich hab mich verschluckt.“ Zeigt: einseitiges Giemen nach Verschlucken, effektiver Husten zunächst erhalten. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Eine Weintraube beim Sprechen gegessen; zunächst kräftig gehustet, jetzt fortbestehendes Geräusch. Vorerkrankungen: Unauffällige Entwicklung, keine Atemwegsvorerkrankung. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Traube-Dummy (niemals echter Fremdkörper), Kinderpuppe.","saverScenario":"Erzieherin versucht beim effektiv hustenden Kind in den Mund zu greifen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Eine Weintraube beim Sprechen gegessen; zunächst kräftig gehustet, jetzt fortbestehendes Geräusch."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":144,"pulse":true,"spo2":94,"rr":30,"sys":96,"dia":60,"temp1":36.8,"etco2":29},"reset":true,"durS":0,"note":"Gruppenraum mit mehreren Kindern; Erzieherin hat alle anderen noch nicht entfernt. Wach und kontaktfähig. Sagt: „(heiser) Ich hab mich verschluckt.“ GCS 15 · BZ 90 mg/dl · Schmerz 0/10. Befund: Einseitiges Giemen nach Verschlucken, effektiver Husten zunächst erhalten. Auf Frage: Eine Weintraube beim Sprechen gegessen; zunächst kräftig gehustet, jetzt fortbestehendes Geräusch.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Kind bei der Bezugsperson, Lagerung mit erhöhtem Oberkörper, nicht beunruhigen"},{"text":"Monitor auf Kind eingestellt (NIBD-Modus)","auto":"child"},{"text":"Sauerstoff vorgehalten, Ziel SpO₂ > 94 % – Kind nicht beunruhigen","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Hustenstoß effektiv? Kind husten lassen"},{"text":"Keine blinden Fingergriffe"},{"text":"Bei ineffektivem Husten: Rückenschläge/Oberbauchkompression nach Algorithmus"},{"text":"Notarzt nachgefordert","auto":"na"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":160,"pulse":true,"spo2":88,"rr":36,"sys":90,"dia":56,"temp1":36.8,"etco2":29},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 90 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":132,"pulse":true,"spo2":97,"rr":26,"sys":98,"dia":60,"temp1":36.8,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 90 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-paed-06","name":"Fieber beim jungen Säugling","difficulty":"mittel","category":"Pädiatrisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Säugling drei Monate alt hat Fieber und trinkt schlecht.","dispatch":{"code":"B1","keyword":"Säugling drei Monate alt hat Fieber und trinkt schlecht","location":"Einfamilienhaus – Wiesenstraße 6, Schleedorf","patient":"weiblich, 3 Monate","units":"RTW"},"info":"Fieberhafter Säugling mit Trinkminderung. Eltern halten Baby dicht eingewickelt, Kinderwagen vor Stiegen, winterliche Kälte.","goals":["Jungen Säugling als Risikogruppe erkennen, Transportentscheidung."],"goalsCrm":["Ruhige Priorisierung gegen gut gemeinte Ablenkungen","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Fieberhafter Säugling mit Trinkminderung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „(leises Weinen, kaum Blickkontakt)“ Zeigt: fieber, blass-marmorierte Haut, vermindertes Trinkinteresse, Rekap 3 s. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Letzte richtige Mahlzeit vor sechs Stunden; Eltern berichten ungewöhnliche Schläfrigkeit. Vorerkrankungen: Termingeburt nach komplikationsloser Schwangerschaft; keine Vorerkrankung. Medikation: Vitamin D 400 IE täglich. Allergien: Keine bekannten Allergien.","props":"Säuglingspuppe, Thermometer, Windelprotokoll.","saverScenario":"Großeltern wollen aus Sorge vor Kälte weitere Decken auflegen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Letzte richtige Mahlzeit vor sechs Stunden; Eltern berichten ungewöhnliche Schläfrigkeit."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":174,"pulse":true,"spo2":96,"rr":48,"sys":86,"dia":50,"temp1":38.9,"etco2":29,"perfusionIndex":0.6},"reset":true,"durS":0,"note":"Eltern halten Baby dicht eingewickelt, Kinderwagen vor Stiegen, winterliche Kälte. Verlangsamt bzw. nicht voll orientiert. Sagt: „(leises Weinen, kaum Blickkontakt)“ GCS 14 · BZ 92 mg/dl · Schmerz 0/10. Befund: Fieber, blass-marmorierte Haut, vermindertes Trinkinteresse, Rekap 3 s. Auf Frage: Letzte richtige Mahlzeit vor sechs Stunden; Eltern berichten ungewöhnliche Schläfrigkeit.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Kind bei der Bezugsperson, Lagerung mit erhöhtem Oberkörper, nicht beunruhigen"},{"text":"Monitor auf Kind eingestellt (NIBD-Modus)","auto":"child"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Temperatur gemessen","auto":"temp"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Trinkverhalten, Hautkolorit und Wachheit beurteilt"},{"text":"Transport in die Kinderklinik"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":184,"pulse":true,"spo2":94,"rr":54,"sys":80,"dia":46,"temp1":39.1,"etco2":29,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 13 · BZ 92 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":166,"pulse":true,"spo2":97,"rr":46,"sys":88,"dia":52,"temp1":38.9,"etco2":29,"perfusionIndex":0.6},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 14 · BZ 92 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-gyn-01","name":"Wehen schneller als erwartet","difficulty":"schwer","category":"Gynäkologie und Geburtshilfe","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Hochschwangere mit starken Wehen, Kind kommt wohl bald.","dispatch":{"code":"A1","keyword":"Hochschwangere mit starken Wehen, Kind kommt wohl bald","location":"Wohnhaus – Eichenweg 9, Mattsee","patient":"weiblich, 29 Jahre","units":"RTW, NEF"},"info":"Unmittelbar bevorstehende außerklinische Geburt. Schlafzimmer im ersten Stock, Treppen schmal, Partner sehr aufgeregt.","goals":["Geburtsablauf, sofortige Neugeborenenbetreuung und frühzeitige Hilfe."],"goalsCrm":["Rollen zwischen Mutter- und Neugeborenenversorgung vorausschauend planen","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Unmittelbar bevorstehende außerklinische Geburt. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich muss pressen, es geht nicht mehr lange!“ Zeigt: pressdrang, sichtbares Köpfchen bei simuliertem Blick, Fruchtwasser klar. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Wehenabstand 2 Minuten, Blasensprung vor 20 Minuten, Mutterpass unauffällig. Vorerkrankungen: G2P1, spontane Geburt vor vier Jahren; aktuell 39+3 SSW, bisher unkomplizierter Verlauf. Medikation: Eisen(II)-sulfat 100 mg bei Bedarf nach Verordnung; Folsäure 400 µg täglich. Allergien: Keine bekannten Allergien.","props":"Geburtspuppe/Simulator, saubere Tücher, Wärmematerial.","saverScenario":"Partner möchte mit eigenem Auto sofort fahren, obwohl Geburt unmittelbar bevorsteht (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Wehenabstand 2 Minuten, Blasensprung vor 20 Minuten, Mutterpass unauffällig."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":114,"pulse":true,"spo2":98,"rr":24,"sys":128,"dia":76,"temp1":36.8,"etco2":33},"reset":true,"durS":0,"note":"Schlafzimmer im ersten Stock, Treppen schmal, Partner sehr aufgeregt. Wach und kontaktfähig. Sagt: „Ich muss pressen, es geht nicht mehr lange!“ GCS 15 · BZ 95 mg/dl · Schmerz 8/10. Befund: Pressdrang, sichtbares Köpfchen bei simuliertem Blick, Fruchtwasser klar. Auf Frage: Wehenabstand 2 Minuten, Blasensprung vor 20 Minuten, Mutterpass unauffällig.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Links-Seitenlage bzw. Geburtsposition"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Mutter-Kind-Pass, Parität, Wehenabstand, Blasensprung erfragt"},{"text":"Geburtsausrüstung bereit, Raum geheizt"},{"text":"Rollen: 1 RS Mutter, 1 RS Neugeborenes"},{"text":"Geburtszeit notiert, Neugeborenes abgetrocknet und gewärmt"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":122,"pulse":true,"spo2":98,"rr":26,"sys":132,"dia":78,"temp1":36.8,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 95 mg/dl · Schmerz 10/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Lagemeldung an Notarzt und Leitstelle"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":108,"pulse":true,"spo2":98,"rr":22,"sys":126,"dia":76,"temp1":36.8,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 95 mg/dl · Schmerz 6/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-gyn-02","name":"Starke Blutung nach Hausgeburt","difficulty":"schwer","category":"Gynäkologie und Geburtshilfe","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Nach rascher Geburt starke Blutung, Hebamme telefonisch erreichbar.","dispatch":{"code":"A1","keyword":"Nach rascher Geburt starke Blutung, Hebamme telefonisch erreichbar","location":"Wohnhaus, Wohnzimmer – Lerchenweg 5, Obertrum","patient":"weiblich, 33 Jahre","units":"RTW, NEF"},"info":"Postpartale Hämorrhagie im Verdacht. Wohnzimmer mit vielen gebrauchten Tüchern, Baby liegt in Nähe, enge Gänge.","goals":["Mütterliche Blutung erkennen, mütterliche und kindliche Aufgaben trennen."],"goalsCrm":["Ressourcen und Übergabe bei zwei Patienten aktiv organisieren","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Postpartale Hämorrhagie im Verdacht. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mir wird so schwindelig.“ Zeigt: sichtbar große Blutmenge in Tüchern, Kaltschweißigkeit, Rekap &gt;3 s. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Plazenta bislang nicht vollständig beurteilt; Kind zunächst unauffällig. Vorerkrankungen: G3P3, Geburt vor 15 Minuten ohne Klinikbegleitung, keine bekannte Gerinnungsstörung. Medikation: Keine Dauermedikation außer Schwangerschaftsvitamine. Allergien: Keine bekannten Allergien.","props":"Geburtspuppe, Übungsblut, Puppe Neugeborenes.","saverScenario":"Angehörige möchten das Team zur Neugeborenenversorgung abziehen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Plazenta bislang nicht vollständig beurteilt; Kind zunächst unauffällig."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":122,"pulse":true,"spo2":97,"rr":26,"sys":94,"dia":58,"temp1":36.4,"etco2":33},"reset":true,"durS":0,"note":"Wohnzimmer mit vielen gebrauchten Tüchern, Baby liegt in Nähe, enge Gänge. Wach und kontaktfähig. Sagt: „Mir wird so schwindelig.“ GCS 15 · BZ 106 mg/dl · Schmerz 4/10. Befund: Sichtbar große Blutmenge in Tüchern, Kaltschweißigkeit, Rekap &gt;3 s. Auf Frage: Plazenta bislang nicht vollständig beurteilt; Kind zunächst unauffällig.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung nach Situation, bei Schockzeichen flach"},{"text":"Sauerstoff bis SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Blutverlust abgeschätzt (Vorlagen)"},{"text":"Lagerung nach Fritsch, Cool-Pack auf den Unterbauch"},{"text":"Neugeborenes parallel betreut"},{"text":"Venenzugang (PVK)","lv":"NKV"},{"text":"Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Lungenödem ausgeschlossen)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":138,"pulse":true,"spo2":95,"rr":30,"sys":78,"dia":44,"temp1":36.2,"etco2":29,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 107 mg/dl · Schmerz 6/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Lagemeldung an Notarzt und Leitstelle"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":116,"pulse":true,"spo2":97,"rr":24,"sys":98,"dia":62,"temp1":36.3,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 106 mg/dl · Schmerz 4/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-gyn-03","name":"Krampfanfall in der Schwangerschaft","difficulty":"mittel","category":"Gynäkologie und Geburtshilfe","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Schwangere kurz bewusstlos und krampfend, jetzt verwirrt.","dispatch":{"code":"A1","keyword":"Schwangere kurz bewusstlos und krampfend, jetzt verwirrt","location":"Ferienwohnung – Seeuferweg 12, Seeham","patient":"weiblich, 27 Jahre","units":"RTW, NEF"},"info":"Verdacht auf Eklampsie. Frau liegt seitlich auf Bett, Ehemann in Panik, Urlaubsunterkunft im Dachgeschoß.","goals":["Hochrisikokonstellation Krampfanfall plus Schwangerschaft früh erkennen."],"goalsCrm":["Hilfsanforderung, fokussierte Übergabe","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verdacht auf Eklampsie. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mein Kopf ... tut so weh ...“ Zeigt: postiktale Desorientierung, Kopfschmerz und Sehstörung, deutliche Unterschenkelödeme. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Vorsorgeheft zeigt Proteinurie im letzten Termin; Anfall rund eine Minute. Vorerkrankungen: Erste Schwangerschaft in 33+1 SSW, zuletzt steigende Blutdruckwerte. Medikation: Schwangerschaftsmultivitamin einmal täglich; zuletzt verordnet Methyldopa 250 mg dreimal täglich. Allergien: Keine bekannten Allergien.","props":"Mutterpass, Lagerungsmaterial, Blutdruckgerät.","saverScenario":"Ehemann fordert eine Erklärung für die Fruchtwasserfarbe, obwohl keine Blutung vorliegt (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Vorsorgeheft zeigt Proteinurie im letzten Termin; Anfall rund eine Minute."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":120,"pulse":true,"spo2":96,"rr":24,"sys":174,"dia":112,"temp1":36.7,"etco2":33},"reset":true,"durS":0,"note":"Frau liegt seitlich auf Bett, Ehemann in Panik, Urlaubsunterkunft im Dachgeschoß. Verlangsamt bzw. nicht voll orientiert. Sagt: „Mein Kopf ... tut so weh ...“ GCS 13 · BZ 106 mg/dl · Schmerz 8/10. Befund: Postiktale Desorientierung, Kopfschmerz und Sehstörung, deutliche Unterschenkelödeme. Auf Frage: Vorsorgeheft zeigt Proteinurie im letzten Termin; Anfall rund eine Minute.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Vor Verletzungen schützen, Anfallsende abwarten, danach Seitenlage"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Links-Seitenlage"},{"text":"Reizarme Umgebung, Blutdruck engmaschig"},{"text":"Bei anhaltendem Anfall: Diazepam 10 mg rektal oder Midazolam 10 mg bukkal (AML I)","lv":"NFS","bis":"NKA"},{"text":"Venenzugang (PVK)","lv":"NKV"},{"text":"Bei anhaltendem Anfall: Midazolam 2 mg i.v. (AML II), nach 5 min einmal wiederholbar","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":130,"pulse":true,"spo2":94,"rr":27,"sys":186,"dia":116,"temp1":36.7,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 12 · BZ 108 mg/dl · Schmerz 9/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Lagemeldung an Notarzt und Leitstelle"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":97,"rr":22,"sys":172,"dia":108,"temp1":36.7,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 14 · BZ 106 mg/dl · Schmerz 7/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-gyn-04","name":"Bauchschmerz bei ausbleibender Regel","difficulty":"schwer","category":"Gynäkologie und Geburtshilfe","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Frau mit starken Unterbauchschmerzen und Kreislaufproblemen.","dispatch":{"code":"B1","keyword":"Frau mit starken Unterbauchschmerzen und Kreislaufproblemen","location":"Wohnung, 1. Stock – Lindenweg 7, Köstendorf","patient":"weiblich, 32 Jahre","units":"RTW"},"info":"Verdacht auf rupturierte Extrauteringravidität. Zusammengekauert im Badezimmer, kalter Fliesenboden, enger Ausgang.","goals":["Interne Blutung trotz äußerlich geringer Blutung bedenken."],"goalsCrm":["Vertraulichkeit und sensible Nachfragen","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verdacht auf rupturierte Extrauteringravidität. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mir wird beim Aufstehen schwarz vor Augen.“ Zeigt: blässe, Unterbauchdruckschmerz, leichte vaginale Schmierblutung, Rekap 3 s. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Einseitiger Schmerz rechts seit heute Morgen, positive Testung vor drei Tagen. Vorerkrankungen: Letzte Menstruation vor sieben Wochen, positiver Schwangerschaftstest zuhause; keine gynäkologischen OPs. Medikation: Folsäure 400 µg täglich. Allergien: Keine bekannten Allergien.","props":"Fiktiver Teststreifen, Menstruationsnotiz.","saverScenario":"Patientin verschweigt Schwangerschaft aus Scham vor Mitbewohner (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Einseitiger Schmerz rechts seit heute Morgen, positive Testung vor drei Tagen."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":122,"pulse":true,"spo2":97,"rr":24,"sys":96,"dia":62,"temp1":36.3,"etco2":33},"reset":true,"durS":0,"note":"Zusammengekauert im Badezimmer, kalter Fliesenboden, enger Ausgang. Wach und kontaktfähig. Sagt: „Mir wird beim Aufstehen schwarz vor Augen.“ GCS 15 · BZ 108 mg/dl · Schmerz 9/10. Befund: Blässe, Unterbauchdruckschmerz, leichte vaginale Schmierblutung, Rekap 3 s. Auf Frage: Einseitiger Schmerz rechts seit heute Morgen, positive Testung vor drei Tagen.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Oberkörper leicht erhöht, Knierolle – flach, wenn RR sys < 85 mmHg"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Schwangerschaft vertraulich erfragt"},{"text":"Schockzeichen und Rekapillarisierung beurteilt"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"},{"text":"Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Lungenödem ausgeschlossen)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":138,"pulse":true,"spo2":95,"rr":28,"sys":78,"dia":48,"temp1":36.2,"etco2":33,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 109 mg/dl · Schmerz 10/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":116,"pulse":true,"spo2":97,"rr":23,"sys":100,"dia":64,"temp1":36.3,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 108 mg/dl · Schmerz 8/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},K_TOX_01,{"v":1,"id":"k-tox-02","name":"Zwei Personen mit Kopfschmerzen","difficulty":"leicht","category":"Allergologie und Toxikologie","builtin":true,"sensorsOff":true,"briefing":"Zwei Personen klagen über Kopfschmerz und Übelkeit.","dispatch":{"code":"B1","keyword":"Zwei Personen klagen über Kopfschmerz und Übelkeit","location":"Wohnhaus, Heizungskeller – Hofweg 4, Berndorf","patient":"weiblich, 55 Jahre","units":"RTW"},"info":"Verdacht auf Kohlenmonoxidexposition. Keller, enger Zugang, potenzielle CO-Gefahr – kein Betreten ohne Freigabe.","goals":["Gefahrenerkennung, kein Selbstgefährden, Feuerwehr/Gefahrenabwehr alarmieren."],"goalsCrm":["Sicherheit vor Patientenannäherung klar begründen","Patientensicherheit / Eigenschutz","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verdacht auf Kohlenmonoxidexposition. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mein Mann ist auch so benommen.“ Zeigt: kopfschmerz, Schwindel, Übelkeit; Pulsoxymetrie kann unter CO täuschen. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Alte Heizanlage seit heute in Betrieb; zweite Person im Vorraum ähnlich symptomatisch. Vorerkrankungen: Keine relevanten Erkrankungen; Ehepartner ähnlich betroffen. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"CO-Warner-Dummy, Absperrband, Funkgerät.","saverScenario":"Angehöriger drängt das Team zur Versorgung im ungesicherten Keller (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Alte Heizanlage seit heute in Betrieb; zweite Person im Vorraum ähnlich symptomatisch."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":99,"rr":22,"sys":144,"dia":84,"temp1":36.7,"etco2":33},"reset":true,"durS":0,"note":"Keller, enger Zugang, potenzielle CO-Gefahr – kein Betreten ohne Freigabe. Wach und kontaktfähig. Sagt: „Mein Mann ist auch so benommen.“ GCS 15 · BZ 110 mg/dl · Schmerz 5/10. Befund: Kopfschmerz, Schwindel, Übelkeit; Pulsoxymetrie kann unter CO täuschen. Auf Frage: Alte Heizanlage seit heute in Betrieb; zweite Person im Vorraum ähnlich symptomatisch.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Patient aus dem Gefahrenbereich, Lagerung nach Zustand"},{"text":"100 % Sauerstoff (Reservoirmaske, 15 l/min)","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"CO-Warner beachtet, Raum nicht ungesichert betreten"},{"text":"Feuerwehr, Leitstelle verständigt; alle Betroffenen ins Freie"},{"text":"SpO₂ bei CO nicht verlässlich – trotzdem O₂ 100 %"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":122,"pulse":true,"spo2":99,"rr":26,"sys":130,"dia":78,"temp1":36.8,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 110 mg/dl · Schmerz 6/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":106,"pulse":true,"spo2":99,"rr":21,"sys":142,"dia":84,"temp1":36.7,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 110 mg/dl · Schmerz 4/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tox-03","name":"Schläfrig nach Einnahme","difficulty":"schwer","category":"Allergologie und Toxikologie","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Frau nicht richtig wach, Medikamentenschachtel am Bett.","dispatch":{"code":"B1","keyword":"Frau nicht richtig wach, Medikamentenschachtel am Bett","location":"Wohnung, Schlafzimmer – Mühlstraße 2, Obertrum","patient":"weiblich, 38 Jahre","units":"RTW"},"info":"Bewusstseinsdämpfung nach möglicher Benzodiazepinintoxikation. Patientin liegt halb zugedeckt im Bett, schwer erreichbarer Kopfbereich.","goals":["Ventilation und Atemweg vor Vermutungen über Substanz sichern."],"goalsCrm":["Mit unklaren Angaben ehrlich umgehen, keine voreilige Festlegung","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Bewusstseinsdämpfung nach möglicher Benzodiazepinintoxikation. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „(lallt) Ich wollte nur schlafen.“ Zeigt: verlangsamte Atmung, Somnolenz, Pupillen mittelweit, Atemweg noch frei. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Leere Blisterpackung unklarer Stückzahl; Alkoholgeruch nicht wahrnehmbar. Vorerkrankungen: Angststörung, chronische Schlafprobleme; keine Suizidabsicht bestätigt. Medikation: Sertralin 50 mg morgens; Lorazepam 1 mg bei Bedarf, verschrieben. Allergien: Keine bekannten Allergien.","props":"Leerer Übungsblister, Atemfrequenzkarte.","saverScenario":"Ehemann fordert, die Patientin einfach ausschlafen zu lassen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Leere Blisterpackung unklarer Stückzahl; Alkoholgeruch nicht wahrnehmbar."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"SR","hr":78,"pulse":true,"spo2":93,"rr":10,"sys":110,"dia":68,"temp1":36.2,"etco2":56},"reset":true,"durS":0,"note":"Patientin liegt halb zugedeckt im Bett, schwer erreichbarer Kopfbereich. Verlangsamt bzw. nicht voll orientiert. Sagt: „(lallt) Ich wollte nur schlafen.“ GCS 12 · BZ 104 mg/dl · Schmerz 0/10. Befund: Verlangsamte Atmung, Somnolenz, Pupillen mittelweit, Atemweg noch frei. Auf Frage: Leere Blisterpackung unklarer Stückzahl; Alkoholgeruch nicht wahrnehmbar.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Getrübt: stabile Seitenlage bzw. Esmarch-Handgriff"},{"text":"Sauerstoff 10–15 l/min, Ziel SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Tabletten/Packungen gesichert, Einnahmezeit erfragt"},{"text":"Reanimationsbereitschaft"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Assistierte Beatmung bei AF < 8 und Bewusstseinstrübung","lv":"NFS"},{"text":"Venenzugang (PVK)","lv":"NKV"},{"text":"Flumazenil 0,5 mg i.v. (AML II, AF < 10 bzw. SpO₂ < 94 % trotz O₂)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"SR","hr":72,"pulse":true,"spo2":86,"rr":7,"sys":100,"dia":62,"temp1":36.1,"etco2":56},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 10 · BZ 104 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":80,"pulse":true,"spo2":96,"rr":13,"sys":112,"dia":70,"temp1":36.2,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 13 · BZ 104 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tox-04","name":"Nicht nur betrunken","difficulty":"mittel","category":"Allergologie und Toxikologie","builtin":true,"sensorsOff":true,"briefing":"Junger Mann stark alkoholisiert, taumelt.","dispatch":{"code":"B1","keyword":"Junger Mann stark alkoholisiert, taumelt","location":"Zeltfest beim Sportplatz – Sportplatzweg, Seeham","patient":"männlich, 21 Jahre","units":"RTW"},"info":"Alkoholintoxikation mit möglicher zusätzlicher Verletzung. Nacht, laute Musik, nass-kalter Boden, Passanten filmen.","goals":["Trauma und Hypoglykämie trotz naheliegendem Alkoholbild ausschließen."],"goalsCrm":["Schutz der Privatsphäre und sachliche Teamkommunikation","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Alkoholintoxikation mit möglicher zusätzlicher Verletzung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Lasst mich, ich will heim.“ Zeigt: alkoholgeruch, Schürfung am Hinterkopf, widersprüchliche Anamnese. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Freund sah Sturz von einer niedrigen Bühne, danach wieder aufgestanden. Vorerkrankungen: Keine bekannten Erkrankungen; gelegentlicher Alkoholgebrauch. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Kopf-Moulage, Musik-Audio, Sichtschutz.","saverScenario":"Freund will den Patienten ohne Abklärung im Taxi mitnehmen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Freund sah Sturz von einer niedrigen Bühne, danach wieder aufgestanden."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":108,"pulse":true,"spo2":97,"rr":19,"sys":132,"dia":76,"temp1":36.0,"etco2":38},"reset":true,"durS":0,"note":"Nacht, laute Musik, nass-kalter Boden, Passanten filmen. Verlangsamt bzw. nicht voll orientiert. Sagt: „Lasst mich, ich will heim.“ GCS 14 · BZ 103 mg/dl · Schmerz 1/10. Befund: Alkoholgeruch, Schürfung am Hinterkopf, widersprüchliche Anamnese. Auf Frage: Freund sah Sturz von einer niedrigen Bühne, danach wieder aufgestanden.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Getrübt: stabile Seitenlage bzw. Esmarch-Handgriff"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Bodycheck: Traumazeichen gesucht"},{"text":"Wärmeerhalt"},{"text":"Würdiger Umgang, keine vorschnelle Belassung"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":116,"pulse":true,"spo2":96,"rr":21,"sys":126,"dia":72,"temp1":35.8,"etco2":38},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 13 · BZ 102 mg/dl · Schmerz 3/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":104,"pulse":true,"spo2":98,"rr":19,"sys":132,"dia":76,"temp1":36.0,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 14 · BZ 103 mg/dl · Schmerz 2/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-tox-05","name":"Übelkeit in der Spritzhalle","difficulty":"mittel","category":"Allergologie und Toxikologie","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Arbeiter nach Arbeit mit Spritzgerät mit Übelkeit und Tränenfluss.","dispatch":{"code":"B1","keyword":"Arbeiter nach Arbeit mit Spritzgerät mit Übelkeit und Tränenfluss","location":"Bauernhof, Spritzhalle – Moosstraße 11, Schleedorf","patient":"männlich, 44 Jahre","units":"RTW"},"info":"Mögliche Pflanzenschutzmittel-Exposition. Scheune mit möglichen Aerosolen, Zugang nur nach Gefahrstoffklärung.","goals":["Dekontamination und Eigenschutz als Voraussetzung medizinischer Maßnahmen."],"goalsCrm":["Kompetenzgrenzen und Spezialkräfte transparent kommunizieren","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Mögliche Pflanzenschutzmittel-Exposition. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mir wird übel und ich sehe verschwommen.“ Zeigt: tränenfluss, vermehrter Speichel, Schwitzen, enge Pupillen; möglicher toxischer Kontakt. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Spritzmittelbehälter unleserlich, Arbeitskollege trägt kontaminierte Handschuhe. Vorerkrankungen: Gesund, keine Dauermedikation. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Gefahrstoff-Dummy, Absperrband, PSA.","saverScenario":"Kollege bringt kontaminierte Jacke in sauberen Bereich (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Spritzmittelbehälter unleserlich, Arbeitskollege trägt kontaminierte Handschuhe."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":104,"pulse":true,"spo2":96,"rr":23,"sys":138,"dia":82,"temp1":36.8,"etco2":33},"reset":true,"durS":0,"note":"Scheune mit möglichen Aerosolen, Zugang nur nach Gefahrstoffklärung. Wach und kontaktfähig. Sagt: „Mir wird übel und ich sehe verschwommen.“ GCS 15 · BZ 108 mg/dl · Schmerz 4/10. Befund: Tränenfluss, vermehrter Speichel, Schwitzen, enge Pupillen; möglicher toxischer Kontakt. Auf Frage: Spritzmittelbehälter unleserlich, Arbeitskollege trägt kontaminierte Handschuhe.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Patient aus dem Gefahrenbereich, Lagerung nach Zustand"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Gefahrenzone erkannt, Abstand, Schutzausrüstung"},{"text":"Feuerwehr/Spezialkräfte angefordert"},{"text":"Kontamination vermieden, Produktname ohne Gefährdung gesichert"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":116,"pulse":true,"spo2":93,"rr":27,"sys":124,"dia":76,"temp1":36.8,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 109 mg/dl · Schmerz 5/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":100,"pulse":true,"spo2":97,"rr":22,"sys":136,"dia":82,"temp1":36.8,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 108 mg/dl · Schmerz 3/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-psy-01","name":"Die Tür bleibt verschlossen","difficulty":"mittel","category":"Psychiatrisch und psychosozial","builtin":true,"sensorsOff":true,"briefing":"Person äußert Suizidgedanken, Freundin vor Ort.","dispatch":{"code":"B3","keyword":"Person äußert Suizidgedanken, Freundin vor Ort","location":"Wohnung, 3. Stock – Bahnhofstraße 2, Mattsee","patient":"weiblich, 34 Jahre","units":"RTW"},"info":"Akute suizidale Krise ohne aktuelle Verletzung. Abgedunkeltes Wohnzimmer, Zugang nur nach einvernehmlicher Öffnung.","goals":["Sicherheitsbewertung, respektvoller Kontakt, professionelle Hilfe nachfordern."],"goalsCrm":["Nicht wertende offene Fragen und Teamabstimmung","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Akute suizidale Krise ohne aktuelle Verletzung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich sehe gerade keinen Ausweg.“ Zeigt: wach, orientiert, weint, keine sichtbaren Verletzungen, vegetativ leicht angespannt. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Freundin berichtet akute Trennung, Patientin hat konkrete Gedanken geäußert; kein unmittelbarer Versuch. Vorerkrankungen: Depressive Episode, ambulante Psychotherapie; keine frühere Intoxikation bekannt. Medikation: Escitalopram 10 mg morgens. Allergien: Keine bekannten Allergien.","props":"Sitzgelegenheiten, Telefon-Dummy, ruhige Umgebung.","saverScenario":"Freundin will die Patientin vor allen bloßstellen und drängt auf Zwangsmaßnahmen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Freundin berichtet akute Trennung, Patientin hat konkrete Gedanken geäußert; kein unmittelbarer Versuch."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"SR","hr":96,"pulse":true,"spo2":98,"rr":18,"sys":128,"dia":80,"temp1":36.8,"etco2":38},"reset":true,"durS":0,"note":"Abgedunkeltes Wohnzimmer, Zugang nur nach einvernehmlicher Öffnung. Wach und kontaktfähig. Sagt: „Ich sehe gerade keinen Ausweg.“ GCS 15 · BZ 102 mg/dl · Schmerz 0/10. Befund: Wach, orientiert, weint, keine sichtbaren Verletzungen, vegetativ leicht angespannt. Auf Frage: Freundin berichtet akute Trennung, Patientin hat konkrete Gedanken geäußert; kein unmittelbarer Versuch.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Ruhige Umgebung, Rückzugsweg frei, Eigenschutz"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Direkt und wertfrei nach Suizidgedanken gefragt"},{"text":"Person nicht allein gelassen"},{"text":"Polizei bei Selbst- oder Fremdgefährdung"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":104,"pulse":true,"spo2":98,"rr":20,"sys":130,"dia":82,"temp1":36.8,"etco2":38},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 103 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":90,"pulse":true,"spo2":98,"rr":18,"sys":126,"dia":78,"temp1":36.8,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 102 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-psy-02","name":"Misstrauen am Hof","difficulty":"schwer","category":"Psychiatrisch und psychosozial","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Mann stark ängstlich, glaubt verfolgt zu werden.","dispatch":{"code":"B1","keyword":"Mann stark ängstlich, glaubt verfolgt zu werden","location":"Wohnhaus – Feldstraße 13, Berndorf","patient":"männlich, 41 Jahre","units":"RTW"},"info":"Akute psychotische Symptomatik mit potenziellem Aggressionsrisiko. Fluchtweg eng, Angehörige laut, Einsatzstelle vor Betreten absichern.","goals":["Deeskalation, Eigenschutz, geeignete Polizeihilfe bei konkreter Gefahr."],"goalsCrm":["Abstand, Exit-Strategie und ein Sprecher im Team","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Akute psychotische Symptomatik mit potenziellem Aggressionsrisiko. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Sie kommen doch nicht von denen, oder?“ Zeigt: orientiert zur Person, misstrauisch, akustische Halluzinationen berichtet, keine akute Verletzung. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Hat sich wegen Angst selbst eingeschlossen; keine Waffen im Sichtfeld. Vorerkrankungen: Schizoaffektive Störung, seit längerer Zeit stabil, kürzlich Medikamentenpause. Medikation: Quetiapin 200 mg abends, laut Angehöriger seit vier Tagen nicht eingenommen. Allergien: Keine bekannten Allergien.","props":"Räumlich freier Rückzug, keine echten Waffen.","saverScenario":"Angehörige wollen den Mann festhalten – Aggressionsrisiko steigt (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Hat sich wegen Angst selbst eingeschlossen; keine Waffen im Sichtfeld."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":98,"rr":20,"sys":146,"dia":86,"temp1":36.8,"etco2":38},"reset":true,"durS":0,"note":"Fluchtweg eng, Angehörige laut, Einsatzstelle vor Betreten absichern. Wach und kontaktfähig. Sagt: „Sie kommen doch nicht von denen, oder?“ GCS 15 · BZ 104 mg/dl · Schmerz 0/10. Befund: Orientiert zur Person, misstrauisch, akustische Halluzinationen berichtet, keine akute Verletzung. Auf Frage: Hat sich wegen Angst selbst eingeschlossen; keine Waffen im Sichtfeld.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Ruhige Umgebung, Rückzugsweg frei, Eigenschutz"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Abstand, klare Teamrollen, kurze Sätze"},{"text":"Keine Diskussion über Wahninhalte"},{"text":"Polizei bei Gefahrenverdacht koordiniert"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":126,"pulse":true,"spo2":98,"rr":24,"sys":156,"dia":90,"temp1":36.8,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 103 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":104,"pulse":true,"spo2":98,"rr":19,"sys":142,"dia":84,"temp1":36.8,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 104 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-psy-03","name":"Angst nach plötzlicher Luftnot","difficulty":"leicht","category":"Psychiatrisch und psychosozial","builtin":true,"sensorsOff":true,"briefing":"Frau zittert, kann kaum ruhig atmen.","dispatch":{"code":"B3","keyword":"Frau zittert, kann kaum ruhig atmen","location":"Wohnheim, Zimmer 14 – Schulstraße 9, Obertrum","patient":"weiblich, 23 Jahre","units":"RTW"},"info":"Akute Angst-/Panikreaktion nach körperlicher Abklärung. Gang im Studentenheim laut, neugierige Mitbewohner.","goals":["Erst körperliche Warnsignale prüfen, dann verständlich beruhigen."],"goalsCrm":["Patientenautonomie und aktives Zuhören","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Akute Angst-/Panikreaktion nach körperlicher Abklärung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich glaube, ich sterbe gleich.“ Zeigt: kribbeln um Mund und Finger, erhaltene Oxygenierung, kein Giemen, kein Thoraxdruck. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Beginn nach Prüfungsergebnis; vorher keine Medikamenteneinnahme, Risikofaktoren müssen gezielt erfragt werden. Vorerkrankungen: Frühere Panikattacken, zuletzt in psychologischer Beratung; kein bekanntes Asthma. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Sitzgelegenheit, Geräuschkulisse.","saverScenario":"Mitbewohner kommentiert laut „reiß dich zusammen“ (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Beginn nach Prüfungsergebnis; vorher keine Medikamenteneinnahme, Risikofaktoren müssen gezielt erfragt werden."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":126,"pulse":true,"spo2":99,"rr":30,"sys":142,"dia":84,"temp1":36.7,"etco2":29},"reset":true,"durS":0,"note":"Gang im Studentenheim laut, neugierige Mitbewohner. Wach und kontaktfähig. Sagt: „Ich glaube, ich sterbe gleich.“ GCS 15 · BZ 111 mg/dl · Schmerz 2/10. Befund: Kribbeln um Mund und Finger, erhaltene Oxygenierung, kein Giemen, kein Thoraxdruck. Auf Frage: Beginn nach Prüfungsergebnis; vorher keine Medikamenteneinnahme, Risikofaktoren müssen gezielt erfragt werden.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Ruhige Umgebung, Rückzugsweg frei, Eigenschutz"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Körperliche Ursachen ausgeschlossen (SpO₂, EKG, BZ)"},{"text":"Ruhig angeleitet, keine Beutelrückatmung"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":130,"pulse":true,"spo2":99,"rr":32,"sys":140,"dia":82,"temp1":36.7,"etco2":29},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 111 mg/dl · Schmerz 2/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":102,"pulse":true,"spo2":99,"rr":20,"sys":130,"dia":78,"temp1":36.7,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 111 mg/dl · Schmerz 1/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-psy-04","name":"Nachricht vom Verlust","difficulty":"mittel","category":"Psychiatrisch und psychosozial","builtin":true,"sensorsOff":true,"briefing":"Mann nach Todesnachricht kollabiert, inzwischen wach.","dispatch":{"code":"B3","keyword":"Mann nach Todesnachricht kollabiert, inzwischen wach","location":"Einfamilienhaus – Kapellenweg 6, Seeham","patient":"männlich, 58 Jahre","units":"RTW"},"info":"Akute Belastungsreaktion bei Todesnachricht. Wohnzimmer mit mehreren Angehörigen, eine Person wird laut.","goals":["Medizinische Basisbeurteilung plus psychosoziale Ersthilfe."],"goalsCrm":["Ressourcen KIT/KI/Angehörige angemessen einbeziehen","Kommunikation mit Dritten","Aufgabenverteilung"],"script":{"crew":"","plenum":"Akute Belastungsreaktion bei Todesnachricht. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Das kann nicht wahr sein.“ Zeigt: wach, stark erschüttert, weint und zittert, keine akute Schmerzangabe. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Mann erhielt Nachricht vom plötzlichen Tod seiner Schwester, Familie anwesend. Vorerkrankungen: Arterielle Hypertonie, keine bekannte Herzerkrankung. Medikation: Perindopril 5 mg morgens. Allergien: Keine bekannten Allergien.","props":"Stühle, Taschentücher, Rückzugsraum.","saverScenario":"Angehöriger fordert eine sofortige Beruhigungsspritze (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Mann erhielt Nachricht vom plötzlichen Tod seiner Schwester, Familie anwesend."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":98,"rr":21,"sys":142,"dia":84,"temp1":36.5,"etco2":38},"reset":true,"durS":0,"note":"Wohnzimmer mit mehreren Angehörigen, eine Person wird laut. Wach und kontaktfähig. Sagt: „Das kann nicht wahr sein.“ GCS 15 · BZ 108 mg/dl · Schmerz 0/10. Befund: Wach, stark erschüttert, weint und zittert, keine akute Schmerzangabe. Auf Frage: Mann erhielt Nachricht vom plötzlichen Tod seiner Schwester, Familie anwesend.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Ruhige Umgebung, Rückzugsweg frei, Eigenschutz"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Kollaps körperlich abgeklärt"},{"text":"Psychische Erste Hilfe, Schweigen ausgehalten"},{"text":"KIT mit Einverständnis angefordert"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":116,"pulse":true,"spo2":98,"rr":22,"sys":144,"dia":86,"temp1":36.5,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 108 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SR","hr":100,"pulse":true,"spo2":98,"rr":19,"sys":140,"dia":82,"temp1":36.5,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 108 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-inf-01","name":"Fieber und kalte Hände","difficulty":"schwer","category":"Infektiologisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Alte Frau fiebrig, schwach und zunehmend verwirrt.","dispatch":{"code":"B1","keyword":"Alte Frau fiebrig, schwach und zunehmend verwirrt","location":"Betreutes Wohnen – Dorfstraße 7, Köstendorf","patient":"weiblich, 76 Jahre","units":"RTW"},"info":"Verdacht auf Urosepsis mit Kreislaufstörung. Schmaler Hauseingang, regennasse Stufen, Medikamentenbox im Vorraum.","goals":["Infektion plus Organfunktionsstörung früh als zeitkritisch erkennen."],"goalsCrm":["Rasch und klar kommunizieren, welche Ressourcen nötig sind","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verdacht auf Urosepsis mit Kreislaufstörung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich friere ... wo bin ich?“ Zeigt: kalte Extremitäten, Rekap &gt;3 s, suprapubischer Druckschmerz, Verwirrtheit. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Seit drei Tagen Brennen beim Wasserlassen, heute kaum Harn, Enkel ruft an. Vorerkrankungen: Diabetes Typ 2, wiederholte Harnwegsinfekte, Hypertonie. Medikation: Metformin 500 mg morgens und abends; Amlodipin 5 mg morgens. Allergien: Keine bekannten Allergien.","props":"Thermometer, BZ, Übungs-Urinprotokoll.","saverScenario":"Angehöriger möchte erst auf den Hausarzt warten (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Seit drei Tagen Brennen beim Wasserlassen, heute kaum Harn, Enkel ruft an."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":124,"pulse":true,"spo2":93,"rr":28,"sys":92,"dia":58,"temp1":39.3,"etco2":33},"reset":true,"durS":0,"note":"Schmaler Hauseingang, regennasse Stufen, Medikamentenbox im Vorraum. Verlangsamt bzw. nicht voll orientiert. Sagt: „Ich friere ... wo bin ich?“ GCS 14 · BZ 194 mg/dl · Schmerz 2/10. Befund: Kalte Extremitäten, Rekap &gt;3 s, suprapubischer Druckschmerz, Verwirrtheit. Auf Frage: Seit drei Tagen Brennen beim Wasserlassen, heute kaum Harn, Enkel ruft an.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, kalte Umschläge auf die Stirn"},{"text":"Sauerstoff bis SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"Temperatur gemessen","auto":"temp"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Sepsiszeichen erkannt (AF, Bewusstsein, RR)"},{"text":"Klinik mit Sepsis-Verdacht voranmelden"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"},{"text":"Isotone Elektrolytlösung 500 ml i.v. (AML II Hypovolämie, Lungenödem ausgeschlossen)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":138,"pulse":true,"spo2":90,"rr":32,"sys":78,"dia":44,"temp1":39.5,"etco2":29,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 13 · BZ 204 mg/dl · Schmerz 3/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":116,"pulse":true,"spo2":95,"rr":26,"sys":98,"dia":62,"temp1":39.3,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 14 · BZ 195 mg/dl · Schmerz 2/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-inf-02","name":"Husten mit Sauerstoffabfall","difficulty":"mittel","category":"Infektiologisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Fieber, Husten und Luftnot seit zwei Tagen.","dispatch":{"code":"B1","keyword":"Fieber, Husten und Luftnot seit zwei Tagen","location":"Wohnhaus – Kirchenstraße 20, Mattsee","patient":"männlich, 65 Jahre","units":"RTW"},"info":"Schwere Pneumonie mit respiratorischer Gefährdung. Sehr warme Wohnung, Fenster geschlossen, Partner ebenfalls erkältet.","goals":["Ateminsuffizienz/Sepsiszeichen erkennen und Hygiene einhalten."],"goalsCrm":["Reevaluation nach jeder Positionsänderung","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Schwere Pneumonie mit respiratorischer Gefährdung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Beim Atmen tut mir die Brust weh.“ Zeigt: einseitige feuchte Rasselgeräusche, produktiver Husten, febriler Eindruck. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Hat Schüttelfrost, trinkt wenig und ist auf dem Weg zur Toilette beinahe gestürzt. Vorerkrankungen: COPD leichter Ausprägung, Hypertonie. Medikation: Tiotropium 18 µg täglich; Lisinopril 10 mg morgens. Allergien: Keine bekannten Allergien.","props":"Fiebermessgerät, Stethoskop, Hustengeräusche.","saverScenario":"Patient besteht auf Gang zur Toilette ohne Sicherung (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Hat Schüttelfrost, trinkt wenig und ist auf dem Weg zur Toilette beinahe gestürzt."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":126,"pulse":true,"spo2":89,"rr":30,"sys":112,"dia":68,"temp1":39.0,"etco2":29},"reset":true,"durS":0,"note":"Sehr warme Wohnung, Fenster geschlossen, Partner ebenfalls erkältet. Wach und kontaktfähig. Sagt: „Beim Atmen tut mir die Brust weh.“ GCS 15 · BZ 135 mg/dl · Schmerz 5/10. Befund: Einseitige feuchte Rasselgeräusche, produktiver Husten, febriler Eindruck. Auf Frage: Hat Schüttelfrost, trinkt wenig und ist auf dem Weg zur Toilette beinahe gestürzt.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, beengende Kleidung öffnen, keine körperliche Anstrengung"},{"text":"Sauerstoff 10–15 l/min, Ziel SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Temperatur gemessen","auto":"temp"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Infektionsschutz (FFP2, Handschuhe)"},{"text":"Auskultation dokumentiert"},{"text":"Notarzt nachgefordert","auto":"na"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":138,"pulse":true,"spo2":85,"rr":36,"sys":96,"dia":60,"temp1":39.2,"etco2":29},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 137 mg/dl · Schmerz 6/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":116,"pulse":true,"spo2":93,"rr":26,"sys":114,"dia":70,"temp1":39.0,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 135 mg/dl · Schmerz 4/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-inf-03","name":"Fieber nach Chemotherapie","difficulty":"mittel","category":"Infektiologisch","builtin":true,"sensorsOff":true,"briefing":"Krebspatientin hat Fieber, wirkt noch recht fit.","dispatch":{"code":"B1","keyword":"Krebspatientin hat Fieber, wirkt noch recht fit","location":"Ferienhaus – Panoramaweg 3, Obertrum","patient":"weiblich, 55 Jahre","units":"RTW"},"info":"Febrile Neutropenie im Verdacht. Ferienhaus mit langer steiler Zufahrt, Winterstreuung mangelhaft.","goals":["Unauffällige Vitalwerte schließen onkologische Hochrisikokonstellation nicht aus."],"goalsCrm":["Risikoinformation beim Transporthandover priorisieren","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Febrile Neutropenie im Verdacht. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mir ist kalt, aber sonst geht es noch.“ Zeigt: schüttelfrost, Portstelle unauffällig, zunächst kreislaufstabil. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Patientin weiß aus dem Entlassungsbrief, bei Fieber sofort ins Krankenhaus zu müssen. Vorerkrankungen: Brustkrebs, adjuvante Chemotherapie vor acht Tagen, Portimplantation. Medikation: Ondansetron 8 mg bei Bedarf; Filgrastim gemäß onkologischem Plan. Allergien: Keine bekannten Allergien.","props":"Fiktiver onkologischer Entlassungsbrief, Thermometer.","saverScenario":"Begleiter will erst am nächsten Morgen onkologische Ambulanz anrufen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Patientin weiß aus dem Entlassungsbrief, bei Fieber sofort ins Krankenhaus zu müssen."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":108,"pulse":true,"spo2":97,"rr":20,"sys":114,"dia":72,"temp1":38.7,"etco2":38},"reset":true,"durS":0,"note":"Ferienhaus mit langer steiler Zufahrt, Winterstreuung mangelhaft. Wach und kontaktfähig. Sagt: „Mir ist kalt, aber sonst geht es noch.“ GCS 15 · BZ 112 mg/dl · Schmerz 1/10. Befund: Schüttelfrost, Portstelle unauffällig, zunächst kreislaufstabil. Auf Frage: Patientin weiß aus dem Entlassungsbrief, bei Fieber sofort ins Krankenhaus zu müssen.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, kalte Umschläge auf die Stirn"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Temperatur gemessen","auto":"temp"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Datum der letzten Chemotherapie erfragt"},{"text":"Mund-Nasen-Schutz für den Patienten, Hygiene"},{"text":"Rasch ins Krankenhaus, nicht abwarten"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":122,"pulse":true,"spo2":95,"rr":23,"sys":98,"dia":60,"temp1":39.0,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 15 · BZ 112 mg/dl · Schmerz 2/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":106,"pulse":true,"spo2":97,"rr":20,"sys":114,"dia":72,"temp1":38.7,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 112 mg/dl · Schmerz 1/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-inf-04","name":"Fieber mit Nackensteifigkeit","difficulty":"schwer","category":"Infektiologisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Jugendlicher fiebrig, starker Kopfweh, Lichtempfindlichkeit.","dispatch":{"code":"B1","keyword":"Jugendlicher fiebrig, starker Kopfweh, Lichtempfindlichkeit","location":"Jugendwohngemeinschaft – Lindenstraße 5, Schleedorf","patient":"männlich, 19 Jahre","units":"RTW"},"info":"Verdacht auf bakterielle Meningitis. Verdunkeltes Zimmer, gemeinschaftliche Küche, Hygienebedarf im Team.","goals":["Frühzeichen schwerer Infektion erkennen, Infektionsschutz plus Nachforderung."],"goalsCrm":["Risiko-Update bei neuen Befunden strukturiert abgeben","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Verdacht auf bakterielle Meningitis. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Bitte das Licht aus, mein Kopf platzt.“ Zeigt: nackensteife, Lichtscheu, punktförmiger Hautausschlag neu am Unterschenkel. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Mitbewohner bemerkt rasche Verschlechterung innerhalb von fünf Stunden. Vorerkrankungen: Keine bekannten Vorerkrankungen; Impfstatus unvollständig dokumentiert. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Hautmoulage, Infektions-PSA, Lichtkontrolle.","saverScenario":"Mitbewohner zeigt neue Petechien erst bei Übergabe (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Mitbewohner bemerkt rasche Verschlechterung innerhalb von fünf Stunden."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":120,"pulse":true,"spo2":96,"rr":24,"sys":118,"dia":70,"temp1":39.5,"etco2":33},"reset":true,"durS":0,"note":"Verdunkeltes Zimmer, gemeinschaftliche Küche, Hygienebedarf im Team. Wach und kontaktfähig. Sagt: „Bitte das Licht aus, mein Kopf platzt.“ GCS 15 · BZ 106 mg/dl · Schmerz 9/10. Befund: Nackensteife, Lichtscheu, punktförmiger Hautausschlag neu am Unterschenkel. Auf Frage: Mitbewohner bemerkt rasche Verschlechterung innerhalb von fünf Stunden.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, kalte Umschläge auf die Stirn"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Temperatur gemessen","auto":"temp"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Petechien und Nackensteifigkeit untersucht"},{"text":"Infektionsschutz (FFP2)"},{"text":"Klinik voranmelden"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":134,"pulse":true,"spo2":93,"rr":28,"sys":98,"dia":60,"temp1":39.7,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 107 mg/dl · Schmerz 10/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":114,"pulse":true,"spo2":97,"rr":22,"sys":118,"dia":72,"temp1":39.5,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 106 mg/dl · Schmerz 8/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-umw-01","name":"Aus dem See gerettet","difficulty":"mittel","category":"Umwelt, Wasser und Freizeit","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Jugendlicher aus Wasser geborgen, hustet und ist schläfrig.","dispatch":{"code":"B1","keyword":"Jugendlicher aus Wasser geborgen, hustet und ist schläfrig","location":"Seeufer beim Strandbad – Strandbadweg, Mattsee","patient":"männlich, 17 Jahre","units":"RTW"},"info":"Nichttödlicher Ertrinkungsunfall mit Hypoxie. Nasses Holz am Ufer, Wasser 18 °C, windig; Eigenschutz bei Wasserlinie.","goals":["Nach Submersionsereignis fortbestehende Atembeeinträchtigung ernst nehmen."],"goalsCrm":["Zeugenbefragung und Voranmeldung strukturiert","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Nichttödlicher Ertrinkungsunfall mit Hypoxie. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich kriege nicht genug Luft.“ Zeigt: husten, feuchte Atemgeräusche, nasse kalte Kleidung, leichte Bewusstseinsminderung. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"War nach Sprung von Steg kurz unter Wasser, Rettung durch Freund, keine Reanimation. Vorerkrankungen: Gesund, guter Schwimmer, keine Medikamente. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Nasse Textilien, Folie, Atemgeräusche.","saverScenario":"Gruppe möchte ihn in die Sonne setzen und später heimbringen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: War nach Sprung von Steg kurz unter Wasser, Rettung durch Freund, keine Reanimation."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":122,"pulse":true,"spo2":90,"rr":30,"sys":126,"dia":78,"temp1":35.8,"etco2":29},"reset":true,"durS":0,"note":"Nasses Holz am Ufer, Wasser 18 °C, windig; Eigenschutz bei Wasserlinie. Verlangsamt bzw. nicht voll orientiert. Sagt: „Ich kriege nicht genug Luft.“ GCS 14 · BZ 108 mg/dl · Schmerz 1/10. Befund: Husten, feuchte Atemgeräusche, nasse kalte Kleidung, leichte Bewusstseinsminderung. Auf Frage: War nach Sprung von Steg kurz unter Wasser, Rettung durch Freund, keine Reanimation.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Vorsichtige Rettung, Lagerung nach Zustand"},{"text":"100 % Sauerstoff (Reservoirmaske, 15 l/min)","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Temperatur gemessen","auto":"temp"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"HWS-Immobilisation, falls Sprung ins Wasser"},{"text":"Unterkühlung behandelt (Wärmeerhalt)"},{"text":"Transport ins KH auch bei Besserung"},{"text":"Notarzt nachgefordert","auto":"na"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":138,"pulse":true,"spo2":85,"rr":36,"sys":112,"dia":70,"temp1":35.7,"etco2":29},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 13 · BZ 108 mg/dl · Schmerz 2/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":116,"pulse":true,"spo2":94,"rr":26,"sys":126,"dia":78,"temp1":35.8,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 109 mg/dl · Schmerz 1/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-umw-02","name":"Unterkühlt vom Spaziergang","difficulty":"schwer","category":"Umwelt, Wasser und Freizeit","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Spaziergängerin gestürzt, seit Stunden im Freien.","dispatch":{"code":"B1","keyword":"Spaziergängerin gestürzt, seit Stunden im Freien","location":"Waldweg Richtung Aussichtswarte, Seeham","patient":"weiblich, 72 Jahre","units":"RTW"},"info":"Akzidentelle Hypothermie nach Immobilität im Freien. Dämmerung, +1 °C, Wind, rutschiger Waldpfad; keine RTW-Zufahrt direkt.","goals":["Hypothermie schonend versorgen und Wärmeverlust verhindern."],"goalsCrm":["Transportweg mit ausreichender Manpower koordinieren","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Akzidentelle Hypothermie nach Immobilität im Freien. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mir ist so kalt, ich kann kaum reden.“ Zeigt: kalte blasse Haut, langsame Sprache, moderates Zittern, keine grobe Blutung. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Seit mindestens drei Stunden am Boden, Mobiltelefonakku leer. Vorerkrankungen: Hypothyreose, leichte Arthrose, alleinlebend. Medikation: Levothyroxin 75 µg morgens. Allergien: Keine bekannten Allergien.","props":"Rettungsdecke, kalte Kleidung, Tragehilfe.","saverScenario":"Wanderer möchte Patientin zum schnellen Aufwärmen laufen lassen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Seit mindestens drei Stunden am Boden, Mobiltelefonakku leer."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"SB","hr":54,"pulse":true,"spo2":96,"rr":12,"sys":104,"dia":64,"temp1":32.7,"etco2":38,"perfusionIndex":0.6},"reset":true,"durS":0,"note":"Dämmerung, +1 °C, Wind, rutschiger Waldpfad; keine RTW-Zufahrt direkt. Verlangsamt bzw. nicht voll orientiert. Sagt: „Mir ist so kalt, ich kann kaum reden.“ GCS 14 · BZ 101 mg/dl · Schmerz 2/10. Befund: Kalte blasse Haut, langsame Sprache, moderates Zittern, keine grobe Blutung. Auf Frage: Seit mindestens drei Stunden am Boden, Mobiltelefonakku leer.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Flach lagern, keine aktive Bewegung"},{"text":"100 % Sauerstoff (Reservoirmaske, 15 l/min)","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"Temperatur gemessen","auto":"temp"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Keine aktive Bewegung, horizontale schonende Rettung"},{"text":"Wärmedecken, Hibler-Packung"},{"text":"Transport in ein Schwerpunktkrankenhaus"},{"text":"Notarzt nachgefordert","auto":"na"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"SB","hr":48,"pulse":true,"spo2":95,"rr":10,"sys":98,"dia":60,"temp1":32.1,"etco2":56,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 13 · BZ 100 mg/dl · Schmerz 2/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SB","hr":54,"pulse":true,"spo2":97,"rr":12,"sys":104,"dia":64,"temp1":32.7,"etco2":38,"perfusionIndex":0.6},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 14 · BZ 101 mg/dl · Schmerz 2/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-umw-03","name":"Kollaps in der Sommerhitze","difficulty":"schwer","category":"Umwelt, Wasser und Freizeit","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Läufer kollabiert, verwirrt bei großer Hitze.","dispatch":{"code":"B1","keyword":"Läufer kollabiert, verwirrt bei großer Hitze","location":"Sportplatz – Sportplatzweg 1, Obertrum","patient":"männlich, 38 Jahre","units":"RTW"},"info":"Hitzeschlagverdacht nach körperlicher Belastung. Sportplatz unbeschattet, 33 °C, Asphalt strahlt Hitze ab; Kühlort verfügbar.","goals":["Hitzenotfall als zeitkritisch erkennen, Kühlung und Rettung priorisieren."],"goalsCrm":["Parallele Kühl- und Transportplanung","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Hitzeschlagverdacht nach körperlicher Belastung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Warum bin ich hier?“ Zeigt: sehr heiße Haut, Verwirrtheit, Tachykardie nach Rennen; neurologische Auffälligkeit. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Lief Intervalltraining zur Mittagszeit bei 33 °C; Symptome binnen Minuten. Vorerkrankungen: Gesund, Marathontraining, zuletzt wenig getrunken. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Kühlelemente nur Übungsdummy, Sprühflasche, Schattenzelt.","saverScenario":"Trainingskollege will Patient mit warmer Kleidung abdecken (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Lief Intervalltraining zur Mittagszeit bei 33 °C; Symptome binnen Minuten."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":146,"pulse":true,"spo2":95,"rr":32,"sys":102,"dia":62,"temp1":40.5,"etco2":29},"reset":true,"durS":0,"note":"Sportplatz unbeschattet, 33 °C, Asphalt strahlt Hitze ab; Kühlort verfügbar. Verlangsamt bzw. nicht voll orientiert. Sagt: „Warum bin ich hier?“ GCS 14 · BZ 104 mg/dl · Schmerz 2/10. Befund: Sehr heiße Haut, Verwirrtheit, Tachykardie nach Rennen; neurologische Auffälligkeit. Auf Frage: Lief Intervalltraining zur Mittagszeit bei 33 °C; Symptome binnen Minuten.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, kalte Umschläge auf die Stirn"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"Temperatur gemessen","auto":"temp"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Aus der Hitze gebracht, aktiv gekühlt (nasse Tücher, Luftzug)"},{"text":"Bewusstseinsverlauf dokumentiert"},{"text":"Notarzt nachgefordert","auto":"na"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":154,"pulse":true,"spo2":93,"rr":36,"sys":88,"dia":52,"temp1":40.9,"etco2":29,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 13 · BZ 105 mg/dl · Schmerz 2/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":132,"pulse":true,"spo2":97,"rr":26,"sys":110,"dia":68,"temp1":39.6,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 104 mg/dl · Schmerz 1/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-umw-04","name":"Schwindel nach Tauchausflug","difficulty":"mittel","category":"Umwelt, Wasser und Freizeit","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Taucherin nach Tauchgang mit Beinschmerzen und Schwindel.","dispatch":{"code":"B1","keyword":"Taucherin nach Tauchgang mit Beinschmerzen und Schwindel","location":"Tauchstelle am Seeufer – Seestraße, Mattsee","patient":"weiblich, 40 Jahre","units":"RTW"},"info":"Tauchunfall mit möglicher Dekompressionsproblematik. Tauchgepäck am nassen Ufer, Kälte und Wind, Anfahrtsweg durch Besucher verstellt.","goals":["Tauchprofil dokumentieren und spezialisierte Zielplanung ansprechen."],"goalsCrm":["Ressourcen und Fachberatung früh mobilisieren","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Tauchunfall mit möglicher Dekompressionsproblematik. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Meine Beine kribbeln, das ist ungewöhnlich.“ Zeigt: kribbeln beider Beine, Standunsicherheit, Hautmarmorierung diskret. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Langer Tauchgang und verkürzter Sicherheitsstopp; Symptome 20 Minuten nach Auftauchen. Vorerkrankungen: Gesund, erfahrene Sporttaucherin. Medikation: Keine Dauermedikation. Allergien: Keine bekannten Allergien.","props":"Tauchcomputer-Dummy mit Log, Decke.","saverScenario":"Tauchpartner sagt, Symptoms sei sicher nur Kälte (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Langer Tauchgang und verkürzter Sicherheitsstopp; Symptome 20 Minuten nach Auftauchen."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":108,"pulse":true,"spo2":96,"rr":22,"sys":136,"dia":82,"temp1":36.4,"etco2":33},"reset":true,"durS":0,"note":"Tauchgepäck am nassen Ufer, Kälte und Wind, Anfahrtsweg durch Besucher verstellt. Wach und kontaktfähig. Sagt: „Meine Beine kribbeln, das ist ungewöhnlich.“ GCS 15 · BZ 107 mg/dl · Schmerz 5/10. Befund: Kribbeln beider Beine, Standunsicherheit, Hautmarmorierung diskret. Auf Frage: Langer Tauchgang und verkürzter Sicherheitsstopp; Symptome 20 Minuten nach Auftauchen.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Flach lagern, keine aktive Bewegung"},{"text":"100 % Sauerstoff (Reservoirmaske, 15 l/min)","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Tauchprofil, Tiefe, Zeit, Tauchcomputer gesichert"},{"text":"Taucherarzt angerufen, Druckkammer geklärt"},{"text":"Wach: 0,5–1 l zu trinken gegeben"},{"text":"Neurologischen Verlauf dokumentiert"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":118,"pulse":true,"spo2":94,"rr":24,"sys":128,"dia":78,"temp1":36.3,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 107 mg/dl · Schmerz 6/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":104,"pulse":true,"spo2":97,"rr":21,"sys":136,"dia":82,"temp1":36.4,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 107 mg/dl · Schmerz 4/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-ger-01","name":"Kleiner Sturz mit großem Risiko","difficulty":"mittel","category":"Geriatrisch","builtin":true,"sensorsOff":true,"briefing":"Bewohnerin im Bad gestürzt, wach und unauffällig.","dispatch":{"code":"B1","keyword":"Bewohnerin im Bad gestürzt, wach und unauffällig","location":"Seniorenheim, Bad im 1. Stock – Stiftsweg 2, Köstendorf","patient":"weiblich, 87 Jahre","units":"RTW"},"info":"Sturz unter Antikoagulation mit möglicher Kopfverletzung. Enges Pflegebad, Rutschmatten, Rollstuhl in Tür.","goals":["Unterschätzung von Antikoagulation/Kopftrauma vermeiden."],"goalsCrm":["Fremdanamnese und Entscheidung transparent dokumentieren","Kommunikation mit Dritten","Aufgabenverteilung"],"script":{"crew":"","plenum":"Sturz unter Antikoagulation mit möglicher Kopfverletzung. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich bin nur kurz ausgerutscht.“ Zeigt: kleines Hinterkopfhämatom, subtile Verlangsamung, keine fokale Parese. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Unbeobachteter Sturz vor ungefähr einer Stunde, Pflegeperson fand Bewohnerin sitzend. Vorerkrankungen: Vorhofflimmern, Osteoporose, beginnende Demenz, Pflegegrad erhöht. Medikation: Apixaban 2,5 mg morgens und abends; Calcium/Vitamin D täglich. Allergien: Keine bekannten Allergien.","props":"Fiktiver Pflegebogen, Medikamentenplan.","saverScenario":"Angehöriger fordert Belassung aufgrund vermeintlicher Normalität (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Unbeobachteter Sturz vor ungefähr einer Stunde, Pflegeperson fand Bewohnerin sitzend."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"AF","hr":86,"pulse":true,"spo2":97,"rr":18,"sys":138,"dia":74,"temp1":36.5,"etco2":38},"reset":true,"durS":0,"note":"Enges Pflegebad, Rutschmatten, Rollstuhl in Tür. Wach und kontaktfähig. Sagt: „Ich bin nur kurz ausgerutscht.“ GCS 15 · BZ 121 mg/dl · Schmerz 3/10. Befund: Kleines Hinterkopfhämatom, subtile Verlangsamung, keine fokale Parese. Auf Frage: Unbeobachteter Sturz vor ungefähr einer Stunde, Pflegeperson fand Bewohnerin sitzend.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Oberkörper leicht erhöht, HWS-Immobilisation nach NEXUS"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Antikoagulation erfragt, Sturzhergang rekonstruiert"},{"text":"Kognitiver Ausgangszustand (Pflegepersonal)"},{"text":"Bodycheck"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"AF","hr":94,"pulse":true,"spo2":96,"rr":20,"sys":142,"dia":76,"temp1":36.5,"etco2":38},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 121 mg/dl · Schmerz 4/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"AF","hr":86,"pulse":true,"spo2":97,"rr":18,"sys":138,"dia":74,"temp1":36.5,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 121 mg/dl · Schmerz 3/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-ger-02","name":"Verwirrtheit ist nicht immer Demenz","difficulty":"schwer","category":"Geriatrisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Bewohner heute ungewohnt desorientiert.","dispatch":{"code":"B1","keyword":"Bewohner heute ungewohnt desorientiert","location":"Betreutes Wohnen – Marktplatz 9, Mattsee","patient":"männlich, 84 Jahre","units":"RTW"},"info":"Akutes Delir bei Exsikkose und Medikamentenproblem. Enge Appartementküche, Bewohner unruhig und möchte weggehen.","goals":["Akutes Delir von Grundzustand differenzieren, potenziell reversible Ursachen suchen."],"goalsCrm":["Angehörigen- und Pflegeaussagen konstruktiv überprüfen","Kommunikation mit Dritten","Aufgabenverteilung"],"script":{"crew":"","plenum":"Akutes Delir bei Exsikkose und Medikamentenproblem. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Ich muss zur Arbeit, lassen Sie mich.“ Zeigt: trockene Schleimhäute, orthostatische Beschwerden, neue Desorientierung, keine Fokalzeichen. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Pflegekraft: seit zwei Tagen kaum getrunken, Medikation zuletzt unübersichtlich. Vorerkrankungen: Leichte Demenz, Diabetes mellitus Typ 2, chronische Niereninsuffizienz. Medikation: Metformin 500 mg morgens und abends laut Altplan; Furosemid 20 mg morgens. Allergien: Keine bekannten Allergien.","props":"Trinkprotokoll, Medplan, Rollator.","saverScenario":"Betreuungsperson behauptet, Verhalten sei normal und nicht weiter relevant (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Pflegekraft: seit zwei Tagen kaum getrunken, Medikation zuletzt unübersichtlich."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":112,"pulse":true,"spo2":96,"rr":22,"sys":104,"dia":66,"temp1":37.8,"etco2":33},"reset":true,"durS":0,"note":"Enge Appartementküche, Bewohner unruhig und möchte weggehen. Verlangsamt bzw. nicht voll orientiert. Sagt: „Ich muss zur Arbeit, lassen Sie mich.“ GCS 14 · BZ 162 mg/dl · Schmerz 1/10. Befund: Trockene Schleimhäute, orthostatische Beschwerden, neue Desorientierung, keine Fokalzeichen. Auf Frage: Pflegekraft: seit zwei Tagen kaum getrunken, Medikation zuletzt unübersichtlich.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, Sturz verhindern"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"Blutzucker gemessen"},{"text":"Temperatur gemessen","auto":"temp"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Akuter Verlauf gegen Basiszustand abgegrenzt"},{"text":"Medikamentenänderungen und Trinkmenge erfragt"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":122,"pulse":true,"spo2":95,"rr":24,"sys":90,"dia":56,"temp1":38.1,"etco2":33},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 13 · BZ 170 mg/dl · Schmerz 1/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":104,"pulse":true,"spo2":97,"rr":21,"sys":108,"dia":68,"temp1":37.8,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 14 · BZ 163 mg/dl · Schmerz 1/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-ger-03","name":"Husten beim Mittagessen","difficulty":"leicht","category":"Geriatrisch","builtin":true,"sensorsOff":true,"briefing":"Bewohnerin hustet seit Mittagessen, Atmung angestrengt.","dispatch":{"code":"B1","keyword":"Bewohnerin hustet seit Mittagessen, Atmung angestrengt","location":"Seniorenheim, Speisesaal – Kirchweg 1, Berndorf","patient":"weiblich, 81 Jahre","units":"RTW"},"info":"Aspirationsereignis bei Dysphagie. Beengter Speisesaal, viele Menschen, Rollstuhl gebremst.","goals":["Aspiration, Lagerung, Atemweg und Transportbedarf sicher beurteilen."],"goalsCrm":["Fehleroffene Kommunikation ohne Schuldzuweisung","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Aspirationsereignis bei Dysphagie. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „(heiser) Da ist etwas falsch runter.“ Zeigt: feuchte Hustenstöße, gurgelnde Stimme, Atemarbeit erhöht, bekannte Dysphagie. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Pürierte Kost wurde irrtümlich gegen festere Kost getauscht; Husten unmittelbar danach. Vorerkrankungen: Zustand nach Schlaganfall mit Schluckstörung, Rollstuhlmobilität. Medikation: Clopidogrel 75 mg morgens; Amlodipin 5 mg morgens. Allergien: Keine bekannten Allergien.","props":"Rollstuhl, Becher, Essensdummy.","saverScenario":"Pflegekraft möchte sofort weiterfüttern, um Medikamentenzeit einzuhalten (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Pürierte Kost wurde irrtümlich gegen festere Kost getauscht; Husten unmittelbar danach."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"ST","hr":116,"pulse":true,"spo2":91,"rr":28,"sys":142,"dia":82,"temp1":36.6,"etco2":33},"reset":true,"durS":0,"note":"Beengter Speisesaal, viele Menschen, Rollstuhl gebremst. Wach und kontaktfähig. Sagt: „(heiser) Da ist etwas falsch runter.“ GCS 15 · BZ 111 mg/dl · Schmerz 2/10. Befund: Feuchte Hustenstöße, gurgelnde Stimme, Atemarbeit erhöht, bekannte Dysphagie. Auf Frage: Pürierte Kost wurde irrtümlich gegen festere Kost getauscht; Husten unmittelbar danach.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung mit erhöhtem Oberkörper, beengende Kleidung öffnen, keine körperliche Anstrengung"},{"text":"Sauerstoff bis SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Nahrungszufuhr gestoppt, Mundraum abgesaugt"},{"text":"Auskultation, Husten beobachtet"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"ST","hr":128,"pulse":true,"spo2":86,"rr":34,"sys":132,"dia":76,"temp1":36.7,"etco2":29},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 112 mg/dl · Schmerz 3/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"ST","hr":108,"pulse":true,"spo2":95,"rr":24,"sys":140,"dia":80,"temp1":36.6,"etco2":33},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 111 mg/dl · Schmerz 1/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]},{"v":1,"id":"k-ger-04","name":"Langsamer Puls und Schwäche","difficulty":"schwer","category":"Geriatrisch","builtin":true,"sensorsOff":true,"crew":["NFS"],"briefing":"Bewohner plötzlich sehr schwach, fast kollabiert.","dispatch":{"code":"B1","keyword":"Bewohner plötzlich sehr schwach, fast kollabiert","location":"Seniorenheim, vor dem Aufzug – Parkstraße 4, Seeham","patient":"männlich, 90 Jahre","units":"RTW"},"info":"Symptomatische Bradykardie bei älterem Patienten. Bewohner im Rollstuhl vor Aufzug, Nachtbesetzung knapp, enge Flure.","goals":["Instabile Kreislaufzeichen bei Bradykardie erkennen und NA einbinden."],"goalsCrm":["Beobachtung, Gegenprüfung, klare Priorisierung","Lagebewusstsein","Aufgabenverteilung"],"script":{"crew":"","plenum":"Symptomatische Bradykardie bei älterem Patienten. Beobachten: Ersteinschätzung (ABCDE), Nachforderung, Closed Loop, Übergabe.","roleplay":"Sagt: „Mir wird schwarz vor Augen.“ Zeigt: kalter Schweiß, bradykarder regelmäßiger Puls, reduzierte Perfusion, keine Schmerzen. Antwortet geordnet nur bei ruhiger Ansprache.","codeword":"","patient":"Pflegekraft berichtet kürzliche Übelkeit und Verwechslung der Tablettendosierung möglich. Vorerkrankungen: Koronare Herzkrankheit, Vorhofflimmern, chronische Herzinsuffizienz. Medikation: Bisoprolol 5 mg morgens; Digoxin 0,125 mg morgens; Apixaban 2,5 mg zweimal täglich. Allergien: Keine bekannten Allergien.","props":"EKG-Simulationskarte Bradykardie, Medplan.","saverScenario":"Diensthabender will Transfer ohne Monitoring sofort durchführen (ab etwa 8 min, nur wenn das Team sicher arbeitet).","saverLife":"Hinweis durch Angehörige bzw. Leitstelle: Pflegekraft berichtet kürzliche Übelkeit und Verwechslung der Tablettendosierung möglich."},"phases":[{"id":"p1","name":"Erstkontakt","p":{"rhythm":"SB","hr":38,"pulse":true,"spo2":96,"rr":20,"sys":88,"dia":52,"temp1":36.3,"etco2":38,"perfusionIndex":0.6},"reset":true,"durS":0,"note":"Bewohner im Rollstuhl vor Aufzug, Nachtbesetzung knapp, enge Flure. Wach und kontaktfähig. Sagt: „Mir wird schwarz vor Augen.“ GCS 15 · BZ 114 mg/dl · Schmerz 0/10. Befund: Kalter Schweiß, bradykarder regelmäßiger Puls, reduzierte Perfusion, keine Schmerzen. Auf Frage: Pflegekraft berichtet kürzliche Übelkeit und Verwechslung der Tablettendosierung möglich.","checks":[{"text":"3-S, erster Eindruck, ABCDE – stabil oder kritisch eingestuft"},{"text":"Lagerung: RR sys > 90 mmHg erhöhter Oberkörper, < 90 mmHg flach"},{"text":"Sauerstoff bis SpO₂ > 94 %","auto":"event","ev":"O2"},{"text":"SpO₂ gemessen","auto":"spo2"},{"text":"NIBD gemessen","auto":"nibd"},{"text":"EKG-Monitoring angelegt","auto":"ecg"},{"text":"12-Kanal-EKG abgeleitet und übermittelt","auto":"rekg"},{"text":"SAMPLER/OPQRST – Schlüsselinfo erfragt"},{"text":"Letzte Medikamenteneinnahme (Betablocker/Digitalis) erfragt"},{"text":"Pads geklebt (Reanimationsbereitschaft)","auto":"pads"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"Venenzugang (PVK)","lv":"NKV"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, angemessen versorgt"},{"kind":"manual","to":"p2","label":"Warnzeichen übersehen, Versorgung verzögert"}]},{"id":"p2","name":"Verzögerte Versorgung","p":{"rhythm":"SB","hr":32,"pulse":true,"spo2":94,"rr":20,"sys":76,"dia":46,"temp1":36.3,"etco2":38,"perfusionIndex":0.6},"durS":120,"note":"Kritische Zeichen übersehen, Problem schreitet fort. GCS 14 · BZ 115 mg/dl · Schmerz 0/10. Erwartung: Re-Evaluation, kritische Lage erkennen, zusätzliche Hilfe anfordern.","checks":[{"text":"Re-Evaluation: Verschlechterung erkannt"},{"text":"Kritische Lage ausgesprochen (10-für-10)"},{"text":"Notarzt nachgefordert","auto":"na"},{"text":"O₂ 10–15 l/min, Reanimationsbereitschaft"}],"next":[{"kind":"manual","to":"p3","label":"Problem erkannt, versorgt"}]},{"id":"p3","name":"Angemessene Versorgung · Übergabe","p":{"rhythm":"SB","hr":42,"pulse":true,"spo2":97,"rr":19,"sys":96,"dia":58,"temp1":36.3,"etco2":38},"durS":180,"note":"Stabilisiert nach angemessener Versorgung. GCS 15 · BZ 114 mg/dl · Schmerz 0/10. Erwartung: Entscheidung, Transportorganisation und Übergabe mit Verlauf und Risiken.","checks":[{"text":"Re-Evaluation der Vitalwerte mindestens alle 2 min"},{"text":"Transportziel nach Arbeitshypothese gewählt"},{"text":"Strukturierte Übergabe (Beginn, Vitalwerte, Maßnahmen, Risiko)"}],"next":[{"kind":"manual","to":"end","label":"Szenario beenden"}]}]}];
+const LIBRARY: Scenario[] = [
+  K_INT_01, K_INT_02, K_INT_03, K_INT_04, K_INT_05, K_INT_06, K_INT_07, K_INT_08, K_INT_09, K_INT_10, K_NEU_01,
+  K_NEU_02, K_NEU_03, K_NEU_04, K_NEU_05, K_NEU_06, K_NEU_07, K_TRA_01, K_TRA_02, K_TRA_03, K_TRA_04, K_TRA_05,
+  K_TRA_06, K_TRA_07, K_TRA_08, K_PAED_01, K_PAED_02, K_PAED_03, K_PAED_04, K_PAED_05, K_PAED_06, K_GYN_01,
+  K_GYN_02, K_GYN_03, K_GYN_04, K_TOX_01, K_TOX_02, K_TOX_03, K_TOX_04, K_TOX_05, K_PSY_01, K_PSY_02, K_PSY_03,
+  K_PSY_04, K_INF_01, K_INF_02, K_INF_03, K_INF_04, K_UMW_01, K_UMW_02, K_UMW_03, K_UMW_04, K_GER_01, K_GER_02,
+  K_GER_03, K_GER_04,
+];
 
 // ───────── Leichte Einstiegsszenarien ─────────
 /** Häufige, gut beherrschbare Einsätze: Erstkontakt → (verzögerte Versorgung) → angemessene Versorgung und Übergabe */
