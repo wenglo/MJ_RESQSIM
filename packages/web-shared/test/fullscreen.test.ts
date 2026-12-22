@@ -3,15 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { blockZoom, fullscreenOnTouch } from '../src/fullscreen';
 
 function fakeDoc(api: 'std' | 'webkit' | 'none') {
-  const ls = new Map<string, (() => void)[]>();
+  const ls = new Map<string, ((e?: unknown) => void)[]>();
   const doc = {
     n: 0,
     fullscreenElement: null as Element | null,
     attrs: new Set<string>(),
     body: { toggleAttribute: (n: string, on: boolean) => { if (on) doc.attrs.add(n); else doc.attrs.delete(n); } },
     documentElement: {} as Record<string, unknown>,
-    addEventListener: (t: string, f: () => void) => { ls.set(t, [...(ls.get(t) ?? []), f]); },
-    fire: (t: string) => { for (const f of ls.get(t) ?? []) f(); },
+    addEventListener: (t: string, f: (e?: unknown) => void) => { ls.set(t, [...(ls.get(t) ?? []), f]); },
+    fire: (t: string, e: unknown = { pointerType: 'touch' }) => { for (const f of ls.get(t) ?? []) f(e); },
     types: () => [...ls.keys()],
   };
   const go = () => { doc.n++; doc.fullscreenElement = {} as Element; };
@@ -34,6 +34,14 @@ describe('Vollbild beim Antippen', () => {
     expect(doc.attrs.has('data-fs')).toBe(false);
     doc.fire('touchend');
     expect(doc.n).toBe(2);
+  });
+  it('mouse click on a laptop: no fullscreen (the page would lay out anew under the cursor); finger and pen: yes', () => {
+    const doc = fakeDoc('std');
+    fullscreenOnTouch(doc as never);
+    doc.fire('pointerup', { pointerType: 'mouse' });
+    expect(doc.n).toBe(0);
+    doc.fire('pointerup', { pointerType: 'pen' });
+    expect(doc.n).toBe(1);
   });
   it('nutzt die WebKit-Variante und tut ohne Unterstützung nichts', () => {
     const wk = fakeDoc('webkit');

@@ -52,6 +52,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Monitor: Nach dem Einschalten ins Vollbild lag das Display neben der Front (oben links versetzt). Das Vollbild-Merkmal (`body[data-fs]`, Platz für Safaris ✕) kommt erst nach der Größenänderung des Fensters, das Display wurde nur bei dieser neu angelegt – jetzt bei jeder Größenänderung der Front (`ResizeObserver`) und beim Vollbildwechsel (Suite `layout`). Monitor und Instruktor schalten nur noch bei Finger oder Stift ins Vollbild, nicht mehr beim Mausklick am Laptop (die Seite rückte beim ersten Klick; Unit-Test `fullscreen.test.ts`)
 - Instruktor am Handy: im Reiter „Szenario“ fehlte der Stand („2/7“) seit der Korrektur der Reiterleiste – mit dem Wegfall von ↺ ist wieder Platz (Suite `layout`)
 - Browser-Suite `dial` schlug fehl, weil der erste Fingertipp absichtlich ins Vollbild schaltet und die Seite neu ordnet: gemessen wird jetzt nach diesem ersten Tipp
 - Gerät: „Alarm AUS“ nach GAN Tab. 7-17 (perm., 15–120 s in 15-s-Schritten, vorher 0–120 s in 10er-Schritten ohne „perm.“). Ohne konfigurierte Dauer wirkt die Taste Alarm lang nicht mehr (GAN Kap. 7.4.6); vorher unterdrückte sie dann trotzdem 120 s (mit Unit-Test)

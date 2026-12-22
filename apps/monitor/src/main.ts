@@ -95,6 +95,10 @@ function place() {
 }
 // Drehen des Tablets: Anordnung wechseln (Neuaufbau), sonst nur neu anlegen
 window.addEventListener('resize', () => { if (wideFits() !== wide) layout(); else place(); });
+// The display lies over the front as its own element: lay it on again whenever the front changes size or place without
+// a window resize – fullscreen sets body[data-fs] (room for Safari's ✕) only after the resize, the screen then sat offset
+new ResizeObserver(() => place()).observe(svg);
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => place());
 
 /** gedrückte Tasten mit Quelle – zum Loslassen, wenn das Loslassen selbst nicht mehr ankommt */
 const held = new Map<ControlId, InputSource>();

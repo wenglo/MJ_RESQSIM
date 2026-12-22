@@ -126,6 +126,19 @@ export default async ({ page, sleep }) => {
       const R = (e) => e.getBoundingClientRect(); const tr = document.querySelector('#bottom .trans'); return [R(tr.querySelector('b')).right, R(tr).right]`);
     ok(r[0] <= r[1] + 2, `820x1180: „Sofort“ bleibt im Regler bei Status „${t}“ (${Math.round(r[0])} > ${Math.round(r[1])})`);
   }
+  // Monitor: display stays on the front when the page lays out anew without a window resize (fullscreen → body[data-fs]
+  // keeps Safari's ✕ clear); a mouse click on a laptop does not switch to fullscreen at all
+  const scrOff = () => dev.eval(`const a = document.querySelector('#screenRect').getBoundingClientRect(), b = document.querySelector('#screen').getBoundingClientRect();
+    return Math.max(...['left', 'top', 'width', 'height'].map((k) => Math.abs(a[k] - b[k])))`);
+  await dev.s('Page.bringToFront'); await sleep(500); // a page in the background draws no frames (requestAnimationFrame)
+  ok(await scrOff() < 1.5, `Monitor: Display auf der Front (${await scrOff()} px)`);
+  await dev.eval(`document.body.toggleAttribute('data-fs', true)`); await sleep(400);
+  ok(await scrOff() < 1.5, `Monitor im Vollbild-Rand (data-fs): Display bleibt auf der Front (${await scrOff()} px daneben)`);
+  await dev.eval(`document.body.toggleAttribute('data-fs', false)`); await sleep(400);
+  ok(await scrOff() < 1.5, `Monitor zurück: Display auf der Front (${await scrOff()} px)`);
+  for (const type of ['mousePressed', 'mouseReleased']) await dev.s('Input.dispatchMouseEvent', { type, x: 20, y: 20, button: 'left', clickCount: 1 });
+  await sleep(400);
+  ok(await dev.eval(`return !document.fullscreenElement && !('fs' in document.body.dataset)`), 'Mausklick am Laptop: kein Vollbild');
   console.log(`Layout-E2E: ${passes} ok, ${fails} fehlgeschlagen`);
   if (fails) throw new Error(`${fails} Prüfungen fehlgeschlagen`);
 };
