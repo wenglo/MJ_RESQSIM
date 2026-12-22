@@ -22,6 +22,15 @@ const END = 12_000;
 const on = [[0, 'POWER']];
 const pads = (o = {}) => ({ js: `(sim) => sim.device.monitor.setSensors(${JSON.stringify({ pads: 'corpatch', padsContact: true, ...o })}, 7)` });
 const unlock = { js: '(sim) => { sim.device.s.unlocked.manDefi = true; }' };
+/** Konfigurationsdialog wie über Hauptmenü ► <menu> ► <item> */
+const dialog = (menu, item) => ({ js: `(sim) => sim.device.menus.openSubmenu(${JSON.stringify(menu)}, ${JSON.stringify(item)}, 8000)` });
+const physio = (p) => ({ js: `(sim) => sim.device.physio.set(${JSON.stringify(p)}, 0.1)` });
+/** Taste lange halten (Langdruck-Funktion, GAN S. 37–38: 3 s) */
+const hold = (key, at, ms = 3200) => [
+  [at, { js: `(sim) => sim.feed({ kind: 'down', control: '${key}', t: ${at}, source: 'test' })` }],
+  [at + ms, { js: `(sim) => sim.feed({ kind: 'up', control: '${key}', t: ${at + ms}, source: 'test' })` }],
+];
+const manual = [...on, [7000, pads()], [7100, unlock], [8000, 'MANUAL']];
 const STATES = {
   'monitor-ansicht1': [...on],
   'hauptmenue': [...on, [8000, 'ENC']],
@@ -34,7 +43,34 @@ const STATES = {
   'nibd': [...on, [8000, 'SK6']],
   'trend': [...on, [8000, 'SK3']],
   'alarm-tachykardie': [...on, [100, { js: "(sim) => sim.device.physio.set({ rhythm: 'ST', hr: 165 }, 0.1)" }]],
+  // Ansichten und Listen im Monitorbetrieb
+  'invertiert': [...on, ...hold('MONITOR', 7000)],
+  'ansichten-liste': [...on, [10500, 'SK2'], [11000, 'SK2']],
+  'ansicht2': [...on, [7000, 'SK2'], [7400, 'SK2']],
+  'lz-ekg': [...on, [8000, 'SK4']],
+  'rekg-start': [...on, [8000, 'SK5']],
+  'alarmhistorie': [...on, [100, physio({ rhythm: 'ST', hr: 165 })], [11000, 'ALARM']],
+  'alarm-kammerflimmern': [...on, [100, physio({ rhythm: 'VF', pulse: false, rr: 0 })]],
+  'einsatz': [...on, ...hold('EINSATZ', 7000)],
+  'ereignisse': [...on, ...hold('EVENT', 7000)],
+  // Konfigurationsdialoge (Layouts teils ANNAHME: Oximetrie, CO2, Defi, System, Patient)
+  'dialog-alarmgrenzen': [...on, [8000, dialog('Alarme', 'Grenzen')]],
+  'dialog-ekg': [...on, [8000, dialog('EKG', 'Einstellungen')]],
+  'dialog-oximetrie': [...on, [8000, dialog('Oximetrie', 'Einstellungen')]],
+  'dialog-co2': [...on, [8000, dialog('CO2', 'Einstellungen')]],
+  'dialog-nibd': [...on, [8000, dialog('NIBD', 'Einstellungen')]],
+  'dialog-defi': [...on, [8000, dialog('Defi', 'Einstellungen')]],
+  'dialog-system': [...on, [8000, dialog('System', 'Einstellungen')]],
+  'dialog-patient': [...on, [8000, dialog('Patient', 'Einstellungen')]],
+  // Therapie
+  'manuell-code': [...on, [7000, pads()], [8000, 'MANUAL']],
+  'manuell-sync': [...manual, [9000, 'SK2']],
+  'manuell-schockbereit': [...manual, [9000, 'CHARGE']],
+  'aed-schock-empfohlen': [...on, [100, physio({ rhythm: 'VF', pulse: false, rr: 0 })], [7000, pads()], [8000, 'AED'], [9000, 'ANALYSE']],
+  'schrittmacher-modus': [...on, [7000, pads()], [8000, 'PACER'], [9000, 'SK4'], [10000, 'SK4']],
 };
+/** Bildzeitpunkt, wo END nicht reicht (Laden, Analyse) */
+const ENDS = { 'manuell-schockbereit': 18_000, 'aed-schock-empfohlen': 24_000 };
 
 let fails = 0, passes = 0;
 const ok = (c, msg) => { if (c) { passes++; console.log('  ok ', msg); } else { fails++; console.log('  ✗', msg); } };
@@ -63,8 +99,9 @@ export default async ({ page }) => {
 
   for (const [name, steps] of Object.entries(STATES)) {
     const code = steps.map(([t, w]) => `[${t}, ${typeof w === 'string' ? JSON.stringify(w) : w.js}]`).join(',');
-    const url = await dev.eval(`return __still([${code}], ${END})`);
-    const again = await dev.eval(`return __still([${code}], ${END})`);
+    const end = ENDS[name] ?? END;
+    const url = await dev.eval(`return __still([${code}], ${end})`);
+    const again = await dev.eval(`return __still([${code}], ${end})`);
     if (url !== again) { const r = await compare(url, again); ok(r.share === 0, `${name}: zweimal gleich gezeichnet (Abweichung ${(r.share * 100).toFixed(3)} %)`); }
     writeFileSync(join(OUT, 'screens', `${name}.png`), png(url));
     const base = join(BASELINE, `${name}.png`);
