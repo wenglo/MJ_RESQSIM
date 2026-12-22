@@ -11,7 +11,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import httpx
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -183,6 +185,20 @@ class TestGuard(unittest.TestCase):
         # ändern nur als steuerndes Gerät (test_control.py) – ohne Steuerung: 403
         self.assertEqual(c.post("/api/stage", json={"banner": ""}).status_code, 403)
         self.assertEqual(c.get("/api/system").status_code, 403)  # Instruktor ist nicht Zentrale
+
+    def test_voice_of_god_publish_needs_controlling_instructor(self) -> None:
+        """Announcements reach the simulation room: sending on path "vog" needs instructor level, and only the
+        controlling instructor device (or the laptop/center) may speak – not every viewer in the WLAN."""
+        url = "/media/webrtc/vog/whip"
+        sdp = {"content-type": "application/sdp"}
+        self.assertEqual(self.client().post(url, content="v=0", headers=sdp).status_code, 401)          # viewer in the LAN
+        c = self.client()
+        c.get(f"/instructor.html?t={self.tokens['instructor']}")                                          # instructor cookie
+        self.assertEqual(c.post(url, content="v=0", headers={**sdp, "x-resqsim-client": "not-in-control"}).status_code, 403)
+        laptop = self.client(LAPTOP)
+        # passes the guard; the media server behind it is replaced – a test must never reach a running MediaMTX
+        with mock.patch.object(httpx.AsyncClient, "send", mock.AsyncMock(return_value=httpx.Response(201, stream=httpx.ByteStream(b"v=0")))):
+            self.assertEqual(laptop.post(url, content="v=0", headers=sdp).status_code, 201)
 
     def test_recording_api_rejects_unsafe_ids(self) -> None:
         """Ungültige Aufnahme-Kennungen ergeben 400 (nicht 500) – auch beim Löschen eines Exports."""

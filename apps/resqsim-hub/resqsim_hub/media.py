@@ -20,6 +20,7 @@ import httpx
 from .cameras import Camera
 from .names import NameCache
 from .settings import Settings
+from .talkback import VOG_PATH, path_config
 from .usbcam import pick_encoder, usb_source_cmd
 
 MONITOR_PATH = "monitor"
@@ -76,6 +77,8 @@ class MediaServer:
         self.started_at: float | None = None
         #: zuletzt geschriebene Pfade – sync_paths() gibt sie MediaMTX auch über die API durch
         self.want_paths: dict[str, Any] = {}
+        #: voice of god: where announcements go (talkback.py); "" = off
+        self.talkback = ""
 
     @property
     def running(self) -> bool:
@@ -122,6 +125,8 @@ class MediaServer:
                 if c.rtsp_record and c.rtsp_record != c.rtsp_live:
                     # Hauptstream für die Aufnahme: nur abholen, solange aufgenommen wird
                     paths[record_path(c)] = {"source": c.rtsp_record, "rtspTransport": "tcp", "sourceOnDemand": True}
+        if self.talkback and (vog := path_config(self.s.ffmpeg, names.url_for(self.talkback) if names else self.talkback)):
+            paths[VOG_PATH] = vog
         self.want_paths = paths
         cfg = {
             "logLevel": "warn",

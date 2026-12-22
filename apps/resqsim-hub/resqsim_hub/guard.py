@@ -27,6 +27,7 @@ from .access import (
 )
 from .media import MONITOR_PATH
 from .settings import Settings
+from .talkback import VOG_PATH
 
 KEY_COOKIE = "resqsim_key"
 #: Geräte-Kennung der Instruktor-Seite (control.ts clientId) – nur das steuernde Gerät darf ändern
@@ -108,7 +109,13 @@ class AccessGuard:
             scope = {**scope, "path": path, "raw_path": path.encode()}
         need = required_level(scope.get("method", "GET"), path)
         target = publish_target(path)
-        if target and target != MONITOR_PATH:
+        if target == VOG_PATH:
+            # voice of god: instructor level, and only from the controlling instructor device (or the center/laptop)
+            if level < INSTRUCTOR:
+                return await self.deny(scope, send, remote, max(level, VIEWER), INSTRUCTOR)
+            if level < ADMIN and not self.controls(headers.get(CLIENT_HEADER)):
+                return await self.deny(scope, send, remote, level, INSTRUCTOR, "Gesteuert wird von einem anderen Instruktor-Gerät.")
+        elif target and target != MONITOR_PATH:
             # Senden auf eine Kamera: nur mit ihrem Sende-Link oder als Zentrale
             if not (level >= ADMIN or target == send_id):
                 return await self.deny(scope, send, remote, max(level, VIEWER), MONITOR,
