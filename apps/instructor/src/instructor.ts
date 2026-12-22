@@ -24,13 +24,14 @@ import { initRec } from './recUi';
 import {
   alarmParams, changeText, clampKey, DeviceFollower, MARKER_QUICK, MARKER_SUGGESTIONS, markerTone, mergeDocs, type PrintDoc, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
   cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
+  undoPayload,
 } from './instructorModel';
 import { paperPdf } from './pdf';
 import { altLabel, btn, h, icon, setCls, setText, show, svgEl } from './dom';
 import { initScenarios } from './scenarioUi';
 import { initTalk } from './talkUi';
 import { checkSensors, SENSOR_OF } from './scenarioModel';
-import { askText, closeModal, confirmDo, helpBtn, modal, modalBox, openModal, toast, toastEl } from './modal';
+import { askText, closeModal, confirmDo, helpBtn, modal, modalBox, openModal, toast, toastAction, toastEl } from './modal';
 import { waveImage } from './waveImage';
 
 // ───────────────────────── Zustand ─────────────────────────
@@ -223,12 +224,31 @@ function onSnapshot(s: Snapshot) {
   refresh();
 }
 
+/** sent states that can be taken back: only the latest, and only while its toast shows */
+let undoSeq = 0;
+function offerUndo(before: P, sent: Partial<P>, what: string, prevActive: string) {
+  const seq = ++undoSeq;
+  const back = undoPayload(before, sent);
+  toastAction(`${what} gesendet`, 'Rückgängig', () => {
+    if (seq !== undoSeq || watching() || !powered()) { toast('Nicht mehr rückgängig zu machen'); return; }
+    undoSeq++;
+    send({ t: 'trend', p: back, durS: 0 });
+    store.instr(tNow(), `Instruktor: rückgängig (${what})`);
+    draft.sent(back, tNow());
+    active = prevActive;
+    saveSession();
+    refresh();
+    toast('Rückgängig gemacht – vorheriger Zustand gesendet');
+  });
+}
 function commit() {
   if (watching()) { watchHint(); return; }
   if (!draft.count() || !online()) return;
   if (!powered()) { armed = !armed; toast(armed ? 'Wird gesendet, sobald das Gerät eingeschaltet wird' : 'Vormerkung aufgehoben'); refresh(); return; }
   const p = draft.payload();
+  const before = { ...draft.base }, prevActive = active;
   send({ t: 'trend', p, durS: transitionS });
+  offerUndo(before, p, selected ?? `${Object.keys(p).filter((k) => k !== 'temp2').length} Werte`, prevActive);
   store.instr(tNow(), changeText(p, transitionS, selected ?? undefined));
   if (selected) active = selected;
   selected = null;
@@ -250,7 +270,9 @@ function now(p: Partial<P>, name?: string) {
   }
   const pr = name ? preset(name) : null;
   const payload: Partial<P> = pr ? presetTarget(draft.base, pr.p, pr.reset) : p;
+  const before = { ...draft.base }, prevActive = active;
   send({ t: 'trend', p: payload, durS: 0 });
+  offerUndo(before, payload, name ?? ('cpr' in p ? (p.cpr ? 'HLW ein' : 'HLW aus') : 'Änderung'), prevActive);
   store.instr(tNow(), changeText(p, 0, name));
   draft.sent(payload, tNow());
   if (name) { active = name; if (selected === name) selected = null; }

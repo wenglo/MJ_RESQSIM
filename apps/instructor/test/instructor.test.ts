@@ -10,6 +10,7 @@ import { alarmParams, MARKER_QUICK, MARKER_SUGGESTIONS, MAX_DOCS, mergeDocs,
   changeText, cprToggle, DeviceFollower, Draft, EventStore, full, hasRate, hrRange, perfused, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
   type NumKey,
   isDoctorCall, markerTone,
+  undoPayload,
 } from '../src/instructorModel';
 
 let T = 0;
@@ -627,6 +628,12 @@ describe('Marker: Bewertung und Notarzt', () => {
 });
 
 describe('Minimal UI', () => {
+  it('undo of a send: the target values before it, rhythm and rate as a pair', () => {
+    const before = { ...DEFAULT_PATIENT, hr: 72, spo2: 97, rhythm: 'SR' } as typeof DEFAULT_PATIENT;
+    expect(undoPayload(before, { spo2: 84 })).toEqual({ spo2: 97 });
+    expect(undoPayload(before, { rhythm: 'VF', pulse: false })).toEqual({ rhythm: 'SR', hr: 72, pulse: before.pulse });
+    expect(undoPayload(before, { hr: 150 })).toEqual({ hr: 72, rhythm: 'SR' });
+  });
   it('values turn red only while the device alarms on them (active limit alarms)', () => {
     const a = (text: string, active = true) => ({ text, prio: 'high', active });
     expect([...alarmParams([a('HF > 120/min'), a('SpO2 < 90 %'), a('NIBD sys < 90 mmHg'), a('NIBD dia > 100 mmHg'), a('CO2 > 50 mmHg'), a('AF < 8/min'), a('T1 < 35,0 °C')])].sort())

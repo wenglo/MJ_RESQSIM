@@ -60,6 +60,15 @@ export const full = (p: Partial<P>): P => ({ ...DEFAULT_PATIENT, ...p });
 
 /** Änderungen am Patienten, die erst mit „Senden“ wirksam werden. Der Entwurf ist immer ein Zustand, den das Gerät
  *  unverändert übernimmt (gleiche Regeln wie Physiology.set: Standardfrequenz beim Rhythmuswechsel, Normalisierung). */
+/** Undo of a send: the device's target values of the sent keys before it (rhythm and rate stay a pair) */
+export function undoPayload(before: P, sent: Partial<P>): Partial<P> {
+  const keys = new Set(Object.keys(sent) as (keyof P)[]);
+  if (keys.has('rhythm') || keys.has('hr')) { keys.add('rhythm'); keys.add('hr'); }
+  const out: Partial<P> = {};
+  for (const k of keys) (out as Record<string, unknown>)[k] = before[k];
+  return out;
+}
+
 export class Draft {
   /** Zielzustand des Geräts: aktueller Patient mit den Endwerten laufender Übergänge und gesendeten, vom Gerät noch
    *  nicht bestätigten Werten – Bezug für den Entwurf und die Anzeige (kein Zurückspringen nach „Senden“) */

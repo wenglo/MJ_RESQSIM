@@ -18,7 +18,7 @@ const APP = join(HERE, '..'); // Repo-Wurzel (vite.config.ts)
 const VITE = join(dirname(createRequire(join(APP, 'package.json')).resolve('vite/package.json')), 'bin/vite.js');
 
 /** Reihenfolge: schnelle Einzelprüfungen zuerst, lange Läufe am Ende. */
-const ALL = ['dial', 'mirror', 'keys', 'rekg', 'pacer', 'a11y', 'markers', 'jump', 'restart', 'two-devices', 'printouts', 'retarget', 'transitions',
+const ALL = ['dial', 'mirror', 'keys', 'rekg', 'pacer', 'a11y', 'markers', 'usability', 'jump', 'restart', 'two-devices', 'printouts', 'retarget', 'transitions',
   'control', 'screens', 'scenario', 'debrief', 'video', 'layout', 'center', 'stable', 'fit', 'perf', 'monkey', 'built'];
 const TIMEOUT_MS = 10 * 60_000;
 /** längere Läufe: fit prüft jede Phase aller Szenarien in vier Fenstergrößen */
