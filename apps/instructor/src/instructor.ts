@@ -1346,10 +1346,13 @@ refreshers.push(() => {
   clockBtn.classList.toggle('running', clock.running);
   const d = snap?.display;
   const ok0 = online();
-  setCls(devDot, `pwr ${!d || !ok0 ? (linkUp ? 'none' : 'bad') : d.power}`);
+  // device status at a glance: on (white), off (grey), waiting for a first device (yellow), lost or no server (red, blinking)
+  const lost = !ok0 && (!linkUp || deviceSeen > 0);
+  setCls(devDot, `pwr ${!d || !ok0 ? (lost ? 'bad' : 'none') : d.power}`);
   setText(devLbl, 'Gerät');
-  setText(alarmB, !ok0 ? (!linkUp ? 'kein Server' : deviceSeen ? 'nicht erreichbar' : 'warte …') : d!.power === 'off' ? 'aus' : d!.power === 'booting' ? 'startet …' : MODE_NAME[d!.mode] ?? d!.mode);
-  setCls(alarmB, 'none');
+  setText(alarmB, !ok0 ? (!linkUp ? 'kein Server' : deviceSeen ? 'nicht erreichbar' : 'warte …') : d!.power === 'off' ? 'aus' : d!.power === 'booting' ? 'startet …' : `ein · ${MODE_NAME[d!.mode] ?? d!.mode}`);
+  setCls(alarmB, `st ${lost ? 'lost' : !ok0 ? 'wait' : d!.power === 'off' ? 'off' : 'on'}`);
+  alarmBox.classList.toggle('lost', lost);
   const n = draft.count();
   const ok = online(), on = powered();
   if (!n) armed = false;

@@ -29,6 +29,13 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return !document.querySelector('#toast').classList.contains('on')`), 'Hinweis verschwindet nach 6 s');
   await I(`I.setDraft('spo2', 97)`); await ins.tap('#send'); await sleep(1000);
 
+  // ── (further checks above this line; the device check below ends the device) ──
+  console.log('2) Gerätestatus');
+  const st = () => ins.eval(`const b = document.querySelector('#devBox b'); return b.className + ' | ' + b.textContent + ' | ' + document.querySelector('#devBox').className`);
+  ok((await st()).startsWith('st on | ein · '), `Gerät ein: ${await st()}`);
+  await dev.s('Page.navigate', { url: 'about:blank' }); await sleep(4500);
+  const lost = await st();
+  ok(lost.startsWith('st lost | nicht erreichbar') && lost.includes('alarmBox lost'), `Gerät weg: rot (${lost})`);
   console.log(`Usability-E2E: ${passes} ok, ${fails} fehlgeschlagen`);
   if (fails) throw new Error(`${fails} Prüfungen fehlgeschlagen`);
 };
