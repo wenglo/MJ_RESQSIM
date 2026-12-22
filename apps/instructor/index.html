@@ -28,7 +28,8 @@
     html { touch-action: pan-x pan-y; }
     /* Safari-Vollbild (body[data-fs]): oben die blasse Statusleiste, oben links Safaris ✕ – dort nichts Bedienbares */
     body[data-fs] { padding-top: 26px; }
-    body[data-fs] #main > .tabs { padding-left: 74px; }
+    /* only iPad: on a phone the ✕ space pushed the tab bar off the screen (Android has no ✕, iPhone no page fullscreen) */
+    body[data-fs]:not([data-layout=phone]) #main > .tabs { padding-left: 74px; }
     body[data-fs][data-layout=tall] #main > .tabs button { padding-left: 11px; padding-right: 11px; }
     body {
       background: var(--bg); color: var(--ink); font: 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -916,6 +917,9 @@
     .libTools .lt { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
     .libTools > button { flex: none; }
     .libTools .lt b { font-size: 20px; }
+    /* phone: title on its own line – next to „Filter aufheben“ (reserved space) and the buttons it was cut to „Szenari“ */
+    body[data-layout=phone] .libTools { flex-wrap: wrap; }
+    body[data-layout=phone] .libTools .lt { flex-basis: 100%; }
     .libCount { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
     .libFilter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .libFilter select, .libSearch { height: 40px; max-width: 100%; border: 0; border-radius: 6px; background: var(--tile2); font: inherit; font-size: 14px; padding: 0 10px; color: var(--ink); }
@@ -1106,7 +1110,11 @@
     body[data-layout=phone] .round i { width: 48px; height: 48px; }
     body[data-layout=phone] .quickBtns { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
     body[data-layout=phone] .page.quickPage, body[data-layout=phone] .page.scenPage { padding: 8px; }
-    body[data-layout=phone] .tabs button { padding: 10px 7px; }
+    /* phone: all six tab buttons in 390 px (the phase number would push „Debrief“ off the left edge; the dot stays) */
+    body[data-layout=phone] .tabs { gap: 2px; }
+    body[data-layout=phone] .tabs button { padding: 10px 6px; }
+    body[data-layout=phone] .tabs button.resetBtn { padding: 6px 4px; }
+    body[data-layout=phone] .tabs .liveNo { display: none; }
     body[data-layout=phone] .round { font-size: 10px; }
     body[data-layout=phone] #main { padding: 8px max(6px, env(safe-area-inset-right)) 12px max(6px, env(safe-area-inset-left)); }
     body[data-layout=phone] .grid2 { gap: 6px; }

@@ -9,7 +9,7 @@ import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructo
 import { protocolPages } from '../src/debrief';
 import {
   autoDone, BUILTIN, markerFits, MARKER_LINKS, normTeam, teamText, regular as isRegular, checkScenario, checkSensors, regular, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
-  expected, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, type Check, type Level, type Obs, type Scenario,
+  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, type Check, type Level, type Obs, type Scenario,
 } from '../src/scenarioModel';
 
 let T = 0;
@@ -78,9 +78,13 @@ describe('Mitgelieferte Szenarien', () => {
     }
     expect(BUILTIN.find((s) => s.id === 'k-int-01')!.phases[0].p.stElevationMv).toBeGreaterThan(0);
   });
-  it('ausgebaute Bibliotheksszenarien: Verlauf am Gerät statt nur „verzögert/versorgt“', () => {
-    for (const id of ['k-int-01', 'k-int-05', 'k-neu-01', 'k-neu-03', 'k-paed-01', 'k-tox-01']) {
-      const sc = BUILTIN.find((s) => s.id === id)!;
+  it('alle Bibliotheksszenarien: Verlauf am Gerät statt nur „verzögert/versorgt“', () => {
+    const lib = BUILTIN.filter((s) => s.id.startsWith('k-'));
+    expect(lib.length).toBe(56);
+    for (const sc of lib) {
+      const id = sc.id;
+      // keine Reste der dreiphasigen Fassung
+      expect(sc.phases.some((p) => p.next.some((t) => t.kind === 'manual' && /Warnzeichen übersehen/.test(t.label ?? ''))), id).toBe(false);
       const kinds = new Set(sc.phases.flatMap((p) => p.next.map((t) => t.kind)));
       expect(sc.phases.length, id).toBeGreaterThanOrEqual(3);
       // Zeit oder Gerät treibt den Ablauf, nicht nur der Instruktor
@@ -215,6 +219,23 @@ describe('Auslöser und Checkliste', () => {
     expect(phaseShockOutcome(vf, vf.phases[0])).toBeNull();
     const vt = BUILTIN.find((s) => s.id === 'b-vt')!;
     expect(phaseShockOutcome(vt, vt.phases[0])).toBeNull(); // synchron → SR, asynchron → VF: der Instruktor entscheidet
+  });
+  it('zurückgenommene Sensor-Maßnahme: alte Momentaufnahme mit Sensor hakt nicht wieder ab', () => {
+    // Regression: nach dem Zurücknehmen kam noch ein Snapshot von vor dem Befehl „Sensor ab“ – die Maßnahme war sofort wieder erledigt
+    const sc = BUILTIN.find((s) => s.id === 'b-avb3')!;
+    const r = new ScenarioRun(sc, 1000);
+    const i = sc.phases[0].checks.findIndex((c) => c.auto === 'spo2');
+    const k = r.checkKey(i);
+    const withSpo2 = (now: number, spo2: boolean) => obs({ now, sensors: { ecg4: false, ecg6: false, spo2, co2: false, padsContact: false } });
+    r.toggle(i, 2000);
+    r.observe(withSpo2(2500, true));
+    expect(r.st.checks[k]).toBeDefined();
+    r.toggle(i, 3000); // zurückgenommen
+    r.observe(withSpo2(3200, true)); // noch die alte Lage am Gerät
+    expect(r.st.checks[k]).toBeUndefined();
+    r.observe(withSpo2(3600, false)); // Sensor ist ab
+    r.observe(withSpo2(9000, true)); // neu angelegt → zählt wieder
+    expect(r.st.checks[k]?.auto).toBe(true);
   });
   it('Ablauf: Phasen, Häkchen, Auswertung, Sicherung', () => {
     const sc = BUILTIN.find((s) => s.id === 'b-avb3')!;
@@ -721,10 +742,12 @@ describe('Monitor → Szenario: jede Gerätehandlung hakt die passende Maßnahme
     expect(r.st.checks['p1#0']).toBeDefined();
     r.toggle(0, 20);
     expect(r.st.checks['p1#0']).toBeUndefined();
-    r.observe({ ...on, now: 30 });
-    expect(r.st.checks['p1#0']).toEqual({ at: 30, auto: true });
-    r.toggle(0, 40);
-    r.observe(obs({ now: 50 }));
+    r.observe({ ...on, now: 30 }); // Laufzeit des Befehls „Sensor ab“: noch die alte Lage
+    expect(r.st.checks['p1#0']).toBeUndefined();
+    r.observe({ ...on, now: 20 + REARM_MS }); // Sensor bleibt dran → gilt wieder
+    expect(r.st.checks['p1#0']).toEqual({ at: 20 + REARM_MS, auto: true });
+    r.toggle(0, 4000);
+    r.observe(obs({ now: 4100 }));
     expect(r.st.checks['p1#0']).toBeUndefined();
   });
   it('Temperatursonde: Maßnahme abhaken legt die Sonde an, zurücknehmen entfernt sie', () => {
