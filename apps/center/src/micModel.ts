@@ -13,9 +13,11 @@ export function isNetMic(c: Pick<CameraInfo, 'kind' | 'rtsp_live'>): boolean {
   return c.kind === 'mic' && !!c.rtsp_live;
 }
 
-/** Adresse plausibel? (Hub prüft genauso: Schema, das MediaMTX abholen kann, und ein Host) */
+/** Plausible URL? (the hub checks the same: a scheme MediaMTX can pull, a host, and a valid port if one is given –
+ *  "rtsp://192.168.1.36::8554/mic1" used to be accepted and MediaMTX then failed with "no such host") */
 export function netMicUrlOk(url: string): boolean {
-  return /^(rtsps?|rtmps?|srt|udp\+mpegts|https?):\/\/[^/:?#\s]+/i.test(url.trim());
+  const m = /^(rtsps?|rtmps?|srt|udp\+mpegts|https?):\/\/[^/:?#\s]+(?::(\d{1,5}))?(?=$|[/?#])/i.exec(url.trim());
+  return !!m && (m[2] === undefined || Number(m[2]) <= 65535);
 }
 
 /** Zweite Zeile eines Mikrofons: Gerät bzw. Quelle, ohne Signal mit der passenden Abhilfe.

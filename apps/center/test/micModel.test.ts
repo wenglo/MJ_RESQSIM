@@ -16,6 +16,11 @@ describe('Netz-Mikrofon', () => {
     expect(netMicUrlOk('resqsim-pi.local:8554/mic1')).toBe(false);
     expect(netMicUrlOk('rtsp://')).toBe(false);
     expect(netMicUrlOk('file:///x')).toBe(false);
+    // Cause: a double colon was accepted and the mic stayed silent ("no such host" in MediaMTX)
+    expect(netMicUrlOk('rtsp://192.168.1.36::8554/mic1')).toBe(false);
+    expect(netMicUrlOk('rtsp://192.168.1.36:99999/mic1')).toBe(false);
+    expect(netMicUrlOk('rtsp://192.168.1.36:8554')).toBe(true);
+    expect(netMicUrlOk('srt://192.168.1.30:9000?streamid=read:mic')).toBe(true);
   });
 
   it('ohne Signal: Abhilfe je nach Quelle', () => {

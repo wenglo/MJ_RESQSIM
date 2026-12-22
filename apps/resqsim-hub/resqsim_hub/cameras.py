@@ -337,6 +337,7 @@ def net_source_ok(url: str) -> bool:
     """Adresse eines Netz-Mikrofons, z. B. rtsp://resqsim-pi.local:8554/mic1 (Schema aus NET_SOURCE_SCHEMES, mit Host)."""
     try:
         p = urlsplit(url.strip())
+        p.port  # noqa: B018 - raises ValueError for a broken port, e.g. "192.168.1.36::8554" (MediaMTX: "no such host")
     except ValueError:
         return False
     return p.scheme in NET_SOURCE_SCHEMES and bool(p.hostname)

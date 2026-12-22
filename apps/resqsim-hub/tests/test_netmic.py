@@ -35,6 +35,13 @@ class TestNetSource(unittest.TestCase):
         for bad in ("", "resqsim-pi.local:8554/mic1", "rtsp://", "file:///etc/passwd", "javascript:alert(1)"):
             self.assertFalse(camlib.net_source_ok(bad), bad)
 
+    def test_broken_port_is_rejected(self) -> None:
+        """Cause: "rtsp://192.168.1.36::8554/mic1" was saved; MediaMTX then failed with "lookup 192.168.1.36:: no such
+        host" and the mic stayed silent without a hint in the form."""
+        for bad in ("rtsp://192.168.1.36::8554/mic1", "rtsp://192.168.1.36:99999/mic1", "rtsp://192.168.1.36:85a4/mic1"):
+            self.assertFalse(camlib.net_source_ok(bad), bad)
+        self.assertTrue(camlib.net_source_ok("rtsp://192.168.1.36:8554/mic1"))
+
     def test_erreichbarkeit_wird_gemessen(self) -> None:
         self.assertEqual(camlib.rtsp_endpoint(Camera(id="mic1", kind="mic", rtsp_live=PI)), ("resqsim-pi.local", 8554))
         self.assertEqual(camlib.rtsp_endpoint(Camera(id="mic1", kind="mic", rtsp_live="rtmp://enc/live/a")), ("enc", 1935))
