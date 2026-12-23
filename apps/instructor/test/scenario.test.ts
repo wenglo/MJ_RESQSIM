@@ -9,7 +9,7 @@ import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructo
 import { protocolPages } from '../src/debrief';
 import {
   autoDone, BUILTIN, markerFits, MARKER_LINKS, normTeam, teamText, regular as isRegular, checkScenario, checkSensors, regular, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
-  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, stepLabel, type Check, type Level, type Obs, type Scenario,
+  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, stepLabel, sortScenarios, type Check, type Level, type Obs, type Scenario,
 } from '../src/scenarioModel';
 
 let T = 0;
@@ -842,5 +842,19 @@ describe('Wie geht es weiter: ein Eintrag je Ziel, Zeitautomatik anhalten', () =
     run.goto('b', 67_000, 'x');
     expect(run.held).toBe(false);
     expect(run.st.heldMs).toBeUndefined();
+  });
+});
+
+describe('Bibliothek sortieren', () => {
+  const sc = (name: string, difficulty?: Scenario['difficulty'], code?: string) => ({ name, difficulty, dispatch: code ? { code } : undefined }) as unknown as Scenario;
+  const l = [sc('Zebra', 'mittel', 'B1'), sc('Übelkeit', 'schwer', 'A1'), sc('Ohne'), sc('Atemnot', 'leicht', 'B1')];
+  const names = (by: Parameters<typeof sortScenarios>[1]) => sortScenarios(l, by).map((x) => x.name).join();
+  it('nach Name, Schwierigkeit und Einsatzcode; ohne Angabe am Ende; Vorlage bleibt unverändert', () => {
+    expect(names('')).toBe('Zebra,Übelkeit,Ohne,Atemnot');
+    expect(names('name')).toBe('Atemnot,Ohne,Übelkeit,Zebra');
+    expect(names('easy')).toBe('Atemnot,Zebra,Übelkeit,Ohne');
+    expect(names('hard')).toBe('Übelkeit,Zebra,Atemnot,Ohne');
+    expect(names('code')).toBe('Übelkeit,Atemnot,Zebra,Ohne');
+    expect(l[0].name).toBe('Zebra');
   });
 });

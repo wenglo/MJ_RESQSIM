@@ -72,6 +72,15 @@ export default async ({ page, sleep }) => {
   ok(rows.length >= 6 && rows.some((r) => r.startsWith('Apfelbaum')) && await ins.eval(`return [...document.querySelectorAll('.libRow')].filter(r => r.offsetParent).every(r => r.classList.contains('leicht'))`), `Filter Schwierigkeit leicht: ${rows.length}`);
   await ins.tap('.diffSeg button[data-diff=""]'); await sleep(300);
   ok((await visRows()).length === nAll, 'Schwierigkeit: alle');
+  // sort: one list without headings, kept after a restart of the page
+  const setSort = async (v) => { await ins.eval(`const s = document.querySelector('.libSort select'); s.value = '${v}'; s.dispatchEvent(new Event('change'))`); await sleep(300); };
+  await setSort('name');
+  rows = await visRows();
+  ok(rows.length === nAll && rows.join('|') === [...rows].sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).join('|') && await ins.eval(`return !document.querySelector('.libCat') && localStorage.getItem('resqsim.instructor.librarySort') === 'name'`), 'Sortieren nach Name: alle durchgehend A–Z');
+  await setSort('hard');
+  ok(await ins.eval(`const d = [...document.querySelectorAll('.libRow .diff')].map(e => ['schwer', 'mittel', 'leicht', ''].indexOf(e.textContent)); return d.every((x, i) => !i || x >= d[i - 1])`), 'Sortieren: schwer zuerst');
+  await setSort('');
+  ok(await ins.eval(`return !!document.querySelector('.libCat')`), 'Sortieren Standard: wieder nach Kategorien');
   // phone: swipe strip, no category out of reach, the chosen one in view
   await ins.resize(390, 844); await sleep(400);
   await cat('Eigene Szenarien'); await sleep(200);

@@ -62,8 +62,8 @@ export default async ({ page, sleep }) => {
   // breiter Bereich (z. B. Band über die ganze Breite): drei Felder nebeneinander, ebenfalls ohne Überlappung
   await c.eval(`const box = document.createElement('div'); box.style.cssText = 'width:1200px;position:fixed;left:0;top:0;background:#fff;z-index:99';
     document.body.append(box); box.append(document.querySelector('#netzwerk'));`);
-  await sleep(200);
-  const wide = await c.eval(CHECK);
+  let wide = await c.eval(CHECK);
+  for (let i = 0; i < 20 && wide.cols !== 'nebeneinander'; i++) { await sleep(200); wide = await c.eval(CHECK); } // container query applies with the next layout
   console.log(`  breit (${wide.w} px): ${wide.cols}`);
   ok(wide.cols === 'nebeneinander', `breit: Felder nebeneinander (${wide.cols})`);
   ok(!wide.bad.length, `breit: ${wide.bad.join(', ')}`);

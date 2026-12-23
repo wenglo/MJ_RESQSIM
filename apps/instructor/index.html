@@ -1021,6 +1021,10 @@
     .libTools .lt { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
     .libTools > button { flex: none; }
     .libTools .lt b { font-size: 20px; }
+    .libSort { flex: none; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+    .libSort select { width: 142px; height: 40px; border: 0; border-radius: 6px; background: var(--tile2); font: inherit; font-size: 14px; padding: 0 8px; color: var(--ink); }
+    /* phone: the tab already says „Szenario“ – room for count, reset and sorting */
+    body[data-layout=phone] .libSort span, body[data-layout=phone] .libTools .lt b { display: none; }
     /* phone: title on its own line – next to „Filter aufheben“ (reserved space) and the buttons it was cut to „Szenari“ */
     body[data-layout=phone] .libTools { flex-wrap: wrap; }
     body[data-layout=phone] .runTop .runHead .lt { flex-basis: 130px; }

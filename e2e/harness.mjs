@@ -89,7 +89,7 @@ async function main() {
     await sleep(1500);
     // Kalter Dev-Server (erste Suite, leerer Vite-Cache): Module werden erst beim Laden übersetzt – bis die Seite
     // fertig ist (Modulskripte ausgeführt, z. B. __sim gesetzt), dauert es länger als die feste Wartezeit.
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 300; i++) { // up to 60 s: several cold dev servers side by side
       const r = await s('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
       if (r.result?.value === 'complete') break;
       await sleep(200);
@@ -98,7 +98,7 @@ async function main() {
     // first, and a suite evaluating at once failed with "__sim is not defined"
     // (also: on a cold dev server about:blank still answers 'complete' while the navigation is pending)
     const ready = `location.href === 'about:blank' ? false : (location.pathname.startsWith('/monitor') || location.pathname === '/') ? typeof __sim !== 'undefined' : location.pathname.startsWith('/instructor') ? typeof __instr !== 'undefined' : true`;
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 300; i++) { // up to 60 s: several cold dev servers side by side
       const r = await s('Runtime.evaluate', { expression: ready, returnByValue: true });
       if (r.result?.value !== false) break;
       await sleep(200);

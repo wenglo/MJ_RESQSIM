@@ -9,7 +9,7 @@ import { helpBtn } from './modal';
 import { Draft, EventStore, full, mmss, Preset, type FeedItem } from './instructorModel';
 import {
   AUTO_LABEL, BUILTIN, stateLine, isChildScenario, CATEGORIES, DIFFICULTIES, expected, LEVEL_LABEL, LEVEL_SHORT, LEVELS, normTeam, teamText, type Level, DISPATCH_CODES, dispatchCode, checkScenario, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, newId,
-  obsFrom, phaseShockOutcome, regular, sanitizeScenario, saveScenarios, SCENARIO_KEY, SCRIPT_FIELDS, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, stepLabel,
+  obsFrom, phaseShockOutcome, regular, sanitizeScenario, saveScenarios, SCENARIO_KEY, SCRIPT_FIELDS, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, stepLabel, SORTS, sortScenarios, type SortKey,
   type Saver, type Check, type Obs, type Phase, type RunState, type Scenario, type Trigger,
 } from './scenarioModel';
 import { openScenarioEditor, type EditorEnv } from './scenarioEditor';
@@ -60,6 +60,7 @@ const RUN_KEY = 'resqsim.instructor.run';
 /** ids of the scenarios started last (kept after a restart, like the own scenarios) */
 const RECENT_KEY = 'resqsim.instructor.recentScenarios';
 const RECENT_MAX = 5;
+const SORT_KEY = 'resqsim.instructor.librarySort';
 /** ausgewähltes, noch nicht gestartetes Szenario (Briefing, Einsatzmeldung) */
 const PREP_KEY = 'resqsim.instructor.prep';
 /** Vitalverlauf des laufenden Szenarios und Daten des zuletzt verlassenen (für das Debriefing) */
@@ -883,6 +884,9 @@ export function initScenarios(ctx: ScenarioCtx) {
   /** keeps the place of „Bearbeiten“ free on the pages to show, so title and back button stay where they are on the start page */
   const editGhost = () => { const b = btn('Bearbeiten', 'chip editSc ghost', () => {}); b.disabled = true; b.setAttribute('aria-hidden', 'true'); return b; };
   const libFilter = { q: '', cat: CATEGORIES[0], code: '', diff: '', pat: '' };
+  /** order of the library, kept on this device */
+  let libSort: SortKey = '';
+  try { libSort = SORTS.find(([k]) => k === localStorage.getItem(SORT_KEY))?.[0] ?? ''; } catch { /* no storage */ }
   /** pseudo category: the scenarios started last on this device, newest first */
   const RECENT = '@recent';
   const recentList = (): Scenario[] => recentIds.map((id) => all().find((sc) => sc.id === id)).filter((sc): sc is Scenario => !!sc);
@@ -925,6 +929,13 @@ export function initScenarios(ctx: ScenarioCtx) {
     }, 'Einsatzcode, Erwachsen oder Kind');
     const count = h('span', { class: 'libCount' });
     const reset = btn('Filter aufheben', 'textBtn libReset', () => { libFilter.q = libFilter.code = libFilter.diff = libFilter.pat = ''; search.value = ''; fill(); });
+    const sortSel = libSelect(SORTS.map(([k, l]) => [k, l] as [string, string]), libSort, (v) => {
+      libSort = v as SortKey;
+      try { localStorage.setItem(SORT_KEY, libSort); } catch { /* Speicher voll */ }
+      fill();
+      libPage.closest('#main')?.scrollTo({ top: 0 });
+    });
+    const sortBox = h('label', { class: 'libSort' }, h('span', {}, 'Sortieren'), sortSel);
     const more = btn('…', 'chip libMore', () => ctx.openModal('Szenarien verwalten', [h('div', { class: 'libMenu' },
       btn(h('span', {}, h('b', {}, 'Neues Szenario'), h('small', {}, 'leer beginnen; mitgelieferte öffnen und dort „Bearbeiten“ wählen')), 'mbtn wide newSc', () => { ctx.closeModal(); openScenarioEditor(editorEnv, emptyScenario(), true); }),
       btn(h('span', {}, h('b', {}, 'Importieren'), h('small', {}, 'Szenarien aus einer Datei')), 'mbtn wide', () => { fileIn.click(); ctx.closeModal(); }),
@@ -941,7 +952,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const body = h('div', { class: 'libBody' });
     libPage.append(
       h('div', { class: 'libHead' },
-        h('div', { class: 'libTools' }, h('div', { class: 'lt' }, h('b', {}, 'Szenarien'), count), reset, more),
+        h('div', { class: 'libTools' }, h('div', { class: 'lt' }, h('b', {}, 'Szenarien'), count), reset, sortBox, more),
         h('div', { class: 'libFilter', role: 'search' }, search, diffBox, moreFilter)),
       h('div', { class: 'libMain' }, nav, body));
     function card(sc: Scenario) {
@@ -985,8 +996,9 @@ export function initScenarios(ctx: ScenarioCtx) {
         if (a.right <= n.left || a.left >= n.right) nav.scrollLeft += a.left - n.left - 12;
       });
       body.innerHTML = '';
-      const list = (l: Scenario[]) => h('div', { class: 'libList' }, ...l.map(card));
-      if (libFilter.cat) { if (shown.length) body.append(list(shown)); }
+      const list = (l: Scenario[]) => h('div', { class: 'libList' }, ...sortScenarios(l, libSort).map(card));
+      // „Alle“: under headings in the standard order, otherwise one list sorted throughout
+      if (libFilter.cat || libSort) { if (shown.length) body.append(list(shown)); }
       else for (const cat of catList) { const l = inCat(cat); if (l.length) body.append(h('div', { class: 'libCat' }, h('b', {}, cat), h('small', {}, `${l.length}`)), list(l)); }
       if (!shown.length) body.appendChild(h('div', { class: 'empty libNone' }, libFilter.cat === 'Eigene Szenarien' && !filtered
         ? 'Noch keine eigenen Szenarien. Oben „…“ → „Neues Szenario“, oder ein mitgeliefertes öffnen und dort „Bearbeiten“ wählen.'
