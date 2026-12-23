@@ -6,6 +6,9 @@
 //   npm run e2e -- keys rekg    nur diese
 //   BASE=http://localhost:5199 npm run e2e -- layout   gegen einen laufenden Server (dort keine weiteren Seiten offen!)
 //
+// The own server does not pass /api on to the hub on port 8000: a scenario would start a real recording there (camera,
+// microphone). A suite that needs a hub gets it on purpose, with BASE or RESQSIM_HUB=http://127.0.0.1:8123.
+//
 // Umgebung: CHROME (Pfad zum Browser), SEED/DUR (monkey), PERF_MIN_FPS (perf), E2E_OUT (Bildschirmfotos).
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -37,8 +40,9 @@ let base = process.env.BASE;
 if (!base) {
   const port = await freePort();
   base = `http://localhost:${port}`;
+  const RESQSIM_HUB = process.env.RESQSIM_HUB ?? 'http://127.0.0.1:9'; // nothing answers there
   // --bypass-lock: Vite 8 erlaubt sonst keinen zweiten Dev-Server neben einem laufenden (z. B. Port 5199)
-  vite = spawn(process.execPath, [VITE, '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: APP, stdio: ['ignore', 'pipe', 'pipe'] });
+  vite = spawn(process.execPath, [VITE, '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: APP, env: { ...process.env, RESQSIM_HUB }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   vite.stdout.on('data', (d) => { log += d; });
   vite.stderr.on('data', (d) => { log += d; });

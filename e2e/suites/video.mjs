@@ -3,7 +3,7 @@
 // Debriefing: Szenen-Vorschläge, Blitz für den Schock, Szenen in der Aufnahme gespeichert, Wiedergabe am Beamer, Live.
 // Nur mit BASE auf einen Hub, der nicht für ein Training läuft (legt eine Aufnahme an und löscht sie am Ende wieder):
 //   BASE=http://127.0.0.1:8123 npm run e2e -- video
-// Ohne BASE (Vite-Dev-Server, /api geht an den Hub auf 8000) wird die Suite übersprungen.
+// Ohne BASE wird die Suite übersprungen: der eigene Server der Tests (run.mjs) ist mit keinem Hub verbunden.
 let fails = 0;
 const ok = (c, msg) => { console.log(c ? '  ✓' : '  ✗', msg); if (!c) fails++; };
 export default async ({ page, sleep }) => {
