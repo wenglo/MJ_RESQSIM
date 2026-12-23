@@ -45,7 +45,7 @@ export default async ({ page, sleep }) => {
 
   console.log('2) Gerät an: Entwurf, Senden mit Übergang, Schnellwahl');
   await I(`I.setTab('quick')`); await sleep(250);
-  await ins.tap(`$[...document.querySelectorAll('.qRhythm')].find(c => c.querySelector('b').textContent === 'Sinustachy')`);
+  await ins.tap(`$[...document.querySelectorAll('.qRhythm')].find(c => c.querySelector('b').textContent === 'Sinustachykardie')`);
   ok(await I(`I.draft.d.rhythm`) === 'ST' && await I(`I.draft.d.pulse`) === true, 'Rhythmus-Karte: Sinustachykardie mit Puls als Entwurf');
   ok(await I(`I.draft.count()`) >= 2, 'Entwurf Rhythmus, Frequenz, Puls');
   ok(await D(`d.physio.state.rhythm`) === 'VF', 'noch nicht gesendet');

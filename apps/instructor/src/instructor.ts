@@ -368,16 +368,16 @@ const addBtn = btn('＋ Speichern', 'addCard', () => {
   });
 });
 // the common rhythms with a pulse (pulseless ones are Sofort keys): ECG picture, tap = draft of that rhythm
-const QUICK_RHYTHMS: [RhythmId, string][] = [['SR', 'Sinusrhythmus'], ['SB', 'Sinusbrady'], ['ST', 'Sinustachy'], ['AF', 'Vorhofflimmern'], ['AFL', 'Vorhofflattern'], ['SVT', 'SVT'],
-  ['AVB1', 'AV-Block I°'], ['AVB2W', 'Wenckebach'], ['AVB2M', 'Mobitz 2:1'], ['AVB3', 'AV-Block III°'], ['IVR', 'Idioventrikulär'], ['VT', 'VT mit Puls']];
+// full names as the device knows them (no abbreviations); VT: „mit Puls“ in the picture's corner
+const QUICK_RHYTHMS: RhythmId[] = ['SR', 'SB', 'ST', 'AF', 'AFL', 'SVT', 'AVB1', 'AVB2W', 'AVB2M', 'AVB3', 'IVR', 'VT'];
 const rhythmsEl = h('div', { class: 'qRhythms' });
-for (const [id, short] of QUICK_RHYTHMS) {
+for (const id of QUICK_RHYTHMS) {
   const r = rhythmDef(id);
   const st = full({ rhythm: id, hr: r.defaultHr });
   const c = btn('', 'qRhythm', () => { setDraft('rhythm', id); if (!val('pulse')) setDraft('pulse', true); afterPick(); }, `${r.label} – als Entwurf, dann „Senden“`);
   c.dataset.rhythm = id;
   // name in full above the picture; the typical rate small in the picture's corner
-  c.append(h('b', {}, short), h('span', { class: 'w' }, h('img', { src: waveImage('ecg', st, 240, 30), alt: '' }), h('small', {}, `${r.defaultHr}/min`)));
+  c.append(h('b', {}, r.label), h('span', { class: 'w' }, h('img', { src: waveImage('ecg', st, 300, 40), alt: '' }), h('small', {}, `${id === 'VT' ? 'mit Puls · ' : ''}${r.defaultHr}/min`)));
   rhythmsEl.appendChild(c);
   // on the device (perfused) = marked like the active state; chosen in the draft = yellow border
   refreshers.push(() => {
@@ -762,7 +762,7 @@ const rPace = section(extC, 'Schrittmacher');
 slideRow(rPace, 'pacingThresholdMa');
 boolRow(rPace, 'Mechanische Capture (Puls bei Stimulation)', 'pacingMechanicalCapture');
 boolRow(rPace, 'Implantierter Schrittmacher', 'implantedPacer');
-const rShock = section(extC, 'Nächster Schock', 'wirkt sofort');
+const rShock = section(extA, 'Nächster Schock', 'wirkt sofort');
 const outSel = h('select', { 'aria-label': 'Reaktion auf Schock' }) as HTMLSelectElement;
 const OUTCOMES: [string, string][] = [['', 'unverändert'], ['SR|1', 'Sinusrhythmus mit Puls (ROSC)'], ['SR|0', 'Sinusrhythmus ohne Puls (PEA)'], ['ASY|0', 'Asystolie'], ['VF|0', 'Kammerflimmern']];
 for (const [v, t] of OUTCOMES) outSel.appendChild(h('option', { value: v }, t));

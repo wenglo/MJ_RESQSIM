@@ -139,10 +139,11 @@ export default async ({ page, sleep }) => {
   await ins.tap('#main .tabs button[data-tab=quick]'); await sleep(300);
   const q = await ins.eval(`const p = document.querySelector('.page.quickPage'); return { seg: !!document.querySelector('.subTabs'), ext: !!p.querySelector('.ext input[type=range]'), rh: [...p.querySelectorAll('.qRhythm')].map((b) => b.querySelector('b').textContent), img: p.querySelectorAll('.qRhythm img').length, states: [...p.querySelectorAll('.cards.states .card')].map((c) => c.textContent) }`);
   ok(!q.seg && q.ext, 'Reiter EKG: Schnellwahl und EKG · HLW · Schrittmacher auf einer Seite, ohne Umschalter');
-  ok(q.rh.includes('Wenckebach') && q.rh.includes('Mobitz 2:1') && q.rh.includes('AV-Block III°') && q.rh.length === 12 && q.img === 12, `Rhythmen mit EKG-Bild: ${q.rh.join(', ')}`);
+  ok(q.rh.includes('AV-Block II° Wenckebach') && q.rh.includes('AV-Block II° Mobitz (2:1)') && q.rh.includes('Supraventrikuläre Tachykardie') && q.rh.includes('Sinusbradykardie') && q.rh.length === 12 && q.img === 12, `Rhythmen mit vollem Namen und EKG-Bild: ${q.rh.join(', ')}`);
+  ok(await ins.eval(`return [...document.querySelectorAll('.qRhythm')].every((c) => { const b = c.querySelector('b'), w = c.querySelector('.w').getBoundingClientRect(), s = c.querySelector('small').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && s.bottom <= w.bottom + 1 && s.top >= w.top; })`), 'Namen nicht abgeschnitten, Frequenz im EKG-Bild');
   ok(q.states.join('|') === 'Ausgangszustand', `keine klinischen Zustände mehr, nur Ausgangszustand (${q.states.join('|')})`);
-  await ins.tap(`$[...document.querySelectorAll('.qRhythm')].find((b) => b.textContent.startsWith('Wenckebach'))`); await sleep(300);
-  ok(await ins.eval(`return __instr.draft.d.rhythm === 'AVB2W' && document.querySelector('.qRhythm.sel b').textContent === 'Wenckebach'`), 'Rhythmus antippen: Entwurf Wenckebach (gelb umrandet)');
+  await ins.tap(`$[...document.querySelectorAll('.qRhythm')].find((b) => b.textContent.includes('Wenckebach'))`); await sleep(300);
+  ok(await ins.eval(`return __instr.draft.d.rhythm === 'AVB2W' && document.querySelector('.qRhythm.sel b').textContent === 'AV-Block II° Wenckebach'`), 'Rhythmus antippen: Entwurf Wenckebach (gelb umrandet)');
   await ins.tap('#discard'); await sleep(200);
   ok(await ins.eval(`return __instr.setTab('ext'), !document.querySelector('.page.quickPage').hidden`), 'alter Seitenname ext öffnet den Reiter EKG');
   // Monitor: display stays on the front when the page lays out anew without a window resize (fullscreen → body[data-fs]
