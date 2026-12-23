@@ -1,0 +1,17 @@
+{
+  "name": "@resqsim/explainer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@resqsim/sim-core": "0.1.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0"
+  }
+}

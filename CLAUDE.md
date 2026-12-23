@@ -13,6 +13,7 @@ für den Rettungsdienst (ÖRK, Salzburg). Kein Medizinprodukt. Sprache: Code, Be
 | `apps/instructor` | Instruktor-App: Patient steuern, Szenarien (`src/scenarios.ts`), Debriefing |
 | `apps/center` | Zentrale: Training aufbauen (Geräte, Kameras, Mikrofone, Netzwerk) |
 | `apps/audience` | Publikumsansicht (Beamer) und Kamera-Seite (Handy als Kamera) |
+| `apps/explainer` | 3D-Erklärseite des ganzen Aufbaus (Three.js, eigener Build → `dist/explainer/index.html`, nicht über den Hub) |
 | `vite.config.ts`, `e2e/` | ein Vite-Build für alle Seiten unter festen Adressen (`/`, `/instructor.html`, `/center.html`, `/audience.html`, `/camera.html`); Browser-Tests |
 | `apps/resqsim-hub` | Python/FastAPI-Server für den Einsatz: liefert alle Seiten, Relay `/sim`, Kameras, Aufnahme, Export, Cloudflare-Tunnel |
 | `docs/` | Anforderungen, Gerätereferenz, Menübaum, Validierungsmatrix, offene Fragen, Changelog |

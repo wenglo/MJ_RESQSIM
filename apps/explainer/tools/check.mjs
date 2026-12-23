@@ -1,0 +1,108 @@
+// Browser check of the built page (dist/explainer/index.html) with real mouse clicks and running sound.
+//   npm run check:explainer            all parts, three browsers side by side
+//   node tools/check.mjs monitor core  only these parts
+// Uses the graphics card (the software renderer of the e2e harness is too slow for this scene). CHROME = path to the browser.
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findChrome } from '../../../e2e/harness.mjs';
+
+const APP = join(import.meta.dirname, '..'), PAGE = join(APP, '../../dist/explainer/index.html');
+const SCRIPT = JSON.parse(readFileSync(join(APP, 'src/script.json'), 'utf8'));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (!existsSync(PAGE)) { console.error('Erst bauen: npm run build:explainer'); process.exit(2); }
+
+const args = process.argv.slice(2), ids = args.filter((a) => a !== '--one');
+if (!args.includes('--one')) {
+  const all = ids.length ? ids : SCRIPT.map((s) => s.id), groups = [0, 1, 2].map((k) => all.filter((_, i) => i % 3 === k)).filter((g) => g.length);
+  const codes = await Promise.all(groups.map((g) => new Promise((r) => spawn(process.execPath, [fileURLToPath(import.meta.url), '--one', ...g], { stdio: 'inherit' }).on('exit', r))));
+  const bad = codes.some((c) => c !== 0);
+  console.log(bad ? '✗ Erklärseite: Fehler' : `✓ Erklärseite: ${all.length} Teile geprüft`); process.exit(bad ? 1 : 0);
+}
+
+const dir = mkdtempSync(join(tmpdir(), 'explainer-')), port = 9400 + Math.floor(Math.random() * 5000);
+const chrome = spawn(findChrome(), ['--headless=new', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=user-gesture-required', '--no-first-run', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore' });
+let version; for (let i = 0; i < 75 && !version; i++) { try { version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); } catch { await sleep(200); } }
+const ws = new WebSocket(version.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));
+let seq = 0, failed = 0; const pend = new Map(), errors = [];
+ws.addEventListener('message', (e) => {
+  const m = JSON.parse(e.data);
+  if (m.id) { pend.get(m.id)?.(m); pend.delete(m.id); return; }
+  if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+  if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
+  if (m.method === 'Network.requestWillBeSent' && !/^(data|file|blob|about):/.test(m.params.request.url)) errors.push(`network request: ${m.params.request.url}`);
+});
+const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); ws.send(JSON.stringify({ id, method, params, sessionId })); });
+const { targetId } = await send('Target.createTarget', { url: 'about:blank' }), { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+const s = (m, p) => send(m, p, sessionId);
+const ev = async (x) => { const r = await s('Runtime.evaluate', { expression: `(async()=>{const X=__explainer;${x}})()`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
+const until = async (x, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(`return ${x}`)) return true; await sleep(60); } return false; };
+const mouse = (type, x, y, o = {}) => s('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...o });
+const click = async (x, y) => { await mouse('mouseMoved', x, y, { button: 'none' }); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); };
+const clickEl = async (q) => { const p = await ev(`const b=document.querySelector(${JSON.stringify(q)}).getBoundingClientRect();const x=b.x+b.width/2,y=b.y+b.height/2;return document.elementFromPoint(x,y)?.closest(${JSON.stringify(q)})?[x,y]:null`); if (!p) { ok(false, `${q} is covered`); return; } await click(...p); };
+const ok = (v, what) => { if (!v) { failed++; console.log(`✗ ${what}`); } };
+
+await s('Runtime.enable'); await s('Page.enable'); await s('Network.enable');
+await s('Emulation.setDeviceMetricsOverride', { width: 1440, height: 860, deviceScaleFactor: 1, mobile: false });
+await s('Page.navigate', { url: pathToFileURL(PAGE).href });
+for (let i = 0; i < 150; i++) { if (await ev(`return document.body.classList.contains('ready')`).catch(() => false)) break; await sleep(200); }
+
+ok(await ev('return X.state.explode < 0.05'), 'starts assembled');
+ok(await until('X.state.explode > 0.98', 12000), 'comes apart by itself');
+// slider: both ways, with the mouse
+const [sx, sy, sw] = await ev(`const b=document.querySelector('#explode').getBoundingClientRect();return [b.x,b.y+b.height/2,b.width]`);
+await mouse('mousePressed', sx + sw - 13, sy); await mouse('mouseMoved', sx + sw / 2, sy, { buttons: 1 }); ok(await until('Math.abs(X.state.explode - 0.5) < 0.05'), 'slider to the middle');
+await mouse('mouseMoved', sx + 2, sy, { buttons: 1 }); await mouse('mouseReleased', sx + 2, sy); ok(await until('X.state.explode < 0.01'), 'slider puts it together');
+await clickEl('#apart'); ok(await until('X.state.explode > 0.99'), 'button takes it apart');
+// free rotation and zoom, on the empty floor
+const cam = () => ev('const p=X.camera.position,t=X.orbit.target;return [Math.atan2(p.x-t.x,p.z-t.z),p.distanceTo(t)]');
+await sleep(1200); const c0 = await cam();
+await mouse('mousePressed', 330, 640); for (let i = 1; i <= 8; i++) await mouse('mouseMoved', 330 + i * 20, 640, { buttons: 1 }); await mouse('mouseReleased', 490, 640); await sleep(500);
+const c1 = await cam(); ok(Math.abs(c1[0] - c0[0]) > 0.1, 'drag rotates'); ok(await ev('return X.state.focus===null'), 'dragging does not open a part');
+await s('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 330, y: 640, deltaX: 0, deltaY: -400 }); await sleep(600); ok((await cam())[1] < c1[1] - 1, 'wheel zooms');
+await ev('X.focus("router"); X.back()'); await sleep(1800); // back to the start view
+
+for (const id of ids) {
+  const text = SCRIPT.find((p) => p.id === id).text, t0 = failed;
+  // 1. click on the 3D object itself: look for a free spot that belongs to the part
+  //    (first and last hit are thin edges: they must not slip away when the pointer arrives;
+  //    the cube of the core turns, so its edges move on by themselves: keep a margin there)
+  const spots = await ev(`const hit=[], m=${id === 'core' ? 16 : 0}; for (let y=20;y<840;y+=12) for (let x=200;x<1430;x+=12) if (document.elementFromPoint(x,y)?.id==='stage' && [[0,0],[-m,0],[m,0],[0,-m],[0,m]].every(([a,b])=>X.pick(x+a,y+b)==='${id}')) hit.push([x,y]); return hit.length ? [hit[0], hit.at(-1), hit[hit.length>>1]] : []`);
+  ok(spots.length, `${id}: visible and clickable in 3D`);
+  for (const [i, spot] of spots.entries()) {
+    await mouse('mouseMoved', ...spot, { button: 'none' }); await sleep(150);
+    await click(...spot); ok(await until(`X.state.focus==='${id}'`, 1500), `${id}: click on the object at ${spot} opens it (now there: ${await ev(`return X.pick(${spot})`)}, open: ${await ev('return X.state.focus')})`);
+    if (i < spots.length - 1) { await ev('X.back()'); await sleep(1900); }
+  }
+  if (await ev(`return X.state.focus!=='${id}'`)) { await clickEl(`[data-part=${id}]`); await sleep(300); }
+  ok(await until('X.nar.playing && X.nar.time > 0.1'), `${id}: voice starts by itself`);
+  ok(await until(`Object.entries(X.alpha()).every(([k,a])=>k==='${id}'?a>0.99:a===0)`), `${id}: isolated`);
+  ok(await ev(`return [...document.querySelectorAll('#script p')].map(p=>p.textContent.trim()).join('|')`) === text.join('|'), `${id}: text on screen = script`);
+  ok(await ev(`return Math.abs(X.nar.audio.duration - X.track('${id}').duration) < 0.15`), `${id}: sound file fits the timing`);
+  // 2. every sentence: line and word highlighted = what is being said, animation at the same sentence
+  for (let i = 0; i < text.length; i++) {
+    const r = await ev(`const tr=X.track('${id}').sentences, w=tr[${i}].words, k=w.length>>1; X.nar.seek(w[k][1]+0.01); X.nar.play(); await new Promise(r=>setTimeout(r,170));
+      const now=X.nar.time, line=[...document.querySelectorAll('#script p')].findIndex(p=>p.classList.contains('on')), word=document.querySelector('#script .now')?.textContent;
+      const near=tr.flatMap(q=>q.words).filter(q=>q[1]<=now+0.02 && q[2]>=now-0.12).map(q=>q[0]); return {line, stage:X.nar.stage.stage, word, near}`);
+    ok(r.line === i && r.stage === i && r.near.includes(r.word), `${id}: sentence ${i + 1} in step (${JSON.stringify(r)})`);
+  }
+  // 3. controls
+  await clickEl('#play'); ok(await until('!X.nar.playing', 1000), `${id}: pause`); const at = await ev('return X.nar.time'); await sleep(250); ok(await ev('return X.nar.time') === at, `${id}: pause holds`);
+  await clickEl('#play'); ok(await until(`X.nar.playing && X.nar.time > ${at}`, 2000), `${id}: goes on`);
+  await clickEl('#replay'); ok(await ev('return X.nar.time < 1.2'), `${id}: replay`);
+  await clickEl('#mute'); ok(await ev('return X.nar.audio.muted && X.nar.playing'), `${id}: mute`); await clickEl('#mute'); ok(await ev('return !X.nar.audio.muted'), `${id}: sound on`);
+  await ev('X.nar.seek(X.nar.duration - 0.25)'); ok(await until('X.nar.ended', 3000), `${id}: ends`); await sleep(100); ok(await ev(`return document.querySelectorAll('#script .said').length === document.querySelectorAll('#script span').length`), `${id}: text complete at the end`);
+  await clickEl('#play'); ok(await until('X.nar.playing && X.nar.time < 1.5', 2000), `${id}: plays again after the end`);
+  await clickEl('#back'); ok(await until(`X.state.focus===null && !X.nar.playing && Object.values(X.alpha()).every(a=>a===1)`), `${id}: back`);
+  // 4. the other two ways in: label and list
+  await sleep(1300); await clickEl(`[data-mark=${id}] span`); ok(await until(`X.state.focus==='${id}'`, 1500), `${id}: label opens it`);
+  await s('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape' }); ok(await until('X.state.focus===null', 1500), `${id}: Escape`);
+  await sleep(450); await clickEl(`[data-part=${id}]`); ok(await until(`X.state.focus==='${id}'`, 1500), `${id}: list opens it`); await sleep(450); await clickEl('#back'); await sleep(1500);
+  if (failed === t0) console.log(`✓ ${id}`);
+}
+for (const e of errors) ok(false, e.slice(0, 400));
+try { await send('Browser.close'); } catch { /* closed */ }
+chrome.kill(); await sleep(300); try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may still hold files */ }
+process.exit(failed ? 1 : 0);
