@@ -36,6 +36,17 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return !document.querySelector('#modal').hidden && !!document.querySelector('#modal .markChip')`), 'kurz tippen danach: Dialog wie bisher');
   await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find((b) => b.textContent === 'Abbrechen').click()`); await sleep(200);
 
+  console.log('Schnellwahl ohne Scrollen');
+  for (const [w, hh] of [[1180, 820], [1180, 740], [820, 1180]]) {
+    await ins.resize(w, hh); await sleep(600);
+    // 740 px = Safari with its bars, never fullscreen (which keeps room at the top for Safari's ✕)
+    await ins.eval(`document.body.toggleAttribute('data-fs', ${hh !== 740} && document.body.hasAttribute('data-fs'))`);
+    await I(`I.setTab('quick')`); await sleep(300);
+    const o = await ins.eval(`const m = document.querySelector('#main'); return [m.scrollHeight, m.clientHeight, document.querySelectorAll('.quickPage .card').length]`);
+    ok(o[0] <= o[1] + 1 && o[2] >= 20, `${w}x${hh}: alle ${o[2]} Zustände ohne Scrollen (${o[0]} / ${o[1]} px)`);
+  }
+  await ins.resize(1180, 820); await sleep(600);
+
   console.log('6) Zuletzt gesendet');
   const last = await ins.eval(`const b = document.querySelector('#bottom .lastSent'); return [getComputedStyle(b).visibility, b.textContent]`);
   ok(last[0] === 'visible' && /^Zuletzt gesendetvor \d+:\d\d · .*SpO₂ 97/.test(last[1]), `Fußleiste ohne Entwurf: ${last.join(' | ')}`);

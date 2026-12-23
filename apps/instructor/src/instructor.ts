@@ -356,7 +356,7 @@ function removePreset(pr: Preset) {
   buildCards();
 }
 const cardsEl = h('div', { class: 'cards' });
-const addBtn = btn('＋ Aktuellen Zustand speichern', 'addCard', () => {
+const addBtn = btn('＋ Speichern', 'addCard', () => {
   askText('Zustand speichern', 'Name', `Eigener Zustand ${users.length + 1}`, (name) => {
     if (PRESETS.some((p) => p.name === name)) { toast('Name einer Vorlage – bitte anderen Namen wählen'); return; }
     const existing = users.findIndex((u) => u.name === name);
@@ -370,17 +370,14 @@ const addBtn = btn('＋ Aktuellen Zustand speichern', 'addCard', () => {
 quickPage.append(
   h('div', { class: 'secHead' }, h('b', {}, 'Sofort'), helpBtn('Sofort-Tasten wirken ohne „Senden“.')),
   quickBtns,
-  h('div', { class: 'secHead' }, h('b', {}, 'Zustände'), h('small', {}, h('span', { class: 'editHint' }, 'eigenen Zustand antippen = bearbeiten')), helpBtn('Zustand antippen = Entwurf, dann unten „Senden“ (mit Übergangszeit).'), editBtn),
-  cardsEl, addBtn);
+  h('div', { class: 'secHead' }, h('b', {}, 'Zustände'), h('small', { class: 'qvLegend' }, 'HF · RR · SpO₂ · CO₂'), h('small', {}, h('span', { class: 'editHint' }, 'eigenen Zustand antippen = bearbeiten')), helpBtn('Zustand antippen = Entwurf, dann unten „Senden“ (mit Übergangszeit). ＋ Speichern = aktuellen Zustand als eigenen speichern.'), addBtn, editBtn),
+  cardsEl);
 
-function vitRow(st: P) {
+/** compact value line of a state card: HF · RR · SpO₂ · CO₂ without labels (they stand once in the heading) */
+function quickVals(st: P, note?: string) {
   const pulse = perfused(st);
-  return h('div', { class: 'vit' },
-    h('span', {}, 'HF ', h('b', {}, hasRate(st) ? String(st.hr) : '–')),
-    h('span', {}, 'RR ', h('b', {}, pulse ? `${st.sys}/${st.dia}` : '–')),
-    h('span', {}, 'SpO₂ ', h('b', {}, pulse ? String(st.spo2) : '–')),
-    h('span', {}, 'CO₂ ', h('b', {}, String(st.etco2))),
-  );
+  const v = [hasRate(st) ? String(st.hr) : '–', pulse ? `${st.sys}/${st.dia}` : '–', pulse ? String(st.spo2) : '–', String(st.etco2)];
+  return h('div', { class: 'qv' }, h('span', {}, v.join(' · ')), note ? h('small', {}, note) : '');
 }
 const cardEls: { name: string; el: HTMLElement }[] = [];
 function buildCards() {
@@ -391,10 +388,10 @@ function buildCards() {
     if (pr.group !== grp) { grp = pr.group; cardsEl.appendChild(h('div', { class: 'groupHead' }, grp)); }
     const st = full(pr.p);
     const el = h('div', { class: `card${pr.user ? ' user' : ''}`, role: 'button', tabindex: '0' },
-      h('h3', {}, h('span', {}, pr.name), pr.note ? h('small', {}, pr.note) : ''),
-      h('img', { src: waveImage('ecg', st, 240, 34), alt: '' }),
-      vitRow(st),
+      h('h3', {}, h('span', {}, pr.name)),
+      quickVals(st, pr.note),
     );
+    el.title = `${pr.name}${pr.note ? ` (${pr.note})` : ''} – HF, RR, SpO₂, CO₂`;
     if (pr.user) {
       el.appendChild(btn('✕', 'del', () => confirmDo('Zustand löschen', `„${pr.name}“ löschen?`, 'Löschen', () => removePreset(pr)), 'Löschen'));
     }
@@ -1339,7 +1336,7 @@ const lastLbl = h('b');
 // over the transition slider while nothing is to be sent (its space is kept): what the device got last
 const lastBox = h('div', { class: 'lastSent' }, h('small', {}, 'Zuletzt gesendet'), lastLbl);
 const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), transIn, transLbl, lastBox);
-refreshers.push(() => setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : '–'));
+refreshers.push(() => setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : ''));
 const discard = btn('', 'btn', () => { draft.clear(); selected = null; armed = false; refresh(); }, 'Entwurf verwerfen');
 discard.id = 'discard';
 discard.append(h('i', {}, '✕'), h('span', {}, 'Verwerfen'));

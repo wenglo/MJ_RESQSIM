@@ -77,14 +77,23 @@
     .iconBtn { border: 0; background: transparent; color: inherit; font-size: 18px; padding: 8px 10px; border-radius: 8px; }
     .textBtn { border: 0; background: rgba(255,255,255,.12); color: #fff; font-size: 14px; min-height: 36px; padding: 6px 12px; border-radius: 8px; }
     /* Schnellwahl */
-    .quickBtns { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 10px 6px; padding: 4px 0 6px; }
-    .round { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: transparent; font-size: 12px; color: #4b5259; min-width: 0; padding: 0; }
-    .round i { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 700; background: #33383d; color: #fff; }
-    .round span { max-width: 100%; font-size: 12px; line-height: 1.15; text-align: center; hyphens: manual; }
-    .round:active i { transform: scale(.94); }
-    .round.hot i { background: var(--accent); color: var(--navy); box-shadow: 0 0 0 4px rgba(254,110,1,.25); }
+    /* Sofort keys: flat dark keys in one row (short, so all states below fit without scrolling) */
+    .quickBtns { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; padding: 2px 0 4px; }
+    .round { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; border: 0; border-radius: 8px; background: #33383d; color: #fff; min-width: 0; min-height: 48px; padding: 4px 10px; text-align: left; }
+    .round i { font-style: normal; font-size: 15px; font-weight: 700; line-height: 1.1; }
+    .round span { max-width: 100%; font-size: 11px; line-height: 1.15; color: #c9ced4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .round:active { filter: brightness(1.25); }
+    .round.hot { background: var(--accent); color: var(--navy); }
+    .round.hot span { color: var(--navy); }
     /* Zustands-Karten */
     .cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); align-content: start; }
+    .quickPage .cards { gap: 5px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+    .quickPage .card { padding: 4px 9px; }
+    .quickPage .card h3 { margin: 0 0 1px; font-size: 13.5px; }
+    .quickPage .card h3 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .quickPage .card .qv { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; }
+    .quickPage .card .qv small { color: var(--muted); font-weight: 400; font-size: 11px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .quickPage .qvLegend { color: var(--muted); font-size: 12px; margin-left: 8px; }
     .cards .groupHead { grid-column: 1 / -1; }
     /* Abschnittskopf in Reitern: schlicht, ohne Balken */
     .secHead { display: flex; align-items: baseline; gap: 10px; margin: 14px 2px 8px; }
@@ -106,14 +115,15 @@
     .tabs .live.prep:not(.on) { background: var(--amber); }
     .tabs .liveNo { display: inline-block; min-width: 3.4ch; margin-left: 4px; font-size: 12px; font-variant-numeric: tabular-nums; color: inherit; opacity: .8; text-align: left; }
     .groupHead { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 8px 2px 0; }
+    .quickPage .cards .groupHead { font-size: 11px; margin: 4px 2px -2px; line-height: 1.2; }
     .card { background: var(--tile2); border-radius: 6px; padding: 8px 10px; border: 2px solid transparent; position: relative; cursor: pointer; }
     .card.sel { border-color: var(--amber); }
     .card.active { background: var(--active); }
     .card h3 { margin: 0 0 5px; font-size: 14px; display: flex; align-items: baseline; gap: 6px; }
     .card h3 span { flex: 1; min-width: 0; }
     .card h3 small { font-weight: 400; color: var(--muted); font-size: 11px; white-space: nowrap; }
-    .card img { display: block; width: 100%; height: 34px; border-radius: 3px; background: #111; object-fit: cover; }
-    .card .vit { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; margin-top: 5px; color: var(--muted); }
+    /* compact state cards (name, note, key values) – the whole list fits on the iPad without scrolling */
+    .card .vit { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; margin-top: 2px; color: var(--muted); }
     .card .vit b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
     .scenPage [hidden], .quickPage [hidden] { display: none !important; }
     /* laufendes Szenario: Ablauf links, Phasen rechts (schmal: untereinander) */
@@ -341,6 +351,7 @@
     .editBox label.check { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
     .editBox label.check input { width: 22px; height: 22px; }
     .addCard { margin: 10px 0 4px; width: 100%; border: 2px dashed #b9bec4; background: transparent; border-radius: 6px; padding: 12px; color: var(--muted); }
+    .secHead .addCard { margin: 0; width: auto; border: 0; padding: 4px 8px; min-height: 30px; color: var(--ink); font-weight: 600; }
     /* Reiter */
     .tabs { display: flex; gap: 4px; margin-bottom: 8px; align-items: stretch; }
     .tabs button { border: 0; background: #cdd1d6; color: #4b5259; padding: 10px 16px; border-radius: 6px 6px 0 0; font-weight: 500; white-space: nowrap; }
@@ -350,7 +361,7 @@
     .tabs button.on .stepNo { background: var(--orange); color: var(--navy); }
     .tabs .stepArrow { align-self: center; color: #8d949b; font-size: 20px; line-height: 1; margin: 0 -1px; }
     /* part of the shared tab EKG: segment on top of the page, same place on both pages */
-    .seg.subTabs { flex: none; margin: 0 0 10px; max-width: 520px; }
+    .seg.subTabs { flex: none; margin: 0 0 6px; max-width: 520px; }
     .seg.subTabs button { min-height: 36px; font-weight: 600; color: var(--muted); }
     .seg.subTabs button.on { color: var(--ink); }
     .ext > .subTabs { grid-column: 1 / -1; align-self: start; }
@@ -1144,13 +1155,14 @@
     body[data-layout=phone] #nav button.on { background: #fff; color: var(--ink); font-weight: 600; }
     body[data-layout=phone] #main, body[data-layout=phone] #right { grid-area: content; }
     body[data-layout=phone]:not([data-view=main]) #main, body[data-layout=phone]:not([data-view=right]) #right { display: none; }
-    body[data-layout=phone] .round i { width: 48px; height: 48px; }
-    body[data-layout=phone] .quickBtns { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
+    body[data-layout=phone] .quickBtns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    body[data-layout=phone] .quickPage .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    body[data-layout=phone] .quickPage .qvLegend { display: none; }
+    body[data-layout=phone] #bottom .lastSent { display: none; }
     body[data-layout=phone] .page.quickPage, body[data-layout=phone] .page.scenPage, body[data-layout=phone] .page.ext { padding: 8px; }
     /* phone: five tabs with the phase number of a running scenario („2/7“) in 390 px */
     body[data-layout=phone] .tabs { gap: 2px; }
     body[data-layout=phone] .tabs button { padding: 10px 6px; }
-    body[data-layout=phone] .round { font-size: 10px; }
     body[data-layout=phone] #main { padding: 8px max(6px, env(safe-area-inset-right)) 12px max(6px, env(safe-area-inset-left)); }
     body[data-layout=phone] .grid2 { gap: 6px; }
     body[data-layout=phone] .tile { padding: 8px; }
