@@ -90,7 +90,7 @@ export function fromRun(run: ScenarioRun, events: readonly FeedItem[], vitals: r
 /** Daten einer freien Übung (ohne Szenario): Verlauf seit Beginn (startedAt, sonst erstes Ereignis), Vitalverlauf ab dann */
 export function fromExercise(events: readonly FeedItem[], startedAt: number | null, now: number, vitals: readonly VitalSample[] = []): DebriefData | null {
   const list = events.filter((e) => (startedAt === null || e.at >= startedAt - 2000) && e.at <= now + 2000).slice().sort((a, b) => a.at - b.at);
-  if (!list.length) return null;
+  if (!list.length && startedAt === null) return null; // started but nothing happened yet: data with the duration only
   const from = startedAt ?? list[0].at;
   return {
     title: 'Freie Übung', scId: '', startedAt: from, endedAt: null, phases: [], checks: [],

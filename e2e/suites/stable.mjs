@@ -16,7 +16,7 @@ window.__probe = {
   key(el) {
     const p = [];
     for (let e = el; e && e !== document.body; e = e.parentElement) {
-      const cls = [...e.classList].filter((c) => !/^(on|sel|active|pend|hot|done|cur|next|seen|off|warn|armed|offDev|running|focus|dis|disabled|pos|neg|time|read|editing|over|poor|limb|user)$/.test(c)).sort().join('.');
+      const cls = [...e.classList].filter((c) => !/^(on|sel|active|pend|hot|done|cur|next|seen|off|warn|armed|offDev|running|focus|dis|disabled|pos|neg|time|read|editing|over|poor|limb|user|idle|alarming)$/.test(c)).sort().join('.');
       let i = 0; for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === e.tagName) i++;
       p.unshift(e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (cls ? '.' + cls : '') + ':' + i);
     }
@@ -63,7 +63,7 @@ window.__probe = {
 };`;
 
 /** Ungefährlich: nichts, das die Übung beendet, Daten löscht, Dateien öffnet oder an das Gerät sendet */
-const UNSAFE = /Beenden|Abschließen|Abbrechen|Löschen|Importieren|exportieren|Exportieren|Herunterladen|PDF|Senden|senden|Übernehmen|Neue Übung|↺|Zurücksetzen|Starten|Szenario starten|＋ Neu|Neu$|Verwerfen|Teilnehmer|Vollbild|Präsentieren|Zeigen|anzeigen auf|Ausschalten|Einschalten|ROSC|Schock/;
+const UNSAFE = /Beenden|„Ende|Abschließen|Abbrechen|Löschen|Importieren|exportieren|Exportieren|Herunterladen|PDF|Senden|senden|Übernehmen|Neue Übung|↺|Zurücksetzen|Starten|Szenario starten|＋ Neu|Neu$|Verwerfen|Teilnehmer|Vollbild|Präsentieren|Zeigen|anzeigen auf|Ausschalten|Einschalten|ROSC|Schock/;
 
 export default async ({ page, sleep }) => {
   const dev = await page('/monitor', { w: 900, h: 700 });
@@ -133,7 +133,7 @@ export default async ({ page, sleep }) => {
   }
 
   // Schalter im Reiter Sensoren/Gerät: nach dem Umschalten nie kurz zurück auf den alten Stand
-  await ins.eval(`__instr.setRTab('sen')`); await sleep(300);
+  await ins.eval(`__instr.setRTab('dev')`); await sleep(300);
   for (let i = 0; i < 4; i++) {
     const seq = await ins.eval(`
       const inp = [...document.querySelectorAll('#right label.sw input')].find(e => e.offsetParent && e.closest('label').textContent.includes('EKG-Kabel 4-polig'));
@@ -156,7 +156,7 @@ export default async ({ page, sleep }) => {
       await sweep(`${T} ${tab}`, phone ? '#main, #bottom' : '#main, #bottom, #right', setup);
       await ins.eval(`document.querySelector('#discard') && !document.querySelector('#discard').disabled && document.querySelector('#discard').click()`); await sleep(300);
     }
-    for (const rt of ['mon', 'ev', 'sen', 'dev', 'pr']) {
+    for (const rt of ['mon', 'ev', 'dev']) {
       const setup = async () => { await rightView(); await ins.eval(`__instr.setRTab('${rt}')`); };
       await setup(); await idle(`${T} rechts ${rt}`);
       await sweep(`${T} rechts ${rt}`, '#right', setup);

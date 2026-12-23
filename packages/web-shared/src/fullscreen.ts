@@ -6,6 +6,8 @@
  * besteht – auch nach dem Verlassen (Wischen, ✕) beim nächsten Antippen wieder. Solange Vollbild besteht, trägt
  * <body> das Attribut data-fs: Safari blendet dann oben links sein ✕ und oben die Statusleiste blass ein; die Seiten
  * halten diese Stellen per CSS frei (body[data-fs]).
+ * Only finger and pen: a mouse click on a laptop does not switch to fullscreen (the page would lay out anew under the
+ * cursor, and a desktop has no Safari ✕ to keep clear).
  */
 interface FsElement { requestFullscreen?(): Promise<void>; webkitRequestFullscreen?(): void }
 type Doc = Pick<Document, 'addEventListener'> & {
@@ -29,7 +31,7 @@ export function fullscreenOnTouch(doc: Doc = document as never): boolean {
   };
   const mark = () => doc.body.toggleAttribute('data-fs', isFs());
   doc.addEventListener('touchend', enter, { passive: true });
-  doc.addEventListener('pointerup', enter, { passive: true });
+  doc.addEventListener('pointerup', (e: Event) => { if ((e as PointerEvent).pointerType !== 'mouse') enter(); }, { passive: true });
   doc.addEventListener('fullscreenchange', mark);
   doc.addEventListener('webkitfullscreenchange', mark);
   return true;

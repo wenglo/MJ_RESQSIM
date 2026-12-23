@@ -94,6 +94,15 @@ async function main() {
       if (r.result?.value === 'complete') break;
       await sleep(200);
     }
+    // the monitor sets __sim (the instructor __instr) only after a top-level await (fonts): readyState 'complete' may come
+    // first, and a suite evaluating at once failed with "__sim is not defined"
+    // (also: on a cold dev server about:blank still answers 'complete' while the navigation is pending)
+    const ready = `location.href === 'about:blank' ? false : (location.pathname.startsWith('/monitor') || location.pathname === '/') ? typeof __sim !== 'undefined' : location.pathname.startsWith('/instructor') ? typeof __instr !== 'undefined' : true`;
+    for (let i = 0; i < 100; i++) {
+      const r = await s('Runtime.evaluate', { expression: ready, returnByValue: true });
+      if (r.result?.value !== false) break;
+      await sleep(200);
+    }
     const api = {
       s,
       async eval(expr) {

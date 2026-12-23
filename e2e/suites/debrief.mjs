@@ -15,7 +15,7 @@ export default async ({ page, sleep }) => {
 
   console.log('1) Reiter und Szenario mit Skript');
   const tabs = await ins.eval(`return [...document.querySelectorAll('#main > .tabs > button[data-tab]')].map(b => b.querySelector('.long')?.textContent.trim() ?? '')`);
-  ok(tabs.join('|') === 'Vitalparameter|Schnellwahl|EKG · HLW · Schrittmacher|Szenarien|Debriefing', `Reiter: ${tabs.join('|')}`);
+  ok(tabs.join('|') === 'Vitalwerte|EKG|Szenarien|Debriefing', `Reiter: ${tabs.join('|')}`);
   await I(`I.setTab('scen')`); await sleep(300);
   await tapText('.libRow', 'Apfelbaum'); await sleep(400);
   await ins.tap('.prepTile[data-kind=info]'); await sleep(300);
@@ -129,6 +129,7 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return document.querySelectorAll('#modal .startChoice').length`) === 2, 'Start: Szenariotraining oder frei steuern');
   await tapText('#modal .startChoice', 'Frei steuern'); await sleep(300);
   await I(`I.setTab('debrief')`); await sleep(500);
+  ok(await ins.eval(`return document.querySelector('#bottom .clock').classList.contains('running')`), '„Frei steuern“ startet die Szenariozeit (Beginn der freien Übung)');
   ok(!(await txt('.dbHead .lt b')).includes('Apfelbaum'), 'Debriefing leer');
   ok(await ins.eval(`return document.querySelector('.dbNote textarea').value`) === '', 'Notizen leer');
   ok(!(await ins.eval(`return document.querySelector('.dbClock').classList.contains('on')`)), 'Debriefing-Uhr steht');

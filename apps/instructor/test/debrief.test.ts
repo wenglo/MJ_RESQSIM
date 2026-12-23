@@ -62,6 +62,7 @@ describe('Debriefing-Daten aus einem Szenario', () => {
   });
   it('freie Übung ohne Ereignisse liefert nichts', () => {
     expect(fromExercise([], null, T0)).toBeNull();
+    expect(fromExercise([], T0 - 5000, T0)?.events).toEqual([]); // started (scenario clock), nothing happened yet
     expect(fromExercise([ev(5, 'therapy', 'Schock')], null, T0)?.title).toBe('Freie Übung');
   });
   it('freie Übung: Vitalverlauf ab dem ersten Ereignis, nichts aus der Zukunft', () => {
