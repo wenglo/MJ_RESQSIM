@@ -1,7 +1,7 @@
 // Lageplan der Zentrale: Zustand der Komponenten, Reihenfolge der Schritte, nächster Schritt
 import { describe, expect, it } from 'vitest';
 import type { CameraInfo, StreamStats, SystemInfo } from '@resqsim/web-shared/hub';
-import { buildPlan, PATIENT_CHECKS, recordHours, REC_BAD_H, REC_WARN_H } from '../src/planModel';
+import { buildPlan, stripFolded, PATIENT_CHECKS, recordHours, REC_BAD_H, REC_WARN_H } from '../src/planModel';
 
 const stream = (ready = true): StreamStats => ({ ready, ready_since: null, source: null, video: null, audio: null } as unknown as StreamStats);
 const cam = (id: string, kind: CameraInfo['kind'] = 'onvif'): CameraInfo =>
@@ -123,5 +123,64 @@ describe('Lageplan der Zentrale', () => {
   it('Hub: Medienserver fehlt bzw. startet', () => {
     expect(buildPlan(sys({ media: { available: false, running: false, restarts: 0, started_ms: null } }), true, ALL).nodes.hub.level).toBe('bad');
     expect(buildPlan(sys({ media: { available: true, running: false, restarts: 0, started_ms: null } }), true, ALL).nodes.hub.level).toBe('warn');
+  });
+
+  it('lines: network devices at the router, USB devices at the laptop', () => {
+    const net = { ...cam('m1', 'mic'), rtsp_live: 'rtsp://192.168.1.36:8554/mic1' };
+    const s = sys({ cameras: [cam('c1'), cam('u1', 'usb'), net, cam('m2', 'mic')], streams: { c1: { ready: true }, m2: { ready: true } } as unknown as SystemInfo['streams'] });
+    const p = buildPlan(s, true, ALL);
+    expect(p.links).toMatchObject({ camsNet: 'ok', camsUsb: 'todo', micsNet: 'todo', micsUsb: 'ok', laptop: 'ok' });
+    expect(p.usb).toBe(true);
+    const none = buildPlan(sys({ net: { ssid: null, link: null } }), true, ALL);
+    expect([none.links.laptop, none.links.camsNet, none.links.camsUsb, none.usb]).toEqual(['bad', 'off', null, false]);
+  });
+  it('strip with the steps: folded when ready, open while something is to be done, the user decides', () => {
+    expect([stripFolded({}, false), stripFolded({}, true)]).toEqual([false, true]);
+    expect([stripFolded({ open: true }, false), stripFolded({ ready: false }, true)]).toEqual([true, false]);
+    expect(stripFolded({ ready: true }, false)).toBe(false);
+  });
+  it('router: a yellow hint can be acknowledged, a fault cannot', () => {
+    const band = { id: 'band24', level: 'warn' as const, text: '2,4 GHz', fix: '5 GHz' };
+    const router = (hints: { id: string; level: 'bad' | 'warn'; text: string; fix: string }[], seen: string[] = [], avg_ms = 3) => {
+      const s = sys();
+      return buildPlan({ ...s, net: { ...s.net!, ssid: 'Home', hints, gateway: { ...s.net!.gateway!, avg_ms } } }, true, ALL, (k) => seen.includes(k)).nodes.router;
+    };
+    expect(router([band])).toMatchObject({ level: 'warn', ack: 'Home|band24' });
+    expect(router([band], ['Home|band24'])).toMatchObject({ level: 'ok', todo: '' });
+    expect(router([band], ['Office|band24']).level).toBe('warn');
+    expect(router([band, { ...band, id: 'slow' }], ['Home|band24'], 150)).toMatchObject({ level: 'warn', ack: 'Home|slow' });
+    expect(router([{ ...band, id: 'slow' }], ['Home|slow'], 150).level).toBe('ok');
+    const bad = router([{ ...band, id: 'signal', level: 'bad' }], ['Home|signal']);
+    expect([bad.level, bad.ack]).toEqual(['bad', undefined]);
+  });
+  it('router: measured values on the card, the pill says how it is', () => {
+    const r = buildPlan(sys(), true, ALL).nodes.router;
+    expect([r.pill, r.stats?.map((x) => x.value)]).toEqual(['verbunden', ['3 ms', '–', '0']]);
+    expect(buildPlan(sys({ net: { ssid: null, link: null } }), true, ALL).nodes.router.stats).toBeUndefined();
+  });
+
+  it('speaker and Raspberry Pi: shown with their state, never a step', () => {
+    const none = buildPlan(sys(), true, ALL);
+    expect([none.nodes.speaker.level, none.nodes.pi.level, none.camLink]).toEqual(['off', 'off', '']);
+    const target = 'rtsp://192.168.1.36:8554/vog';
+    const reach = (last_ms: number | null) => ({ vog: { target: '192.168.1.36:8554', last_ms, avg_ms: last_ms, max_ms: last_ms, loss_pct: 0, samples: 3 } });
+    const off = buildPlan(sys({ talkback: { target }, reach: reach(null), pis: [{ host: '192.168.1.36', state: 'off', status: null }] }), true, ALL);
+    expect(off.nodes.speaker.level).toBe('bad');
+    expect(off.nodes.pi).toMatchObject({ level: 'bad', pill: 'nicht erreichbar' });
+    expect(off.next).toBeNull();
+    const status = { uptime_s: 60, temp_c: 45, booting: false, undervoltage: false, service: 'active', message: '', mic_connected: true, speaker_connected: true, devices: [] };
+    const pi = (speaker_connected: boolean) => buildPlan(sys({ talkback: { target }, reach: reach(2), pis: [{ host: '192.168.1.36', state: 'ready', status: { ...status, speaker_connected } }] }), true, ALL);
+    expect(pi(true).nodes.speaker.level).toBe('ok');
+    expect(pi(true).nodes.pi).toMatchObject({ level: 'ok', pill: 'bereit' });
+    expect(pi(false).nodes.speaker.pill).toBe('Ausgang fehlt');
+    expect(pi(false).nodes.pi.level).toBe('warn');
+  });
+
+  it('says how microphones and cameras get into the network', () => {
+    const net = { ...cam('mic1', 'mic'), rtsp_live: 'rtsp://192.168.1.36:8554/mic1' };
+    expect(buildPlan(sys({ cameras: [net] }), true, ALL).nodes.mics.sub).toBe('Empfänger am Pi');
+    expect(buildPlan(sys({ cameras: [net, cam('mic2', 'mic')] }), true, ALL).nodes.mics.sub).toBe('1 am Pi · 1 USB');
+    expect(buildPlan(sys({ cameras: [cam('c1')] }), true, ALL).camLink).toBe('Netz · PoE');
+    expect(buildPlan(sys({ cameras: [cam('c1', 'browser')] }), true, ALL).camLink).toBe('');
   });
 });

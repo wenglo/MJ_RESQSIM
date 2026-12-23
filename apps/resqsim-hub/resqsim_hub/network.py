@@ -233,39 +233,63 @@ def net_label(ip: str | None, prefix: int | None) -> str:
     return ".".join(str(n.network_address).split(".")[:3]) + ".x" if n.prefixlen == 24 else str(n)
 
 
+def current_label(link: dict[str, Any], wlan: dict[str, Any] | None) -> str:
+    """Current network for the center (German UI text), e.g. „WLAN „RESQSIM“ (192.168.1.x)“."""
+    net = net_label(link.get("ip"), link.get("prefix"))
+    return f"WLAN „{wlan['ssid']}“ ({net})" if link["type"] == "wlan" and wlan and wlan.get("ssid") else f"Netz {net}"
+
+
+_KIND_DE = {"camera": "Kamera", "mic": "Mikrofon"}
+
+
+def foreign_hint(foreign: Sequence[dict[str, str]], now: str) -> tuple[str, str]:
+    """One hint for all devices set up in another network (device_nets.py): (text, remedy)."""
+    names = [f"{_KIND_DE[d['kind']]} „{d['name']}“" if d["kind"] in _KIND_DE else d["name"] for d in foreign]
+    homes = list(dict.fromkeys(d["home"] or f"Adresse {d['host']}" for d in foreign))
+    kinds = {d["kind"] for d in foreign}
+    fix = []
+    if kinds & {"mic", "speaker"}:
+        fix.append("unter „Mikrofone“ auf „Im aktuellen Netz suchen“ tippen")
+    if "camera" in kinds:
+        fix.append("bei der Kamera „Neue Adresse suchen“ wählen")
+    return (f"Anderes Netz als beim Einrichten: {', '.join(names)}",
+            f"Laptop jetzt: {now}. Eingerichtet: {', '.join(homes)}. Ins alte Netz wechseln – oder die Geräte an diesen Router "
+            f"anschließen und {' bzw. '.join(fix)}.")
+
+
 def hints(link: dict[str, Any] | None, wlan: dict[str, Any] | None, gw: dict[str, Any] | None, has_cams: bool,
-          foreign_cams: Sequence[tuple[str, str]] = ()) -> list[dict[str, str]]:
-    """Konkrete Hinweise mit Abhilfe; level bad (rot), warn (gelb), info (grau)."""
+          foreign: Sequence[dict[str, str]] = ()) -> list[dict[str, str]]:
+    """Konkrete Hinweise mit Abhilfe; level bad (rot), warn (gelb), info (grau).
+
+    id: kind of the hint, independent of the values in the text (the center lets the user acknowledge yellow ones)."""
     out: list[dict[str, str]] = []
 
-    def add(level: str, text: str, fix: str = "") -> None:
-        out.append({"level": level, "text": text, "fix": fix})
+    def add(hint_id: str, level: str, text: str, fix: str = "") -> None:
+        out.append({"id": hint_id, "level": level, "text": text, "fix": fix})
 
     if not link:
-        add("bad", "Kein Router gefunden", "WLAN verbinden oder Netzwerkkabel zum Router anstecken.")
+        add("no_router", "bad", "Kein Router gefunden", "WLAN verbinden oder Netzwerkkabel zum Router anstecken.")
         return out
     if gw and gw["samples"] >= 2:
         if gw["avg_ms"] is None:
-            add("bad", "Router antwortet nicht", "Strom und Kabel des Routers prüfen, ggf. Router neu starten.")
+            add("dead", "bad", "Router antwortet nicht", "Strom und Kabel des Routers prüfen, ggf. Router neu starten.")
         elif gw["loss_pct"] and gw["loss_pct"] >= 20:
-            add("warn", f"Verbindung zum Router setzt aus ({gw['loss_pct']} % ohne Antwort)",
+            add("loss", "warn", f"Verbindung zum Router setzt aus ({gw['loss_pct']} % ohne Antwort)",
                 "Näher an den Router oder den Laptop per Kabel anschließen.")
         elif gw["avg_ms"] > 30 or (gw["jitter_ms"] or 0) > 25:
-            add("warn", f"Router antwortet langsam (Ø {gw['avg_ms']:.0f} ms)",
+            add("slow", "warn", f"Router antwortet langsam (Ø {gw['avg_ms']:.0f} ms)",
                 "Das WLAN ist ausgelastet oder gestört – Laptop per Kabel anschließen oder näher an den Router.")
-    for name, ip in foreign_cams:
-        add("bad", f"Kamera „{name}“ ist in einem anderen Netz ({ip})",
-            f"Der Laptop ist im Netz {net_label(link['ip'], link['prefix'])}. Die Kamera an denselben Router anschließen – "
-            "oder bei der Kamera „Neue Adresse suchen“.")
+    if foreign:
+        add("foreign", "bad", *foreign_hint(foreign, current_label(link, wlan)))
     if link["type"] == "wlan" and wlan:
         if wlan["band"] == "2.4":
-            add("warn", "Laptop im 2,4-GHz-Band",
+            add("band24", "warn", "Laptop im 2,4-GHz-Band",
                 "5 GHz ist deutlich schneller: im Router getrennte WLAN-Namen für 2,4 und 5 GHz vergeben und das 5-GHz-WLAN wählen – oder per Kabel.")
         if wlan["signal"] is not None and wlan["signal"] < 40:
-            add("bad" if wlan["signal"] < 25 else "warn", f"Schwaches WLAN-Signal ({wlan['signal']} %)",
+            add("signal", "bad" if wlan["signal"] < 25 else "warn", f"Schwaches WLAN-Signal ({wlan['signal']} %)",
                 "Laptop näher an den Router stellen oder per Kabel anschließen.")
         if has_cams:
-            add("info", "Laptop per WLAN verbunden", "Am stabilsten läuft die Aufnahme, wenn der Laptop per Kabel am Router hängt.")
+            add("wlan", "info", "Laptop per WLAN verbunden", "Am stabilsten läuft die Aufnahme, wenn der Laptop per Kabel am Router hängt.")
     return out
 
 
@@ -293,10 +317,19 @@ class NetMonitor:
 
     async def _info(self) -> None:
         link, wlan = await asyncio.gather(asyncio.to_thread(route_info), asyncio.to_thread(wlan_info))
+        # read before anything is replaced: link and ARP table must belong to the same network (router MAC in current())
+        arp = await asyncio.to_thread(neighbors, link["ip"] if link else None)
         if (link or {}).get("gateway") != (self.link or {}).get("gateway"):
             self.rtts.clear()  # anderer Router: alte Messwerte gelten nicht mehr
-        self.link, self.wlan = link, wlan if (link and link["type"] == "wlan") else None
-        self.arp = await asyncio.to_thread(neighbors, link["ip"] if link else None)
+        self.link, self.wlan, self.arp = link, wlan if (link and link["type"] == "wlan") else None, arp
+
+    def current(self) -> dict[str, Any] | None:
+        """Network the laptop is in now: own ip and prefix, MAC of the router (None: not in the ARP table), label."""
+        if not self.link:
+            return None
+        router = next((n["mac"] for n in self.arp if n["ip"] == self.link["gateway"]), None)
+        return {"ip": self.link.get("ip"), "prefix": self.link.get("prefix"), "router": router,
+                "label": current_label(self.link, self.wlan)}
 
     async def run(self) -> None:
         while True:
@@ -323,8 +356,10 @@ class NetMonitor:
                 "avg_ms": round(avg, 1) if avg is not None else None, "jitter_ms": round(jitter, 1) if jitter is not None else None,
                 "loss_pct": round(100 * (n - len(ok)) / n) if n else None, "samples": n}
 
-    def snapshot(self, cameras: list[Any], clients: list[dict[str, Any]]) -> dict[str, Any]:
-        """Zustand für die Zentrale; Geräte im Netz werden Router, Laptop, Kameras und Ansichten zugeordnet."""
+    def snapshot(self, cameras: list[Any], clients: list[dict[str, Any]],
+                 foreign: Sequence[dict[str, str]] = ()) -> dict[str, Any]:
+        """Zustand für die Zentrale; Geräte im Netz werden Router, Laptop, Kameras und Ansichten zugeordnet.
+        foreign: devices set up in another network (device_nets.py)."""
         gw = self.gateway_stats()
         own = (self.link or {}).get("ip")
         cams = {c.ip: c for c in cameras if getattr(c, "ip", "") and c.kind in ("onvif", "rtsp")}
@@ -358,7 +393,7 @@ class NetMonitor:
         return {
             "ssid": (self.wlan or {}).get("ssid"),
             "link": self.link, "wlan": self.wlan, "gateway": gw, "devices": devices,
-            "hints": hints(self.link, self.wlan, gw, bool(cams),
-                           [(c.name, ip) for ip, c in cams.items() if not same_net(ip, own, (self.link or {}).get("prefix"))]),
+            "hints": hints(self.link, self.wlan, gw, bool(cams), foreign),
+            "foreign": list(foreign),
             "at": int(self.updated * 1000) or None,
         }

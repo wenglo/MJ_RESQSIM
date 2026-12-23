@@ -39,7 +39,7 @@ reservieren** (DHCP-Reservierung) – dann bleibt die Stream-Adresse immer gleic
 Vom Laptop aus dem Repo-Ordner (PowerShell):
 
 ```
-scp scripts/pi/setup-audio.sh resqsim@resqsim-pi.local:
+scp scripts/pi/setup-audio.sh scripts/pi/pi_status.py resqsim@resqsim-pi.local:
 ssh resqsim@resqsim-pi.local
 sudo bash setup-audio.sh --test
 ```
@@ -70,6 +70,10 @@ Erneut aufrufen ist ungefährlich (z. B. um auf `--split` umzustellen).
    wenn jemand ins Mikrofon spricht.
 4. Hören am Beamer: in der Zentrale **Publikum** antippen → **Ton am Beamer** → das Mikrofon einschalten.
 
+**Anderes Netz:** Hängen Laptop und Pi an einem anderen Router als beim Einrichten, hat der Pi eine neue Adresse. Die
+Zentrale meldet dann „Anderes Netz als beim Einrichten“; **Im aktuellen Netz suchen** (unter Mikrofone) übernimmt die
+neuen Adressen von Mikrofon und Lautsprecher.
+
 **IP-Adresse statt Name:** Am Router ohne Internet fand der Laptop den Pi unter `resqsim-pi.local` nicht (mDNS), mit
 Internet schon. Der Hub merkt sich zwar die zuletzt gefundene Adresse eines Namens (`data/names.json`) und zeigt in der
 Zentrale „Name nicht auffindbar“ – verlässlich ist aber nur die reservierte IP-Adresse in der Stream-Adresse.
@@ -85,7 +89,19 @@ Netzen (Trainings-Router), und nur auf diesen Pfad.
 - keine Durchsagen über den Pi: `--no-speaker`
 - Lautstärke am Pi: `amixer -c Headphones sset PCM 100%` (Standard 0 dB); laut genug meist über den Regler am Lautsprecher
 - Lautsprecher nicht neben die Personen mit Funkmikrofon stellen – sonst nehmen die Mikrofone die Durchsage auf (während der Durchsage schaltet die Publikumsansicht den Raumton ohnehin stumm, aber die Aufnahme hört mit)
-- im RESQSIM: Zentrale → Mikrofone → **Durchsage**: Adresse `rtsp://<Pi>:8554/vog` speichern (wird vorgeschlagen), „Probe-Gong“ – dann im Instruktor die Taste **Durchsage** gedrückt halten und sprechen
+- im RESQSIM: Zentrale → Karte **Lautsprecher**: „Im Netz suchen“ und den gefundenen Lautsprecher antippen (oder die Adresse `rtsp://<Pi>:8554/vog` eintragen und speichern), „Probe-Gong“ – dann im Instruktor die Taste **Durchsage** gedrückt halten und sprechen
+
+## 5. Zustand des Pi in der Zentrale
+
+Die Karte „Raspberry Pi“ im Lageplan der Zentrale zeigt, ob der Pi hochfährt, bereit ist oder etwas fehlt, dazu angeschlossene Aufnahme-
+und Wiedergabegeräte, Laufzeit, Temperatur und Unterspannung. Das liefert der Dienst `resqsim-status` am Pi
+(`pi_status.py`, Port 8555, nur lesend, nur aus privaten Netzen); das Setup-Skript richtet ihn ein, wenn `pi_status.py`
+daneben liegt (Schritt 2). Am Pi prüfen: `python3 /opt/resqsim-audio/pi_status.py --print`.
+
+- **Älteres Skript am Pi:** Beide Dateien neu kopieren und das Skript mit denselben Optionen ausführen. Bis dahin zeigt
+  die Zentrale nur den groben Zustand.
+- **Nicht erreichbar** kann auch heißen, dass der Pi gerade erst startet: Er antwortet erst, wenn sein Netzwerk läuft.
+- Ob am **Kopfhörerausgang** ein Lautsprecher steckt, erkennt der Pi nicht – dafür gibt es den Probe-Gong.
 
 ## Wenn etwas nicht geht
 

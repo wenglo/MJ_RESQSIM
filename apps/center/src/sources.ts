@@ -362,7 +362,7 @@ export function buildSources(onProfiles?: () => void) {
     async function discover() {
       findBtn.disabled = true;
       // ANNAHME: usual duration "up to 30 s" as in the former hint text – not measured with cameras yet
-      const prog = searchProgress('Suche Kameras im Netz und probiere die Anmeldung …', 'meist bis 30 s', 30000);
+      const prog = searchProgress('Suche Kameras im Netz und probiere die Anmeldung …', 30000);
       found.replaceChildren(prog.el);
       try {
         const res = sortHits(await api<DiscoverHit[]>('/api/cameras/discover?login=1'));

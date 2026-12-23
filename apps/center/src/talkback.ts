@@ -1,12 +1,12 @@
 /**
- * Center · "Durchsage" block in the microphones area: where the instructor's announcements go (speaker at the Pi in
+ * Center · speaker area (card "Lautsprecher" of the plan, explanation there): where the instructor's announcements go (speaker at the Pi in
  * the simulation room) and a test chime to check the setup without a microphone. The talk button itself is in the
  * instructor (push-to-talk).
  */
 import { btn, h } from '@resqsim/web-shared/dom';
-import { api, HubState } from '@resqsim/web-shared/hub';
-import { suggestTalkback, TALKBACK_EXAMPLE, talkbackUrlOk } from './talkbackModel';
-import { toast } from './ui';
+import { api, HubState, SystemInfo } from '@resqsim/web-shared/hub';
+import { speakerAnswers, SpeakerHit, speakerHitStatus, speakerHitTitle, suggestTalkback, TALKBACK_EXAMPLE, talkbackState, talkbackUrlOk } from './talkbackModel';
+import { searchProgress, toast } from './ui';
 
 export function buildTalkback() {
   const fUrl = h('input', { placeholder: TALKBACK_EXAMPLE, spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Adresse des Lautsprechers' }) as HTMLInputElement;
@@ -15,6 +15,7 @@ export function buildTalkback() {
   const say = (text: string, cls = 'note') => msg.replaceChildren(text ? h('div', { class: cls }, text) : '');
   let target: string | null = null;
   let edited = false;
+  let answers: boolean | undefined;
   fUrl.addEventListener('input', () => { edited = true; });
 
   const saveBtn = btn('Speichern', () => void save(), 'btn small primary');
@@ -42,26 +43,56 @@ export function buildTalkback() {
     finally { testBtn.disabled = !target; }
   }
 
+  // find the speaker: the hub asks every Pi on the local network for the path "vog" (silent)
+  const found = h('div', { class: 'found' });
+  const findBtn = btn('Im Netz suchen', () => void discover(), 'btn small');
+  async function discover() {
+    findBtn.disabled = true;
+    say('');
+    const prog = searchProgress('Suche Lautsprecher im Netz …', 13000);
+    found.replaceChildren(prog.el);
+    try {
+      const res = await api<SpeakerHit[]>('/api/speakers/discover');
+      found.replaceChildren(...(res.length ? res.map(hit) : [h('div', { class: 'note' },
+        'Kein Lautsprecher gefunden. Pi an und am selben Router, Skript mit Lautsprecher ausgeführt? Netze mit mehr als '
+        + '254 Adressen werden nicht abgesucht – dort die Adresse eintragen.')]));
+    } catch (e) { found.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
+    finally { prog.stop(); findBtn.disabled = false; }
+  }
+  function hit(d: SpeakerHit) {
+    const b = btn('', () => { fUrl.value = d.url; found.replaceChildren(); void save(d.url); }, 'hit');
+    b.replaceChildren(h('b', {}, speakerHitTitle(d)), h('span', {}, speakerHitStatus(d)));
+    return b;
+  }
+
   const el = h('div', { class: 'talk' },
-    h('h3', { class: 'sub' }, 'Durchsage (Voice of God)'),
-    h('p', { class: 'note' }, 'Der Instruktor spricht über die Sprechtaste im Instruktor, ein Lautsprecher am Raspberry Pi im '
-      + 'Simulationsraum spielt es ab (Einrichtung: scripts/pi/README.md, Abschnitt 4). Funktioniert, wenn der Instruktor auf '
-      + 'diesem Laptop läuft oder über den öffentlichen Zugang – im lokalen Netz geben Browser das Mikrofon nur über https frei.'),
     h('div', { class: 'line' }, h('i', { class: 'dot wait' }), state),
-    h('div', { class: 'pairWide' }, h('label', { class: 'field' }, h('span', {}, 'Lautsprecher (Adresse)'), fUrl), saveBtn),
-    h('div', { class: 'acts' }, testBtn, offBtn),
+    h('div', { class: 'pairWide' }, h('label', { class: 'field' }, h('span', {}, 'Adresse'), fUrl), saveBtn),
+    found,
+    h('div', { class: 'acts' }, findBtn, testBtn, offBtn),
     msg);
+
+  function render() {
+    const s = talkbackState(target, answers);
+    (el.querySelector('.dot') as HTMLElement).className = `dot ${s.dot}`;
+    if (state.textContent !== s.text) state.textContent = s.text;
+  }
 
   return {
     el,
     update(st: HubState) {
-      target = st.talkback?.target ?? null;
-      const dot = el.querySelector('.dot') as HTMLElement;
-      dot.className = `dot ${target ? 'ok' : 'wait'}`;
-      state.textContent = target ? `Durchsagen gehen an ${target}` : 'Noch kein Lautsprecher eingetragen – Durchsagen aus';
+      const t = st.talkback?.target ?? null;
+      if (t !== target) answers = undefined;   // new address: not measured yet
+      target = t;
+      render();
       testBtn.disabled = !target;
       offBtn.disabled = !target;
       if (!edited && document.activeElement !== fUrl) fUrl.value = target ?? suggestTalkback(st.cameras);
+    },
+    /** Reachability of the speaker, measured by the hub every 5 s (id "vog") */
+    setSystem(s: SystemInfo) {
+      answers = speakerAnswers(target, s.reach.vog);
+      render();
     },
   };
 }

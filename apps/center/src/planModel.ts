@@ -3,12 +3,16 @@
  * Die Seite (plan.ts) zeichnet daraus Karten, Leitungen und die Startklar-Leiste.
  *  - Reihenfolge der Schritte: Netzwerk → Hub → Monitor → Instruktor → Kameras → Mikrofone → Aufnahme → Patient.
  *  - Kameras und Mikrofone zählen nur, wenn welche eingerichtet sind; Publikum und Internet sind freiwillig.
+ *  - Speaker and Raspberry Pi are shown but do not count: the speaker is optional, a missing Pi already shows at its microphones.
  *  - Der Patient ist nicht vernetzt: er gilt als bereit, wenn die Vorbereitung abgehakt ist (Puppe, Figurant).
  */
 import type { NetInfo, ReachStats, SystemInfo } from '@resqsim/web-shared/hub';
+import { ackKey, type IsAcked } from './ackModel';
 import { isNetMic } from './micModel';
+import { type Dot, piSummary, type Stat, streamHost } from './piModel';
+import { speakerAnswers } from './talkbackModel';
 
-export type NodeId = 'patient' | 'monitor' | 'cams' | 'mics' | 'router' | 'hub' | 'tunnel' | 'instr' | 'beamer' | 'rec';
+export type NodeId = 'patient' | 'monitor' | 'cams' | 'mics' | 'speaker' | 'pi' | 'router' | 'hub' | 'tunnel' | 'instr' | 'beamer' | 'rec';
 /** ok = bereit · todo = noch einzurichten · warn = teilweise · bad = Störung · off = nicht genutzt (freiwillig) */
 export type Level = 'ok' | 'todo' | 'warn' | 'bad' | 'off';
 
@@ -23,6 +27,10 @@ export interface PlanNode {
   sub: string;
   /** Anzahl der Geräte (gestapelte Karte ab 2) */
   count: number;
+  /** key of the yellow hint in todo that can be acknowledged (ackModel.ts) */
+  ack?: string;
+  /** measured values shown on the card itself */
+  stats?: Stat[];
 }
 export interface Plan {
   nodes: Record<NodeId, PlanNode>;
@@ -31,6 +39,20 @@ export interface Plan {
   /** erster Schritt, der nicht bereit ist (null: alles bereit) */
   next: NodeId | null;
   done: number;
+  /** how the cameras reach the hub, label at their line (empty: no camera in the network) */
+  camLink: string;
+  /** a USB camera or USB microphone is set up at the laptop */
+  usb: boolean;
+  /** state of the lines that differ from the state of a card (null: no such line) */
+  links: Links;
+}
+export interface Links {
+  /** laptop ↔ router, with how it is connected */
+  laptop: Level; laptopVia: string;
+  /** devices in the network, at the router */
+  camsNet: Level | null; micsNet: Level | null;
+  /** devices plugged into the laptop itself: do not need the router */
+  camsUsb: Level | null; micsUsb: Level | null;
 }
 
 /** Vorbereitung des Patienten (Häkchen in der Zentrale, im Browser gespeichert) */
@@ -87,26 +109,61 @@ export const fmtHours = (x: number) => x >= 48 ? `${Math.round(x / 24)} Tage` : 
 export const REC_WARN_H = 3;
 export const REC_BAD_H = 1;
 
+/** WLAN signal in percent: 3 = good, 2 = medium, 1 = weak */
+export const signalLevel = (p: number | null | undefined) => p == null ? null : p >= 65 ? 3 : p >= 40 ? 2 : 1;
+/** Quality 3 … 0 (gwLevel, signalLevel) as LED */
+export const levelLed = (l: number | null): Dot | undefined => l == null ? undefined : l === 3 ? 'ok' : l === 0 ? 'bad' : 'wait';
+
 const node = (id: NodeId, level: Level, pill: string, todo = '', sub = '', count = 1): PlanNode => ({ id, level, pill, todo, sub, count });
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** Strip with the steps folded? Without a choice of the user: open while something is to be done, folded when all is ready.
+ *  The choice is kept separately for both, so a new fault opens the strip again even after folding it when ready */
+export interface FoldPref { open?: boolean; ready?: boolean }
+export const stripFolded = (pref: FoldPref, ready: boolean) => (ready ? pref.ready : pref.open) ?? ready;
+
+/** Green says it all: show the text of the state only when it tells more (numbers, running recording) */
+export const ledOnly = (n: PlanNode) => n.level === 'ok' && !/\d/.test(n.pill) && n.pill !== 'nimmt auf';
+
+/** Hints of the network by what is to be done: faults first, then the yellow ones, acknowledged ones apart */
+export function netHints(net: NetInfo | null | undefined, isAcked: IsAcked = () => false) {
+  const where = net?.ssid ?? net?.link?.gateway ?? '';
+  const all = (net?.hints ?? []).map((x) => ({ ...x, key: x.level === 'warn' && x.id ? ackKey(where, x.id) : '' }));
+  const seen = (x: { key: string }) => !!x.key && isAcked(x.key);
+  return { open: [...all.filter((x) => x.level === 'bad'), ...all.filter((x) => x.level === 'warn' && !seen(x))], acked: all.filter(seen) };
+}
+
 /** Zustand aller Komponenten. s = null: noch keine Werte vom Hub; checks = Häkchen der Patienten-Vorbereitung */
-export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly boolean[]): Plan {
+export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly boolean[], isAcked: IsAcked = () => false): Plan {
   const n = (k: string) => s?.presence[k] ?? 0;
   const nodes = {} as Record<NodeId, PlanNode>;
 
   // Netzwerk
   const net = s?.net;
   const gl = gwLevel(net?.gateway);
-  const nbad = net?.hints?.find((x) => x.level === 'bad');
-  const nwarn = net?.hints?.find((x) => x.level === 'warn');
+  const hints = netHints(net, isAcked);
+  const nbad = hints.open.find((x) => x.level === 'bad');
+  const nwarn = hints.open.find((x) => x.level === 'warn');
+  // the weak connection itself is acknowledged together with its hint
+  const weak = gl === 1 && !hints.acked.some((x) => x.id === 'loss' || x.id === 'slow');
   nodes.router = !net ? node('router', 'todo', 'prüfe …', 'Netzwerk wird geprüft …', 'eigenes Netz')
     : !net.link ? node('router', 'bad', 'kein Router', 'Laptop ist mit keinem Router verbunden – WLAN oder Kabel prüfen.', 'eigenes Netz')
     : gl === 0 ? node('router', 'bad', 'Router weg', 'Der Router antwortet nicht – Strom und Verbindung prüfen.', net.ssid ?? 'eigenes Netz')
     : nbad ? node('router', 'bad', 'Störung', `${nbad.text} – ${nbad.fix}`, net.ssid ?? 'eigenes Netz')
     : gl == null ? node('router', 'todo', 'prüfe …', 'Netzwerk wird geprüft …', net.ssid ?? 'eigenes Netz')
-    : node('router', nwarn || gl === 1 ? 'warn' : 'ok', net.gateway?.avg_ms != null ? `${Math.round(net.gateway.avg_ms)} ms` : 'verbunden',
-      nwarn ? `${nwarn.text} – ${nwarn.fix}` : gl === 1 ? 'Schwache Verbindung zum Router.' : '', net.ssid ?? 'Kabel');
+    : node('router', nwarn || weak ? 'warn' : 'ok', weak ? 'schwach' : nwarn ? 'Hinweis' : 'verbunden',
+      nwarn ? `${nwarn.text} – ${nwarn.fix}` : weak ? 'Schwache Verbindung zum Router.' : '', net.ssid ?? 'Kabel');
+  if (nwarn?.key && nodes.router.level === 'warn') nodes.router.ack = nwarn.key;
+
+  if (net?.link) {
+    const g = net.gateway;
+    const sig = net.wlan?.signal;
+    nodes.router.stats = [
+      { icon: 'pulse', label: 'Antwortzeit', value: g?.avg_ms != null ? `${Math.round(g.avg_ms)} ms` : '–', led: levelLed(gl) },
+      net.link.type === 'lan' ? { icon: 'cable', label: 'Kabel', value: 'angesteckt', led: 'ok', state: true } : { icon: 'wifi', label: 'WLAN-Signal', value: sig != null ? `${sig} %` : '–', led: levelLed(signalLevel(sig)) },
+      { icon: 'devices', label: 'Geräte', value: String((net.devices ?? []).filter((d) => d.kind !== 'router').length) },
+    ];
+  }
 
   // Hub (dieser Laptop)
   nodes.hub = !hubUp ? node('hub', 'bad', 'getrennt', 'Keine Verbindung zum Hub – läuft das Programm auf dem Laptop?', 'Server')
@@ -141,10 +198,29 @@ export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly
   // Mikrofone – gestapelt
   const mics = s?.cameras.filter((c) => c.kind === 'mic') ?? [];
   const micLive = mics.filter((c) => s?.streams[c.id]?.ready);
+  const atNet = mics.filter(isNetMic).length;
+  const micSub = !atNet ? 'Empfänger · USB' : atNet === mics.length ? 'Empfänger am Pi' : `${atNet} am Pi · ${mics.length - atNet} USB`;
   const micOff = mics.find((c) => !s?.streams[c.id]?.ready);
   nodes.mics = !mics.length ? node('mics', 'off', 'keine', 'Funkmikrofone über Empfänger und Audio-Interface anschließen und hinzufügen.', 'keine eingerichtet', 0)
     : node('mics', micLive.length === mics.length ? 'ok' : micLive.length ? 'warn' : 'todo', `${micLive.length}/${mics.length} aktiv`,
-      micOff ? `Mikrofon „${micOff.name}“ ohne Signal – ${isNetMic(micOff) ? 'sendendes Gerät (z. B. Raspberry Pi) an und im Netz?' : 'Empfänger angesteckt, Sender eingeschaltet?'}` : '', 'Empfänger · USB', mics.length);
+      micOff ? `Mikrofon „${micOff.name}“ ohne Signal – ${isNetMic(micOff) ? 'sendendes Gerät (z. B. Raspberry Pi) an und im Netz?' : 'Empfänger angesteckt, Sender eingeschaltet?'}` : '', micSub, mics.length);
+
+  // Speaker for announcements (optional), always at a Raspberry Pi
+  const target = s?.talkback?.target ?? null;
+  const answers = speakerAnswers(target, s?.reach.vog);
+  const noOutput = !!target && s?.pis?.find((p) => (p.hosts ?? [p.host]).some((x) => x.toLowerCase() === streamHost(target)))?.status?.speaker_connected === false;
+  nodes.speaker = !target ? node('speaker', 'off', 'keiner', 'Für Durchsagen: Lautsprecher am Raspberry Pi anschließen und hier suchen.', 'für Durchsagen', 0)
+    : answers === undefined ? node('speaker', 'todo', 'prüfe …', 'Lautsprecher wird geprüft …', 'für Durchsagen')
+    : !answers ? node('speaker', 'bad', 'keine Antwort', 'Der Lautsprecher antwortet nicht – Raspberry Pi an und im selben Netz?', 'für Durchsagen')
+    : noOutput ? node('speaker', 'bad', 'Ausgang fehlt', 'Der eingerichtete Lautsprecher-Ausgang am Raspberry Pi fehlt – Stecker prüfen.', 'für Durchsagen')
+    : node('speaker', 'ok', 'bereit', '', 'für Durchsagen');
+
+  // Raspberry Pi: brings microphones and speaker into the network (frame around both)
+  const pis = s?.pis ?? [];
+  const pi = piSummary(pis, isAcked);
+  nodes.pi = !pi ? node('pi', 'off', 'keiner', '', '', 0)
+    : node('pi', pi.dot === 'ok' ? 'ok' : pi.dot === 'wait' ? 'warn' : 'bad', pi.pill, pi.todo, 'bringt Ton ins Netz', pis.length);
+  if (pi) { nodes.pi.stats = pi.stats; nodes.pi.ack = pi.ack; }
 
   // Publikum (freiwillig)
   const aud = n('audience');
@@ -167,10 +243,24 @@ export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly
 
   // Patient (nicht vernetzt)
   const k = checks.filter(Boolean).length;
-  nodes.patient = k >= PATIENT_CHECKS.length ? node('patient', 'ok', 'bereit', '', 'Puppe oder Figurant')
-    : node('patient', 'todo', `${k}/${PATIENT_CHECKS.length} vorbereitet`, 'Patient vorbereiten: Puppe herrichten bzw. Figurant einweisen.', 'Puppe oder Figurant');
+  nodes.patient = k >= PATIENT_CHECKS.length ? node('patient', 'ok', 'bereit', '', 'Puppe / Figurant')
+    : node('patient', 'todo', `${k}/${PATIENT_CHECKS.length} vorbereitet`, 'Patient vorbereiten: Puppe herrichten bzw. Figurant einweisen.', 'Puppe / Figurant');
 
   const steps = ORDER.filter((id) => nodes[id].level !== 'off');
   const next = steps.find((id) => nodes[id].level !== 'ok') ?? null;
-  return { nodes, steps, next, done: steps.filter((id) => nodes[id].level === 'ok').length };
+  // lines: devices in the network go to the router, USB devices (and the test picture) straight to the laptop
+  const part = (list: typeof cams, whole: Level): Level | null => {
+    const up = list.filter((c) => s?.streams[c.id]?.ready).length;
+    return !list.length ? null : up === list.length ? 'ok' : up ? 'warn' : whole === 'bad' ? 'bad' : 'todo';
+  };
+  const local = (c: (typeof cams)[number]) => c.kind === 'usb' || c.kind === 'test' || (c.kind === 'mic' && !isNetMic(c));
+  const links: Links = {
+    laptop: !hubUp || !net || gl == null && !!net.link ? 'todo' : !net.link || gl === 0 ? 'bad' : gl === 1 ? 'warn' : 'ok',
+    laptopVia: !net?.link ? '' : net.link.type === 'lan' ? 'Kabel' : 'WLAN',
+    camsNet: cams.length ? part(cams.filter((c) => !local(c)), nodes.cams.level) : 'off', camsUsb: part(cams.filter(local), 'todo'),
+    micsNet: mics.length ? part(mics.filter((c) => !local(c)), nodes.mics.level) : 'off', micsUsb: part(mics.filter(local), 'todo'),
+  };
+  const camLink = cams.some((c) => c.kind === 'onvif' || c.kind === 'rtsp') ? 'Netz · PoE' : '';
+  return { nodes, steps, next, done: steps.filter((id) => nodes[id].level === 'ok').length, camLink, links,
+    usb: cams.some((c) => c.kind === 'usb') || !!links.micsUsb };
 }

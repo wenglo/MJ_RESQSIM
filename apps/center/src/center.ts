@@ -17,6 +17,7 @@ import { openDiagnose } from './diagnose';
 import { buildMics } from './mics';
 import { buildNetwork } from './network';
 import { listProfiles, openProfiles } from './profiles';
+import { onAckChange } from './acks';
 import { buildPlanView } from './plan';
 import { buildRails } from './rails';
 import { buildSources } from './sources';
@@ -79,10 +80,17 @@ profBtn.addEventListener('click', showProfiles);
 const connect = buildConnect();
 const sources = buildSources(showProfiles);
 sources.setRefresh(refreshSystem);
-const mics = buildMics();
+const mics = buildMics(() => plan.pick('pi'));
 const net = buildNetwork();
 const plan = buildPlanView({ connect, sources, mics, net, onDiagnose: () => openDiagnose(() => sys, () => hubUp), onProfiles: showProfiles });
 main.append(plan.strip, plan.el);
+onAckChange(() => {
+  if (!sys) return;
+  net.update(sys);
+  mics.setSystem(sys);
+  plan.update(sys, hubUp);
+  rails.setReady(plan.ready);
+});
 const rails = buildRails();
 // Logo als Signatur unten in der Mitte: bei kurzem Inhalt am unteren Bildschirmrand, sonst nach dem letzten Bereich
 const brand = h('footer', { class: 'brand' }, h('img', { src: logoUrl, alt: 'MJ_RESQSIM' }));
@@ -108,6 +116,7 @@ async function refreshSystem() {
   sources.update(sys);
   connect.setSystem(sys);
   net.update(sys);
+  mics.setSystem(sys);
   plan.update(sys, hubUp);
   rails.setReady(plan.ready);
   renderHeader();
