@@ -28,7 +28,7 @@ export interface DebriefCtx {
 }
 
 const NOTES_KEY = 'resqsim.instructor.debrief';
-const KIND_LABEL: Record<Moment['kind'], string> = { phase: 'Phase', check: 'Maßnahme', therapy: 'Gerät', alarm: 'Alarm', marker: 'Marker', instr: 'Instruktor', info: 'Gerät' };
+const KIND_LABEL: Record<Moment['kind'], string> = { phase: 'Phase', check: 'Maßnahme', therapy: 'Monitor', alarm: 'Alarm', marker: 'Marker', instr: 'Instruktor', info: 'Monitor' };
 /** Art des Eintrags; wichtige Geräteaktionen mit Symbol (Blitz = Schock) wie auf der Zeitleiste des Videos */
 const tlLabel = (m: Moment) => { const k = m.type ? keyEvent(m.type) : null; return h('i', {}, ...(k ? [icon(k), ' '] : []), KIND_LABEL[m.kind]); };
 
@@ -89,9 +89,9 @@ export function initDebrief(ctx: DebriefCtx) {
     choice: (k) => { const v = notes.text[`scene:${k}`]; return v === '+' || v === '-' ? v : ''; },
     setChoice: (k, v) => { if (v) notes.text[`scene:${k}`] = v; else delete notes.text[`scene:${k}`]; persist(); },
   });
-  const empty = h('p', { class: 'dbEmpty' }, 'Noch keine Daten. Nach einem Szenario – oder einer freien Übung, sobald die Szenariozeit läuft (unten links antippen) – stehen hier Phasen, Maßnahmen, Ereignisse des Geräts und der Vitalverlauf.');
+  const empty = h('p', { class: 'dbEmpty' }, 'Noch keine Daten. Nach einem Szenario – oder einer freien Übung, sobald die Szenariozeit läuft (unten links antippen) – stehen hier Phasen, Maßnahmen, Ereignisse des Monitors und der Vitalverlauf.');
   const right = h('div', { class: 'dbRight' },
-    h('section', { class: 'dbData' }, h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Gerät und Ablauf')), empty, factBox, openBox),
+    h('section', { class: 'dbData' }, h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Monitor und Ablauf')), empty, factBox, openBox),
     h('section', { class: 'dbTime' }, video.el,
       h('div', { class: 'secHead' }, h('b', {}, 'Zeitachse'), h('small', {}),
         h('label', { class: 'mini' }, instrSw, h('span', {}, 'Instruktor-Eingriffe'))),

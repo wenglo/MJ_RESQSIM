@@ -162,6 +162,9 @@ export default async ({ page, sleep }) => {
     ok(b.hub && b.right <= w + 1 && b.bottom <= h + 1 && !b.over && !b.cut.length && b.rows < 40 && b.slider >= 56, `${w}x${h}: Fußleiste mit Aufnahme und Durchsage passt (${JSON.stringify(b)})`);
   }
   await ins.eval(`document.querySelector('#hubKeys').remove()`);
+  // the counting seconds must not move the centred „Zuletzt gesendet“
+  const wob = await ins.eval(`const b = document.querySelector('.lastSent b'), t0 = b.textContent; const w = ['0:00', '0:01', '0:07', '0:11'].map(t => { b.textContent = 'vor ' + t + ' · SpO₂ 97 %'; return b.getBoundingClientRect().width; }); b.textContent = t0; return Math.max(...w) - Math.min(...w)`);
+  ok(wob < 0.05, `„Zuletzt gesendet“ steht still, während die Zeit läuft (${wob} px)`);
   // tab EKG: one page (no segment) with the Sofort keys, the rhythms with their ECG picture and the EKG/HLW/pacer controls
   await ins.resize(1180, 820); await sleep(500);
   await ins.tap('#main .tabs button[data-tab=quick]'); await sleep(300);

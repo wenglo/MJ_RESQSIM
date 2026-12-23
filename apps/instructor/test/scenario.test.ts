@@ -70,7 +70,7 @@ describe('Mitgelieferte Szenarien', () => {
   it('Kennungen eindeutig', () => {
     expect(new Set(BUILTIN.map((s) => s.id)).size).toBe(BUILTIN.length);
   });
-  it('STEMI im Szenario → ST-Hebung im 12-Kanal-EKG des Geräts (k-int-01 zeigte vorher ein normales EKG)', () => {
+  it('STEMI im Szenario → ST-Hebung im 12-Kanal-EKG des Monitors (k-int-01 zeigte vorher ein normales EKG)', () => {
     for (const sc of BUILTIN) {
       if (!/STEMI|ST-Hebung/.test(sc.info)) continue;
       const st = new ScenarioRun(sc, 0).target(full({}), sc.phases[0]);
@@ -78,7 +78,7 @@ describe('Mitgelieferte Szenarien', () => {
     }
     expect(BUILTIN.find((s) => s.id === 'k-int-01')!.phases[0].p.stElevationMv).toBeGreaterThan(0);
   });
-  it('alle Bibliotheksszenarien: Verlauf am Gerät statt nur „verzögert/versorgt“', () => {
+  it('alle Bibliotheksszenarien: Verlauf am Monitor statt nur „verzögert/versorgt“', () => {
     const lib = BUILTIN.filter((s) => s.id.startsWith('k-'));
     expect(lib.length).toBe(56);
     for (const sc of lib) {
@@ -142,7 +142,7 @@ describe('Prüfung eigener Szenarien', () => {
       { id: 'd', name: 'D', p: { sys: 45, dia: 40 }, durS: 0, note: '', checks: [], next: [] },
     ];
     const w = checkScenario(sc).map((i) => i.text).join('\n');
-    expect(w).toMatch(/HF 90 bei AV-Block III°.* nicht möglich – Gerät setzt 50/);
+    expect(w).toMatch(/HF 90 bei AV-Block III°.* nicht möglich – der Monitor setzt 50/);
     expect(w).toContain('Kreislaufstillstand mit Atemfrequenz 12');
     expect(w).toContain('etCO₂ 35 im Stillstand');
     expect(w).toContain('Asystolie ohne Puls ist nicht schockbar');
@@ -267,7 +267,7 @@ describe('Auslöser und Checkliste', () => {
     expect(s[0]).toBe('Team: RS + NFS (NKA, NKV)');
     expect(s[1]).toBe('0:00–4:04  Phase 1: AV-Block III°');
     expect(s).toContain('   [x] 0:02  Venenzugang (PVK)');
-    expect(s).toContain('   [x] 0:01  EKG-Kabel (Gerät)');
+    expect(s).toContain('   [x] 0:01  EKG-Kabel (Monitor)');
     expect(s).toContain('   [ ]       NIBD');
     expect(s[s.length - 1]).toBe('8:19  Szenario beendet');
     expect(r.score()[1]).toBe(sc.phases.reduce((n, p) => n + p.checks.length, 0));
@@ -277,7 +277,7 @@ describe('Auslöser und Checkliste', () => {
 
 });
 
-describe('Kompletter Ablauf am Gerät: Kammerflimmern (ALS)', () => {
+describe('Kompletter Ablauf am Monitor: Kammerflimmern (ALS)', () => {
   it('Kollaps, 4 Schocks, Adrenalin, ROSC – Gerät und Ablauf stimmen überein', () => {
     const sc = BUILTIN.find((s) => s.id === 'b-vf')!;
     const sim = boot();
@@ -461,7 +461,7 @@ describe('Kompetenzen im Team (RS, NFS, NKV, NKA, NKI, Notarzt)', () => {
     expect(nka.summary()[0]).toBe('Team: RS + NFS (NKA, NKV)');
     expect(teamText(['NFS', 'NKA', 'NKV'])).toBe('RS + NFS (NKA, NKV)');
   });
-  it('nicht erwartete Maßnahmen werden am Gerät nicht abgehakt', () => {
+  it('nicht erwartete Maßnahmen werden am Monitor nicht abgehakt', () => {
     const sc = BUILTIN.find((s) => s.id === 'b-avb3')!;
     const r = new ScenarioRun(sc, 0);
     r.goto('p2', 1000, 'Test');

@@ -52,7 +52,7 @@ export default async ({ page, sleep }) => {
   ok((await sendLbl()).includes('Senden') && !(await sendDis()) && !(await sendLbl()).includes('Einschalten'), `Senden bereit: ${await sendLbl()}`);
   await ins.tap('#send');
   await sleep(1200);
-  ok(await D(`d.physio.state.rhythm`) === 'ST' && (await D(`d.physio.state.pulse`)) === true, 'Sinustachykardie mit Puls am Gerät');
+  ok(await D(`d.physio.state.rhythm`) === 'ST' && (await D(`d.physio.state.pulse`)) === true, 'Sinustachykardie mit Puls am Monitor');
   ok(await I(`I.store.list('instr').some(e => e.text.startsWith('Instruktor: Sinustachykardie'))`), 'Eingriff im Verlauf');
   // Übergangszeit 10 s, SpO2 per Stepper
   await ins.eval(`const r = document.querySelector('.trans input'); r.value = '2'; r.dispatchEvent(new Event('input'));`);
@@ -163,8 +163,8 @@ export default async ({ page, sleep }) => {
   await ins.tap(`$[...document.querySelectorAll('.chip.tpl')][2]`);
   ok(await ins.eval(`return document.querySelector('#rightBody textarea').value`) === 'Bitte 12-Kanal-EKG senden.', 'Vorlage übernommen');
   await tapText('.mbtn', 'webMessage senden'); await sleep(1200);
-  ok(await D(`d.comms.webMessages.length`) === 1, 'webMessage am Gerät');
-  ok(await D(`d.s.overlay?.k`) === 'prompt', 'Eingangsdialog am Gerät');
+  ok(await D(`d.comms.webMessages.length`) === 1, 'webMessage am Monitor');
+  ok(await D(`d.s.overlay?.k`) === 'prompt', 'Eingangsdialog am Monitor');
   ok((await ins.eval(`return document.querySelector('.webList').textContent`)).includes('ungelesen'), 'Status ungelesen beim Instruktor');
 
   console.log('5) Verlauf: Notiz, PDF, Filter');

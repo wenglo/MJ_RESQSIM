@@ -179,7 +179,7 @@ export function openScenarioEditor(env: EditorEnv, src: Scenario, isNew: boolean
       const p = ctx.presets().find((x) => x.name === v);
       if (p) { ph.p = { ...p.p }; if (p.reset) ph.reset = true; render(); }
     });
-    const fromDev = btn('Gerätezustand übernehmen', 'chip', () => { const s = ctx.snap(); if (!s) return ctx.toast('Kein Gerät verbunden'); ph.p = diffState(s.patient, DEFAULT_PATIENT); render(); });
+    const fromDev = btn('Zustand vom Monitor übernehmen', 'chip', () => { const s = ctx.snap(); if (!s) return ctx.toast('Kein Monitor verbunden'); ph.p = diffState(s.patient, DEFAULT_PATIENT); render(); });
     const fromDraft = btn('Entwurf übernehmen', 'chip', () => { ph.p = diffState(ctx.draft.current(), DEFAULT_PATIENT); render(); });
     const num = (k: NumKey) => {
       const s = SPEC[k]!;

@@ -36,6 +36,7 @@ Python läuft immer aus `apps/resqsim-hub/.venv` (über `scripts/hub-py.mjs`); L
 - **Medizinisch korrekt:** Dosierungen, Altersgrenzen und Kontraindikationen nur nach `fachwissen/2024-02_Arzneimittellisten.pdf`, nie schätzen. Es werden nur Maßnahmen und Arzneimittel der Listen I/II erwartet, keine ärztlichen Maßnahmen.
 - **Gerätetreue:** Maßstab ist das Originalgerät (Aufnahmen, Fotos, GAN). Jeder Menüpunkt hat seine Funktion, kein „nicht nachgebildet“. Unbelegte Details im Code als `ANNAHME` markieren.
 - **Szenarien:** alle mitgelieferten Szenarien in `apps/instructor/src/scenarios.ts`, keine weiteren Dateien.
+- **Aussehen des Instruktors:** verbindlich ist `docs/UI_INSTRUKTOR.md` (Farben hell/dunkel, Schrift, Radien, Bausteine). Vor jeder Änderung an der Oberfläche lesen, vorhandene Bausteine nehmen, Abweichungen zuerst dort festhalten.
 - **Instruktor-Oberfläche:** kein Scrollen, kein Header, nichts verschiebt sich beim Antippen, Schalter flackern nicht.
 - **Fehler:** Ein bemerkter Fehler wird an der Ursache behoben und mit einem Regressionstest abgesichert, nicht nur gemeldet.
 - **Commits:** `feat(<bereich>): …`, `fix(<bereich>): …`, `chore: …`, `docs: …`, Beschreibung auf Englisch (Branch-Namen ebenso, z. B. `refactor/split-apps`). Bereich = der Teil, der sich ändert: `c3sim` nur für die Gerätesimulation (sim-core, monitor, instructor), sonst `hub`, `center`, `audience`, `web-shared`, `cameras`, `mics` (betrifft Hub und Zentrale gemeinsam) oder `pi` (`scripts/pi`). Vorher `npm run check`.

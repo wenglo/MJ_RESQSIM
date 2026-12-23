@@ -1,4 +1,4 @@
-// Darstellung des Instruktors: Hell (Standard), Dunkel, Systemeinstellungen – Umschalten, Merken, Kontrast aller Ansichten im Dunkeln
+// Darstellung des Instruktors: Hell (Standard), Dunkel, Systemeinstellungen – Umschalten, Merken, Kontrast aller Ansichten in beiden Designs
 export default async ({ page, sleep }) => {
   let fails = 0, passes = 0;
   const ok = (c, m) => { if (c) passes++; else { fails++; console.log('  ✗', m); } };
@@ -61,8 +61,8 @@ export default async ({ page, sleep }) => {
       if (!(word ? [12, 13, 14, 16, 18] : [12, 13, 14, 15, 16, 17, 18, 20, 22, 26, 28]).includes(px) || Number(cs.fontWeight) > 700) out.add(px + '/' + cs.fontWeight + ' „' + t.slice(0, 24) + '“ ' + (e.className || e.tagName) + ' < ' + (e.parentElement.className || e.parentElement.tagName));
     }
     return [...out].slice(0, 25);`);
-  const check = async (name) => { await sleep(350); await ins.shot(`dark_${name}.png`); const bad = await contrast(); ok(!bad.length, `${name}: zu wenig Kontrast\n      ${bad.join('\n      ')}`); if (name !== 'handy') { const odd = await sizes(); ok(!odd.length, `${name}: Schrift außerhalb der Größenstufen\n      ${odd.join('\n      ')}`); } };
-  console.log('2) Kontrast im Dunkeln');
+  const check = async (name) => { await sleep(350); await ins.shot(`dark_${name}.png`); const bad = await contrast(); const D = 'document.documentElement'; await ins.eval(`delete ${D}.dataset.theme`); await sleep(60); bad.push(...(await contrast()).map((x) => 'hell: ' + x)); await ins.eval(`${D}.dataset.theme = 'dark'`); ok(!bad.length, `${name}: zu wenig Kontrast\n      ${bad.join('\n      ')}`); if (name !== 'handy') { const odd = await sizes(); ok(!odd.length, `${name}: Schrift außerhalb der Größenstufen\n      ${odd.join('\n      ')}`); } };
+  console.log('2) Kontrast dunkel und hell');
   await sleep(3000);
   const I = (x) => ins.eval(`__instr.${x}`);
   const click = (sel) => ins.eval(`document.querySelector(${JSON.stringify(sel)}).click()`);
@@ -74,7 +74,7 @@ export default async ({ page, sleep }) => {
   }
   await I(`setTab('quick')`); await I(`setRTab('mon')`); await check('ekg');
   await click('.rareBtn'); await check('weitere'); await click('#modal .actions button');
-  await click('#markerBtn'); await check('marker'); await click('#modal .actions button');
+  await click('#markerBtn'); await check('marker'); ok(await ins.eval(`const b = document.querySelector('#modal .box'); return b.scrollHeight <= b.clientHeight + 1`), 'Marker-Fenster ohne Scrollen'); await click('#modal .actions button');
   await I(`setTab('scen')`); await check('bibliothek');
   await ins.eval(`[...document.querySelectorAll('.libRow')][0].click()`); await check('start');
   for (const k of ['info', 'dispatch', 'figurant', 'plenum']) { await ins.eval(`[...document.querySelectorAll('.infoTabs [data-kind=${k}]')].at(-1).click()`); await check(k); }

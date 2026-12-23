@@ -72,7 +72,7 @@ export default async ({ page, sleep }) => {
   ok(last.vis && last.send && /^Zuletzt gesendetvor \d+:\d\d · .*SpO₂ 97/.test(last.last), `ohne Entwurf: Übergang, Verwerfen, Senden (gesperrt) und „Zuletzt gesendet“ sichtbar: ${last.last}`);
   await I(`I.setDraft('hr', 90)`); await sleep(300);
   const withDraft = await ins.eval(bar);
-  ok(withDraft.vis && !withDraft.send && withDraft.pos === last.pos, `mit Entwurf: Senden frei, nichts verschiebt sich (${withDraft.pos})`);
+  ok(withDraft.vis && !withDraft.send && withDraft.pos === last.pos, `mit Entwurf: Senden frei, nichts verschiebt sich (${last.pos} → ${withDraft.pos})`);
   await ins.tap('#discard'); await sleep(300);
 
   console.log('Debriefing ohne Szenario: erst mit Szenariozeit, Dauer läuft mit');

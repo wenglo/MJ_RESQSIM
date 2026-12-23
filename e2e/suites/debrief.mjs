@@ -29,7 +29,7 @@ export default async ({ page, sleep }) => {
   await ins.tap('.startBtn'); await sleep(1500);
   ok(await I(`I.scen.stage()`) === 'run', 'Szenario läuft');
   const p = await dev.eval(`return __sim.device.physio.state`);
-  ok(p.hr === 120 && p.spo2 === 90 && p.rr === 29 && p.co2Obstruction === true, `Phase 1 am Gerät: HF ${p.hr}, SpO₂ ${p.spo2}, AF ${p.rr}`);
+  ok(p.hr === 120 && p.spo2 === 90 && p.rr === 29 && p.co2Obstruction === true, `Phase 1 am Monitor: HF ${p.hr}, SpO₂ ${p.spo2}, AF ${p.rr}`);
   await tapText('.runHead .chip', 'Infos'); await sleep(300);
   ok(await ins.eval(`return [...document.querySelectorAll('.present .infoTabs button')].some(b => b.textContent.includes('Rettungsanker'))`), 'Infos: Rettungsanker');
   await tapText('.present .infoTabs button', 'Rettungsanker'); await sleep(300);

@@ -153,7 +153,7 @@ export default async ({ page, sleep }) => {
 
   console.log('2) Start');
   ok(await ins.eval(`return document.querySelector('#modal').hidden && !document.querySelector('.prepPage').offsetParent`), 'Startseite weg, Ablauf da');
-  ok(await D(`d.physio.state.rhythm`) === 'SR' && await D(`d.physio.state.hr`) === 94 && await D(`d.physio.state.stElevationMv`) === 0.25, 'Phase 1 am Gerät');
+  ok(await D(`d.physio.state.rhythm`) === 'SR' && await D(`d.physio.state.hr`) === 94 && await D(`d.physio.state.stElevationMv`) === 0.25, 'Phase 1 am Monitor');
   ok(await D(`d.monitor.sensors.ecg4`) === false && await D(`d.monitor.sensors.spo2`) === false, 'Sensoren abgenommen');
   ok(await I(`I.scen.run?.phase.id`) === 'p1', 'Phase 1');
   ok(await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent`).then((t) => t.includes('1/7')), 'Reiter zeigt Phase 1/7');
@@ -240,7 +240,7 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return [...document.querySelectorAll('.track .node.next b')].map(e => e.textContent).join() === 'Nach 1. Schock: VF persistiert'`), 'Phasenleiste: nur reguläres Ziel „möglich“');
   ok(await ins.eval(`const b = [...document.querySelectorAll('.nextBox .saver')]; return b.length === 2 && b[0].title.includes('ROSC') && b[1].title.includes('Asystolie') && b.every(x => !x.disabled)`), 'Rettungsanker: Life-Saver ROSC, Szenario-Saver Asystolie');
   ok(await ins.eval(`const m = document.querySelector('#main').getBoundingClientRect(); return [...document.querySelectorAll('.nextBox .savers *')].every(e => !e.offsetParent || e.getBoundingClientRect().right <= m.right + 1)`), 'Rettungsanker passen in die Spalte');
-  ok(await D(`d.physio.state.rhythm`) === 'VF' && !(await D(`d.physio.state.pulse`)), 'VF am Gerät');
+  ok(await D(`d.physio.state.rhythm`) === 'VF' && !(await D(`d.physio.state.pulse`)), 'VF am Monitor');
   ok(await ins.eval(`const t = [...document.querySelectorAll('.runVitals .tile.mini')].find(x => x.textContent.startsWith('HF')); return t.querySelector('.val').textContent === '–' && [...t.querySelectorAll('.steps button')].every(b => b.disabled)`), 'Ablauf bei VF: HF „–“, ± gesperrt');
   ok(await D(`d.shockOutcome && d.shockOutcome.rhythm`) === 'VF', 'Schockreaktion gesetzt');
   ok(await I(`I.store.list('instr').some(e => e.text.startsWith('Szenario: Phase 2'))`), 'Phasenwechsel im Verlauf');
@@ -264,7 +264,7 @@ export default async ({ page, sleep }) => {
   console.log('4) Sprung, Ende, Auswertung');
   await ins.tap(`$[...document.querySelectorAll('.track .node')][5]`); await sleep(300);
   await tapText('#modal .mbtn', 'Springen'); await sleep(1500);
-  ok(await D(`d.physio.state.rhythm`) === 'ST' && await D(`d.physio.state.pulse`) && await D(`d.physio.state.sys`) === 96, 'ROSC am Gerät (sofort)');
+  ok(await D(`d.physio.state.rhythm`) === 'ST' && await D(`d.physio.state.pulse`) && await D(`d.physio.state.sys`) === 96, 'ROSC am Monitor (sofort)');
   ok(await D(`d.physio.state.stElevationMv`) === 0.25, 'ST-Hebung bleibt');
   await ins.shot('sc_run6.png');
   ok(await I(`I.scen.run?.phase.id`) === 'p6' && await I(`I.tab`) === 'scen', 'Phase 6 im Reiter Szenarien');
@@ -329,21 +329,21 @@ export default async ({ page, sleep }) => {
   }
   ok(await I(`!!I.scen.run.st.checks['p1#5']?.auto`), 'Marker i.v.-Zugang → Venenzugang abgehakt');
   ok(await I(`!!I.scen.run.st.checks['p1#4']?.auto`), 'Marker SGA → Atemweg-Maßnahme abgehakt');
-  ok(await ins.eval(`return [...document.querySelectorAll('.runChecks .chk.done')].some(c => c.textContent.includes('Venenzugang') && c.title.includes('am Gerät erkannt'))`), 'Häkchen sichtbar mit Hinweis');
+  ok(await ins.eval(`return [...document.querySelectorAll('.runChecks .chk.done')].some(c => c.textContent.includes('Venenzugang') && c.title.includes('am Monitor erkannt'))`), 'Häkchen sichtbar mit Hinweis');
   ok(!(await I(`!!I.scen.run.st.checks['p1#6']`)), 'Adrenalin noch offen');
   // Ereignistaste am Monitor: lang drücken → Liste → Adrenalin → bestätigen
   await key('EVENT', 3500); await sleep(300); // Langdruck 3 s (GAN S. 37–38)
-  ok(await D(`d.s.overlay?.k`) === 'eventList', 'Ereignisliste am Gerät offen');
+  ok(await D(`d.s.overlay?.k`) === 'eventList', 'Ereignisliste am Monitor offen');
   await dev.eval(`__sim.feed({kind:'rotate',delta:1,t:performance.now(),source:'mouse'})`); await sleep(200);
   await key('ENC'); await sleep(1800);
-  ok(await I(`!!I.scen.run.st.checks['p1#6']?.auto`), `Ereignis „Adrenalin“ am Gerät → Maßnahme abgehakt (${await D('d.s.overlay?.k')})`);
+  ok(await I(`!!I.scen.run.st.checks['p1#6']?.auto`), `Ereignis „Adrenalin“ am Monitor → Maßnahme abgehakt (${await D('d.s.overlay?.k')})`);
   // Analyse am Gerät → „Pads geklebt, Rhythmusanalyse“
   await I(`I.setRTab('sen')`); await sleep(200);
   await ins.tap(`$[...document.querySelectorAll('.sw')].find(l => l.textContent.trim().startsWith('Pads am Patienten')).querySelector('input')`); await sleep(1000);
   await ins.tap('.runHlw'); await sleep(800);
   await key('AED'); await sleep(800); await key('ANALYSE'); await sleep(2500);
   ok(await D(`d.s.defi.phase`) !== 'idle' || await D(`d.s.mode`) === 'aed', `Gerät im AED-Modus (${await D('d.s.mode')} ${await D('d.s.defi.phase')})`);
-  ok(await I(`!!I.scen.run.st.checks['p1#1']?.auto`), 'Analyse am Gerät → Maßnahme abgehakt');
+  ok(await I(`!!I.scen.run.st.checks['p1#1']?.auto`), 'Analyse am Monitor → Maßnahme abgehakt');
   // von Hand zurückgenommen: dasselbe alte Ereignis hakt nicht wieder ab
   await ins.tap(`$[...document.querySelectorAll('.runChecks .chk')][6]`); await sleep(1500);
   ok(!(await I(`!!I.scen.run.st.checks['p1#6']`)), 'zurückgenommen bleibt offen (altes Ereignis zählt nicht erneut)');

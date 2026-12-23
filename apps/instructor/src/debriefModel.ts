@@ -155,7 +155,7 @@ export function timeline(d: DebriefData, opts: { instr?: boolean; info?: boolean
   const rel = (at: number) => mmss(Math.max(0, at - d.startedAt));
   const out: Moment[] = [];
   for (const p of d.phases) out.push({ at: p.at, rel: rel(p.at), kind: 'phase', text: p.no ? `Phase ${p.no}: ${p.name}${p.via !== 'Start' && !p.name.toLowerCase().includes(p.via.toLowerCase()) ? ` (${p.via})` : ''}` : p.name });
-  for (const c of d.checks) if (c.at !== null) out.push({ at: c.at, rel: rel(c.at), kind: 'check', text: `${c.text}${c.auto ? ' · am Gerät erkannt' : ''}` });
+  for (const c of d.checks) if (c.at !== null) out.push({ at: c.at, rel: rel(c.at), kind: 'check', text: `${c.text}${c.auto ? ' · am Monitor erkannt' : ''}` });
   for (const e of d.events) {
     // Phasenwechsel stehen schon oben; Instruktor-Eingriffe nur auf Wunsch
     if (e.level === 'instr' && (!opts.instr || e.text.startsWith('Szenario: Phase'))) continue;
@@ -277,7 +277,7 @@ const SEE_OPEN = [
   (items: string, ph: string) => `Bis zum Ende von „${ph}“ blieb offen: ${items}.`,
 ];
 /** Maßnahme knapp für die Beobachtung: bis zur ersten Erläuterung („ – “, „(“, „:“ nach dem Stichwort bleibt) */
-export const short = (t: string) => { const x = t.split(/ – | \(|, (?=[a-zäöü])/)[0].trim(); return x.length > 48 ? `${x.slice(0, 46).trimEnd()} …` : x; };
+export const short = (t: string) => { return t.split(/ – | \(|, (?=[a-zäöü])/)[0].trim(); };
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} und ${xs[xs.length - 1]}`);
 
 export function topics(d: DebriefData, now: number): Topic[] {

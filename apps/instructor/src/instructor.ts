@@ -108,7 +108,7 @@ const follow = new DeviceFollower();
 const warnedOther = new Set<string>();
 function fromDevice(id: unknown, switchOk: boolean): boolean {
   if (follow.accept(id, Date.now(), switchOk)) return true;
-  if (typeof id === 'string' && !warnedOther.has(id)) { warnedOther.add(id); toast('Weitere Geräteseite verbunden – gesteuert wird weiter nur das erste Gerät'); }
+  if (typeof id === 'string' && !warnedOther.has(id)) { warnedOther.add(id); toast('Weiterer Monitor verbunden – gesteuert wird weiter nur der erste'); }
   return false;
 }
 // ───────────────────────── Steuerung: genau ein Instruktor-Gerät (Hub) ─────────────────────────
@@ -208,7 +208,7 @@ function onSnapshot(s: Snapshot) {
   deviceSeen = Date.now();
   if (typeof s.now === 'number' && Number.isFinite(s.now)) devOffset = s.now - deviceSeen;
   draft.setBase(s.patient, s.trend?.to ?? {}, tNow());
-  if (resetPending) { resetPending = false; send({ t: 'reset' }); draft.clear(); draft.sent(full({}), tNow()); store.clear(tNow()); toast('Gerät verbunden – auf Ausgangszustand zurückgesetzt'); }
+  if (resetPending) { resetPending = false; send({ t: 'reset' }); draft.clear(); draft.sent(full({}), tNow()); store.clear(tNow()); toast('Monitor verbunden – auf Ausgangszustand zurückgesetzt'); }
   if (store.merge(s.events ?? [])) saveSession();
   scen.onSnapshot(s);
   const p = s.display.power;
@@ -249,7 +249,7 @@ function offerUndo(before: P, sent: Partial<P>, what: string, prevActive: string
 function commit() {
   if (watching()) { watchHint(); return; }
   if (!draft.count() || !online()) return;
-  if (!powered()) { armed = !armed; toast(armed ? 'Wird gesendet, sobald das Gerät eingeschaltet wird' : 'Vormerkung aufgehoben'); refresh(); return; }
+  if (!powered()) { armed = !armed; toast(armed ? 'Wird gesendet, sobald der Monitor eingeschaltet wird' : 'Vormerkung aufgehoben'); refresh(); return; }
   const p = draft.payload();
   const before = { ...draft.base }, prevActive = active;
   send({ t: 'trend', p, durS: transitionS });
@@ -623,14 +623,14 @@ function nowEl(keys: NumKey[], showV: (b: P) => string) {
   refreshers.push(() => {
     // Entwurf: Ziel des Geräts; ohne Entwurf, aber im Übergang: aktueller Wert auf dem Weg zum Ziel
     const ramp = online() && !!snap?.trend && keys.some((k) => k in snap!.trend!.to && draft.live[k] !== draft.base[k]);
-    setText(el, keys.some((k) => pending(k)) ? `Gerät: ${showV(draft.base)}` : ramp ? `jetzt ${showV(draft.live)}` : '');
+    setText(el, keys.some((k) => pending(k)) ? `Monitor: ${showV(draft.base)}` : ramp ? `jetzt ${showV(draft.live)}` : '');
   });
   return el;
 }
 /** Sensor am Patienten (sofort wirksam): Chip mit Zustand */
 function sensorChip(label: string, key: keyof Sensors) {
   const b = btn(label, 'chip sensor', () => {
-    if (!snap || !online()) return toast('Kein Gerät verbunden');
+    if (!snap || !online()) return toast('Kein Monitor verbunden');
     const on = !snap.sensors[key];
     act({ t: 'sensors', p: { [key]: on } as Partial<Sensors> }, `${label} ${on ? 'angeschlossen' : 'entfernt'}`);
   }, `${label} anschließen/entfernen`);
@@ -929,7 +929,7 @@ function keyedList<T>(box: HTMLElement, items: T[], key: (x: T) => string, make:
 }
 
 // Monitor: Live-Bild des Gerätebildschirms und Messwerte
-const monCanvas = h('canvas', { width: '480', height: '360', role: 'img', 'aria-label': 'Bildschirm des Geräts' }) as HTMLCanvasElement;
+const monCanvas = h('canvas', { width: '480', height: '360', role: 'img', 'aria-label': 'Bildschirm des Monitors' }) as HTMLCanvasElement;
 const monCtx = monCanvas.getContext('2d')!;
 /** Spiegelbild: dekodieren, auf das Canvas zeichnen, dann das nächste Bild anfordern (Bild für Bild, siehe main.ts).
  *  Kommen Bilder schneller als sie dekodiert sind, zählt nur das neueste. */
@@ -961,7 +961,7 @@ const monNote = h('div', { class: 'monNote' });
 const monVals = h('div', { class: 'monVals' });
 const monAlarms = h('div', { class: 'monAlarms' });
 rPages.mon = h('div', { class: 'mon' }, h('div', { class: 'screen' }, monCanvas, monNote),
-  h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Alarme am Gerät'), monAlarms));
+  h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Alarme am Monitor'), monAlarms));
 const mv: Record<string, HTMLElement> = {};
 for (const [k, label] of [['temp', 'Temp.'], ['defi', 'Defi · Schocks']] as const) {
   mv[k] = h('b');
@@ -982,14 +982,14 @@ refreshers.push(() => {
   const ok = online() && !!d;
   const fresh = Date.now() - screenAt < 4000;
   monCanvas.style.visibility = fresh && ok && d!.power !== 'off' ? 'visible' : 'hidden';
-  setText(monNote, !ok ? 'Kein Gerät verbunden' : d!.power === 'off' ? 'Gerät ist ausgeschaltet' : fresh ? '' : 'Bild wird geladen …');
+  setText(monNote, !ok ? 'Kein Monitor verbunden' : d!.power === 'off' ? 'Monitor ist ausgeschaltet' : fresh ? '' : 'Bild wird geladen …');
   const on = ok && d!.power === 'on';
   setText(mv.temp, on && d!.t1 !== null && d!.t1 !== undefined ? `${d!.t1.toFixed(1).replace('.', ',')} °C` : '--');
   setText(mv.defi, !on ? '--' : d!.mode === 'pacer' ? `${d!.pacer.mode} ${d!.pacer.rate}/min ${d!.pacer.ma} mA` : `${d!.energy} J · ${d!.shocks}`);
   setText(mv.defiL, on && d!.mode === 'pacer' ? 'Schrittmacher' : 'Defi · Schocks');
   const al = on ? d!.alarms ?? [] : [];
   keyedList(monAlarms, al.length ? al : [null], (a) => (a ? `${a.prio}|${a.text}|${a.active}` : 'none'), (a) => (a
-    ? h('div', { class: `al ${a.prio}${a.active ? '' : ' inactive'}`, title: a.active ? 'aktiv' : 'Ursache behoben, am Gerät noch nicht quittiert' }, h('i'), h('span', {}, a.text), a.active ? '' : h('small', {}, 'beendet · nicht quittiert'))
+    ? h('div', { class: `al ${a.prio}${a.active ? '' : ' inactive'}`, title: a.active ? 'aktiv' : 'Ursache behoben, am Monitor noch nicht quittiert' }, h('i'), h('span', {}, a.text), a.active ? '' : h('small', {}, 'beendet · nicht quittiert'))
     : h('div', { class: 'empty small' }, 'keine')), alarmCache);
 });
 
@@ -1030,7 +1030,7 @@ refreshers.push(() => {
   // quick runs of the same value change (HF 120 → 125 → 130) as one row
   const list = collapseFeed(store.list(filter).slice(0, 300));
   keyedList(feed, list.length ? list : [null as unknown as FeedItem], (e) => (e ? e.key : 'empty'), (e) => {
-    if (!e) return h('div', { class: 'empty' }, 'Noch keine Einträge. Schocks, Analysen, Alarme, Moduswechsel am Gerät sowie Ihre Eingriffe und Marker erscheinen hier mit Szenariozeit.');
+    if (!e) return h('div', { class: 'empty' }, 'Noch keine Einträge. Schocks, Analysen, Alarme, Moduswechsel am Monitor sowie Ihre Eingriffe und Marker erscheinen hier mit Szenariozeit.');
     const s = clock.at(e.at);
     // scenario entries (start, phases, end) stand out among the grey instructor entries
     return h('div', { class: `ev ${e.level}${e.type === 'marker' ? ` ${markerTone(e.text)}` : ''}${e.text.startsWith('Szenario') ? ' scen' : ''}` },
@@ -1042,7 +1042,7 @@ function exportProtocol(notes?: { title: string; lines: string[] }[]) {
   const at = new Date();
   const lines = [
     `Szenariozeit: ${hms(clock.elapsed(tNow()))}${clock.running ? ' (läuft)' : ''} · Zustand zuletzt: ${active}`,
-    snap ? `Gerät: ${snap.display.power === 'off' ? 'aus' : MODE_NAME[snap.display.mode] ?? snap.display.mode} · Schocks: ${snap.display.shocks}` : 'Gerät: nicht verbunden',
+    snap ? `Monitor: ${snap.display.power === 'off' ? 'aus' : MODE_NAME[snap.display.mode] ?? snap.display.mode} · Schocks: ${snap.display.shocks}` : 'Monitor: nicht verbunden',
   ];
   const sum = scen.summary();
   if (sum) lines.unshift(`Szenario: ${sum.title} · erwartete Maßnahmen erledigt: ${sum.score[0]}/${sum.score[1]}`);
@@ -1177,9 +1177,9 @@ gTel.appendChild(telState);
 const TM: Record<string, string> = { none: 'nicht verbunden', connecting: 'Verbindungsaufbau …', connected: 'verbunden', failed: 'fehlgeschlagen', disconnected: 'vom Anwender getrennt' };
 refreshers.push(() => {
   const c = snap?.comms;
-  setText(telState, !c || !online() ? '' : `Telemetrie: ${TM[c.tm] ?? c.tm} · Bluetooth: ${c.btLinks.join(', ') || 'keine Verbindung'}${c.offline ? ' · Offline-Modus am Gerät aktiv' : ''}${c.rekgTx ? ` · R-EKG ${c.rekgTx.nr}: ${c.rekgTx.state === 'ok' ? 'übertragen' : c.rekgTx.state === 'running' ? 'wird gesendet' : 'fehlgeschlagen'}` : ''}`);
+  setText(telState, !c || !online() ? '' : `Telemetrie: ${TM[c.tm] ?? c.tm} · Bluetooth: ${c.btLinks.join(', ') || 'keine Verbindung'}${c.offline ? ' · Offline-Modus am Monitor aktiv' : ''}${c.rekgTx ? ` · R-EKG ${c.rekgTx.nr}: ${c.rekgTx.state === 'ok' ? 'übertragen' : c.rekgTx.state === 'running' ? 'wird gesendet' : 'fehlgeschlagen'}` : ''}`);
 });
-const gWeb = group(devPages.web, 'webMessage an das Gerät');
+const gWeb = group(devPages.web, 'webMessage an den Monitor');
 const webText = h('textarea', { rows: '3', maxlength: '500', placeholder: 'Nachricht der Leitstelle …', 'aria-label': 'Nachricht der Leitstelle' }) as HTMLTextAreaElement;
 const WEB_TEMPLATES = [
   'Zielklinik: Herzkatheterlabor informiert, Aufnahme direkt im HKL.',
@@ -1191,9 +1191,9 @@ const tplBox = h('div', { class: 'chips wrap' });
 for (const tpl of WEB_TEMPLATES) tplBox.appendChild(btn(tpl, 'chip tpl', () => { webText.value = tpl; refresh(); }, tpl));
 /** Grund, warum das Gerät gerade keine webMessage empfangen kann (wie Device.receiveWebMessage), sonst '' */
 function webBlock(): string {
-  if (!online() || !snap) return 'Kein Gerät verbunden.';
-  if (snap.display.power !== 'on') return 'Das Gerät ist nicht eingeschaltet – webMessages kommen erst nach dem Einschalten an.';
-  if (snap.comms?.offline) return 'Am Gerät ist der Offline-Modus aktiv – keine Nachrichten möglich.';
+  if (!online() || !snap) return 'Kein Monitor verbunden.';
+  if (snap.display.power !== 'on') return 'Der Monitor ist nicht eingeschaltet – webMessages kommen erst nach dem Einschalten an.';
+  if (snap.comms?.offline) return 'Am Monitor ist der Offline-Modus aktiv – keine Nachrichten möglich.';
   if (snap.comms && !snap.comms.network) return 'Funknetz ausgefallen – keine Nachrichten möglich.';
   return '';
 }
@@ -1234,7 +1234,7 @@ function newExercise() {
 gEx.appendChild(btn('Übung abschließen …', 'mbtn danger wide', () => askFinish()));
 /** Übung abschließen: Szenario, Debriefing und alles andere in den Ausgangszustand – wie beim ersten Start */
 function askFinish() {
-  confirmDo('Übung abschließen?', `Szenario${scen.stage() === 'run' ? ' (läuft noch)' : ''}, Debriefing mit Notizen, Patient, Sensoren, Module, Szenariouhr, Journal und Ausdrucke werden zurückgesetzt – wie beim ersten Start. Das Gerät selbst (Ein/Aus, Einsätze) bleibt. Eigene Szenarien und gespeicherte Zustände bleiben erhalten. Protokoll vorher sichern (Debriefing → Protokoll).`, 'Abschließen', () => setTimeout(finishAll, 0));
+  confirmDo('Übung abschließen?', `Szenario${scen.stage() === 'run' ? ' (läuft noch)' : ''}, Debriefing mit Notizen, Patient, Sensoren, Module, Szenariouhr, Journal und Ausdrucke werden zurückgesetzt – wie beim ersten Start. Der Monitor selbst (Ein/Aus, Einsätze) bleibt. Eigene Szenarien und gespeicherte Zustände bleiben erhalten. Protokoll vorher sichern (Debriefing → Protokoll).`, 'Abschließen', () => setTimeout(finishAll, 0));
 }
 function finishAll() {
   lastSent = null;
@@ -1283,7 +1283,7 @@ refreshers.push(() => {
   if (key === docKey) return;
   docKey = key;
   keyedList(docList, docs.length ? docs : [null as unknown as PrintDoc], (d) => (d ? d.id : 'empty'), (d) => {
-    if (!d) return h('div', { class: 'empty' }, 'Noch keine Ausdrucke. Protokoll, Schockprotokoll, R-EKG, Echtzeitausdruck und Screenshots des Geräts erscheinen hier als Dokumente.');
+    if (!d) return h('div', { class: 'empty' }, 'Noch keine Ausdrucke. Protokoll, Schockprotokoll, R-EKG, Echtzeitausdruck und Screenshots des Monitors erscheinen hier als Dokumente.');
     const row = btn('', 'ev doc', () => openDoc(d));
     row.append(h('time', {}, new Date(d.at).toLocaleTimeString('de-AT')), h('span', {}, h('b', {}, d.title), h('img', { src: d.image, alt: '' })));
     return row;
@@ -1360,7 +1360,7 @@ refreshers.push(() => { setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow
 const discard = btn('', 'btn', () => { draft.clear(); selected = null; armed = false; refresh(); }, 'Entwurf verwerfen');
 discard.id = 'discard';
 discard.append(h('i', {}, '✕'), h('span', {}, 'Verwerfen'));
-const sendBtn = btn('', 'btn', commit, 'Entwurf an das Gerät senden');
+const sendBtn = btn('', 'btn', commit, 'Entwurf an den Monitor senden');
 sendBtn.id = 'send';
 const sendBadge = h('span', { class: 'badge' });
 const sendBar = h('div', { class: 'bar' });
