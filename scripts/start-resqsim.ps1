@@ -92,7 +92,9 @@ Ensure-Tool 'mediamtx' 'bluenviron.mediamtx'
 Ensure-Tool 'cloudflared' 'Cloudflare.cloudflared' @("${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe", "$env:ProgramFiles\cloudflared\cloudflared.exe")
 
 Step 'Node-Pakete'
-if (-not (Test-Path (Join-Path $Root 'node_modules'))) { npm install | Out-Host }
+# installiert nicht nur bei fehlendem node_modules, sondern auch, wenn es veraltet ist (z. B. neue App nach einem Pull)
+node scripts/ensure-deps.mjs
+if ($LASTEXITCODE -ne 0) { throw 'npm install fehlgeschlagen (node scripts/ensure-deps.mjs)' }
 
 Step 'Python-Umgebung'
 $Venv = Join-Path $Hub '.venv'
