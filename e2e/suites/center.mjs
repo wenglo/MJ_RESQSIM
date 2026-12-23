@@ -137,17 +137,20 @@ export default async ({ page, sleep }) => {
     for (const c of cards) if (!['mics', 'speaker'].includes(c.dataset.node) && hit(R(c), pi)) bad.push(c.dataset.node + ' in the frame');
     for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) if (hit(R(cards[i]), R(cards[j]))) bad.push(cards[i].dataset.node + '/' + cards[j].dataset.node);
     for (const l of document.querySelectorAll('.stage .layer')) if (!l.hidden && hit(R(l), R(q('speaker')))) bad.push('stack over the speaker');
-    for (const c of cards) if ([...c.querySelectorAll('b:not(.sr), .pill:not(.only)')].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')) bad.push(c.dataset.node + ' text cut off');
+    for (const c of cards) if ([...c.querySelectorAll('b:not(.sr), .pill:not(.only)' + (c.dataset.node === 'router' ? '' : ', .sub:not([hidden])'))].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')) bad.push(c.dataset.node + ' text cut off');
     for (const p of document.querySelectorAll('.stage .pill')) {
       const name = p.closest('.pibox, .txt').querySelector('b');
       const own = p.offsetParent && p.clientWidth >= 9 + parseFloat(getComputedStyle(p).paddingLeft) && parseFloat(getComputedStyle(p, '::before').width) >= 9;
       if (!own && !(parseFloat(getComputedStyle(name, '::before').width) >= 9)) bad.push('LED not visible: ' + name.textContent);
     }
     if (getComputedStyle(q('hub').querySelector('.pill')).color !== 'rgb(255, 255, 255)') bad.push('state of the hub not readable');
+    const zf = R(document.querySelector('.stage .zframe'));
+    for (const c of cards) if (inside(R(c), zf) !== ['hub', 'rec'].includes(c.dataset.node) || (!['hub', 'rec'].includes(c.dataset.node) && hit(R(c), zf))) bad.push(c.dataset.node + ' and the laptop');
+    for (const l of document.querySelectorAll('.stage .blabel, .stage .legend')) for (const c of cards) if (hit(R(l), R(c))) bad.push(l.className + ' over ' + c.dataset.node);
     const via = document.querySelector('.stage .via');
     if (via.hidden || via.textContent !== 'Netz · PoE') bad.push('camera label');
     if (!q('pi').textContent.includes('84 °C')) bad.push('values of the Pi');
-    if (!q('pi').querySelector(':scope > svg')) bad.push('symbol of the Pi');
+    if (!q('pi').querySelector(':scope > img')) bad.push('symbol of the Pi');
     const st = R(q('pi').querySelector('.stats')), k = pi.width / q('pi').offsetWidth;
     if (st.top - R(q('mics')).bottom < 7 * k || pi.bottom - st.bottom < 7 * k || st.height < 36 * k) bad.push('values of the Pi squeezed');
     if (Math.abs(st.left - R(q('mics')).left) > 3 || Math.abs(st.right - R(q('speaker')).right) > 3) bad.push('values of the Pi not as wide as the cards');
@@ -162,6 +165,17 @@ export default async ({ page, sleep }) => {
     return bad;`);
   ok(!layout.length, `Lageplan mit Pi: ${layout.join(', ')}`);
   await m.shot('center_lageplan_pi.png', await m.eval(`const b = document.querySelector('.planwrap').getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) }`));
+  ok(new Set(await m.eval(`return [...document.querySelectorAll('.stage .legend > *')].map((e) => Math.round(e.getBoundingClientRect().top))`)).size === 1, 'Legende in einer Zeile');
+  // USB devices are plugged into the laptop: their line does not end at the router
+  const lines = `return [...document.querySelectorAll('.stage .ln')].filter((l) => getComputedStyle(l).display !== 'none').length + ',' + !!document.querySelectorAll('.stage .via.quiet')[1].offsetParent`;
+  const before = await m.eval(lines);
+  await m.eval(`const c = window.__sys.cameras; c[2].kind = 'usb'; c[5].rtsp_live = '';`);
+  await sleep(2600);
+  const withUsb = await m.eval(lines);
+  ok(before === '9,false' && withUsb === '11,true', `USB-Geräte: eigene Leitung zum Laptop (${before} → ${withUsb})`);
+  await m.shot('center_lageplan_usb.png', await m.eval(`const b = document.querySelector('.planwrap').getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) }`));
+  await m.eval(`const c = window.__sys.cameras; c[2].kind = 'onvif'; c[5].rtsp_live = 'rtsp://172.20.10.5:8554/mic3';`);
+  await sleep(2600);
   const vis = `const v = (s) => !!document.querySelector('#mikrofone ' + s)?.offsetParent; return [document.querySelector('#mikrofone h2 span').textContent, v('.pis .pi'), v('.list'), v('.talk')].join()`;
   await m.eval(`document.querySelector('[data-node="pi"]').click()`);
   ok(await m.eval(vis) === 'Raspberry Pi,true,false,false', 'Pi angetippt: nur der Pi');
@@ -196,7 +210,7 @@ export default async ({ page, sleep }) => {
   await sleep(2600);
   ok(await m.eval(router) === 'false,true,false', 'gelber Hinweis lässt sich quittieren');
   ok(await m.eval(`const c = document.querySelector('.stage [data-node="router"]'), r = (e) => e.getBoundingClientRect(), p = c.querySelector('.pill'), st = r(c.querySelector('.stats'));
-    return p.offsetParent && p.textContent === 'Hinweis' && r(c).bottom - st.bottom >= 7 && st.top > r(p).bottom && r(p).left > r(c.querySelector('.txt b')).left + 80`), 'Router mit Hinweis: Werte haben Platz');
+    return p.offsetParent && p.textContent === 'Hinweis' && r(c).bottom - st.bottom >= 7 && st.left > r(p).right && r(p).left > r(c.querySelector('.txt b')).left + 80`), 'Router mit Hinweis: Werte haben Platz');
   await m.shot('center_hinweis.png', await m.eval(detailBox));
   await m.shot('center_hinweis_karte.png', await m.eval(`const b = document.querySelector('.planwrap').getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) }`));
   await m.eval(`document.querySelector('.dhead .todo .btn').click()`);

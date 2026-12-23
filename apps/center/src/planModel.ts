@@ -41,6 +41,18 @@ export interface Plan {
   done: number;
   /** how the cameras reach the hub, label at their line (empty: no camera in the network) */
   camLink: string;
+  /** a USB camera or USB microphone is set up at the laptop */
+  usb: boolean;
+  /** state of the lines that differ from the state of a card (null: no such line) */
+  links: Links;
+}
+export interface Links {
+  /** laptop ↔ router, with how it is connected */
+  laptop: Level; laptopVia: string;
+  /** devices in the network, at the router */
+  camsNet: Level | null; micsNet: Level | null;
+  /** devices plugged into the laptop itself: do not need the router */
+  camsUsb: Level | null; micsUsb: Level | null;
 }
 
 /** Vorbereitung des Patienten (Häkchen in der Zentrale, im Browser gespeichert) */
@@ -231,11 +243,24 @@ export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly
 
   // Patient (nicht vernetzt)
   const k = checks.filter(Boolean).length;
-  nodes.patient = k >= PATIENT_CHECKS.length ? node('patient', 'ok', 'bereit', '', 'Puppe oder Figurant')
-    : node('patient', 'todo', `${k}/${PATIENT_CHECKS.length} vorbereitet`, 'Patient vorbereiten: Puppe herrichten bzw. Figurant einweisen.', 'Puppe oder Figurant');
+  nodes.patient = k >= PATIENT_CHECKS.length ? node('patient', 'ok', 'bereit', '', 'Puppe / Figurant')
+    : node('patient', 'todo', `${k}/${PATIENT_CHECKS.length} vorbereitet`, 'Patient vorbereiten: Puppe herrichten bzw. Figurant einweisen.', 'Puppe / Figurant');
 
   const steps = ORDER.filter((id) => nodes[id].level !== 'off');
   const next = steps.find((id) => nodes[id].level !== 'ok') ?? null;
+  // lines: devices in the network go to the router, USB devices (and the test picture) straight to the laptop
+  const part = (list: typeof cams, whole: Level): Level | null => {
+    const up = list.filter((c) => s?.streams[c.id]?.ready).length;
+    return !list.length ? null : up === list.length ? 'ok' : up ? 'warn' : whole === 'bad' ? 'bad' : 'todo';
+  };
+  const local = (c: (typeof cams)[number]) => c.kind === 'usb' || c.kind === 'test' || (c.kind === 'mic' && !isNetMic(c));
+  const links: Links = {
+    laptop: !hubUp || !net || gl == null && !!net.link ? 'todo' : !net.link || gl === 0 ? 'bad' : gl === 1 ? 'warn' : 'ok',
+    laptopVia: !net?.link ? '' : net.link.type === 'lan' ? 'Kabel' : 'WLAN',
+    camsNet: cams.length ? part(cams.filter((c) => !local(c)), nodes.cams.level) : 'off', camsUsb: part(cams.filter(local), 'todo'),
+    micsNet: mics.length ? part(mics.filter((c) => !local(c)), nodes.mics.level) : 'off', micsUsb: part(mics.filter(local), 'todo'),
+  };
   const camLink = cams.some((c) => c.kind === 'onvif' || c.kind === 'rtsp') ? 'Netz · PoE' : '';
-  return { nodes, steps, next, done: steps.filter((id) => nodes[id].level === 'ok').length, camLink };
+  return { nodes, steps, next, done: steps.filter((id) => nodes[id].level === 'ok').length, camLink, links,
+    usb: cams.some((c) => c.kind === 'usb') || !!links.micsUsb };
 }

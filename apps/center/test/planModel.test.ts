@@ -125,6 +125,15 @@ describe('Lageplan der Zentrale', () => {
     expect(buildPlan(sys({ media: { available: true, running: false, restarts: 0, started_ms: null } }), true, ALL).nodes.hub.level).toBe('warn');
   });
 
+  it('lines: network devices at the router, USB devices at the laptop', () => {
+    const net = { ...cam('m1', 'mic'), rtsp_live: 'rtsp://192.168.1.36:8554/mic1' };
+    const s = sys({ cameras: [cam('c1'), cam('u1', 'usb'), net, cam('m2', 'mic')], streams: { c1: { ready: true }, m2: { ready: true } } as unknown as SystemInfo['streams'] });
+    const p = buildPlan(s, true, ALL);
+    expect(p.links).toMatchObject({ camsNet: 'ok', camsUsb: 'todo', micsNet: 'todo', micsUsb: 'ok', laptop: 'ok' });
+    expect(p.usb).toBe(true);
+    const none = buildPlan(sys({ net: { ssid: null, link: null } }), true, ALL);
+    expect([none.links.laptop, none.links.camsNet, none.links.camsUsb, none.usb]).toEqual(['bad', 'off', null, false]);
+  });
   it('strip with the steps: folded when ready, open while something is to be done, the user decides', () => {
     expect([stripFolded({}, false), stripFolded({}, true)]).toEqual([false, true]);
     expect([stripFolded({ open: true }, false), stripFolded({ ready: false }, true)]).toEqual([true, false]);
