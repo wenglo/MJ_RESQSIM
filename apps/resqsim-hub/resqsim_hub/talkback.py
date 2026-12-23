@@ -90,6 +90,8 @@ class TalkbackStore:
         target = target.strip()
         if target and not valid_target(target):
             raise ValueError(f"Adresse des Lautsprechers, z. B. {EXAMPLE}")
+        if re.fullmatch(r"/mic\d+/?", urlsplit(target).path):
+            raise ValueError("Das ist die Adresse eines Mikrofons (Funkempfänger) – der Lautsprecher am Pi endet auf …/vog.")
         self.target = target
         self.path.write_text(json.dumps({"target": target}, indent=2), encoding="utf-8")
         if not target:

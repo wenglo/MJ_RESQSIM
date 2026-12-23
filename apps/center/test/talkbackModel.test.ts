@@ -1,6 +1,6 @@
 // Center · announcements (voice of god) to the speaker at the Pi
 import { describe, expect, it } from 'vitest';
-import { speakerAnswers, speakerHitStatus, suggestTalkback, TALKBACK_EXAMPLE, talkbackState, talkbackUrlOk } from '../src/talkbackModel';
+import { speakerAnswers, speakerHitStatus, speakerHitTitle, suggestTalkback, TALKBACK_EXAMPLE, talkbackState, talkbackUrlOk } from '../src/talkbackModel';
 
 describe('announcement target', () => {
   it('accepts what the hub accepts', () => {
@@ -31,6 +31,8 @@ describe('announcement target', () => {
     const hit = { url: TALKBACK_EXAMPLE, host: '192.168.1.36', port: 8554, path: 'vog' };
     expect(speakerHitStatus({ ...hit, current: true })).toBe('schon eingetragen');
     expect(speakerHitStatus({ ...hit, current: false })).toContain('übernehmen');
+    expect(speakerHitStatus({ ...hit, current: false, other: '192.168.1.37' })).toContain('eingetragen mit 192.168.1.37');
+    expect(speakerHitTitle({ ...hit, current: false, link: 'wlan' })).toBe('Lautsprecher · 192.168.1.36 (WLAN)');
   });
 
   it('suggests the Pi that already sends a network mic', () => {

@@ -16,6 +16,7 @@ from .. import cameras as camlib
 from ..cameras import Camera
 from ..context import HubContext
 from ..names import name_of
+from ..pi_status import one_per_pi
 from ..setup_tools import own_ip_ok, relocate
 
 
@@ -131,13 +132,16 @@ def router(ctx: HubContext) -> APIRouter:
 
     @r.get("/api/speakers/discover")
     async def discover_speakers() -> list[dict[str, Any]]:
-        """Find Pis with a speaker for announcements on the local network (silent); current: already the target."""
+        """Find Pis with a speaker for announcements on the local network (silent), each Pi once. current: already the target;
+        other: the target is another address (host) of this Pi."""
         target = ctx.names.url_for(ctx.talkback.target).rstrip("/")
         known = [h for c in store.cameras if c.is_mic and c.rtsp_live and (h := urlsplit(ctx.names.url_for(c.rtsp_live)).hostname)]
         if target:
             known.append(str(urlsplit(target).hostname))
         hosts = autosetup.scan_hosts(await run_in_threadpool(autosetup.lan_networks))
-        return [{**d, "current": d["url"] == target} for d in await autosetup.scan_speakers(hosts, known=known)]
+        host = urlsplit(target).hostname if target else None
+        return [{**d, "current": d["url"] == target, "other": host if host in d["same"] else ""}
+                for d in await one_per_pi(await autosetup.scan_speakers(hosts, known=known))]
 
     @r.post("/api/audio/relocate")
     async def relocate_audio() -> dict[str, list[str]]:
@@ -153,7 +157,11 @@ def router(ctx: HubContext) -> APIRouter:
         used = {camlib.strip_credentials(c.rtsp_live).rstrip("/"): c.name for c in store.cameras if c.is_mic and c.rtsp_live}
         known = [h for u in used if (h := urlsplit(u).hostname)]
         found = await autosetup.scan_net_mics(autosetup.scan_hosts(await run_in_threadpool(autosetup.lan_networks)), known=known)
-        return [{**d, "used_by": used.get(d["url"], "")} for d in found]
+        def used_by(d: dict[str, Any]) -> str:   # also when added with another address of the same Pi
+            urls = (f"rtsp://{h}:{d['port']}/{d['path']}" for h in (d["host"], *d["same"]))
+            return next((used[u] for u in urls if u in used), "")
+
+        return [{**d, "used_by": used_by(d)} for d in await one_per_pi(found)]
 
     @r.get("/api/cameras/discover")
     async def discover(login: bool = False) -> list[dict[str, Any]]:
@@ -258,6 +266,8 @@ def router(ctx: HubContext) -> APIRouter:
                 if not camlib.net_source_ok(url):
                     raise HTTPException(400, "Adresse des Ton-Streams fehlt oder ist ungültig – "
                                              "z. B. rtsp://resqsim-pi.local:8554/mic1")
+                if urlsplit(url).path.strip("/") == talkback.VOG_PATH:
+                    raise HTTPException(400, "Das ist die Adresse des Lautsprechers (…/vog) – ein Mikrofon am Pi endet auf …/mic1.")
                 cam.rtsp_live, cam.device, cam.channel = url, "", ""
                 if not body.get("name") and not old:
                     cam.name = f"Mikrofon {cam_id[3:]}"

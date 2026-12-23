@@ -17,7 +17,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from resqsim_hub import app as appmod
-from resqsim_hub import autosetup
+from resqsim_hub import autosetup, pi_status
 from resqsim_hub.cameras import Camera
 from resqsim_hub.context import HubContext
 from resqsim_hub.device_nets import DeviceNets, NetDevice
@@ -105,6 +105,7 @@ class TestSpeakerSearch(unittest.TestCase):
 
 class TestRelocateAudio(unittest.TestCase):
     def setUp(self) -> None:
+        self.status: dict[str, Any] = {}   # answers of the status service per address
         self.tmp = tempfile.TemporaryDirectory()
         self.ctx = HubContext(load_settings(), Path(self.tmp.name))
         self.ctx.apply_cameras = mock.AsyncMock()  # type: ignore[method-assign]
@@ -124,7 +125,8 @@ class TestRelocateAudio(unittest.TestCase):
 
     def relocate(self, mics: list, speakers: list) -> dict[str, list[str]]:
         with mock.patch.object(autosetup, "lan_networks", return_value=[("172.20.10.2", 28)]), \
-                mock.patch.object(autosetup, "scan_pi_audio", mock.AsyncMock(return_value=(mics, speakers))):
+                mock.patch.object(autosetup, "scan_pi_audio", mock.AsyncMock(return_value=(mics, speakers))), \
+                mock.patch.object(pi_status, "fetch_status", mock.AsyncMock(side_effect=self.status.get)):
             return asyncio.run(self.ctx.relocate_audio())
 
     def test_center_gets_one_hint_for_all(self) -> None:
@@ -144,6 +146,12 @@ class TestRelocateAudio(unittest.TestCase):
         self.assertEqual(self.mic.rtsp_live, "rtsp://ton:geheim@172.20.10.5:8554/mic1")
         self.assertEqual(self.ctx.media.talkback, "rtsp://172.20.10.5:8554/vog")
         self.assertEqual(self.ctx.foreign_devices(), [])
+
+    def test_one_pi_on_cable_and_wlan_is_clear(self) -> None:
+        self.status = {h: {"id": "a1", "wired": ["172.20.10.5"]} for h in ("172.20.10.4", "172.20.10.5")}
+        r = self.relocate([hit(h, "mic1") for h in self.status], [hit(h, "vog") for h in self.status])
+        self.assertEqual((len(r["moved"]), r["open"]), (2, []))
+        self.assertEqual(self.ctx.talkback.target, "rtsp://172.20.10.5:8554/vog")
 
     def test_speaker_found_without_running_mic(self) -> None:
         r = self.relocate([], [hit("172.20.10.5", "vog")])                    # receiver unplugged
@@ -168,10 +176,25 @@ class TestApi(unittest.TestCase):
             c.put("/api/talkback", json={"target": "rtsp://192.168.1.36:8554/vog"})
             found = [hit("192.168.1.36", "vog"), hit("192.168.1.40", "vog")]
             with mock.patch.object(autosetup, "lan_networks", return_value=[("192.168.1.20", 24)]), \
+                    mock.patch.object(pi_status, "fetch_status", mock.AsyncMock(return_value=None)), \
                     mock.patch.object(autosetup, "scan_speakers", mock.AsyncMock(return_value=found)) as scan:
                 r = c.get("/api/speakers/discover")
             self.assertEqual([x["current"] for x in r.json()], [True, False])
             self.assertEqual(scan.call_args.kwargs["known"], ["192.168.1.36"])
+            # Cause: one Pi on cable and WLAN was listed twice and looked like speaker and receiver
+            with mock.patch.object(autosetup, "lan_networks", return_value=[("192.168.1.20", 24)]), \
+                    mock.patch.object(pi_status, "fetch_status", mock.AsyncMock(return_value={"id": "a1", "wired": ["192.168.1.40"]})), \
+                    mock.patch.object(autosetup, "scan_speakers", mock.AsyncMock(return_value=found)):
+                r = c.get("/api/speakers/discover")
+            self.assertEqual([(x["host"], x["link"], x["current"], x["other"]) for x in r.json()],
+                             [("192.168.1.40", "cable", False, "192.168.1.36")])
+            # receiver and speaker cannot be mixed up by hand either
+            r = c.put("/api/talkback", json={"target": "rtsp://192.168.1.36:8554/mic1"})
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("Mikrofon", r.json()["detail"])
+            r = c.post("/api/cameras", json={"kind": "mic", "source": "net", "rtsp_live": "rtsp://192.168.1.36:8554/vog"})
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("Lautsprecher", r.json()["detail"])
             self.assertEqual(c.post("/api/audio/relocate").json(), {"moved": [], "open": []})
 
 

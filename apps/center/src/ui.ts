@@ -55,9 +55,12 @@ export function askText(title: string, label: string, value: string, run: (v: st
   inp.select();
 }
 
+/** Collapsed help text: only the summary shows until it is opened */
+export const fold = (summary: string, ...body: HTMLElement[]) => h('details', { class: 'fold' }, h('summary', {}, summary), ...body);
+
 /** Progress of a network search: spinner, text, elapsed seconds and a bar (progressModel.ts). Stops by itself once
- *  the element has left the page (dialog closed). `usual`: typical duration as UI text, e.g. "meist ~13 s". */
-export function searchProgress(text: string, usual: string, expectedMs: number) {
+ *  the element has left the page (dialog closed). expectedMs: usual duration, sets the pace of the bar. */
+export function searchProgress(text: string, expectedMs: number) {
   const bar = h('i');
   const time = h('span', { class: 'time' });
   const el = h('div', { class: 'progress', role: 'status' },
@@ -66,7 +69,7 @@ export function searchProgress(text: string, usual: string, expectedMs: number) 
   const t0 = performance.now();
   const tick = () => {
     const ms = performance.now() - t0;
-    time.textContent = searchLabel(ms, usual);
+    time.textContent = searchLabel(ms);
     bar.style.width = `${(searchFraction(ms, expectedMs) * 100).toFixed(1)}%`;
   };
   tick();

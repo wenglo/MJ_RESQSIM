@@ -16,14 +16,19 @@ const NS = 'http://www.w3.org/2000/svg';
 type Shape = 'col' | 'row';
 interface Spec { x: number; y: number; w: number; h: number; shape: Shape; title: string; group: string; step: string; color: string; icon: string; dark?: boolean; stack?: boolean }
 const SPECS: Record<NodeId, Spec> = {
-  patient: { x: 52, y: 112, w: 168, h: 148, shape: 'col', title: 'Patient', group: 'Trainingsraum', step: 'Patient', color: '#5a6168',
+  patient: { x: 24, y: 80, w: 152, h: 148, shape: 'col', title: 'Patient', group: 'Trainingsraum', step: 'Patient', color: '#5a6168',
     icon: '<circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>' },
-  monitor: { x: 292, y: 112, w: 168, h: 148, shape: 'col', title: 'Monitor', group: 'Trainingsraum', step: 'Monitor', color: '#d6283a',
+  monitor: { x: 212, y: 80, w: 152, h: 148, shape: 'col', title: 'Monitor', group: 'Trainingsraum', step: 'Monitor', color: '#d6283a',
     icon: '<rect x="2" y="4" width="20" height="15" rx="2"/><path d="M5 12h3l2-4 3 8 2-4h4"/>' },
-  cams: { x: 532, y: 112, w: 168, h: 148, shape: 'col', title: 'Kameras', group: 'Trainingsraum', step: 'Kameras', color: '#2f6fd6', stack: true,
+  cams: { x: 400, y: 80, w: 152, h: 148, shape: 'col', title: 'Kameras', group: 'Trainingsraum', step: 'Kameras', color: '#2f6fd6', stack: true,
     icon: '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>' },
-  mics: { x: 772, y: 112, w: 168, h: 148, shape: 'col', title: 'Funkmikrofone', group: 'Trainingsraum', step: 'Mikrofone', color: '#7a4fc9', stack: true,
+  mics: { x: 608, y: 80, w: 152, h: 148, shape: 'col', title: 'Funkmikrofone', group: 'Trainingsraum', step: 'Mikrofone', color: '#7a4fc9', stack: true,
     icon: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/>' },
+  speaker: { x: 800, y: 80, w: 152, h: 148, shape: 'col', title: 'Lautsprecher', group: 'Trainingsraum', step: 'Lautsprecher', color: '#a8327e',
+    icon: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>' },
+  // frame around microphones and speaker, only drawn when a Pi is set up
+  pi: { x: 596, y: 34, w: 368, h: 206, shape: 'row', title: 'Raspberry Pi', group: 'Trainingsraum', step: 'Raspberry Pi', color: '#7a4fc9',
+    icon: '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>' },
   router: { x: 136, y: 352, w: 168, h: 96, shape: 'row', title: 'WLAN-Router', group: 'Zentrale & Netz', step: 'Netzwerk', color: '#0f8a8a',
     icon: '<rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 17h.01M11 17h.01M8.5 10.5a5 5 0 0 1 7 0M5.5 7.5a9.5 9.5 0 0 1 13 0"/>' },
   hub: { x: 396, y: 360, w: 200, h: 80, shape: 'row', title: 'RESQSIM-Hub', group: 'Zentrale · dieser Laptop', step: 'Hub', color: '#ffffff', dark: true,
@@ -41,8 +46,10 @@ const SPECS: Record<NodeId, Spec> = {
 const DESC: Record<NodeId, string> = {
   patient: 'Nicht vernetzt, aber Teil des Aufbaus: Puppe herrichten oder den Figuranten einweisen. Rolle, Antworten und Codewort stehen im Szenario unter „Figurant“ (Instruktor-Ansicht).',
   monitor: 'corpuls3-Simulation auf dem iPad im Gehäuse. Sendet sein Bild und seine Töne an den Hub.',
-  cams: 'Feste Kameras im Raum oder ein Handy bzw. Tablet als zusätzliche Kamera: das Gerät öffnet den Sende-Link aus der Zentrale und schickt Bild und Ton an den Hub – praktisch für einen beweglichen Blickwinkel oder ein Training außer Haus.',
-  mics: 'Funkmikrofone über Empfänger und Audio-Interface am Laptop. Jeder Sender bekommt eine Rolle (z. B. Instruktor, Figurant).',
+  cams: 'Feste Kameras hängen direkt am Netz; mit PoE kommen Strom und Bild über ein einziges Kabel vom Switch. Möglich ist auch ein Handy bzw. Tablet als zusätzliche Kamera: das Gerät öffnet den Sende-Link aus der Zentrale und schickt Bild und Ton an den Hub – praktisch für einen beweglichen Blickwinkel oder ein Training außer Haus.',
+  mics: 'Funkmikrofone: der Empfänger steckt am Raspberry Pi, der den Ton ins Netz schickt, oder direkt am Laptop. Jeder Sender bekommt eine Rolle (z. B. Instruktor, Figurant).',
+  speaker: 'Freiwillig: Der Instruktor spricht über seine Sprechtaste, der Lautsprecher am Raspberry Pi spielt es im Trainingsraum ab (Voice of God). Das geht, wenn der Instruktor auf diesem Laptop läuft oder über den öffentlichen Zugang – im lokalen Netz geben Browser das Mikrofon nur über https frei. Einrichtung: scripts/pi/README.md, Abschnitt 4.',
+  pi: 'Kleiner Rechner im Trainingsraum: schickt den Ton der Mikrofone ins Netz und spielt Durchsagen am Lautsprecher ab. Die Kameras brauchen ihn nicht, sie hängen selbst am Netz.',
   router: 'Eigenes Netz für Hub, iPad, Instruktor und Beamer. Funktioniert ohne Internet.',
   hub: 'Der Server, der in der Zentrale läuft – auf diesem Laptop, auf dem diese Seite offen ist. Er liefert alle Seiten aus, verbindet Instruktor und Monitor, nimmt Kameras und Mikrofone an, nimmt auf und exportiert. Gesteuert wird er von hier aus.',
   tunnel: 'Freiwillig: öffentlicher Zugang über einen Cloudflare-Tunnel, z. B. für Geräte außerhalb des WLANs oder ein Handy als Kamera über Mobilfunk. Die Adresse ist öffentlich, solange der Tunnel läuft.',
@@ -54,9 +61,10 @@ const DESC: Record<NodeId, string> = {
  *  Strang, damit jeder Zustand für sich sichtbar bleibt. Punkte in Flussrichtung: Quellen → Hub, Hub → Empfänger.
  *  Waagrechte Stücke auf verschiedenen Höhen, damit sich nichts überdeckt. */
 const LINES: [NodeId, [number, number][]][] = [
-  ['monitor', [[376, 260], [376, 288], [476, 288], [476, 360]]],
-  ['cams', [[616, 260], [616, 280], [526, 280], [526, 360]]],
-  ['mics', [[856, 260], [856, 296], [576, 296], [576, 360]]],
+  ['monitor', [[288, 228], [288, 296], [476, 296], [476, 360]]],
+  ['cams', [[506, 228], [506, 360]]],
+  ['mics', [[684, 228], [684, 286], [546, 286], [546, 360]]],
+  ['speaker', [[576, 360], [576, 300], [876, 300], [876, 228]]],
   ['router', [[304, 400], [396, 400]]],
   ['tunnel', [[596, 400], [688, 400]]],
   ['instr', [[436, 440], [436, 490], [256, 490], [256, 540]]],
@@ -69,7 +77,7 @@ const SEL_KEY = 'resqsim.plan';
 export interface PlanSections {
   connect: { el: HTMLElement; focus(r: 'monitor' | 'instructor' | 'audience' | 'center' | null): void; setScope(s: 'lan' | 'public'): void };
   sources: { el: HTMLElement };
-  mics: { el: HTMLElement };
+  mics: { el: HTMLElement; show(part: 'mics' | 'speaker' | 'pi'): void };
   net: { el: HTMLElement };
   onDiagnose(): void;
   onProfiles(): void;
@@ -125,6 +133,13 @@ export function buildPlanView(sec: PlanSections) {
       h('div', {}, h('b', {}, 'Zentrale'), h('span', {}, 'dieser Laptop')))), 356, 318, 280, 140));
   const svg = document.createElementNS(NS, 'svg');
   for (const [k, v] of [['viewBox', `0 0 ${W} ${H}`], ['width', W], ['height', H], ['class', 'lines'], ['aria-hidden', 'true']]) svg.setAttribute(String(k), String(v));
+  // Raspberry Pi: frame behind the lines and cards of the microphones and the speaker, its header carries the state
+  const piPill = h('span', { class: 'pill' });
+  const piSub = h('span', { class: 'sub' });
+  const piBtn = h('button', { type: 'button', class: 'pibox', 'data-node': 'pi', hidden: '' }) as HTMLButtonElement;
+  piBtn.append(icon(SPECS.pi.icon, 22, SPECS.pi.color), h('b', {}, SPECS.pi.title), piSub, piPill);
+  piBtn.addEventListener('click', () => pick('pi', true));
+  stage.append(place(piBtn, SPECS.pi.x, SPECS.pi.y, SPECS.pi.w, SPECS.pi.h));
   const lineOf = new Map<NodeId, SVGPathElement>();
   for (const [id, pts] of LINES) {
     const l = document.createElementNS(NS, 'path');
@@ -134,10 +149,14 @@ export function buildPlanView(sec: PlanSections) {
     lineOf.set(id, l);
   }
   stage.append(svg);
+  // how the cameras get into the network (the Pi frame says it for microphones and speaker)
+  const camLink = h('span', { class: 'via', hidden: '' });
+  stage.append(place(camLink, 456, 238, 100));
 
   interface Card { btn: HTMLButtonElement; pill: HTMLElement; sub: HTMLElement; badge: HTMLElement | null; layers: HTMLElement[] }
   const cards = new Map<NodeId, Card>();
   for (const id of Object.keys(SPECS) as NodeId[]) {
+    if (id === 'pi') continue;
     const s = SPECS[id];
     const layers = s.stack ? [12, 6].map((d) => { const l = place(h('div', { class: 'layer', 'aria-hidden': 'true', hidden: '' }), s.x + d, s.y - d, s.w, s.h); stage.append(l); return l; }) : [];
     const pill = h('span', { class: 'pill' });
@@ -167,8 +186,12 @@ export function buildPlanView(sec: PlanSections) {
   const dPill = h('span', { class: 'pill' });
   const dTitle = h('h3');
   const dTodo = h('p', { class: 'todo' });
-  const dDesc = h('p', { class: 'desc' });
-  const dHead = h('div', { class: 'dhead' }, h('div', { class: 'row' }, h('div', { class: 'tt' }, dGroup, dTitle), dPill), dTodo, dDesc);
+  // explanation only on request: keeps the area short; stays open while switching cards
+  const dDesc = h('p', { class: 'desc', id: 'planDesc', hidden: '' });
+  const dHelp = btn('?', () => { dDesc.hidden = !dDesc.hidden; dHelp.setAttribute('aria-expanded', String(!dDesc.hidden)); }, 'help', 'Was ist das?');
+  dHelp.setAttribute('aria-expanded', 'false');
+  dHelp.setAttribute('aria-controls', 'planDesc');
+  const dHead = h('div', { class: 'dhead' }, h('div', { class: 'row' }, h('div', { class: 'tt' }, dGroup, h('div', { class: 'th' }, dTitle, dHelp)), dPill), dTodo, dDesc);
   const dBody = h('div', { class: 'dbody' });
   const detail = h('aside', { class: 'detail', 'aria-label': 'Ausgewählte Komponente' }, dHead, dBody);
 
@@ -205,7 +228,7 @@ export function buildPlanView(sec: PlanSections) {
     switch (id) {
       case 'monitor': case 'instr': case 'beamer': case 'tunnel': return [sec.connect.el];
       case 'cams': return [sec.sources.el];
-      case 'mics': return [sec.mics.el];
+      case 'mics': case 'speaker': case 'pi': return [sec.mics.el];
       case 'router': return [sec.net.el];
       case 'hub': return [hubSec, sec.connect.el]; // Zentrale: Server und die Zentrale auf einem zweiten Gerät
       case 'rec': return [recSec];
@@ -226,6 +249,8 @@ export function buildPlanView(sec: PlanSections) {
   const LV_TEXT: Record<Level, string> = { ok: 'bereit', todo: 'offen', warn: 'teilweise', bad: 'Störung', off: 'nicht genutzt' };
   function render() {
     plan = buildPlan(sys, hubUp, checks);
+    if (sys && sel === 'pi' && plan.nodes.pi.level === 'off') { sel = 'mics'; localStorage.setItem(SEL_KEY, sel); }   // the Pi was removed
+    if (sel === 'mics' || sel === 'speaker' || sel === 'pi') sec.mics.show(sel);
     const { nodes, steps, next, done } = plan;
     // Leiste
     const open = steps.length - done;
@@ -255,6 +280,16 @@ export function buildPlanView(sec: PlanSections) {
       const l = lineOf.get(id);
       if (l) setCls(l, `ln lv-${n.level}${n.level === 'ok' || n.level === 'warn' ? ' flow' : ''}`);
     }
+    const p = nodes.pi;
+    piBtn.hidden = p.level === 'off';
+    setCls(piBtn, `pibox lv-${p.level}${sel === 'pi' ? ' sel' : ''}`);
+    piBtn.setAttribute('aria-pressed', String(sel === 'pi'));
+    const piLabel = `${SPECS.pi.title}: ${p.pill}${p.count > 1 ? `, ${p.count} Geräte` : ''}`;
+    if (piBtn.getAttribute('aria-label') !== piLabel) piBtn.setAttribute('aria-label', piLabel);
+    setText(piPill, p.pill);
+    setText(piSub, p.count > 1 ? `×${p.count}` : p.sub);
+    camLink.hidden = !plan.camLink;
+    setText(camLink, plan.camLink);
     // Detail
     const n = nodes[sel];
     setText(dGroup, SPECS[sel].group);
@@ -288,6 +323,7 @@ export function buildPlanView(sec: PlanSections) {
 
   return {
     strip,
+    pick: (id: NodeId) => pick(id, true),
     el: h('div', { class: 'planrow' }, wrap, detail),
     /** dunkler Kopf des Detailbereichs (Höhe der EKG-Ränder) */
     head: () => dBody.querySelector('h2'),

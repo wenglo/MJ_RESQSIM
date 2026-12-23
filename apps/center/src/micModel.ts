@@ -40,10 +40,15 @@ export function otherNetText(foreign: readonly ForeignDevice[] | undefined): str
 }
 
 /** Hit of "Im Netz suchen" (hub: GET /api/mics/discover) – a live audio stream, e.g. from the Pi script */
-export interface NetMicHit { url: string; host: string; port: number; path: string; used_by: string }
+export interface NetMicHit { url: string; host: string; port: number; path: string; used_by: string; link?: PiLink }
+/** How the found address of a Pi is connected (hub: pi_status.one_per_pi); empty: unknown, e.g. another device */
+export type PiLink = 'cable' | 'wlan' | '';
+
+/** Address of a hit with its connection, e.g. "192.168.1.36 (Netzwerkkabel)" */
+export const hitAddress = (host: string, link: PiLink | undefined) => host + (link ? ` (${link === 'cable' ? 'Netzwerkkabel' : 'WLAN'})` : '');
 
 export function netMicHitTitle(d: NetMicHit): string {
-  return `${d.host} · ${d.path}`;
+  return `Mikrofon ${d.path} · ${hitAddress(d.host, d.link)}`;
 }
 
 /** Paths of the Pi script: mic1 = full audio or left channel, mic2 = right channel (only with --split) */

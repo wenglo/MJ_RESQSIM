@@ -124,4 +124,29 @@ describe('Lageplan der Zentrale', () => {
     expect(buildPlan(sys({ media: { available: false, running: false, restarts: 0, started_ms: null } }), true, ALL).nodes.hub.level).toBe('bad');
     expect(buildPlan(sys({ media: { available: true, running: false, restarts: 0, started_ms: null } }), true, ALL).nodes.hub.level).toBe('warn');
   });
+
+  it('speaker and Raspberry Pi: shown with their state, never a step', () => {
+    const none = buildPlan(sys(), true, ALL);
+    expect([none.nodes.speaker.level, none.nodes.pi.level, none.camLink]).toEqual(['off', 'off', '']);
+    const target = 'rtsp://192.168.1.36:8554/vog';
+    const reach = (last_ms: number | null) => ({ vog: { target: '192.168.1.36:8554', last_ms, avg_ms: last_ms, max_ms: last_ms, loss_pct: 0, samples: 3 } });
+    const off = buildPlan(sys({ talkback: { target }, reach: reach(null), pis: [{ host: '192.168.1.36', state: 'off', status: null }] }), true, ALL);
+    expect(off.nodes.speaker.level).toBe('bad');
+    expect(off.nodes.pi).toMatchObject({ level: 'bad', pill: 'nicht erreichbar' });
+    expect(off.next).toBeNull();
+    const status = { uptime_s: 60, temp_c: 45, booting: false, undervoltage: false, service: 'active', message: '', mic_connected: true, speaker_connected: true, devices: [] };
+    const pi = (speaker_connected: boolean) => buildPlan(sys({ talkback: { target }, reach: reach(2), pis: [{ host: '192.168.1.36', state: 'ready', status: { ...status, speaker_connected } }] }), true, ALL);
+    expect(pi(true).nodes.speaker.level).toBe('ok');
+    expect(pi(true).nodes.pi).toMatchObject({ level: 'ok', pill: 'bereit' });
+    expect(pi(false).nodes.speaker.pill).toBe('Ausgang fehlt');
+    expect(pi(false).nodes.pi.level).toBe('warn');
+  });
+
+  it('says how microphones and cameras get into the network', () => {
+    const net = { ...cam('mic1', 'mic'), rtsp_live: 'rtsp://192.168.1.36:8554/mic1' };
+    expect(buildPlan(sys({ cameras: [net] }), true, ALL).nodes.mics.sub).toBe('Empfänger am Pi');
+    expect(buildPlan(sys({ cameras: [net, cam('mic2', 'mic')] }), true, ALL).nodes.mics.sub).toBe('1 am Pi · 1 USB');
+    expect(buildPlan(sys({ cameras: [cam('c1')] }), true, ALL).camLink).toBe('Netz · PoE');
+    expect(buildPlan(sys({ cameras: [cam('c1', 'browser')] }), true, ALL).camLink).toBe('');
+  });
 });

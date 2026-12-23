@@ -79,7 +79,7 @@ profBtn.addEventListener('click', showProfiles);
 const connect = buildConnect();
 const sources = buildSources(showProfiles);
 sources.setRefresh(refreshSystem);
-const mics = buildMics();
+const mics = buildMics(() => plan.pick('pi'));
 const net = buildNetwork();
 const plan = buildPlanView({ connect, sources, mics, net, onDiagnose: () => openDiagnose(() => sys, () => hubUp), onProfiles: showProfiles });
 main.append(plan.strip, plan.el);

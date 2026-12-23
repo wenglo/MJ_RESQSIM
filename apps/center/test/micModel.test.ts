@@ -64,7 +64,8 @@ describe('network mic search', () => {
 
   it('sorts new streams first, then by address (numeric) and path', () => {
     const res = sortNetMicHits([hit('192.168.1.36', 'mic1', 'Funk'), hit('192.168.1.100', 'mic1'), hit('192.168.1.9', 'mic2'), hit('192.168.1.9', 'mic1')]);
-    expect(res.map(netMicHitTitle)).toEqual(['192.168.1.9 · mic1', '192.168.1.9 · mic2', '192.168.1.100 · mic1', '192.168.1.36 · mic1']);
+    expect(res.map(netMicHitTitle)).toEqual(['Mikrofon mic1 · 192.168.1.9', 'Mikrofon mic2 · 192.168.1.9', 'Mikrofon mic1 · 192.168.1.100', 'Mikrofon mic1 · 192.168.1.36']);
+    expect(netMicHitTitle({ ...hit('192.168.1.36', 'mic1'), link: 'cable' })).toBe('Mikrofon mic1 · 192.168.1.36 (Netzwerkkabel)');
   });
 
   it('shows what is already added and which channel mic2 is', () => {

@@ -11,36 +11,57 @@ import { LevelMeter } from '@resqsim/web-shared/sound';
 import { play, Player } from '@resqsim/web-shared/stream';
 import { buildTalkback } from './talkback';
 import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, otherNetText, sortNetMicHits } from './micModel';
-import { askText, confirmDo, modal, searchProgress, toast } from './ui';
+import { piSummary, piView } from './piModel';
+import { askText, confirmDo, fold, modal, searchProgress, toast } from './ui';
 
 interface AudioDevice { name: string; device: string; used_by: string }
 const MAX = 4;
 const CH: Record<string, string> = { '': 'beide Kanäle', left: 'nur links', right: 'nur rechts' };
 
-export function buildMics() {
+/** openPi: opens the card of the Raspberry Pi in the plan */
+export function buildMics(openPi: () => void) {
+  const heading = h('span', {}, 'Mikrofone');
   const count = h('span', { class: 'count' });
   const addBtn = btn('＋ Mikrofon', () => openForm(), 'btn small', 'Mikrofon hinzufügen');
   const list = h('div', { class: 'list' });
-  // announcements (voice of god) belong to the room audio: same area, below the microphones
+  // room audio: one area, each card of the plan (microphones, speaker, Raspberry Pi) shows its own part
   const talk = buildTalkback();
-  const el = h('section', { id: 'mikrofone' }, h('h2', {}, h('span', {}, 'Mikrofone'), count, h('span', { class: 'sp' }), addBtn));
+  const el = h('section', { id: 'mikrofone' }, h('h2', {}, heading, count, h('span', { class: 'sp' }), addBtn));
 
   // Laptop in another network than the one the mics and the speaker were set up in: say so and offer the search
   const otherText = h('span');
   const otherBtn = btn('Im aktuellen Netz suchen', () => void relocate(), 'btn small');
   const other = h('div', { class: 'hint bad', role: 'status', hidden: '' }, h('b', {}, 'Anderes Netz als beim Einrichten'), otherText, otherBtn);
   const otherMsg = h('div', { class: 'otherMsg' });
-  el.append(h('div', { class: 'nethints' }, other, otherMsg), list, talk.el);
+  el.append(h('div', { class: 'nethints' }, other, otherMsg));
+  // Raspberry Pis behind the network mics and the speaker: starting, ready, what is plugged in
+  const pis = h('div', { class: 'pis' });
+  // microphones: only a line when something is wrong with the Pi, everything else is on its own card
+  const piLine = btn('', openPi, 'piline');
+  piLine.hidden = true;
+  el.append(piLine, pis, list, talk.el);
+  let pisSig = '';
+  function showPis(s: SystemInfo) {
+    const views = (s.pis ?? []).map(piView);
+    const k = JSON.stringify(views);
+    if (k === pisSig) return;
+    pisSig = k;
+    const sum = piSummary(s.pis ?? []);
+    piLine.hidden = !sum || sum.dot === 'ok';
+    piLine.replaceChildren(h('i', { class: `dot ${sum?.dot ?? 'ok'}` }), h('span', {}, `Raspberry Pi: ${sum?.pill ?? ''}`), h('b', {}, 'Details'));
+    pis.replaceChildren(...views.map((v) => h('div', { class: 'pi' }, h('i', { class: `dot ${v.dot}` }),
+      h('div', {}, h('b', {}, v.title), ...v.warnings.map((w) => h('small', { class: 'err' }, w)), ...v.lines.map((l) => h('small', {}, l))))));
+  }
   async function relocate() {
     otherBtn.disabled = true;
-    const prog = searchProgress('Suche Mikrofone und Lautsprecher im Netz …', 'meist ~13 s', 13000);
+    const prog = searchProgress('Suche Mikrofone und Lautsprecher im Netz …', 13000);
     otherMsg.replaceChildren(prog.el);
     try {
       const r = await api<{ moved: string[]; open: string[] }>('/api/audio/relocate', 'POST');
       otherMsg.replaceChildren(
         ...(r.moved.length ? [h('div', { class: 'ok' }, `Neue Adresse übernommen – ${r.moved.join(', ')}`)] : []),
         ...(r.open.length ? [h('div', { class: 'err' }, `Nicht eindeutig gefunden: ${r.open.join(', ')}. Pi an und am selben Router? `
-          + 'Sonst einzeln suchen: „＋ Mikrofon“ → „Aus dem Netz“, Lautsprecher unten.')] : []));
+          + 'Sonst einzeln suchen: „＋ Mikrofon“ → „Aus dem Netz“, Lautsprecher: eigene Karte im Lageplan.')] : []));
     } catch (e) { otherMsg.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
     finally { prog.stop(); otherBtn.disabled = false; }
   }
@@ -104,7 +125,7 @@ export function buildMics() {
       searched = true;
       findBtn.disabled = true;
       // measured on the laptop's WLAN: ~12.5 s (sweep, then calm second pass)
-      const prog = searchProgress('Suche Ton-Streams im Netz …', 'meist ~13 s', 13000);
+      const prog = searchProgress('Suche Ton-Streams im Netz …', 13000);
       found.replaceChildren(prog.el);
       try {
         const res = sortNetMicHits(await api<NetMicHit[]>('/api/mics/discover'));
@@ -144,10 +165,10 @@ export function buildMics() {
     netPart.push(
       h('div', { class: 'pairWide' }, field('Adresse', fUrl), findBtn),
       found,
-      h('p', { class: 'note' }, 'Ton-Stream eines anderen Geräts im Netz, z. B. Raspberry Pi mit Funkempfänger im Simulationsraum '
+      fold('Hilfe zur Adresse', h('p', { class: 'note' }, 'Ton-Stream eines anderen Geräts im Netz, z. B. Raspberry Pi mit Funkempfänger im Simulationsraum '
         + '(Einrichtung: scripts/pi/README.md) oder ein Audio-over-IP-Encoder. Möglich: rtsp://, srt://, rtmp://, udp+mpegts://.'),
       h('p', { class: 'note' }, 'Am verlässlichsten mit IP-Adresse – dem Gerät im Router eine feste Adresse reservieren. Namen wie '
-        + '„resqsim-av-pi.local“ findet der Laptop am Router ohne Internet nicht immer; dann nimmt der Hub die zuletzt gefundene Adresse.'));
+        + '„resqsim-av-pi.local“ findet der Laptop am Router ohne Internet nicht immer; dann nimmt der Hub die zuletzt gefundene Adresse.')));
     modal('Mikrofon hinzufügen', [
       h('div', { class: 'field' }, h('span', {}, 'Quelle'), srcSeg),
       ...laptopPart, ...netPart,
@@ -190,7 +211,7 @@ export function buildMics() {
     chSel.addEventListener('change', () => void api('/api/cameras', 'POST', { id: c.id, kind: 'mic', device: c.device, channel: chSel.value, name: c.name })
       .catch((e) => toast((e as Error).message)));
     // Klasse „microw“, nicht „mic“: die ist in av.css die dunkle Mikrofon-Pille der Publikumsansicht
-    return h('div', { class: `item microw${ok ? '' : ' off'}`, title: c.info.model ?? '' },
+    return h('div', { class: `item microw${ok ? '' : ' off'}${net ? ' net' : ''}`, title: c.info.model ?? '' },
       h('i', { class: `dot ${ok ? 'ok' : 'bad'}` }),
       h('div', { class: 'meta' }, h('b', {}, c.name), h('small', { class: st.names?.[c.id]?.state === 'unknown' ? 'err' : '' }, micHint(c, ok, st.names?.[c.id]))),
       ok ? m.meter.el : h('span', { class: 'nosig' }, 'Kein Signal'), m.video, chSel,
@@ -202,8 +223,15 @@ export function buildMics() {
   let sig = '';
   return {
     el,
+    /** Which card of the plan is open: microphones, speaker or Raspberry Pi */
+    show(part: 'mics' | 'speaker' | 'pi') {
+      if (el.dataset.part === part) return;
+      el.dataset.part = part;
+      heading.textContent = { mics: 'Mikrofone', speaker: 'Lautsprecher', pi: 'Raspberry Pi' }[part];
+    },
     setSystem(s: SystemInfo) {
       talk.setSystem(s);
+      showPis(s);
       const text = otherNetText(s.net?.foreign);
       other.hidden = !text;
       if (text && otherText.textContent !== text) otherText.textContent = text;

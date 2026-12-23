@@ -126,6 +126,10 @@ export interface SystemInfo {
   events: HubEvent[];
   /** zuletzt geladenes bzw. gespeichertes Aufbau-Profil */
   profile: { id: string | null; name: string | null };
+  /** Raspberry Pis of the network mics and the speaker (resqsim_hub/pi_status.py) */
+  pis?: PiInfo[];
+  /** Voice of God: address of the speaker (null: none) */
+  talkback?: HubState['talkback'];
   /** Netzwerk: Router, Verbindung des Laptops, Geräte im Netz (resqsim_hub/network.py) */
   net?: NetInfo;
   /** Zugang (nur für die Zentrale): PIN und Sitzungs-Schlüssel je Stufe für QR-Codes und Links (resqsim_hub/access.py) */
@@ -146,6 +150,15 @@ export interface NetInfo {
   /** devices set up in another network than the current one (resqsim_hub/device_nets.py); home: that network, '' = unknown */
   foreign?: ForeignDevice[];
   at?: number | null;
+}
+export interface PiInfo {
+  host: string;
+  /** all addresses set up for this Pi (cable and WLAN), host is the first */
+  hosts?: string[];
+  state: 'off' | 'starting' | 'stuck' | 'no_mic' | 'no_sound' | 'ready';
+  /** null: no status service on the Pi (older setup script) or not reachable */
+  status: { uptime_s: number | null; temp_c: number | null; booting: boolean | null; undervoltage: boolean | null; service: string; message: string;
+    mic_connected: boolean | null; speaker_connected: boolean | null; devices: { name: string; kind: 'capture' | 'playback'; active: boolean }[] } | null;
 }
 export interface ForeignDevice { id: string; kind: 'camera' | 'mic' | 'speaker'; name: string; host: string; home: string }
 export interface HubEvent { t: number; level: 'ok' | 'warn' | 'bad' | 'info'; text: string }

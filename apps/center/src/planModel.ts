@@ -3,12 +3,15 @@
  * Die Seite (plan.ts) zeichnet daraus Karten, Leitungen und die Startklar-Leiste.
  *  - Reihenfolge der Schritte: Netzwerk → Hub → Monitor → Instruktor → Kameras → Mikrofone → Aufnahme → Patient.
  *  - Kameras und Mikrofone zählen nur, wenn welche eingerichtet sind; Publikum und Internet sind freiwillig.
+ *  - Speaker and Raspberry Pi are shown but do not count: the speaker is optional, a missing Pi already shows at its microphones.
  *  - Der Patient ist nicht vernetzt: er gilt als bereit, wenn die Vorbereitung abgehakt ist (Puppe, Figurant).
  */
 import type { NetInfo, ReachStats, SystemInfo } from '@resqsim/web-shared/hub';
 import { isNetMic } from './micModel';
+import { piSummary, streamHost } from './piModel';
+import { speakerAnswers } from './talkbackModel';
 
-export type NodeId = 'patient' | 'monitor' | 'cams' | 'mics' | 'router' | 'hub' | 'tunnel' | 'instr' | 'beamer' | 'rec';
+export type NodeId = 'patient' | 'monitor' | 'cams' | 'mics' | 'speaker' | 'pi' | 'router' | 'hub' | 'tunnel' | 'instr' | 'beamer' | 'rec';
 /** ok = bereit · todo = noch einzurichten · warn = teilweise · bad = Störung · off = nicht genutzt (freiwillig) */
 export type Level = 'ok' | 'todo' | 'warn' | 'bad' | 'off';
 
@@ -31,6 +34,8 @@ export interface Plan {
   /** erster Schritt, der nicht bereit ist (null: alles bereit) */
   next: NodeId | null;
   done: number;
+  /** how the cameras reach the hub, label at their line (empty: no camera in the network) */
+  camLink: string;
 }
 
 /** Vorbereitung des Patienten (Häkchen in der Zentrale, im Browser gespeichert) */
@@ -141,10 +146,28 @@ export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly
   // Mikrofone – gestapelt
   const mics = s?.cameras.filter((c) => c.kind === 'mic') ?? [];
   const micLive = mics.filter((c) => s?.streams[c.id]?.ready);
+  const atNet = mics.filter(isNetMic).length;
+  const micSub = !atNet ? 'Empfänger · USB' : atNet === mics.length ? 'Empfänger am Pi' : `${atNet} am Pi · ${mics.length - atNet} USB`;
   const micOff = mics.find((c) => !s?.streams[c.id]?.ready);
   nodes.mics = !mics.length ? node('mics', 'off', 'keine', 'Funkmikrofone über Empfänger und Audio-Interface anschließen und hinzufügen.', 'keine eingerichtet', 0)
     : node('mics', micLive.length === mics.length ? 'ok' : micLive.length ? 'warn' : 'todo', `${micLive.length}/${mics.length} aktiv`,
-      micOff ? `Mikrofon „${micOff.name}“ ohne Signal – ${isNetMic(micOff) ? 'sendendes Gerät (z. B. Raspberry Pi) an und im Netz?' : 'Empfänger angesteckt, Sender eingeschaltet?'}` : '', 'Empfänger · USB', mics.length);
+      micOff ? `Mikrofon „${micOff.name}“ ohne Signal – ${isNetMic(micOff) ? 'sendendes Gerät (z. B. Raspberry Pi) an und im Netz?' : 'Empfänger angesteckt, Sender eingeschaltet?'}` : '', micSub, mics.length);
+
+  // Speaker for announcements (optional), always at a Raspberry Pi
+  const target = s?.talkback?.target ?? null;
+  const answers = speakerAnswers(target, s?.reach.vog);
+  const noOutput = !!target && s?.pis?.find((p) => (p.hosts ?? [p.host]).some((x) => x.toLowerCase() === streamHost(target)))?.status?.speaker_connected === false;
+  nodes.speaker = !target ? node('speaker', 'off', 'keiner', 'Für Durchsagen: Lautsprecher am Raspberry Pi anschließen und hier suchen.', 'für Durchsagen', 0)
+    : answers === undefined ? node('speaker', 'todo', 'prüfe …', 'Lautsprecher wird geprüft …', 'für Durchsagen')
+    : !answers ? node('speaker', 'bad', 'keine Antwort', 'Der Lautsprecher antwortet nicht – Raspberry Pi an und im selben Netz?', 'für Durchsagen')
+    : noOutput ? node('speaker', 'bad', 'Ausgang fehlt', 'Der eingerichtete Lautsprecher-Ausgang am Raspberry Pi fehlt – Stecker prüfen.', 'für Durchsagen')
+    : node('speaker', 'ok', 'bereit', '', 'für Durchsagen');
+
+  // Raspberry Pi: brings microphones and speaker into the network (frame around both)
+  const pis = s?.pis ?? [];
+  const pi = piSummary(pis);
+  nodes.pi = !pi ? node('pi', 'off', 'keiner', '', '', 0)
+    : node('pi', pi.dot === 'ok' ? 'ok' : pi.dot === 'wait' ? 'warn' : 'bad', pi.pill, pi.todo, 'bringt Ton ins Netz', pis.length);
 
   // Publikum (freiwillig)
   const aud = n('audience');
@@ -172,5 +195,6 @@ export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly
 
   const steps = ORDER.filter((id) => nodes[id].level !== 'off');
   const next = steps.find((id) => nodes[id].level !== 'ok') ?? null;
-  return { nodes, steps, next, done: steps.filter((id) => nodes[id].level === 'ok').length };
+  const camLink = cams.some((c) => c.kind === 'onvif' || c.kind === 'rtsp') ? 'Netz · PoE' : '';
+  return { nodes, steps, next, done: steps.filter((id) => nodes[id].level === 'ok').length, camLink };
 }

@@ -23,7 +23,7 @@ describe('search progress', () => {
   });
 
   it('shows whole elapsed seconds', () => {
-    expect(searchLabel(7999, 'meist ~13 s')).toBe('7 s · meist ~13 s');
-    expect(searchLabel(-1, 'meist bis 30 s')).toBe('0 s · meist bis 30 s');
+    expect(searchLabel(7999)).toBe('7 s');
+    expect(searchLabel(-1)).toBe('0 s');
   });
 });

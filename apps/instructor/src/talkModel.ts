@@ -25,7 +25,7 @@ export interface TalkView { disabled: boolean; label: TalkLabel; cls: string; ti
 
 export function talkView(i: TalkInput): TalkView {
   const off = (title: string): TalkView => ({ disabled: true, label: 'Durchsage', cls: 'btn talk', title });
-  if (!i.target) return off('Kein Lautsprecher eingerichtet – Zentrale → Mikrofone → Durchsage');
+  if (!i.target) return off('Kein Lautsprecher eingerichtet – Zentrale → Lautsprecher');
   if (!i.secure) return off('Mikrofon gesperrt: Browser geben es nur über https oder am Laptop mit RESQSIM über http://localhost frei – Instruktor dort öffnen');
   if (i.watching) return off('Durchsagen nur vom steuernden Gerät');
   switch (i.phase) {

@@ -12,7 +12,7 @@ export function searchFraction(elapsedMs: number, expectedMs: number): number {
   return 0.98 - 0.08 * Math.exp(-(x - 1) * 2);             // then towards 98 %, never full
 }
 
-/** Text next to the bar, e.g. "7 s · meist ~13 s" (UI text in German) */
-export function searchLabel(elapsedMs: number, usual: string): string {
-  return `${Math.floor(Math.max(0, elapsedMs) / 1000)} s · ${usual}`;
+/** Text next to the bar, e.g. "7 s" */
+export function searchLabel(elapsedMs: number): string {
+  return `${Math.floor(Math.max(0, elapsedMs) / 1000)} s`;
 }

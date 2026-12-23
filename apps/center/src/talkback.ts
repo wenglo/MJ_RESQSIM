@@ -1,11 +1,11 @@
 /**
- * Center · "Durchsage" block in the microphones area: where the instructor's announcements go (speaker at the Pi in
+ * Center · speaker area (card "Lautsprecher" of the plan, explanation there): where the instructor's announcements go (speaker at the Pi in
  * the simulation room) and a test chime to check the setup without a microphone. The talk button itself is in the
  * instructor (push-to-talk).
  */
 import { btn, h } from '@resqsim/web-shared/dom';
 import { api, HubState, SystemInfo } from '@resqsim/web-shared/hub';
-import { speakerAnswers, SpeakerHit, speakerHitStatus, suggestTalkback, TALKBACK_EXAMPLE, talkbackState, talkbackUrlOk } from './talkbackModel';
+import { speakerAnswers, SpeakerHit, speakerHitStatus, speakerHitTitle, suggestTalkback, TALKBACK_EXAMPLE, talkbackState, talkbackUrlOk } from './talkbackModel';
 import { searchProgress, toast } from './ui';
 
 export function buildTalkback() {
@@ -49,7 +49,7 @@ export function buildTalkback() {
   async function discover() {
     findBtn.disabled = true;
     say('');
-    const prog = searchProgress('Suche Lautsprecher im Netz …', 'meist ~13 s', 13000);
+    const prog = searchProgress('Suche Lautsprecher im Netz …', 13000);
     found.replaceChildren(prog.el);
     try {
       const res = await api<SpeakerHit[]>('/api/speakers/discover');
@@ -61,17 +61,13 @@ export function buildTalkback() {
   }
   function hit(d: SpeakerHit) {
     const b = btn('', () => { fUrl.value = d.url; found.replaceChildren(); void save(d.url); }, 'hit');
-    b.replaceChildren(h('b', {}, d.host), h('span', {}, speakerHitStatus(d)));
+    b.replaceChildren(h('b', {}, speakerHitTitle(d)), h('span', {}, speakerHitStatus(d)));
     return b;
   }
 
   const el = h('div', { class: 'talk' },
-    h('h3', { class: 'sub' }, 'Durchsage (Voice of God)'),
-    h('p', { class: 'note' }, 'Der Instruktor spricht über die Sprechtaste im Instruktor, ein Lautsprecher am Raspberry Pi im '
-      + 'Simulationsraum spielt es ab (Einrichtung: scripts/pi/README.md, Abschnitt 4). Funktioniert, wenn der Instruktor auf '
-      + 'diesem Laptop läuft oder über den öffentlichen Zugang – im lokalen Netz geben Browser das Mikrofon nur über https frei.'),
     h('div', { class: 'line' }, h('i', { class: 'dot wait' }), state),
-    h('div', { class: 'pairWide' }, h('label', { class: 'field' }, h('span', {}, 'Lautsprecher (Adresse)'), fUrl), saveBtn),
+    h('div', { class: 'pairWide' }, h('label', { class: 'field' }, h('span', {}, 'Adresse'), fUrl), saveBtn),
     found,
     h('div', { class: 'acts' }, findBtn, testBtn, offBtn),
     msg);

@@ -74,7 +74,7 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
   wird (keine Kameras/Mikrofone eingerichtet, Publikum, Internet), zählt nicht. Ist alles erledigt, wird „Instruktor-Ansicht öffnen“
   zum Hauptknopf; fällt danach etwas aus, wird der Schritt wieder offen bzw. rot.
 - **Lageplan** (`apps/center/src/plan.ts`, Zustände in `planModel.ts`): der Aufbau in drei Bändern – *Trainingsraum* (Patient,
-  Monitor, Kameras, Funkmikrofone), *Zentrale & Netz* (WLAN-Router, die Zentrale – dieser Laptop – als Rahmen, darin der RESQSIM-Hub als Server, Internet), *Instruktion & Publikum* (Instruktor,
+  Monitor, Kameras, Funkmikrofone, Lautsprecher; ein Rahmen „Raspberry Pi“ mit Zustand um Mikrofone und Lautsprecher, sobald ein Pi eingerichtet ist), *Zentrale & Netz* (WLAN-Router, die Zentrale – dieser Laptop – als Rahmen, darin der RESQSIM-Hub als Server, Internet), *Instruktion & Publikum* (Instruktor,
   Publikum, Aufnahme) – mit einer Karte je Komponente (Symbol, Zustand) und je einer eigenen Leitung zum Hub (grün fließend: Daten kommen an,
   gelb: teilweise, rot: Störung, dunkel gepunktet: noch offen, hell gepunktet: nicht genutzt). Mehrere Kameras bzw. Mikrofone erscheinen als Stapel mit Anzahl.
   Der nächste offene Schritt pulsiert. Der Plan wird als Ganzes auf die Breite skaliert.
@@ -113,7 +113,8 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
     zeigt dann „Videostream gesperrt“.
   - *RTSP*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
   - *USB*: Webcam oder HDMI-Capture-Stick direkt am Laptop (siehe „USB-Kameras“ unten).
-- **Mikrofone** mit Live-Pegel (siehe unten).
+- **Mikrofone** mit Live-Pegel (siehe unten). **Lautsprecher** und **Raspberry Pi** haben eigene Karten; Zustand des Pi (`resqsim_hub/pi_status.py`, `scripts/pi/README.md`
+  Abschnitt 5; in `GET /api/system` unter `pis`).
 - **Netzwerk** (schmales Band über ganze Breite unter der Startklar-Leiste – das Netz ist die Grundlage für alles darunter;
   funktioniert mit jedem Router, ohne dessen Zugangsdaten – `resqsim_hub/network.py`). Drei Felder: **Router** mit Antwortzeit
   (Ping alle 5 s) und Link zur Router-Oberfläche, **Laptop** per Kabel (Verbindungstempo) oder WLAN (Name, Band, Kanal, Signal),

@@ -3,6 +3,7 @@
  * plays it (hub: talkback.py, Pi: scripts/pi/setup-audio.sh, path "vog"). Pure functions for the form.
  */
 import type { CameraInfo, ReachStats } from '@resqsim/web-shared/hub';
+import { hitAddress, type PiLink } from './micModel';
 
 export const TALKBACK_EXAMPLE = 'rtsp://192.168.1.36:8554/vog';
 
@@ -13,10 +14,15 @@ export function talkbackUrlOk(url: string): boolean {
 }
 
 /** Hit of "Im Netz suchen" (hub: GET /api/speakers/discover) – a Pi with a speaker for announcements */
-export interface SpeakerHit { url: string; host: string; port: number; path: string; current: boolean }
+export interface SpeakerHit { url: string; host: string; port: number; path: string; current: boolean; link?: PiLink;
+  /** the target set up now is this other address of the same Pi */
+  other?: string }
+
+export const speakerHitTitle = (d: SpeakerHit) => `Lautsprecher · ${hitAddress(d.host, d.link)}`;
 
 export function speakerHitStatus(d: SpeakerHit): string {
-  return d.current ? 'schon eingetragen' : 'Lautsprecher bereit · übernehmen';
+  if (d.current) return 'schon eingetragen';
+  return d.other ? `eingetragen mit ${d.other} · auf diese Adresse umstellen` : 'bereit · übernehmen';
 }
 
 /** Does the speaker answer? undefined: not measured yet – right after a change the hub still reports the old address
