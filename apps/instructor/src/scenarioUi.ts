@@ -9,7 +9,7 @@ import { helpBtn } from './modal';
 import { Draft, EventStore, full, mmss, Preset, type FeedItem } from './instructorModel';
 import {
   AUTO_LABEL, BUILTIN, stateLine, isChildScenario, CATEGORIES, DIFFICULTIES, expected, LEVEL_LABEL, LEVEL_SHORT, LEVELS, normTeam, teamText, type Level, DISPATCH_CODES, dispatchCode, checkScenario, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, newId,
-  obsFrom, phaseShockOutcome, regular, sanitizeScenario, saveScenarios, SCENARIO_KEY, SCRIPT_FIELDS, ScenarioRun, triggerProgress, triggerText,
+  obsFrom, phaseShockOutcome, regular, sanitizeScenario, saveScenarios, SCENARIO_KEY, SCRIPT_FIELDS, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, stepLabel,
   type Saver, type Check, type Obs, type Phase, type RunState, type Scenario, type Trigger,
 } from './scenarioModel';
 import { openScenarioEditor, type EditorEnv } from './scenarioEditor';
@@ -57,6 +57,9 @@ export interface ScenarioCtx {
 }
 
 const RUN_KEY = 'resqsim.instructor.run';
+/** ids of the scenarios started last (kept after a restart, like the own scenarios) */
+const RECENT_KEY = 'resqsim.instructor.recentScenarios';
+const RECENT_MAX = 5;
 /** ausgewähltes, noch nicht gestartetes Szenario (Briefing, Einsatzmeldung) */
 const PREP_KEY = 'resqsim.instructor.prep';
 /** Vitalverlauf des laufenden Szenarios und Daten des zuletzt verlassenen (für das Debriefing) */
@@ -117,6 +120,12 @@ export function initScenarios(ctx: ScenarioCtx) {
     }
   }
   let lastObs: Obs | null = null;
+  let recentIds: string[] = [];
+  try { const l = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown; if (Array.isArray(l)) recentIds = l.filter((x): x is string => typeof x === 'string').slice(0, RECENT_MAX); } catch { recentIds = []; }
+  const noteRecent = (id: string) => {
+    recentIds = [id, ...recentIds.filter((x) => x !== id)].slice(0, RECENT_MAX);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(recentIds)); } catch { /* Speicher voll */ }
+  };
   const persistRun = () => {
     try {
       if (run) localStorage.setItem(RUN_KEY, JSON.stringify({ sc: run.sc, st: run.st }));
@@ -127,7 +136,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const o = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as { sc?: unknown; st?: RunState } | null;
     const sc = o ? sanitizeScenario(o.sc) : null;
     if (sc && o?.st && typeof o.st.phaseAt === 'number' && typeof o.st.startedAt === 'number' && Array.isArray(o.st.path) && o.st.checks && typeof o.st.checks === 'object') {
-      run = new ScenarioRun(sc, o.st.startedAt, { ...o.st, endedAt: typeof o.st.endedAt === 'number' ? o.st.endedAt : null });
+      run = new ScenarioRun(sc, o.st.startedAt, { ...o.st, endedAt: typeof o.st.endedAt === 'number' ? o.st.endedAt : null, heldAt: typeof o.st.heldAt === 'number' ? o.st.heldAt : undefined, heldMs: typeof o.st.heldMs === 'number' ? o.st.heldMs : undefined });
       if (!sc.phases.some((p) => p.id === run!.st.phase)) run = null;
     }
   } catch { run = null; }
@@ -226,6 +235,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     if (sensorsOff) ctx.send({ t: 'sensors', p: SENSORS_OFF });
     const at = ctx.tNow();
     run = new ScenarioRun(JSON.parse(JSON.stringify(sc)) as Scenario, at, undefined, team);
+    noteRecent(sc.id);
     cancelDrugs(); lastDrug.clear();
     vitals = [];
     persistVitals();
@@ -304,7 +314,7 @@ export function initScenarios(ctx: ScenarioCtx) {
   /** Stand der letzten Verdichtung (siehe fitAll) */
   let fitKey = '';
   const flowLevel = new Map<string, string>();
-  type Live = { phaseTime: HTMLElement; checks: { el: HTMLElement; small: HTMLElement; i: number; c: Check }[]; trigs: { t: Trigger; prog: HTMLElement; bar: HTMLElement }[]; count: HTMLElement; total: HTMLElement; cbar: HTMLElement };
+  type Live = { phaseTime: HTMLElement; checks: { el: HTMLElement; small: HTMLElement; i: number; c: Check }[]; trigs: { t: Trigger; prog: HTMLElement; bar: HTMLElement | null }[]; holds: HTMLButtonElement[]; count: HTMLElement; total: HTMLElement; cbar: HTMLElement };
   let live: Live | null = null;
   const phaseName = (id: string) => (id === 'end' ? 'Ende' : run?.sc.phases.find((p) => p.id === id)?.name ?? '?');
 
@@ -355,7 +365,7 @@ export function initScenarios(ctx: ScenarioCtx) {
   function view(sc: Scenario, title: string, ...body: (Node | string)[]) {
     pres.innerHTML = '';
     // derselbe Aufbau wie der Kopf der Startseite (Szenarioname oben, darunter die Ansicht): nichts verschiebt sich
-    pres.append(h('div', { class: 'prepHead presHead' }, btn('‹', 'backBtn', closePresent, 'Zurück'), h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', { id: 'presTitle' }, title))), ...body);
+    pres.append(h('div', { class: 'prepHead presHead' }, btn('‹', 'backBtn', closePresent, 'Zurück'), h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', { id: 'presTitle' }, title)), editGhost()), ...body);
     mountPresent();
   }
   function present(sc: Scenario, kind: 'dispatch' | 'plenum' | 'figurant' | 'info') {
@@ -364,7 +374,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     // Kopf wie auf der Startseite: Zurück-Knopf links, Titel daneben (kein „Schließen“ unten)
     const back = btn('‹', 'backBtn', closePresent, 'Zurück');
     // derselbe Aufbau wie der Kopf der Startseite (Szenarioname oben, darunter die Ansicht): nichts verschiebt sich
-    const head = (title: string) => h('div', { class: 'prepHead presHead' }, back, h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', { id: 'presTitle' }, title)));
+    const head = (title: string) => h('div', { class: 'prepHead presHead' }, back, h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', { id: 'presTitle' }, title)), editGhost());
     if (kind === 'info') {
       // nur für den Instruktor: Lage, Patient, Figurant, Lernziele, Rettungsanker, Requisiten, Ablauf
       pres.append(head('Instruktor-Infos'), instructorInfo(sc, true));
@@ -512,7 +522,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     prepPage.append(
       h('div', { class: 'prepHead' },
         btn('‹', 'backBtn', () => { if (prepStep === 2) { setPrepStep(1); return; } prep = null; persistPrep(); ctx.refresh(); }, 'Zurück'),
-        h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, [sc.category, sc.difficulty, `${n} Phase${n === 1 ? '' : 'n'}`].filter(Boolean).join(' · ')))),
+        h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, [sc.category, sc.difficulty, `${n} Phase${n === 1 ? '' : 'n'}`].filter(Boolean).join(' · '))),
+        btn('Bearbeiten', 'chip editSc', () => { const src = all().find((x) => x.id === sc.id) ?? sc; openScenarioEditor(editorEnv, src.builtin ? copyScenario(src, src.name) : src, !!src.builtin); }, 'Szenario bearbeiten (mitgelieferte als eigene Kopie)')),
       // step 1: what every start needs – dispatch, team, sensors, start
       h('div', { class: 'prepStep', 'data-step': '1' },
         dispatchCard(sc),
@@ -610,40 +621,48 @@ export function initScenarios(ctx: ScenarioCtx) {
     // Jetzt: aktuelle Phase mit Zeit und Patientenbeschreibung
     const phaseTime = h('time');
     const phaseBox = (h('div', { class: 'phaseBox' },
-      // eine Zeile: Name links, Nummer und Dauer rechts
-      h('div', { class: 'phTitle' }, h('b', { class: 'phName' }, ph.name), h('span', {}, `Phase ${idx + 1}/${sc.phases.length} · seit `, phaseTime)),
-      ph.note ? h('p', { class: 'note' }, ph.note) : ''));
+      // number as in the phase bar, beside it name (with the time) and description
+      h('i', { class: 'phNo', title: `Phase ${idx + 1} von ${sc.phases.length}` }, String(idx + 1)),
+      h('div', { class: 'phText' },
+        h('div', { class: 'phTitle' }, h('b', { class: 'phName' }, ph.name), h('span', {}, 'seit ', phaseTime)),
+        ph.note ? h('p', { class: 'note' }, ph.note) : '')));
     // Wie geht es weiter? Manuelle Schritte als Knöpfe (bei Verzweigung nebeneinander), Auslöser mit Fortschritt
     const trigs: Live['trigs'] = [];
-    const mans = h('div', { class: 'nexts' });
-    const autos = h('div', { class: 'nexts' });
+    const holds: HTMLButtonElement[] = [];
+    const rows = h('div', { class: 'nexts' });
     const phaseNo = (id: string) => { const i = sc.phases.findIndex((p) => p.id === id); return i < 0 ? '' : `${i + 1} · `; };
     const targetOf = (to: string) => (to === 'end' ? 'Ende' : `${phaseNo(to)}${phaseName(to)}`);
-    // Ziel ausgeschrieben („Phase 3: Name“) und als Nummer wie in der Phasenleiste – Phasennamen enthalten selbst „·“
-    const noOf = (to: string) => (to === 'end' ? '' : String(sc.phases.findIndex((p) => p.id === to) + 1));
-    // the number stands in the badge and on the button: here only the name of the target
-    const goal = (to: string) => { const x = to === 'end' ? 'Ende, dann Debriefing' : phaseName(to); return h('span', { title: x }, `→ ${x}`); };
-    const badge = (to: string) => h('span', { class: `to${to === 'end' ? ' end' : ''}`, 'aria-hidden': 'true' }, to === 'end' ? '■' : noOf(to));
-    const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
-    for (const t of ph.next.filter(regular)) {
-      const target = targetOf(t.to);
-      // eine Zeile je Möglichkeit: links das Ziel (Nummer), Mitte Bedingung und Ziel, rechts der Knopf
-      if (t.kind === 'manual') {
-        mans.appendChild(h('div', { class: 'trig man' }, badge(t.to),
-          h('div', { class: 'tt' }, h('b', {}, t.label || 'Weiter'), goal(t.to)),
-          h('div', { class: 'tr' }, btn(t.to === 'end' ? 'Beenden' : `Weiter zu ${noOf(t.to)}`, 'chip goBtn', () => advance(t.to, t.label || 'Weiter'), `${t.label || 'Weiter'} → ${target}`))));
-        continue;
+    const noOf = (to: string) => String(sc.phases.findIndex((p) => p.id === to) + 1);
+    // One row per target: name, below it what it waits for, one button. Orange only where the scenario waits for the
+    // instructor; if it also goes on by itself, the button is a quiet shortcut.
+    const groups = ph.next.length ? nextGroups(ph) : [{ to: 'end', manual: [], autos: [] }];
+    for (const g of groups) {
+      const end = g.to === 'end';
+      const name = end ? 'Ende, dann Debriefing' : phaseName(g.to);
+      const waits = !g.autos.length;
+      const via = g.manual.length ? g.manual.map((t) => t.label || 'Weiter').join(' / ') : g.autos.length ? `${g.autos.map(triggerText).join(' / ')} (Instruktor)` : 'Instruktor';
+      const labels = g.manual.map((t) => stepLabel(t, end ? 'Szenario beenden' : name)).filter(Boolean);
+      const tt = h('div', { class: 'tt' }, h('b', { title: name }, name), ...labels.map((l) => h('span', { title: l }, l)));
+      let timed = false;
+      for (const t of g.autos) {
+        const prog = h('span', { class: 'wait' }, triggerWait(t, [0, t.kind === 'time' ? (t.s ?? 0) * 1000 : Math.max(1, t.n ?? 1)]));
+        tt.appendChild(prog);
+        let bar: HTMLElement | null = null;
+        if (t.kind === 'time') { timed = true; bar = h('i'); tt.appendChild(h('div', { class: 'tbar' }, bar)); }
+        trigs.push({ t, prog, bar });
       }
-      const prog = h('small');
-      const bar = h('i');
-      autos.appendChild(h('div', { class: 'trig' }, badge(t.to),
-        h('div', { class: 'tt' }, h('b', {}, cap(triggerText(t))), goal(t.to), h('div', { class: 'tbar' }, bar)),
-        h('div', { class: 'tr' }, prog, btn('Sofort', 'chip', () => advance(t.to, `${triggerText(t)} (Instruktor)`), `Nicht abwarten – sofort: ${target}`))));
-      trigs.push({ t, prog, bar });
+      const hold = timed ? btn(h('i'), 'holdBtn', () => {
+        if (!run || run.ended) return;
+        const on = !run.held;
+        run.hold(on, ctx.tNow());
+        ctx.store.instr(ctx.tNow(), on ? 'Szenario: Zeitautomatik angehalten' : 'Szenario: Zeitautomatik läuft weiter');
+        persistRun();
+        ctx.refresh();
+      }, 'Zeitautomatik anhalten') : '';
+      if (hold) holds.push(hold);
+      rows.appendChild(h('div', { class: `trig${g.manual.length || waits ? ' man' : ''}`, 'data-to': g.to }, tt,
+        h('div', { class: 'tr' }, hold, btn(end ? 'Beenden' : `Weiter zu Phase ${noOf(g.to)}`, `chip goBtn${waits ? ' hot' : ''}`, () => advance(g.to, via), `${via} → ${targetOf(g.to)}`))));
     }
-    if (!ph.next.length) mans.appendChild(h('div', { class: 'trig man' }, badge('end'),
-      h('div', { class: 'tt' }, h('b', {}, 'Letzte Phase'), goal('end')),
-      h('div', { class: 'tr' }, btn('Beenden', 'chip goBtn', () => advance('end', 'Instruktor'), 'Szenario beenden → Debriefing'))));
     // Rettungsanker (rechts in der Titelzeile, kein eigener Platz): Szenario leichter oder schwerer machen – je nachdem,
     // wie das Team arbeitet. Abkürzungen stehen bewusst nicht als großer Knopf beim regulären Weg.
     const saverBtn = (kind: Saver) => {
@@ -657,8 +676,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     };
     const nextBox = (h('div', { class: 'nextBox' },
       h('div', { class: 'secHead nextHead' }, h('b', {}, 'Wie geht es weiter?'), h('span', { class: 'savers', role: 'group', 'aria-label': 'Rettungsanker' }, saverBtn('life'), saverBtn('scenario'))),
-      mans.childElementCount ? mans : '', autos.childElementCount ? autos : ''));
-    return { phaseBox, nextBox, phaseTime, trigs };
+      rows));
+    return { phaseBox, nextBox, phaseTime, trigs, holds };
   }
   /** Platz für Phase + „Wie geht es weiter?“ so hoch wie in der größten Phase des Szenarios: Beim Phasenwechsel
    *  bleiben die Vitalwerte (und ihre −/+-Tasten) darunter an derselben Stelle. Gemessen wird jede Phase einmal,
@@ -723,7 +742,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const ph = r.phase;
     const blk = phaseBlocks(r, ph, r.index);
     page.append(blk.phaseBox, blk.nextBox);
-    const { phaseTime, trigs } = blk;
+    const { phaseTime, trigs, holds } = blk;
     reserveHeight(r);
     const count = h('small');
     const cbar = h('i');
@@ -747,7 +766,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     });
     if (!checks.length) cl.appendChild(h('div', { class: 'empty small' }, ph.checks.length ? 'keine für dieses Niveau' : 'keine festgelegt'));
     checksPage.appendChild(cl);
-    live = { phaseTime, checks, trigs, count, total, cbar };
+    live = { phaseTime, checks, trigs, holds, count, total, cbar };
     fitAll();
   }
   /** Alles auf einen Blick: passt der Inhalt nicht, stufenweise kompakter (nur beim Aufbau oder bei anderer Fenstergröße,
@@ -813,9 +832,15 @@ export function initScenarios(ctx: ScenarioCtx) {
     live.cbar.style.width = `${live.checks.length ? (done / live.checks.length) * 100 : 0}%`;
     const o: Obs = lastObs ? { ...lastObs, now } : { now, patient: ctx.draft.base, sensors: { ecg4: false, ecg6: false, spo2: false, co2: false, padsContact: false }, pacer: { on: false, ma: 0 }, events: [] };
     for (const x of live.trigs) {
-      const [a, b] = triggerProgress(x.t, o, run.st.phaseAt);
-      setText(x.prog, x.t.kind === 'time' ? `noch ${mmss(Math.max(0, b - a))}` : `${a}/${b}`);
-      x.bar.style.width = `${b ? Math.min(100, (a / b) * 100) : 0}%`;
+      const p = triggerProgress(x.t, o, run.since(x.t, now));
+      setText(x.prog, triggerWait(x.t, p, run.held));
+      if (x.bar) x.bar.style.width = `${p[1] ? Math.min(100, (p[0] / p[1]) * 100) : 0}%`;
+    }
+    for (const b of live.holds) {
+      b.classList.toggle('on', run.held);
+      b.setAttribute('aria-pressed', String(run.held));
+      const tip = run.held ? 'Zeitautomatik fortsetzen' : 'Zeitautomatik anhalten';
+      if (b.title !== tip) { b.title = tip; b.setAttribute('aria-label', tip); }
     }
   });
 
@@ -835,6 +860,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       own.push(sc);
     }
     persistOwn();
+    libFilter.cat = 'Eigene Szenarien';
     ctx.toast(`${l.length} Szenario${l.length === 1 ? '' : 's'} importiert`);
     openLibrary();
   });
@@ -850,10 +876,16 @@ export function initScenarios(ctx: ScenarioCtx) {
   const editorEnv: EditorEnv = {
     ctx, all, libSelect, crewPick, openLibrary: () => openLibrary(),
     own: () => own,
-    setOwn: (list) => { own = list; persistOwn(); },
+    // own list changed (saved, copied, deleted): back to the library, showing the own scenarios
+    setOwn: (list) => { own = list; persistOwn(); prep = null; persistPrep(); libFilter.cat = 'Eigene Szenarien'; libFilter.q = libFilter.code = libFilter.diff = libFilter.pat = ''; },
   };
   /** Filter der Liste: Suche, Fachkategorie, Einsatzcode, Schwierigkeit ('' = alle) */
-  const libFilter = { q: '', cat: '', code: '', diff: '', pat: '' };
+  /** keeps the place of „Bearbeiten“ free on the pages to show, so title and back button stay where they are on the start page */
+  const editGhost = () => { const b = btn('Bearbeiten', 'chip editSc ghost', () => {}); b.disabled = true; b.setAttribute('aria-hidden', 'true'); return b; };
+  const libFilter = { q: '', cat: CATEGORIES[0], code: '', diff: '', pat: '' };
+  /** pseudo category: the scenarios started last on this device, newest first */
+  const RECENT = '@recent';
+  const recentList = (): Scenario[] => recentIds.map((id) => all().find((sc) => sc.id === id)).filter((sc): sc is Scenario => !!sc);
   /** Code-Farbe wie auf der Alarmkarte: A Notarzt rot, B Rettung orange, sonst grau */
   const codeTone = (c: string | undefined) => (!c ? 'none' : c.startsWith('A') ? 'a' : c.startsWith('B') ? 'b' : c.startsWith('MANV') ? 'a' : 'x');
   function renderLib() {
@@ -865,15 +897,11 @@ export function initScenarios(ctx: ScenarioCtx) {
     const present = new Set(list0.map(catOf));
     const catList = [...CATEGORIES.filter((c) => present.has(c)), ...[...present].filter((c) => !CATEGORIES.includes(c) && c !== 'Eigene Szenarien').sort((a, b) => a.localeCompare(b, 'de')), 'Eigene Szenarien'];
     const codes = DISPATCH_CODES.map((c) => c[1]).filter((c) => list0.some((sc) => sc.dispatch?.code === c));
-    if (libFilter.cat && !catList.includes(libFilter.cat)) libFilter.cat = '';
+    if (libFilter.cat && !catList.includes(libFilter.cat) && !(libFilter.cat === RECENT && recentList().length)) libFilter.cat = '';
     if (libFilter.code && !codes.includes(libFilter.code)) libFilter.code = '';
-    const catSel = libSelect([['', 'Alle Kategorien'], ...catList.map((c) => [c, `${c} (${list0.filter((sc) => catOf(sc) === c).length})`] as [string, string])], libFilter.cat, (v) => { libFilter.cat = v; fill(); });
-    catSel.setAttribute('aria-label', 'Kategorie');
-    const codeSel = libSelect([['', 'Alle Einsatzcodes'], ...codes.map((c) => [c, dispatchCode(c)] as [string, string])], libFilter.code, (v) => { libFilter.code = v; fill(); });
-    codeSel.setAttribute('aria-label', 'Einsatzcode');
     const search = h('input', { type: 'search', class: 'libSearch', placeholder: 'Suchen: Titel, Stichwort, Patient …', 'aria-label': 'Szenarien durchsuchen', value: libFilter.q }) as HTMLInputElement;
     search.value = libFilter.q;
-    search.addEventListener('input', () => { libFilter.q = search.value; fill(); });
+    search.addEventListener('input', () => { if (search.value.trim() && !libFilter.q.trim()) libFilter.cat = ''; libFilter.q = search.value; fill(); }); // a search starts in all categories
     // Schwierigkeit als Segmentschalter
     const diffBox = h('div', { class: 'seg diffSeg', role: 'group', 'aria-label': 'Schwierigkeit' });
     for (const [v, l] of [['', 'Alle'], ...DIFFICULTIES.map((x) => [x, x])] as [string, string][]) {
@@ -881,67 +909,92 @@ export function initScenarios(ctx: ScenarioCtx) {
       b.dataset.diff = v;
       diffBox.appendChild(b);
     }
-    // Patient: Erwachsen oder Kind
-    const patBox = h('div', { class: 'seg patSeg', role: 'group', 'aria-label': 'Patient' });
-    for (const [v, l] of [['', 'Alle'], ['adult', 'Erwachsen'], ['child', 'Kind']] as [string, string][]) {
-      const b = btn(l, v, () => { libFilter.pat = v; fill(); });
-      b.dataset.pat = v;
-      patBox.appendChild(b);
-    }
+    // rarely needed filters (dispatch code, adult/child) in a dialog: the page itself never moves
+    const moreFilter = btn(h('span', {}, 'Filter', h('i', { class: 'fDot' })), 'chip moreFilter', () => {
+      const codeSel = libSelect([['', 'Alle Einsatzcodes'], ...codes.map((c) => [c, dispatchCode(c)] as [string, string])], libFilter.code, (v) => { libFilter.code = v; fill(); });
+      const patBox = h('div', { class: 'seg patSeg', role: 'group', 'aria-label': 'Patient' });
+      const sync = () => patBox.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.pat === libFilter.pat; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+      for (const [v, l] of [['', 'Alle'], ['adult', 'Erwachsen'], ['child', 'Kind']] as [string, string][]) {
+        const b = btn(l, '', () => { libFilter.pat = v; sync(); fill(); });
+        b.dataset.pat = v;
+        patBox.appendChild(b);
+      }
+      sync();
+      ctx.openModal('Filter', [h('label', { class: 'field' }, h('span', {}, 'Einsatzcode'), codeSel), h('div', { class: 'field' }, h('span', {}, 'Patient'), patBox)],
+        [['Zurücksetzen', '', () => { libFilter.code = libFilter.pat = ''; fill(); }], ['Fertig', 'primary', () => {}]], 'filterBox');
+    }, 'Einsatzcode, Erwachsen oder Kind');
     const count = h('span', { class: 'libCount' });
-    const reset = btn('Filter aufheben', 'textBtn libReset', () => { libFilter.q = libFilter.cat = libFilter.code = libFilter.diff = libFilter.pat = ''; search.value = ''; catSel.value = ''; codeSel.value = ''; fill(); });
+    const reset = btn('Filter aufheben', 'textBtn libReset', () => { libFilter.q = libFilter.code = libFilter.diff = libFilter.pat = ''; search.value = ''; fill(); });
+    const more = btn('…', 'chip libMore', () => ctx.openModal('Szenarien verwalten', [h('div', { class: 'libMenu' },
+      btn(h('span', {}, h('b', {}, 'Neues Szenario'), h('small', {}, 'leer beginnen; mitgelieferte öffnen und dort „Bearbeiten“ wählen')), 'mbtn wide newSc', () => { ctx.closeModal(); openScenarioEditor(editorEnv, emptyScenario(), true); }),
+      btn(h('span', {}, h('b', {}, 'Importieren'), h('small', {}, 'Szenarien aus einer Datei')), 'mbtn wide', () => { fileIn.click(); ctx.closeModal(); }),
+      own.length ? btn(h('span', {}, h('b', {}, 'Eigene Szenarien exportieren'), h('small', {}, `${own.length} in eine Datei`)), 'mbtn wide', () => { ctx.closeModal(); ctx.download(new Blob([exportScenarios(own)], { type: 'application/json' }), 'szenarien.json'); }) : '')], []), 'Neu, Importieren, Exportieren');
+    // left: subject categories, right: the scenarios of the chosen one
+    const nav = h('div', { class: 'libNav', role: 'group', 'aria-label': 'Kategorie' });
+    const navBtns: [string, HTMLButtonElement, HTMLElement][] = [...(recentList().length ? [[RECENT, 'Zuletzt verwendet']] : []), ['', 'Alle'], ...catList.map((c) => [c, c])].map(([v, l]) => {
+      const n = h('small');
+      const b = btn(h('span', {}, h('span', {}, l), n), v === RECENT ? 'recent' : '', () => { libFilter.cat = v; fill(); libPage.closest('#main')?.scrollTo({ top: 0 }); });
+      b.dataset.cat = v;
+      nav.appendChild(b);
+      return [v, b, n];
+    });
     const body = h('div', { class: 'libBody' });
     libPage.append(
       h('div', { class: 'libHead' },
-        h('div', { class: 'libTools' },
-          h('div', { class: 'lt' }, h('b', {}, 'Szenarien'), count),
-          reset,
-          btn('＋ Neu', 'chip', () => openScenarioEditor(editorEnv, emptyScenario(), true)),
-          btn('Importieren', 'chip', () => fileIn.click())),
-        h('div', { class: 'libFilter', role: 'search' }, search, catSel, codeSel, diffBox, patBox)),
-      body);
+        h('div', { class: 'libTools' }, h('div', { class: 'lt' }, h('b', {}, 'Szenarien'), count), reset, more),
+        h('div', { class: 'libFilter', role: 'search' }, search, diffBox, moreFilter)),
+      h('div', { class: 'libMain' }, nav, body));
     function card(sc: Scenario) {
       const cur = (run && !run.ended && run.sc.id === sc.id) || prep?.sc.id === sc.id;
       const code = sc.dispatch?.code;
+      const sub = [sc.dispatch?.keyword || sc.briefing || 'ohne Einsatzmeldung', sc.dispatch?.patient].filter(Boolean).join(' · ');
+      // same columns in every row: title and situation, difficulty, dispatch code
       const row = h('div', { class: `libRow${sc.difficulty ? ` ${sc.difficulty}` : ''}${cur ? ' cur' : ''}`, role: 'button', tabindex: '0', 'aria-label': `${sc.name} vorbereiten` },
-        h('div', { class: 'libTop' },
-          code ? h('span', { class: `code ${codeTone(code)}`, title: dispatchCode(code) }, code) : '',
-          sc.difficulty ? h('span', { class: 'diff', title: `Schwierigkeit: ${sc.difficulty}` }, sc.difficulty) : '',
-          h('span', { class: 'sp' }),
-          btn('Bearbeiten', 'textBtn edit', () => openScenarioEditor(editorEnv, sc.builtin ? copyScenario(sc, sc.name) : sc, !!sc.builtin), sc.builtin ? 'Als eigene Kopie bearbeiten' : 'Bearbeiten')),
-        h('b', {}, sc.name),
-        h('small', { class: 'kw' }, sc.dispatch?.keyword || sc.briefing || 'ohne Einsatzmeldung'),
-        sc.dispatch?.patient ? h('small', { class: 'pt' }, sc.dispatch.patient) : '');
-      row.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.edit')) prepare(sc); });
+        h('span', { class: 'nm' }, h('b', { title: sc.name }, sc.name), h('small', { class: 'kw', title: sub }, sub)),
+        h('span', { class: 'diff', title: sc.difficulty ? `Schwierigkeit: ${sc.difficulty}` : '' }, sc.difficulty ?? ''),
+        code ? h('span', { class: `code ${codeTone(code)}`, title: dispatchCode(code) }, code) : h('span'));
+      row.addEventListener('click', () => prepare(sc));
       row.addEventListener('keydown', (e) => { if (e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); prepare(sc); } });
       return row;
     }
     function fill() {
       const q = libFilter.q.trim().toLowerCase();
       const hit = (sc: Scenario) => !q || [sc.name, sc.dispatch?.keyword, sc.dispatch?.patient, sc.briefing, catOf(sc), sc.dispatch?.code].some((x) => x?.toLowerCase().includes(q));
-      const shown = list0.filter((sc) => (!libFilter.cat || catOf(sc) === libFilter.cat) && (!libFilter.code || sc.dispatch?.code === libFilter.code) && (!libFilter.diff || sc.difficulty === libFilter.diff) && (!libFilter.pat || isChildScenario(sc) === (libFilter.pat === 'child')) && hit(sc));
-      const filtered = !!(q || libFilter.cat || libFilter.code || libFilter.diff || libFilter.pat);
-      setText(count, filtered ? `${shown.length} von ${list0.length}` : `${list0.length}`);
+      const hits = list0.filter((sc) => (!libFilter.code || sc.dispatch?.code === libFilter.code) && (!libFilter.diff || sc.difficulty === libFilter.diff) && (!libFilter.pat || isChildScenario(sc) === (libFilter.pat === 'child')) && hit(sc));
+      const recent = recentList().filter((sc) => hits.includes(sc));
+      const inCat = (c: string) => (c === RECENT ? recent : c ? hits.filter((sc) => catOf(sc) === c) : hits);
+      const shown = inCat(libFilter.cat);
+      const filtered = !!(q || libFilter.code || libFilter.diff || libFilter.pat);
+      setText(count, filtered ? `${hits.length} von ${list0.length}` : `${list0.length}`);
       reset.classList.toggle('off', !filtered);
       reset.tabIndex = filtered ? 0 : -1;
+      moreFilter.classList.toggle('active', !!(libFilter.code || libFilter.pat));
       diffBox.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.diff === libFilter.diff; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-      patBox.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.pat === libFilter.pat; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-      body.innerHTML = '';
-      const cats = new Map<string, Scenario[]>(catList.map((c) => [c, []]));
-      for (const sc of shown) cats.get(catOf(sc))!.push(sc);
-      for (const [cat, l] of cats) {
-        const ownEmpty = cat === 'Eigene Szenarien' && !filtered;
-        if (!l.length && !ownEmpty) continue;
-        const grid = h('div', { class: 'libList' }, ...l.map(card));
-        if (!l.length) grid.appendChild(h('div', { class: 'empty' }, 'Noch keine eigenen. „＋ Neu“ oder „Bearbeiten“ bei einem mitgelieferten Szenario.'));
-        body.append(h('div', { class: 'libCat' }, h('b', {}, cat), h('small', {}, `${l.length}`)), grid);
+      for (const [v, b, n] of navBtns) {
+        const k = inCat(v).length;
+        setText(n, String(k));
+        b.classList.toggle('on', v === libFilter.cat);
+        b.classList.toggle('none', !k);
+        b.setAttribute('aria-pressed', String(v === libFilter.cat));
       }
-      if (!shown.length) body.appendChild(h('div', { class: 'empty libNone' }, 'Kein Szenario passt zum Filter.'));
-      if (own.length) body.appendChild(h('div', { class: 'libFoot' }, btn('Eigene Szenarien exportieren', 'textBtn', () => ctx.download(new Blob([exportScenarios(own)], { type: 'application/json' }), 'szenarien.json'))));
+      // phone: the categories are a strip to swipe; bring the chosen one into view if it is outside
+      requestAnimationFrame(() => {
+        const on = nav.querySelector<HTMLElement>('button.on');
+        if (!on || nav.scrollWidth <= nav.clientWidth) return;
+        const a = on.getBoundingClientRect(), n = nav.getBoundingClientRect();
+        if (a.right <= n.left || a.left >= n.right) nav.scrollLeft += a.left - n.left - 12;
+      });
+      body.innerHTML = '';
+      const list = (l: Scenario[]) => h('div', { class: 'libList' }, ...l.map(card));
+      if (libFilter.cat) { if (shown.length) body.append(list(shown)); }
+      else for (const cat of catList) { const l = inCat(cat); if (l.length) body.append(h('div', { class: 'libCat' }, h('b', {}, cat), h('small', {}, `${l.length}`)), list(l)); }
+      if (!shown.length) body.appendChild(h('div', { class: 'empty libNone' }, libFilter.cat === 'Eigene Szenarien' && !filtered
+        ? 'Noch keine eigenen Szenarien. Oben „…“ → „Neues Szenario“, oder ein mitgeliefertes öffnen und dort „Bearbeiten“ wählen.'
+        : filtered && hits.length ? 'In dieser Kategorie passt nichts zum Filter – links stehen die Treffer der anderen.' : 'Kein Szenario passt zum Filter.'));
     }
     fill();
   }
-  const libStateKey = () => `${run ? `${run.sc.id}|${run.ended}|${run.index}` : ''}|${prep?.sc.id ?? ''}|${own.map((x) => `${x.id}:${x.name}:${x.phases.length}`).join(',')}`;
+  const libStateKey = () => `${run ? `${run.sc.id}|${run.ended}|${run.index}` : ''}|${prep?.sc.id ?? ''}|${own.map((x) => `${x.id}:${x.name}:${x.phases.length}`).join(',')}|${recentIds.join()}`;
   ctx.refreshers.push(() => { if (libStateKey() !== libKey) renderLib(); });
   /** Szenarienliste zeigen (Reiter in der Mitte) */
   function openLibrary() {

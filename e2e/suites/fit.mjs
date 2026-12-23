@@ -15,6 +15,7 @@ export default async ({ page, sleep }) => {
     await ins.eval(`localStorage.clear(); location.reload()`); await sleep(2500);
     if (fs) { await ins.eval(`document.dispatchEvent(new Event('fullscreenchange')); document.body.toggleAttribute('data-fs', true); dispatchEvent(new Event('resize'))`); await sleep(300); }
     await ins.eval(`__instr.setTab('scen')`); await sleep(300);
+    await ins.eval(`document.querySelector('.libNav button[data-cat=""]').click()`); await sleep(200);
     const names = await ins.eval(`return [...document.querySelectorAll('.libRow b')].map(b => b.textContent)`);
     console.log(`${w}x${hgt}${fs ? ' Vollbild' : ''}: ${names.length} Szenarien`);
     // Überlauf: #main und jede sichtbare scrollbare oder abgeschnittene Fläche darin
@@ -45,6 +46,9 @@ export default async ({ page, sleep }) => {
         }
         const o = await over();
         ok(!o, `${w}x${hgt} ${name} · Phase ${i + 1}/${ids.length}: ${o}`);
+        // nothing cut off with „…“ (the measures may shorten in Safari with its bars, full text in the tooltip)
+        const cutOff = await ins.eval(`return [...document.querySelectorAll('.runTop *, .run *')].filter(e => e.offsetParent && !e.closest('select') && getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent).join(' | ')`);
+        ok(!cutOff, `${w}x${hgt} ${name} · Phase ${i + 1}: abgeschnitten: ${cutOff}`);
       }
     }
     await ins.close?.();

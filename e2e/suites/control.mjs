@@ -16,7 +16,7 @@ export default async ({ page, sleep }) => {
   console.log('1) Gerät aus: nichts wird gesendet');
   ok(await D(`d.s.power`) === 'off', 'Gerät aus');
   ok(await I(`I.online()`) === true, 'Instruktor sieht Gerät');
-  ok((await sendLbl()).includes('Gerät aus') && await sendDis(), `Senden gesperrt, Text „Gerät aus“: ${await sendLbl()}`);
+  ok((await sendLbl()).includes('Monitor aus') && await sendDis(), `Senden gesperrt, Text „Monitor aus“: ${await sendLbl()}`);
   await tapText('.steps button', '+'); // HF +1
   await tapText('.steps button', '+');
   ok(await I(`I.draft.count()`) === 1, 'Entwurf HF');
@@ -30,7 +30,7 @@ export default async ({ page, sleep }) => {
   await tapText('.round', 'VF');
   ok(await D(`d.physio.state.rhythm`) === 'SR', 'Schnellwahl sendet nicht an ausgeschaltetes Gerät');
   ok(await I(`I.draft.current().rhythm`) === 'VF', 'Schnellwahl → Entwurf VF');
-  ok(await ins.eval(`return document.querySelector('#toast').textContent`) === 'Gerät ist aus – als Entwurf vorgemerkt', 'Hinweis');
+  ok(await ins.eval(`return document.querySelector('#toast').textContent`) === 'Monitor ist aus – als Entwurf vorgemerkt', 'Hinweis');
   // webMessage bei ausgeschaltetem Gerät gesperrt
   await I(`I.setRTab('dev')`); await sleep(300);
   ok(await ins.eval(`return [...document.querySelectorAll('.mbtn')].find(b=>b.textContent==='webMessage senden').disabled`), 'webMessage gesperrt (aus)');
@@ -203,7 +203,7 @@ export default async ({ page, sleep }) => {
         for (const el of document.querySelectorAll('button, input, select, textarea')) {
           if (!el.offsetParent || getComputedStyle(el).visibility === 'hidden') continue;
           const r = el.getBoundingClientRect();
-          if (r.right > innerWidth + 1 || r.left < -1) out.push('außerhalb: ' + (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 30));
+          if (!el.closest('.libNav') && (r.right > innerWidth + 1 || r.left < -1)) out.push('außerhalb: ' + (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 30));
           const small = el.closest('#modal') ? false : (r.height < 30 && el.type !== 'checkbox' && el.type !== 'range');
           if (small && r.width > 0) out.push('klein ' + Math.round(r.width) + 'x' + Math.round(r.height) + ': ' + (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30));
         }

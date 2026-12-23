@@ -6,6 +6,7 @@ export default async ({ page, sleep }) => {
   await sleep(1500);
   const key = async (k, code = k) => { await ins.s('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, ...(k === 'Enter' ? { text: '\r' } : {}), windowsVirtualKeyCode: { ArrowUp: 38, ArrowDown: 40, PageUp: 33, End: 35, Escape: 27, Enter: 13, ' ': 32 }[k] ?? 0 }); await ins.s('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code }); await sleep(120); };
   // Regler: Wert und Tastatur
+  for (let i = 0; i < 60 && !(await ins.eval(`return !!document.querySelector('.tile.sp .dial')`)); i++) await sleep(250); // slow start under load
   await ins.eval(`document.querySelector('.tile.sp .dial').focus()`);
   const a = await ins.eval(`const d = document.querySelector('.tile.sp .dial'); return [d.getAttribute('aria-valuenow'), d.getAttribute('aria-valuetext'), d.getAttribute('tabindex')]`);
   ok(a[0] === '97' && a[1] === '97 %' && a[2] === '0', `SpO₂-Regler: ${JSON.stringify(a)}`);

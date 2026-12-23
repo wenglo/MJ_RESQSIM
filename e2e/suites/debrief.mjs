@@ -47,7 +47,7 @@ export default async ({ page, sleep }) => {
   await tapText('.present .saverGo', 'Verschlechterung'); await sleep(11000);
   ok((await txt('.phaseBox .phName')).includes('Verschlechterung'), 'Szenario-Saver führt in die Verschlechterung');
   await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Therapie wirkt')).querySelector('.goBtn')`); await sleep(6000);
-  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('beenden')).querySelector('.goBtn')`); await sleep(800);
+  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Beenden')).querySelector('.goBtn')`); await sleep(800);
   ok(await I(`I.scen.stage()`) === 'ended', 'Szenario beendet');
 
   console.log('2) Debriefing: Daten');

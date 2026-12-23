@@ -27,7 +27,7 @@ export default async ({ page, sleep }) => {
   await tapText('.startBtn', 'Szenario starten'); await sleep(4000);
   ok(await ins.eval(`return document.querySelector('#recBtn').classList.contains('on')`), 'Aufnahme startet mit dem Szenario');
   await sleep(8000);
-  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Kollaps auslösen')).querySelector('.goBtn')`); await sleep(36000);
+  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Kollaps')).querySelector('.goBtn')`); await sleep(36000);
   await ins.tap('#markerBtn'); await sleep(300); await tapText('#modal .markGrp.quick .markChip', 'Nachbesprechen'); await sleep(500);
   await ins.tap('.runHlw'); await sleep(15000);
   await I(`I.setRTab('sen')`); await sleep(200);

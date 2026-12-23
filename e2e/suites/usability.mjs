@@ -37,10 +37,10 @@ export default async ({ page, sleep }) => {
   await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find((b) => b.textContent === 'Abbrechen').click()`); await sleep(200);
 
   console.log('Reiter EKG ohne Scrollen');
-  for (const [w, hh] of [[1180, 820], [1180, 740], [820, 1180]]) {
+  for (const [w, hh] of [[1180, 820], [1180, 740], [1180, 690], [820, 1180]]) {
     await ins.resize(w, hh); await sleep(600);
-    // 740 px = Safari with its bars, never fullscreen (which keeps room at the top for Safari's ✕)
-    await ins.eval(`document.body.toggleAttribute('data-fs', ${hh !== 740} && document.body.hasAttribute('data-fs'))`);
+    // 690/740 px = Safari with its bars, never fullscreen (which keeps room at the top for Safari's ✕)
+    await ins.eval(`document.body.toggleAttribute('data-fs', ${hh > 740} && document.body.hasAttribute('data-fs'))`);
     await I(`I.setTab('quick')`); await sleep(300);
     // sliders below each other: the knobs never touch (the knob is always 36 px unless --thumb says otherwise)
     const gap = await ins.eval(`let g = 99; for (const box of document.querySelectorAll('.quickPage .ext .rows')) { const y = [...box.querySelectorAll('input[type=range]')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); return [r.top + r.height / 2, parseFloat(getComputedStyle(e).getPropertyValue('--thumb')) || 36]; });
@@ -48,6 +48,11 @@ export default async ({ page, sleep }) => {
     ok(gap >= 6 && gap < 99, `${w}x${hh}: Schieberegler berühren sich nicht (Abstand ${gap} px)`);
     const o = await ins.eval(`const m = document.querySelector('#main'); return [m.scrollHeight, m.clientHeight, document.querySelectorAll('.quickPage .qRhythm').length]`);
     await ins.shot(`quick_${w}x${hh}.png`);
+    // no text cut off or running under its slider
+    const cut = await ins.eval(`const out = [...document.querySelectorAll('.quickPage *')].filter(e => e.offsetParent && !e.closest('select') && getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent);
+      for (const r of document.querySelectorAll('.ext .row')) { const l = r.querySelector('span'), i = r.querySelector('input'); if (!i || !r.offsetParent) continue; const g = document.createRange(); g.selectNodeContents(l); if (g.getBoundingClientRect().right > i.getBoundingClientRect().left + 1) out.push('unter dem Regler: ' + l.textContent); }
+      return out.join(' | ')`);
+    ok(!cut, `${w}x${hh}: Reiter EKG ohne abgeschnittene Texte: ${cut}`);
     ok(o[0] <= o[1] + 1 && o[2] === 12, `${w}x${hh}: Reiter EKG mit ${o[2]} Rhythmen und allen Reglern ohne Scrollen (${o[0]} / ${o[1]} px)`);
   }
   await ins.resize(1180, 820); await sleep(600);
@@ -100,10 +105,15 @@ export default async ({ page, sleep }) => {
   // ── (further checks above this line; the device check below ends the device) ──
   console.log('2) Gerätestatus');
   const st = () => ins.eval(`const b = document.querySelector('#devBox b'); return b.className + ' | ' + b.textContent + ' | ' + document.querySelector('#devBox').className`);
-  ok((await st()).startsWith('st on | ein · '), `Gerät ein: ${await st()}`);
+  ok((await st()).startsWith('st on | ein | '), `Monitor ein: ${await st()}`);
+  ok(await ins.eval(`return document.querySelector('#devBox small').textContent`) === 'Monitor', 'Beschriftung „Monitor“');
+  const rgb = () => ins.eval(`return getComputedStyle(document.querySelector('#devBox b')).color.match(/\\d+/g).map(Number)`);
+  const [r1, g1] = await rgb();
+  ok(g1 > r1, `„ein“ grün (${r1}, ${g1})`);
   await dev.s('Page.navigate', { url: 'about:blank' }); await sleep(4500);
   const lost = await st();
-  ok(lost.startsWith('st lost | nicht erreichbar') && lost.includes('alarmBox lost'), `Gerät weg: rot (${lost})`);
+  const [r2, g2] = await rgb();
+  ok(lost.startsWith('st lost | aus') && lost.includes('alarmBox lost') && r2 > g2 && await ins.eval(`return document.querySelector('#devBox small').textContent`) === 'Monitor · getrennt', `Monitor weg: „aus“ rot (${lost})`);
   console.log(`Usability-E2E: ${passes} ok, ${fails} fehlgeschlagen`);
   if (fails) throw new Error(`${fails} Prüfungen fehlgeschlagen`);
 };

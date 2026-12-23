@@ -155,7 +155,15 @@ class MediaServer:
         # Datei, behält es die alte Konfiguration (neue Kameras fehlten dann, bis MediaMTX neu startete)
         tmp = self.cfg_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-        os.replace(tmp, self.cfg_path)
+        # Windows refuses the replacement while another program (MediaMTX, virus scanner) has the file open: try again shortly
+        for attempt in range(10):
+            try:
+                os.replace(tmp, self.cfg_path)
+                break
+            except PermissionError:
+                if attempt == 9:
+                    raise
+                time.sleep(0.03)
 
     async def sync_paths(self) -> None:
         """Pfade über die MediaMTX-API angleichen. Auf Windows übernimmt MediaMTX (1.22) Änderungen der Konfigurationsdatei

@@ -9,7 +9,7 @@ import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructo
 import { protocolPages } from '../src/debrief';
 import {
   autoDone, BUILTIN, markerFits, MARKER_LINKS, normTeam, teamText, regular as isRegular, checkScenario, checkSensors, regular, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
-  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, type Check, type Level, type Obs, type Scenario,
+  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, stepLabel, type Check, type Level, type Obs, type Scenario,
 } from '../src/scenarioModel';
 
 let T = 0;
@@ -807,5 +807,40 @@ describe('Kinderreanimation (c-arrest)', () => {
     expect(all.filter((t) => /^Adrenalin/.test(t)).every((t) => t.startsWith('Adrenalin 0,2 mg i.v.'))).toBe(true);
     expect(all.filter((t) => /^Amiodaron/.test(t))).toEqual(['Amiodaron 100 mg i.v. (5 mg/kg KG) nach dem 3. Schock (AML II)']);
     expect(all.some((t) => /15:2/.test(t) && /5 initiale Beatmungen/.test(t))).toBe(true);
+  });
+});
+
+describe('Wie geht es weiter: ein Eintrag je Ziel, Zeitautomatik anhalten', () => {
+  const phase = (next: Scenario['phases'][number]['next']) => ({ id: 'a', name: 'A', p: {}, durS: 0, note: '', checks: [], next });
+  it('fasst Auslöser mit demselben Ziel zusammen, wartende Ziele zuerst, ohne Rettungsanker', () => {
+    const g = nextGroups(phase([{ kind: 'time', to: 'b', s: 300 }, { kind: 'manual', to: 'b', label: 'Kollaps auslösen' }, { kind: 'manual', to: 'c' }, { kind: 'manual', to: 'd', saver: 'life' }]));
+    expect(g.map((x) => [x.to, x.manual.length, x.autos.length])).toEqual([['c', 1, 0], ['b', 1, 1]]);
+  });
+  it('mitgeliefert: kein Ziel doppelt', () => {
+    for (const sc of BUILTIN) for (const ph of sc.phases) { const to = nextGroups(ph).map((g) => g.to); expect(new Set(to).size, `${sc.name}/${ph.name}`).toBe(to.length); }
+  });
+  it('Beschriftung nur, wenn sie mehr sagt als das Ziel', () => {
+    expect(stepLabel({ kind: 'manual', to: 'b', label: 'Kollaps auslösen' }, 'Kollaps: Kammerflimmern')).toBe('');
+    expect(stepLabel({ kind: 'manual', to: 'b', label: 'Fremdkörper gelöst' }, 'Nach Lösung')).toBe('Fremdkörper gelöst');
+  });
+  it('Wartetext', () => {
+    expect(triggerWait({ kind: 'time', to: 'b', s: 300 }, [6000, 300_000])).toBe('von selbst in 4:54');
+    expect(triggerWait({ kind: 'time', to: 'b', s: 300 }, [6000, 300_000], true)).toBe('angehalten, noch 4:54');
+    expect(triggerWait({ kind: 'shock', to: 'b' }, [0, 1])).toBe('wartet auf Schock');
+    expect(triggerWait({ kind: 'shock', to: 'b', n: 3 }, [1, 3])).toBe('Schock 1 von 3');
+  });
+  it('angehalten löst die Zeit nicht aus, Ereignisse schon; danach läuft die Restzeit weiter', () => {
+    const sc: Scenario = { v: 1, id: 's', name: 'S', category: 'x', briefing: '', info: '', goals: [], sensorsOff: false, phases: [phase([{ kind: 'time', to: 'b', s: 10 }, { kind: 'shock', to: 'c' }]), { ...phase([]), id: 'b' }, { ...phase([]), id: 'c' }] };
+    const run = new ScenarioRun(sc, 0);
+    run.hold(true, 4000);
+    expect(run.observe(obs({ now: 60_000 }))).toBeNull();
+    expect(run.observe(obs({ now: 60_000, events: [ev('defi.shock', 50_000)] }))?.to).toBe('c');
+    run.hold(false, 60_000);
+    expect(run.observe(obs({ now: 65_900 }))).toBeNull();
+    expect(run.observe(obs({ now: 66_000 }))?.to).toBe('b');
+    run.hold(true, 66_000);
+    run.goto('b', 67_000, 'x');
+    expect(run.held).toBe(false);
+    expect(run.st.heldMs).toBeUndefined();
   });
 });

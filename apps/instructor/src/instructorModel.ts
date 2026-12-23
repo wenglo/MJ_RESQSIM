@@ -23,13 +23,13 @@ export const SPEC: Partial<Record<NumKey, { min: number; max: number; step: numb
   perfusionIndex: { min: 0.1, max: 10, step: 0.1, label: 'Perfusionsindex', unit: '%', dec: 1 },
   vfAmplitudeMv: { min: 0.05, max: 1.2, step: 0.05, label: 'VF-Amplitude', unit: 'mV', dec: 2 },
   pvcPerMin: { min: 0, max: 20, step: 1, label: 'VES', unit: '/min' },
-  stElevationMv: { min: 0, max: 0.4, step: 0.05, label: 'ST-Hebung (inferior)', unit: 'mV', dec: 2 },
-  muscleArtifact: { min: 0, max: 1, step: 0.1, label: 'Muskelzittern (Kälte, Anspannung)', unit: '', dec: 1 },
+  stElevationMv: { min: 0, max: 0.4, step: 0.05, label: 'ST-Hebung inferior', unit: 'mV', dec: 2 },
+  muscleArtifact: { min: 0, max: 1, step: 0.1, label: 'Muskelzittern', unit: '', dec: 1 },
   motionArtifact: { min: 0, max: 1, step: 0.1, label: 'Bewegung / Transport', unit: '', dec: 1 },
   cprRate: { min: 80, max: 140, step: 5, label: 'Kompressionsfrequenz', unit: '/min' },
   cprDepthCm: { min: 2, max: 8, step: 0.5, label: 'Kompressionstiefe', unit: 'cm', dec: 1 },
-  cvp: { min: -5, max: 30, step: 1, label: 'ZVD (mittel)', unit: 'mmHg' },
-  icp: { min: 0, max: 60, step: 1, label: 'Hirndruck ICP (mittel)', unit: 'mmHg' },
+  cvp: { min: -5, max: 30, step: 1, label: 'ZVD, Mitteldruck', unit: 'mmHg' },
+  icp: { min: 0, max: 60, step: 1, label: 'Hirndruck (ICP), Mitteldruck', unit: 'mmHg' },
   pacingThresholdMa: { min: 10, max: 150, step: 5, label: 'Pacing-Schwelle', unit: 'mA' },
 };
 export const fmt = (k: NumKey, v: number) => (SPEC[k]?.dec ? v.toFixed(SPEC[k]!.dec).replace('.', ',') : String(Math.round(v)));
