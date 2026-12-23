@@ -16,7 +16,7 @@ export default async ({ page, sleep }) => {
       const R = (e) => e.getBoundingClientRect();
       const o = { layout: document.body.dataset.layout, top: !!document.querySelector('#top, .brand, #libBtn, #scenarioPill') };
       // Fußleiste: sichtbare Elemente überlappen nicht und bleiben im Bild
-      const kids = [...document.querySelector('#bottom').children].filter((e) => e.offsetParent);
+      const kids = [...document.querySelectorAll('#bottom > :not(.barL, .barR), .barL > *, .barR > *')].filter((e) => e.offsetParent);
       o.botOut = kids.filter((e) => R(e).right > innerWidth + 1 || R(e).left < -1).map((e) => e.id || e.className);
       o.botOverlap = [];
       // je zwei Elemente überlappen sich nicht (auch bei zweizeiliger Fußleiste am Handy)
@@ -97,7 +97,7 @@ export default async ({ page, sleep }) => {
     ok(v.next && v.name && v.fits, `${w}x${hgt}: Phase und nächster Schritt sichtbar ${JSON.stringify(v)}`);
     const fb = await ins.eval(`
       const R = (e) => e.getBoundingClientRect();
-      const kids = [...document.querySelector('#bottom').children].filter((e) => e.offsetParent);
+      const kids = [...document.querySelectorAll('#bottom > :not(.barL, .barR), .barL > *, .barR > *')].filter((e) => e.offsetParent);
       const bad = [];
       const hit = (x, y) => { const a = R(x), b = R(y); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; };
       for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (hit(kids[i], kids[j])) bad.push(kids[j].id || kids[j].className);
@@ -142,6 +142,14 @@ export default async ({ page, sleep }) => {
   ok(col.primary[0] === 'rgb(254, 110, 1)' && col.primary[1] >= 4.5, `Hauptaktion orange, lesbar (${col.primary[0]}, ${col.primary[1].toFixed(1)} : 1)`);
   ok(col.end[1] >= 4.5 && !col.end[0].startsWith('rgb(214, 40'), `„Ende …“ nicht rot, lesbar (${col.end[0]})`);
   ok(col.bar === 'rgb(1, 21, 42)', `Fußleiste im Logo-Dunkelblau (${col.bar})`);
+  // bottom bar: keys are filled or outlined, display is plain text; the last send stands in the middle
+  await ins.resize(1180, 820); await sleep(300);
+  const keys = await ins.eval(`const st = (q) => { const c = getComputedStyle(document.querySelector(q)); return [c.backgroundColor !== 'rgba(0, 0, 0, 0)', c.boxShadow !== 'none']; };
+    const L = document.querySelector('.lastSent').getBoundingClientRect(); return { clock: st('#bottom .clock'), marker: st('#markerBtn'), dev: st('#devBox'), last: st('.lastSent'), send: st('#send'), mid: Math.abs((L.left + L.right) / 2 - innerWidth / 2) }`);
+  ok(keys.clock[0] && keys.clock[1] && keys.marker[0] && keys.marker[1], 'Fußleiste: Szenariozeit und Marker als Knöpfe erkennbar');
+  ok(!keys.dev[0] && !keys.dev[1] && !keys.last[0] && !keys.last[1], 'Fußleiste: Monitor-Status und „Zuletzt gesendet“ ohne Knopfrahmen');
+  ok(!keys.send[0] && keys.send[1], 'Fußleiste: gesperrtes „Senden“ nur als Umriss');
+  ok(keys.mid <= 2, `„Zuletzt gesendet“ in der Mitte (${keys.mid} px daneben)`);
   // tab EKG: one page (no segment) with the Sofort keys, the rhythms with their ECG picture and the EKG/HLW/pacer controls
   await ins.resize(1180, 820); await sleep(500);
   await ins.tap('#main .tabs button[data-tab=quick]'); await sleep(300);

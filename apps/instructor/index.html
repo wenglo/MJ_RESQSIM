@@ -544,6 +544,7 @@
     .al span { flex: 1; min-width: 0; }
     .al small { font-size: 11px; color: var(--muted); white-space: nowrap; }
     .al.inactive { color: var(--muted); background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+    .monAlarms .al.inactive { box-shadow: none; }
     .al.inactive i { opacity: .45; }
     /* Verlauf */
     .feedBar { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
@@ -566,7 +567,6 @@
     .ev.marker.neg { border-left-color: #c5221f; background: #fce8e6; } .ev.marker.neg > i { color: #c5221f; }
     .chip.markChip.pos { box-shadow: inset 0 0 0 2px #7cc596; color: #1f6b38; background: #eef8f1; }
     .chip.markChip.neg { box-shadow: inset 0 0 0 2px #e6a1aa; color: #b3121f; background: #fdf0f1; }
-    .dbTimeline li.m.marker.pos { background: #e6f4ea; } .dbTimeline li.m.marker.neg { background: #fce8e6; }
     .ev.instr { border-left-color: #dfe2e6; background: transparent; color: var(--muted); } .ev.instr > i { color: #b8bdc2; }
     .ev.instr.scen { border-left-color: var(--orange); background: var(--tile2); color: var(--ink); font-weight: 600; } .ev.instr.scen > i { color: var(--orange); }
     .empty { color: var(--muted); text-align: center; padding: 18px 8px; font-size: 14px; }
@@ -589,9 +589,12 @@
     .mbtn:disabled { opacity: .45; }
 
     /* ── Fußleiste ── */
-    #bottom { grid-area: bottom; background: var(--bar); color: #fff; display: flex; align-items: stretch; min-width: 0; }
-    #bottom > * { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 12px; border: 0; background: transparent; color: #fff; font-size: 13px; gap: 2px; min-width: 0; }
-    #bottom .clock { align-items: flex-start; min-width: 104px; }
+    #bottom { grid-area: bottom; background: var(--bar); color: #fff; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(140px, 20%) minmax(400px, 1fr); align-items: stretch; min-width: 0; position: relative; }
+    .barL, .barR { display: flex; align-items: stretch; min-width: 0; padding: 0 4px; }
+    .barR { justify-content: flex-end; }
+    :is(.barL, .barR) > * { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 12px; border: 0; background: transparent; color: #fff; font-size: 13px; gap: 2px; min-width: 0; }
+    #bottom .clock { min-width: 104px; }
+    #bottom .clock .clkIn { display: flex; align-items: center; gap: 9px; } #bottom .clock .clkTx { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; } #bottom .clock .ico { font-size: 18px; }
     #bottom .clock.running b { color: #7fe0a3; }
     #bottom .clock b, #bottom .alarmBox b { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
     #bottom .clock small, #bottom .alarmBox small { color: #aeb4bb; white-space: nowrap; }
@@ -607,7 +610,9 @@
     #bottom .recBox.on b { color: #ff9a9a; }
     @keyframes recBlink { 50% { opacity: .35; } }
     .recPanel .recAuto { display: flex; gap: 8px; align-items: center; margin: 10px 0; font-size: 15px; }
-    #bottom .alarmBox { align-items: flex-start; flex: 0 1 200px; }
+    #bottom .alarmBox { align-items: flex-start; flex: 0 0 132px; }
+    /* iPad: with recording and announcement the talk key is an icon, so the last send stays in the middle */
+    @media (max-width: 1400px) { body[data-layout=wide] #talkBtn span { display: none; } body[data-layout=wide] #bottom .alarmBox { flex-basis: 116px; padding: 0 8px; } }
     #bottom .alarmBox small { display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     #bottom .alarmBox b.none { color: #8d949b; font-weight: 500; }
     #bottom .alarmBox b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -617,31 +622,32 @@
     #bottom .alarmBox b.high { color: #ff9a9a; } #bottom .alarmBox b.medium { color: #ffd37a; } #bottom .alarmBox b.low { color: #9fd0ff; }
     #bottom .btn i { font-style: normal; font-size: 20px; display: inline-flex; }
     .ico { display: block; }
-    #bottom .btn:active:not(:disabled) { background: rgba(255,255,255,.08); }
     /* push-to-talk (talkUi.ts): fixed width via altLabel, no text selection or menu on a long press */
     #talkBtn { flex: none !important; flex-direction: row !important; gap: 8px !important; font-size: 14px !important; font-weight: 600;
       touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    #talkBtn:disabled { opacity: .35; }
     #talkBtn.wait { color: var(--amber) !important; }
     #talkBtn.live { background: var(--red) !important; }
     #talkBtn.live:active:not(:disabled) { background: var(--red) !important; }
     #talkBtn.err { color: #ff9a9a !important; }
     body:not(.hub) #talkBtn { display: none !important; }
-    /* send bar always visible (transition, discard, send); the last send as a small second line below the transition */
-    #bottom .trans { flex: 1; flex-direction: row; flex-wrap: wrap; align-content: center; column-gap: 10px; row-gap: 0; }
-    #bottom .trans input { flex: 1; min-width: 70px; height: 36px; }
-    #bottom .trans { overflow: hidden; } /* the second line never makes the bar taller */
-    #bottom .trans b { min-width: 58px; text-align: center; font-size: 15px; flex: none; }
+    /* send bar always visible (transition, discard, send) */
+    /* name and value above, the slider below over the full width */
+    #bottom .trans { flex: 1; display: grid; grid-template-columns: 1fr auto; align-content: center; gap: 0 10px; }
+    #bottom .trans input { grid-column: 1 / -1; grid-row: 2; width: 100%; } #bottom .trans small { justify-self: start; align-self: center; }
+    #bottom .trans input { flex: 1; min-width: 70px; height: 34px; }
+    #bottom .trans b { min-width: 58px; text-align: right; font-size: 15px; flex: none; }
     #bottom .trans small { color: #aeb4bb; }
-    #bottom .lastSent { flex: 1 0 100%; display: flex; flex-direction: row; align-items: baseline; gap: 6px; min-width: 0; height: 15px; line-height: 15px; }
-    #bottom .lastSent b { font-size: 12px !important; font-weight: 500; color: #c3c9cf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left !important; min-width: 0 !important; flex: 1 1 auto !important; }
-    #bottom .trans .lastSent small { display: block !important; font-size: 11px; flex: none; }
-    #bottom .lastSent { justify-content: flex-start; }
-    #discard { color: #ffd76a !important; }
-    #discard:disabled { opacity: .35; }
+    #bottom .lastSent { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; padding: 0 8px; text-align: center; }
+    #bottom .lastSent small { font-size: 11px; color: #aeb4bb; }
+    #bottom .lastSent b { font-size: 13px; line-height: 1.2; font-weight: 600; color: #e6eaee; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    /* what can be tapped is a raised key; locked = outline only; display (monitor status, last send) = plain text */
+    :is(.barL, .barR) > button { margin: 7px 3px; border-radius: 8px; background: #24405f; box-shadow: inset 0 0 0 1px #56718d; }
+    :is(.barL, .barR) > button:active:not(:disabled) { background: #345677; }
+    :is(.barL, .barR) > button:disabled { background: transparent; box-shadow: inset 0 0 0 1px #34495f; opacity: 1; color: #8c9aa8 !important; cursor: default; }
+    #discard:not(:disabled) { color: #ffd76a !important; }
     /* feste Breite: wechselnde Beschriftung („Beim Einschalten senden“) verschiebt weder Knopf noch Übergangsleiste */
     #send { background: var(--accent) !important; color: var(--navy) !important; flex: none !important; width: 176px; font-size: 15px !important; font-weight: 600; position: relative; overflow: hidden; flex-direction: row !important; gap: 8px !important; }
-    #send:disabled { background: #3a4558 !important; color: #a9b4c4 !important; }
+    #send:disabled { background: transparent !important; color: #a9b4c4 !important; }
     #send.offDev:not(:disabled) { background: #6b5a1e !important; color: #fff !important; }
     #send.armed { background: #a07c10 !important; color: #fff !important; box-shadow: inset 0 0 0 3px var(--amber); }
     #send .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--navy); opacity: .8; transition: width .4s linear; }
@@ -752,7 +758,8 @@
     .instrInfo p { margin: 6px 0; line-height: 1.45; }
     .startBtn:disabled { opacity: .5; }
     /* Alarmkarte der Einsatzmeldung */
-    .alarm { border-radius: 10px; overflow: hidden; border: 2px solid #c4202f; background: #fff; }
+    /* only the dispatch card: alarm rows of the journal and the time line have the class „alarm“ too */
+    .alarm:has(> .alarmTop) { border-radius: 10px; overflow: hidden; border: 2px solid #c4202f; background: #fff; }
     .alarm .alarmTop { display: flex; justify-content: space-between; align-items: center; background: #c4202f; color: #fff; padding: 6px 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
     .alarm .alarmTop time { text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
     .alarm .alarmTop b.code { background: #fff; color: #c4202f; border-radius: 4px; padding: 1px 7px; margin-right: 4px; letter-spacing: 0; }
@@ -835,37 +842,51 @@
     .dbHead .lt { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
     .dbHead .lt b { font-size: 18px; }
     .dbHead .lt small { color: var(--muted); }
-    .dbClock { border: 0; border-radius: 10px; background: var(--tile2); padding: 6px 12px; min-height: 48px; width: 196px; flex: none; text-align: left; font: inherit; color: inherit; }
+    .dbClock { border: 0; border-radius: 6px; background: var(--tile2); padding: 6px 12px; min-height: 48px; width: 210px; flex: none; text-align: left; font: inherit; color: inherit; }
     .dbClock small, .dbClock b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .dbClock > span { display: flex; flex-direction: column; }
     .dbClock small { font-size: 12px; color: var(--muted); }
     .dbClock b { font-size: 17px; font-variant-numeric: tabular-nums; }
-    .dbClock.on { background: #e3f1e8; box-shadow: inset 0 0 0 2px #8fcaa3; }
+    /* white cards; the state as a small coloured dot in front of the word */
+    .dbClock.on small::before, .tone::before, .dbTimeline li.m i:not(:has(.ico))::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dotc, var(--muted)); margin-right: 5px; }
+    .dbClock.on, .tone.pos, .dbTimeline li.check, .dbTimeline li.marker.pos { --dotc: var(--green); }
+    .tone.neg, .dbTimeline li.alarm, .dbTimeline li.marker.neg { --dotc: var(--red); }
+    .dbTimeline li.therapy { --dotc: var(--blue); } .dbTimeline li.phase { --dotc: var(--accent); } .dbTimeline li.marker:not(.pos, .neg) { --dotc: var(--amber); }
     .dbClock.over b { color: #a3121f; }
+    .dbMore { min-width: 48px; min-height: 48px; font-size: 18px; font-weight: 700; }
+    .seg.dbView { margin: 0 0 10px; } .seg.dbView button { min-height: 38px; }
     .dbWrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-    @container main (min-width: 820px) { .dbWrap { grid-template-columns: minmax(320px, 1fr) minmax(0, 1fr); } }
-    .dbLeft, .dbRight { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-    .dbStepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-    .dbStepper button { width: 100%; border: 0; border-radius: 8px; background: var(--tile2); min-height: 52px; padding: 4px 2px; font: inherit; color: var(--muted); }
-    .dbStepper button > span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-    .dbStepper button b { width: 24px; height: 24px; border-radius: 50%; background: #d5d9dd; color: #4b5259; display: grid; place-items: center; font-size: 13px; }
+    /* large screens: talk on the left, data and time line on the right; otherwise one view at a time */
+    @container main (min-width: 820px) { .dbWrap { grid-template-columns: minmax(320px, 1fr) minmax(0, 1fr); } .seg.dbView { display: none; } }
+    @container main (max-width: 819.98px) {
+      .dbWrap[data-view=talk] .dbRight, .dbWrap:not([data-view=talk]) .dbLeft, .dbWrap[data-view=data] .dbTime, .dbWrap[data-view=time] .dbData { display: none; }
+      .dbData > .secHead:first-child { display: none; }
+    }
+    .dbLeft, .dbRight, .dbData, .dbTime { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    /* steps like the phase bar of the scenario */
+    .dbStepper { list-style: none; margin: 0; padding: 6px 6px 5px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--tile2); border-radius: 6px; }
+    .dbStepper li { position: relative; }
+    .dbStepper li + li::before { content: ''; position: absolute; top: 16px; left: calc(-50% + 14px); right: calc(50% + 14px); height: 3px; border-radius: 2px; background: #dde0e4; }
+    .dbStepper li.done + li::before { background: var(--navy); }
+    .dbStepper button { width: 100%; border: 0; background: none; min-height: 48px; padding: 4px 2px; font: inherit; color: var(--muted); }
+    .dbStepper button > span { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    .dbStepper button b { width: 26px; height: 26px; border-radius: 50%; box-sizing: border-box; background: var(--tile2); border: 2px solid #c9ced3; color: #4b5259; display: grid; place-items: center; font-size: 13px; }
     .dbStepper button span span { font-size: 12px; line-height: 1.15; text-align: center; }
-    .dbStepper li.on button { color: var(--ink); box-shadow: inset 0 0 0 2px var(--accent); font-weight: 600; }
-    .dbStepper li.on button b { background: var(--accent); color: var(--navy); }
-    .dbStepper li.done button b { background: var(--green); color: #fff; }
+    .dbStepper li.done button b { background: var(--navy); border-color: var(--navy); color: #fff; }
+    .dbStepper li.on button { color: var(--ink); }
+    .dbStepper li.on button span span { color: var(--accentInk); }
+    .dbStepper li.on button b { background: var(--accent); border-color: var(--accent); color: var(--navy); }
     .dbStep { display: flex; flex-direction: column; gap: 10px; }
     /* Kopf einzeilig mit fester Höhe: Titel/Untertitel kürzen statt umbrechen – sonst springt der Inhalt beim Blättern */
-    .dbStepHead { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; min-height: 52px; }
-    .dbStepHead .lt { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; }
-    .dbStepHead .lt b, .dbStepHead .lt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dbStepHead { display: flex; align-items: center; gap: 10px; min-height: 52px; }
+    .dbStepHead > b { flex: 1 1 0; min-width: 0; font-size: 17px; line-height: 1.25; }
+    body[data-layout=phone] .dbStepHead > b { font-size: 14px; }
     .dbNav { display: flex; gap: 6px; flex: none; margin-left: auto; }
     /* feste Größe und Lage: Zurück/Weiter springen beim Blättern nicht */
     .dbNav .mbtn { min-height: 44px; width: 124px; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     body[data-layout=phone] .dbNav .mbtn { width: 104px; }
-    .dbStepHead b { font-size: 22px; }
-    .dbStepHead small { color: var(--muted); font-size: 14px; }
     .dbStep .chk .txt { font-size: 16px; }
-    .dbBox { background: var(--tile2); border-radius: 10px; padding: 4px 12px 12px; }
+    .dbBox { background: var(--tile2); border-radius: 6px; padding: 4px 12px 12px; }
     .threeB { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 14px; }
     .threeB dt { display: flex; flex-direction: column; }
     .threeB dt small { color: var(--muted); font-size: 12px; }
@@ -881,7 +902,7 @@
     .obs ul { margin: 2px 0; padding-left: 18px; font-size: 13px; }
     .obs .say { margin: 0; font-size: 13px; font-style: italic; color: #3b4248; }
     .dbNote textarea { min-height: 72px; }
-    .dbRight > .secHead { margin-top: 4px; }
+    .dbRight .secHead { margin: 4px 2px 0; } .dbOpen .secHead { margin-bottom: 8px; }
     .dbRight label.mini { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
     .dbEmpty { color: var(--muted); font-size: 14px; margin: 0; }
     /* Debriefing · Video: Zeitleiste, Wiedergabe am Beamer, Szenen (feste Höhen – nichts verschiebt sich beim Antippen) */
@@ -932,48 +953,47 @@
     .dbTimeline li.m i .ico { vertical-align: -2px; }
     .dbTimeline li.m i .ico { color: #2b6cb0; }
     .dbFacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
-    .fact { background: var(--tile2); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; min-width: 0; }
+    .fact { background: var(--tile2); border-radius: 6px; padding: 6px 10px; display: flex; flex-direction: column; min-width: 0; }
     .fact small { color: var(--muted); font-size: 12px; }
     .fact b { font-size: 20px; font-variant-numeric: tabular-nums; }
     .fact span { font-size: 12px; color: #3b4248; }
-    /* Gesprächsthemen aus dem Verlauf: rot = verbesserbar, grün = gut gelaufen */
-    /* Gesprächsthemen (Analyse): je Thema eine Karte in 3B-Form */
-    .dbTopics { display: flex; flex-direction: column; gap: 6px; }
-    .dbTopics ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-    .dbTopics li { background: #fff; border-radius: 8px; border-left: 5px solid #c5221f; padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
-    .dbTopics li.pos { border-left-color: #1e8e3e; }
-    .dbTopics .tpHead { display: flex; align-items: baseline; gap: 10px; }
-    .dbTopics .tpHead b { font-size: 16px; flex: 1; min-width: 0; }
-    .dbTopics .tpHead small { font-size: 12px; color: #a3121f; white-space: nowrap; }
-    .dbTopics li.pos .tpHead small { color: #1e7a3c; }
+    /* expandable rows: topics of the analysis (3B form inside), help sections */
+    .dbTopics ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+    .dbStep .secHead { margin: 2px 2px 0; } .dbTopics .secHead { margin-bottom: 8px; }
+    .dbFold { background: var(--tile2); border-radius: 6px; font-size: 14px; }
+    .dbFold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 5px 12px; }
+    .dbFold > summary::-webkit-details-marker { display: none; }
+    .dbFold > summary b { font-size: 15px; flex: 1; min-width: 0; }
+    .dbFold > summary small { font-size: 13px; color: var(--muted); }
+    .dbFold > summary::after { content: '▸'; color: var(--muted); width: 12px; }
+    .dbFold[open] > summary::after { content: '▾'; }
+    .dbFoldBody { padding: 2px 12px 12px; } .dbFoldBody .dbGuide { padding: 0 0 0 18px; }
+    .dbFold + .dbFold { margin-top: -4px; }
+    .tone { white-space: nowrap; }
     .dbTopics dl { margin: 0; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 3px 10px; line-height: 1.35; }
     .dbTopics dt { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; padding-top: 2px; }
     .dbTopics dd { margin: 0; color: #2b3136; }
     .dbTopics dd.ask { font-style: italic; }
     /* Leitfragen eines Schritts: Hinweis und Hilfe, nicht abzuhaken */
-    .dbGuide { margin: 0; padding: 10px 14px 10px 30px; background: var(--tile2); border-radius: 8px; display: grid; gap: 6px; font-size: 15px; }
+    .dbGuide { margin: 0; padding: 10px 14px 10px 30px; background: var(--tile2); border-radius: 6px; display: grid; gap: 6px; font-size: 15px; }
     .dbGuide li::marker { color: var(--muted); }
     .dbGuide small { display: block; color: var(--muted); font-size: 12px; }
     .dbTake ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 15px; }
     .dbTake li.pos::marker { color: #1e8e3e; }
     .dbTake li.neg::marker { color: #c5221f; }
-    .dbOpen ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-    .dbOpen li { background: #fdf3d6; border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; font-size: 14px; }
-    .dbOpen li small { color: var(--muted); font-size: 12px; }
+    .openPhases { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+    .openPh { background: var(--tile2); border-radius: 6px; padding: 8px 12px; font-size: 14px; }
+    .openPh ul { margin: 3px 0 0; padding-left: 18px; display: grid; gap: 2px; } .openPh li::marker { color: var(--muted); }
     .dbTimeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .dbTimeline li.m { display: grid; grid-template-columns: 46px 74px minmax(0, 1fr); gap: 6px; padding: 5px 4px; border-top: 1px solid var(--line); font-size: 14px; align-items: baseline; }
+    .dbTimeline li.m { display: grid; grid-template-columns: 46px 92px minmax(0, 1fr); gap: 6px; padding: 5px 8px; border-top: 1px solid var(--line); font-size: 14px; align-items: baseline; }
     .dbTimeline li.m time { font-variant-numeric: tabular-nums; color: var(--muted); }
     .dbTimeline li.m i { font-style: normal; font-size: 11px; text-transform: uppercase; letter-spacing: .3px; color: var(--muted); }
-    .dbTimeline li.phase { background: #e3f1e8; font-weight: 600; border-radius: 6px; border-top: 0; margin-top: 4px; }
-    .dbTimeline li.check i { color: #1f6b38; }
-    .dbTimeline li.alarm i { color: #a3121f; }
-    .dbTimeline li.marker { background: #fff7e0; }
-    .dbTimeline li.therapy i { color: #2b6cb0; }
+    .dbTimeline li.phase { background: var(--tile2); font-weight: 600; border-radius: 6px; border-top: 0; margin-top: 4px; }
     .dbTimeline.big { max-width: 1100px; }
-    .dbTimeline.big li.m { font-size: clamp(15px, 1.8vw, 19px); grid-template-columns: 64px 110px minmax(0, 1fr); padding: 8px 4px; }
+    .dbTimeline.big li.m { font-size: clamp(15px, 1.8vw, 19px); grid-template-columns: 64px 120px minmax(0, 1fr); padding: 8px; }
     .dbPresSub { margin: -8px 0 0; color: var(--muted); font-size: 18px; }
     .dbPresPhases { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-    .dbPresPhases li { background: #e3f1e8; border-radius: 10px; padding: 8px 14px; display: flex; gap: 10px; align-items: baseline; font-size: clamp(16px, 2vw, 20px); }
+    .dbPresPhases li { background: var(--tile2); border-radius: 10px; padding: 8px 14px; display: flex; gap: 10px; align-items: baseline; font-size: clamp(16px, 2vw, 20px); }
     .dbPresPhases time { color: var(--muted); font-variant-numeric: tabular-nums; }
     dl.script { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 6px 0; font-size: 14px; }
     dl.script dt { color: var(--muted); font-weight: 600; }
@@ -1147,13 +1167,21 @@
     body[data-short] .runWrap .trig { padding: 2px 8px; }
     body[data-short] .runWrap .trig .chip { min-height: 30px; }
     body[data-short] .runWrap .nextBtn { min-height: 44px; }
-    body[data-layout=tall] #bottom .alarmBox { flex-basis: 150px; }
+    /* upright: too narrow for a middle column – the last send as a line of its own, centred above the keys */
+    body[data-layout=tall] #bottom { display: flex; padding-top: 15px; }
+    body[data-layout=tall] .barL { flex: none; } body[data-layout=tall] .barR { flex: 1; }
+    body[data-layout=tall] #bottom .lastSent { position: absolute; left: 0; right: 0; top: 0; height: 15px; flex-direction: row; gap: 6px; }
+    body[data-layout=tall] #bottom .lastSent b { font-size: 12px; display: block; white-space: nowrap; text-overflow: ellipsis; }
+    body[data-layout=tall] :is(.barL, .barR) > * { padding: 0 9px; } body[data-layout=tall] :is(.barL, .barR) > button { margin: 2px 2px 4px; }
+    body[data-layout=tall] .barL > button { flex: none; } body[data-layout=tall] #bottom .clock .ico { display: none; }
+    body[data-layout=tall] #bottom .clock { min-width: 0; } body[data-layout=tall] :is(#markerBtn, #discard) { font-size: 11px; gap: 0; } body[data-layout=tall] :is(#markerBtn, #discard) i { font-size: 17px; }
+    body[data-layout=tall] #bottom .alarmBox { flex: 0 1 108px; }
     /* iPad upright: talk button as icon only – state shows by colour (red = talking, amber = connecting) */
     body[data-layout=tall] #talkBtn span { display: none; }
     body[data-layout=tall] #talkBtn { padding: 0 10px; }
     /* recording label keeps its width (else it runs into the device box); the device box shortens with … instead */
     body[data-layout=tall] #bottom .recBox { min-width: max-content; }
-    body[data-layout=tall] #bottom .trans { padding: 0 6px; }
+    body[data-layout=tall] #bottom .trans { padding: 0 6px; display: flex; flex-direction: row; }
     /* hoch ist die Fußleiste knapp: Beschriftung „Übergang“ weg (der Wert steht daneben), sonst ragt „Sofort“ hinaus */
     body[data-layout=tall] #bottom .trans small { display: none; }
     body[data-layout=tall] #bottom .trans input { min-width: 56px; }
@@ -1214,14 +1242,16 @@
     body[data-layout=phone] .tabs .short { display: inline; }
     body[data-layout=phone] .tile .head { flex-wrap: wrap; }
     body[data-layout=phone] .tile .head .rhythmBtn { order: 3; flex-basis: 100%; margin: 0; }
-    body[data-layout=phone] #bottom > * { padding: 4px 7px; }
+    body[data-layout=phone] :is(.barL, .barR) { display: contents; }
+    body[data-layout=phone] :is(.barL, .barR) > * { padding: 4px 7px; } body[data-layout=phone] :is(.barL, .barR) > button { margin: 5px 2px; min-height: 42px; }
+    body[data-layout=phone] #bottom .clock .ico, body[data-layout=phone] #bottom .recBox small { display: none; } body[data-layout=phone] #bottom .recBox { min-width: 52px; }
     body[data-layout=phone] #bottom .clock { min-width: 0; }
     body[data-layout=phone] #bottom .clock b { font-size: 15px; }
     body[data-layout=phone] #bottom .alarmBox, body[data-layout=phone] #bottom .trans small { display: none; }
     body[data-layout=phone] #bottom .trans b { min-width: 40px; font-size: 13px; flex: none; }
     /* Handy: Übergangsregler als eigene Zeile unter der Fußleiste – in einer Zeile blieben ihm nur wenige Pixel */
-    body[data-layout=phone] #bottom { flex-wrap: wrap; }
-    body[data-layout=phone] #bottom .trans { gap: 6px; padding: 0 10px; order: 9; flex: 1 0 100%; min-height: 40px; border-top: 1px solid rgba(255,255,255,.08); }
+    body[data-layout=phone] #bottom { display: flex; flex-wrap: wrap; }
+    body[data-layout=phone] #bottom .trans { display: flex; flex-direction: row; gap: 6px; padding: 0 10px; order: 9; flex: 1 0 100%; min-height: 40px; border-top: 1px solid rgba(255,255,255,.08); }
     body[data-layout=phone] #bottom .trans input { min-width: 44px; }
     body[data-layout=phone] #take { min-width: 0; }
     body[data-layout=phone] #take .long { display: none; }

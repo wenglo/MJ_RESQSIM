@@ -1284,7 +1284,8 @@ const bottom = h('footer', { id: 'bottom' });
 const clockB = h('b', {}, '00:00:00');
 const clockLblAlt = altLabel(['Szenariozeit · steht', 'Szenariozeit · läuft']);
 const clockLbl = h('small', {}, clockLblAlt.el);
-const clockBtn = h('button', { class: 'clock btn', type: 'button', title: 'Szenariozeit starten/stoppen (gedrückt halten: zurücksetzen)' }, clockLbl, clockB) as HTMLButtonElement;
+const clockIco = icon('play');
+const clockBtn = h('button', { class: 'clock btn', type: 'button', title: 'Szenariozeit starten/stoppen (gedrückt halten: zurücksetzen)' }, h('span', { class: 'clkIn' }, clockIco, h('span', { class: 'clkTx' }, clockLbl, clockB))) as HTMLButtonElement;
 let clockHold = 0, clockHeld = false;
 clockBtn.addEventListener('pointerdown', () => {
   clockHeld = false;
@@ -1340,10 +1341,10 @@ const transLbl = h('b', {}, 'Sofort');
 const transName = (s: number) => (s ? (s < 60 ? `${s} s` : `${String(s / 60).replace('.', ',')} min`) : 'Sofort');
 transIn.addEventListener('input', () => { transitionS = STEPS[Number(transIn.value)] ?? 0; setText(transLbl, transName(transitionS)); });
 const lastLbl = h('b');
-// over the transition slider while nothing is to be sent (its space is kept): what the device got last
+// middle of the bar, display only: what the device got last
 const lastBox = h('div', { class: 'lastSent' }, h('small', {}, 'Zuletzt gesendet'), lastLbl);
-const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), transIn, transLbl, lastBox);
-refreshers.push(() => setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : 'noch nichts'));
+const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), transIn, transLbl);
+refreshers.push(() => { setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : 'noch nichts'); lastBox.title = lastSent?.what ?? ''; });
 const discard = btn('', 'btn', () => { draft.clear(); selected = null; armed = false; refresh(); }, 'Entwurf verwerfen');
 discard.id = 'discard';
 discard.append(h('i', {}, '✕'), h('span', {}, 'Verwerfen'));
@@ -1362,7 +1363,8 @@ const watchBox = h('div', { class: 'watchBox' }, watchSub, watchLbl);
 const takeBtn = btn('', 'btn', openTakeover, 'Steuerung übernehmen (PIN aus der Zentrale)');
 takeBtn.id = 'take';
 takeBtn.append(h('i', {}, icon('swap')), h('span', { class: 'long' }, 'Steuerung übernehmen'), h('span', { class: 'short' }, 'Übernehmen'));
-bottom.append(clockBtn, rec.foot, alarmBox, markerBtn, talk.el, trans, discard, sendBtn, watchBox, takeBtn);
+// filled = to tap, outlined = locked right now, plain text = display only
+bottom.append(h('div', { class: 'barL' }, clockBtn, rec.foot, markerBtn, talk.el, alarmBox), lastBox, h('div', { class: 'barR' }, trans, discard, sendBtn, watchBox, takeBtn));
 refreshers.push(() => {
   const b = ctl?.by;
   setText(watchLbl, !b ? 'Steuerung frei' : `Es steuert ${b.device === 'unbekannt' ? 'ein anderes Gerät' : b.device}${b.online ? '' : ' (getrennt)'}`);
@@ -1372,6 +1374,7 @@ refreshers.push(() => {
   setText(clockB, hms(clock.elapsed(tNow())));
   clockLblAlt.set(clock.running ? 'Szenariozeit · läuft' : 'Szenariozeit · steht');
   clockBtn.classList.toggle('running', clock.running);
+  clockIco.set(clock.running ? 'pause' : 'play');
   const d = snap?.display;
   const ok0 = online();
   // monitor status like the scenario time beside it: „ein“ green, „aus“ red (switched off or not connected, reason in the label; blinking if it was lost)

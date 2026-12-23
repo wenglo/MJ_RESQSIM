@@ -1,11 +1,12 @@
 /**
- * Reiter „Debriefing“: links die Gesprächsstruktur (Auffangen → Hauptproblem → Analyse → offene Fragen →
- * Take-Home-Message) mit Fragehilfen und Notizen, rechts die Daten aus dem Szenario (höchstens drei Gesprächsthemen
- * aus dem Verlauf, Kennzahlen, offene Maßnahmen, Zeitachse). Teilnehmeransicht im Vollbild, Debriefing-Uhr, Protokoll mit Notizen (PDF).
+ * Reiter „Debriefing“: Gespräch (Auffangen → Hauptproblem → Analyse → offene Fragen → Take-Home-Message, mit Fragehilfen
+ * und Notizen), Daten (Kennzahlen, offene Maßnahmen je Phase) und Zeitachse (mit Video). Auf dem iPad eine Ansicht zur Zeit
+ * (Umschalter), auf großen Bildschirmen Gespräch links und Daten mit Zeitachse rechts. Teilnehmeransicht im Vollbild, Debriefing-Uhr, Protokoll mit Notizen (PDF).
  */
 import { keyEvent } from '@resqsim/web-shared/control';
 import { btn, h, icon, setCls, setText } from './dom';
 import { markerTone, mmss } from './instructorModel';
+import { closeModal, openModal } from './modal';
 import {
   CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, OBSERVERS, openChecks, STEPS, timeline, topics, type Topic,
   type DebriefData, type DebriefNotes, type Moment,
@@ -31,6 +32,9 @@ const KIND_LABEL: Record<Moment['kind'], string> = { phase: 'Phase', check: 'Ma�
 /** Art des Eintrags; wichtige Geräteaktionen mit Symbol (Blitz = Schock) wie auf der Zeitleiste des Videos */
 const tlLabel = (m: Moment) => { const k = m.type ? keyEvent(m.type) : null; return h('i', {}, ...(k ? [icon(k), ' '] : []), KIND_LABEL[m.kind]); };
 
+type View = 'talk' | 'data' | 'time';
+const VIEWS: [View, string][] = [['talk', 'Gespräch'], ['data', 'Daten'], ['time', 'Zeitachse']];
+
 export function initDebrief(ctx: DebriefCtx) {
   const page = h('div', { class: 'page dbPage' });
   let notes: DebriefNotes = emptyNotes('');
@@ -51,10 +55,23 @@ export function initDebrief(ctx: DebriefCtx) {
     persist();
     refreshClock();
   }, 'Debriefing-Uhr starten/anhalten');
-  const showBtn = btn('Teilnehmern zeigen', 'mbtn', () => present(), 'Ablauf und Zeitachse im Vollbild – ohne Instruktor-Informationen');
-  const pdfBtn = btn('Protokoll (PDF)', 'mbtn', () => ctx.exportPdf(noteSections()), 'Übungsprotokoll mit Debriefing-Notizen');
-  const finBtn = btn('Abschließen …', 'mbtn finBtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start');
-  page.appendChild(h('div', { class: 'dbHead' }, h('div', { class: 'lt' }, title, sub), clockBtn, showBtn, pdfBtn, finBtn));
+  // rarely needed: in a dialog; „Abschließen“ only in the last step
+  const menuItem = (label: string, hint: string, fn: () => void) => btn(h('span', {}, h('b', {}, label), h('small', {}, hint)), 'mbtn wide', () => { closeModal(); fn(); });
+  const moreBtn = btn('…', 'chip dbMore', () => openModal('Debriefing', [h('div', { class: 'libMenu' },
+    menuItem('Teilnehmern zeigen', 'Ablauf und Zeitachse ohne Instruktor-Informationen', () => present()),
+    menuItem('Protokoll (PDF)', 'Übungsprotokoll mit den Notizen aus dem Debriefing', () => ctx.exportPdf(noteSections())))], []), 'Teilnehmern zeigen, Protokoll (PDF)');
+  page.appendChild(h('div', { class: 'dbHead' }, h('div', { class: 'lt' }, title, sub), clockBtn, moreBtn));
+
+  // ── Ansicht: Gespräch · Daten · Zeitachse (große Bildschirme zeigen alles nebeneinander, ohne Umschalter) ──
+  const wrap = h('div', { class: 'dbWrap' });
+  const viewSeg = h('div', { class: 'seg dbView', role: 'group', 'aria-label': 'Ansicht' });
+  function setView(v: View) {
+    wrap.dataset.view = v;
+    viewSeg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.view === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    page.closest('#main')?.scrollTo({ top: 0 });
+  }
+  for (const [v, l] of VIEWS) { const b = btn(l, '', () => setView(v)); b.dataset.view = v; viewSeg.appendChild(b); }
+  page.appendChild(viewSeg);
 
   // ── links: Gesprächsstruktur ──
   const stepper = h('ol', { class: 'dbStepper' });
@@ -73,22 +90,33 @@ export function initDebrief(ctx: DebriefCtx) {
     setChoice: (k, v) => { if (v) notes.text[`scene:${k}`] = v; else delete notes.text[`scene:${k}`]; persist(); },
   });
   const empty = h('p', { class: 'dbEmpty' }, 'Noch keine Daten. Nach einem Szenario – oder einer freien Übung, sobald die Szenariozeit läuft (unten links antippen) – stehen hier Phasen, Maßnahmen, Ereignisse des Geräts und der Vitalverlauf.');
-  const right = h('div', { class: 'dbRight' }, video.el,
-    h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Gerät und Ablauf')),
-    empty, factBox, openBox,
-    h('div', { class: 'secHead' }, h('b', {}, 'Zeitachse'), h('small', {}),
-      h('label', { class: 'mini' }, instrSw, h('span', {}, 'Instruktor-Eingriffe'))),
-    tlBox);
-  page.appendChild(h('div', { class: 'dbWrap' }, left, right));
+  const right = h('div', { class: 'dbRight' },
+    h('section', { class: 'dbData' }, h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Gerät und Ablauf')), empty, factBox, openBox),
+    h('section', { class: 'dbTime' }, video.el,
+      h('div', { class: 'secHead' }, h('b', {}, 'Zeitachse'), h('small', {}),
+        h('label', { class: 'mini' }, instrSw, h('span', {}, 'Instruktor-Eingriffe'))),
+      tlBox));
+  wrap.append(left, right);
+  page.appendChild(wrap);
+  setView('talk');
+
+  /** expandable row; stays open when the content is built anew */
+  const opened = new Set<string>();
+  function fold(id: string, cls: string, head: (Node | string)[], ...body: (Node | string)[]) {
+    const d = h('details', { class: `dbFold ${cls}` }, h('summary', {}, ...head), h('div', { class: 'dbFoldBody' }, ...body)) as HTMLDetailsElement;
+    d.open = opened.has(id);
+    d.addEventListener('toggle', () => { if (d.open) opened.add(id); else if (d.isConnected) opened.delete(id); });
+    return d;
+  }
 
   /** Leitfragen des Schritts: nur als Hinweis und Hilfe, nichts zum Abhaken */
   const guide = (ps: { text: string; hint?: string }[]) => h('ul', { class: 'dbGuide' }, ...ps.map((p) => h('li', {}, h('span', {}, p.text), p.hint ? h('small', {}, p.hint) : '')));
   /** Gesprächsthemen aus dem Verlauf, in 3B-Form */
   const topicCards = (tp: Topic[]) => h('div', { class: 'dbTopics' },
-    h('div', { class: 'sectionTitle' }, 'Gesprächsthemen', h('small', {}, 'aus diesem Verlauf · Beobachtung, Beurteilung, Befragung')),
-    tp.length ? h('ol', {}, ...tp.map((t) => h('li', { class: t.tone },
-      h('div', { class: 'tpHead' }, h('b', {}, t.title), h('small', {}, t.tone === 'neg' ? 'verbesserbar' : 'gut gelaufen')),
-      h('dl', {}, h('dt', {}, 'Beobachtung'), h('dd', {}, t.see), h('dt', {}, 'Beurteilung'), h('dd', {}, t.judge), h('dt', {}, 'Befragung'), h('dd', { class: 'ask' }, t.ask)))))
+    h('div', { class: 'secHead' }, h('b', {}, 'Gesprächsthemen'), h('small', {}, 'aus diesem Verlauf')),
+    tp.length ? h('ol', {}, ...tp.map((t) => h('li', { class: t.tone }, fold(`topic:${t.title}`, '',
+      [h('b', {}, t.title), h('small', { class: `tone ${t.tone}` }, t.tone === 'neg' ? 'verbesserbar' : 'gut gelaufen')],
+      h('dl', {}, h('dt', {}, 'Beobachtung'), h('dd', {}, t.see), h('dt', {}, 'Beurteilung'), h('dd', {}, t.judge), h('dt', {}, 'Befragung'), h('dd', { class: 'ask' }, t.ask))))))
       : h('p', { class: 'dbEmpty' }, 'Im Verlauf ist nichts Auffälliges – Marker („Gut gemacht“ / „Nachbesprechen“) während des Szenarios ergeben hier Themen.'));
   const noteField = (id: string, label: string, placeholder: string, rows = 4) => {
     const ta = h('textarea', { rows: String(rows), placeholder, maxlength: '4000', 'aria-label': label }) as HTMLTextAreaElement;
@@ -103,7 +131,7 @@ export function initDebrief(ctx: DebriefCtx) {
   function fillTopics(d: DebriefData | null) {
     const tp = d ? topics(d, ctx.tNow()) : [];
     topicHost.replaceChildren(d ? topicCards(tp) : '');
-    takeHost.replaceChildren(tp.length ? h('div', { class: 'dbBox dbTake' }, h('div', { class: 'sectionTitle' }, 'Mögliche Take-Home-Messages', h('small', {}, 'aus den Gesprächsthemen – falls das Team ins Stocken kommt')),
+    takeHost.replaceChildren(tp.length ? h('div', { class: 'dbBox dbTake' }, h('div', { class: 'secHead' }, h('b', {}, 'Mögliche Take-Home-Messages'), h('small', {}, 'falls das Team ins Stocken kommt')),
       h('ul', {}, ...tp.map((t) => h('li', { class: t.tone }, t.take)))) : '');
   }
   function renderStepper() {
@@ -136,10 +164,10 @@ export function initDebrief(ctx: DebriefCtx) {
     nav.appendChild(back);
     if (step < STEPS.length - 1) nav.appendChild(btn('Weiter ›', 'mbtn primary', () => { notes.ticks[`step:${s.id}`] = true; persist(); go(step + 1); }, `Weiter: ${STEPS[step + 1].title}`));
     else nav.appendChild(btn('Abschließen …', 'mbtn finBtn', () => { notes.ticks[`step:${s.id}`] = true; persist(); renderStepper(); ctx.finish(); }, 'Protokoll vorher sichern – danach ist alles im Ausgangszustand'));
-    stepBox.append(h('div', { class: 'dbStepHead' }, h('div', { class: 'lt' }, h('b', {}, `${step + 1}. ${s.title}`), h('small', {}, s.sub)), nav));
-    // Analyse: zuerst die konkreten Themen aus dem Verlauf, darunter die Leitfragen als Hilfe
-    if (s.id === 'analysis') stepBox.appendChild(topicHost);
-    stepBox.appendChild(guide(s.prompts));
+    stepBox.append(h('div', { class: 'dbStepHead' }, h('b', {}, s.sub), nav));
+    // Analyse: zuerst die konkreten Themen aus dem Verlauf, darunter die Hilfen als aufklappbare Abschnitte
+    if (s.id === 'analysis') stepBox.append(topicHost, fold('guide', 'guideSec', [h('b', {}, 'Leitfragen')], guide(s.prompts)));
+    else stepBox.appendChild(guide(s.prompts));
     if (s.id === 'home') stepBox.appendChild(takeHost);
     fillTopics(d);
     if (s.id === 'problem' && d && (d.problem || d.goalsMed.length)) {
@@ -152,8 +180,7 @@ export function initDebrief(ctx: DebriefCtx) {
     if (s.id === 'analysis') {
       const goalsCrm = d?.goalsCrm ?? [];
       const fokus = crmFocus(goalsCrm);
-      stepBox.appendChild(h('div', { class: 'dbBox' },
-        h('div', { class: 'sectionTitle' }, 'CRM-Leitsätze', h('small', {}, 'antippen = besprochen')),
+      stepBox.appendChild(fold('crm', 'crmSec', [h('b', {}, 'CRM-Leitsätze'), h('small', {}, 'antippen = besprochen')],
         goalsCrm.length ? h('p', { class: 'hint' }, `Lernziele dieses Szenarios: ${goalsCrm.join(' · ')}`) : '',
         h('div', { class: 'crmChips' }, ...CRM.map((c, i) => {
           const id = `crm:${i}`;
@@ -161,8 +188,7 @@ export function initDebrief(ctx: DebriefCtx) {
           const b = btn(`${i + 1}. ${c}`, `chip${notes.ticks[id] ? ' on' : ''}${focus ? ' focus' : ''}`, () => { notes.ticks[id] = !notes.ticks[id]; b.classList.toggle('on', !!notes.ticks[id]); persist(); });
           return b;
         }))));
-      stepBox.appendChild(h('div', { class: 'dbBox' },
-        h('div', { class: 'sectionTitle' }, 'Beobachter aus dem Plenum'),
+      stepBox.appendChild(fold('obs', 'obsSec', [h('b', {}, 'Beobachter aus dem Plenum'), h('small', {}, 'Rückmeldungen notieren')],
         h('div', { class: 'obsGrid' }, ...OBSERVERS.map((o) => h('div', { class: 'obs' },
           h('b', {}, o.role), h('small', {}, o.task),
           h('ul', {}, ...o.look.map((l) => h('li', {}, l))),
@@ -182,12 +208,14 @@ export function initDebrief(ctx: DebriefCtx) {
     const k = keyOf(d);
     if (k !== notes.key) {
       notes = loadNotes(localStorage.getItem(NOTES_KEY), k);
+      opened.clear();
+      setView('talk');
       renderStepper();
       renderStep();
     }
     setText(title, d ? d.title : 'Debriefing');
     setText(sub, d ? `${d.endedAt ? 'Dauer' : 'läuft seit'} ${mmss(durationMs(d, now))}${d.phases.length ? ` · ${d.phases.length} Phase${d.phases.length === 1 ? '' : 'n'}` : ''}` : 'noch keine Übung');
-    showBtn.disabled = pdfBtn.disabled = !d;
+    moreBtn.disabled = !d;
     empty.hidden = !!d;
     // nur neu aufbauen, wenn sich etwas geändert hat (Ereignisse, Phasen, Maßnahmen, Vitalwerte im 10-s-Raster)
     const dk = d ? `${k}|${d.events.length}|${d.phases.length}|${d.checks.filter((c) => c.at).length}|${d.endedAt}|${Math.floor(d.vitals.length / 2)}|${showInstr}` : 'none';
@@ -198,7 +226,7 @@ export function initDebrief(ctx: DebriefCtx) {
     factBox.innerHTML = '';
     openBox.innerHTML = '';
     tlBox.innerHTML = '';
-    if (!d) return;
+    if (!d) { tlBox.appendChild(h('li', { class: 'dbEmpty' }, 'Noch keine Ereignisse.')); return; }
     for (const f of facts(d, now)) {
       const b = h('b', {}, f.value);
       if (f.label === 'Dauer') durEl = b;
@@ -206,7 +234,12 @@ export function initDebrief(ctx: DebriefCtx) {
     }
     fillTopics(d);
     const open = openChecks(d);
-    if (open.length) openBox.append(h('div', { class: 'sectionTitle' }, 'Nicht erledigt', h('small', {}, `${open.length}`)), h('ul', {}, ...open.map((c) => h('li', {}, h('span', {}, c.text), h('small', {}, c.phase)))));
+    if (open.length) {
+      const byPhase = new Map<string, string[]>();
+      for (const c of open) byPhase.set(c.phase, [...(byPhase.get(c.phase) ?? []), c.text]);
+      openBox.append(h('div', { class: 'secHead' }, h('b', {}, 'Nicht erledigt'), h('small', {}, `${open.length} von ${d.checks.length} Maßnahmen`)),
+        h('div', { class: 'openPhases' }, ...[...byPhase].map(([ph, texts]) => h('div', { class: 'openPh' }, h('b', {}, ph), h('ul', {}, ...texts.map((t) => h('li', {}, t)))))));
+    }
     // Zeile antippen: die Stelle am Beamer zeigen (wenn eine Aufnahme da ist)
     for (const m of timeline(d, { instr: showInstr })) {
       const li = h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), tlLabel(m), h('span', {}, m.text));
@@ -277,6 +310,8 @@ export function initDebrief(ctx: DebriefCtx) {
       notes = emptyNotes('');
       try { localStorage.removeItem(NOTES_KEY); } catch { /* privat */ }
       step = 0;
+      opened.clear();
+      setView('talk');
       showInstr = false;
       instrSw.checked = false;
       dataKey = '';

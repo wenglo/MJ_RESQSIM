@@ -46,6 +46,8 @@
 - **Startklar-Leiste einklappbar** (Pfeil rechts oben in der Zentrale): eingeklappt eine Zeile mit Fortschritt, aktuellem Schritt samt Zustand und Knopf; klappt von selbst ein, wenn alles bereit ist, und wieder aus, wenn etwas offen ist. Die eigene Wahl wird je Zustand gemerkt
 - **Gelbe Hinweise quittieren** (Zentrale → WLAN-Router, Raspberry Pi): „Zur Kenntnis genommen“ macht die Karte wieder grün, der Hinweis bleibt nachlesbar und lässt sich wieder anzeigen. Gilt je Netz bzw. Pi in diesem Browser, der Hinweis zum 2,4-GHz-Band dauerhaft, alle anderen 12 Stunden; Störungen (rot) lassen sich nicht quittieren (`apps/center/src/ackModel.ts` mit Unit-Test)
 ### Geändert
+- Instruktor-**Debriefing** übersichtlicher: Umschalter Gespräch · Daten · Zeitachse (große Bildschirme zeigen alles nebeneinander), Schritte als Leiste wie die Phasen, Gesprächsthemen und Hilfen der Analyse zum Aufklappen, „Nicht erledigt“ nach Phase, weiße Karten mit farbigem Punkt statt farbiger Flächen, „Teilnehmern zeigen“ und „Protokoll“ unter „…“, „Abschließen“ nur im letzten Schritt
+- Instruktor-**Fußleiste:** Knöpfe sind als solche erkennbar (gefüllt = antippbar, nur Umriss = gerade gesperrt, reiner Text = Anzeige), „Zuletzt gesendet“ in der Mitte, Übergangszeit über dem Regler
 - Instruktor, „Wie geht es weiter?“: eine Zeile und ein Knopf je Ziel (vorher eine je Auslöser, in 54 Phasen mehrere mit derselben Wirkung), Knopf „Weiter zu Phase …“ nur dort orange, wo das Szenario auf den Instruktor wartet; Balken nur bei Zeit, sonst „wartet auf …“
 - Instruktor, Szenario-Ablauf: Nummer der Phase links neben der Beschreibung; keine abgeschnittenen Namen mehr in der Phasenleiste
 - Instruktor, Szenario-Bibliothek: Kategorien links, Szenarien als Zeilen rechts; Einsatzcode und Erwachsen/Kind hinter „Filter“, Neu/Importieren/Exportieren hinter „…“, „Bearbeiten“ auf der Startseite des Szenarios
@@ -74,6 +76,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Instruktor: Alarmzeilen in Journal und Zeitachse trugen den roten Rahmen der Alarmkarte (gleicher Klassenname); überzählige Striche bei „beendet · nicht quittiert“
 - Hub: Konfiguration des Medienservers wird auch dann übernommen, wenn die Datei unter Windows kurz gesperrt ist (mit Regressionstest)
 - Instruktor, Reiter EKG: Knöpfe der Schieberegler kleiner (24 statt 36 px), sie berührten sich bei untereinanderliegenden Reglern
 - Instruktor: „Zuletzt gesendet“ zeigte nach einem Phasenwechsel oder einer Medikamentenwirkung des Szenarios noch den Zustand davor, und „Rückgängig“ hätte diesen veralteten Zustand zurückgeschickt – Szenario-Sendungen zählen jetzt als zuletzt gesendet und beenden ein angebotenes Rückgängig (Suite `usability`)
