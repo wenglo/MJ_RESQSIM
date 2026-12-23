@@ -76,7 +76,7 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
 - **Lageplan** (`apps/center/src/plan.ts`, Zustände in `planModel.ts`): der Aufbau, wie er verbunden ist. Links oben der *Trainingsraum* (Patient,
   Monitor, Kameras, Funkmikrofone, Lautsprecher; ein Rahmen „Raspberry Pi“ mit Zustand und Werten, sobald ein Pi eingerichtet ist), darunter der
   *WLAN-Router* als Balken, an dem alle Geräte hängen, dann *Instruktion & Publikum* und Internet. Rechts als hohes Feld die Zentrale (dieser Laptop)
-  mit RESQSIM-Hub und Aufnahme; eine dicke Leitung verbindet sie mit dem Router (Kabel/WLAN), USB-Kameras und USB-Mikrofone führen direkt dorthin.
+  mit RESQSIM-Hub und Aufnahme; eine Leitung verbindet sie mit dem Router (Kabel/WLAN), USB-Kameras und USB-Mikrofone führen direkt dorthin.
   Je Komponente eine Karte (Symbol, Zustand) und eine eigene Leitung (grün fließend: Daten kommen an,
   gelb: teilweise, rot: Störung, dunkel gepunktet: noch offen, hell gepunktet: nicht genutzt). Mehrere Kameras bzw. Mikrofone erscheinen als Stapel mit Anzahl.
   Der nächste offene Schritt pulsiert. Der Plan wird als Ganzes auf die Breite skaliert.

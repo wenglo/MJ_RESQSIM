@@ -60,7 +60,7 @@ const DESC: Record<NodeId, string> = {
   beamer: 'Freiwillig: Bühne für das Plenum – Monitor-Spiegel und Kameras live, im Debriefing die Wiederholung.',
   rec: 'Nimmt Monitorbild, Kameras und Mikrofone auf; Marker aus dem Training landen in der Zeitleiste.',
 };
-/** Lines as the devices are really connected: everything in the network ends at the router (rail, y 316–382), one thick line
+/** Lines as the devices are really connected: everything in the network ends at the router (rail, y 316–382), one line
  *  goes on to the laptop; USB devices run above the cards straight to the laptop. Points in direction of the flow. */
 type LineId = NodeId | 'laptop' | 'camsUsb' | 'micsUsb';
 const LINES: [LineId, [number, number][]][] = [
@@ -311,7 +311,7 @@ export function buildPlanView(sec: PlanSections) {
     const own: Partial<Record<LineId, Level | null>> = { cams: links.camsNet, mics: links.micsNet, camsUsb: links.camsUsb, micsUsb: links.micsUsb, laptop: links.laptop };
     for (const [id, l] of lineOf) {
       const lv = id in own ? own[id] : nodes[id as NodeId].level;
-      setCls(l, lv ? `ln lv-${lv}${lv === 'ok' || lv === 'warn' ? ' flow' : ''}${id === 'laptop' ? ' thick' : ''}` : 'ln none');
+      setCls(l, lv ? `ln lv-${lv}${lv === 'ok' || lv === 'warn' ? ' flow' : ''}` : 'ln none');
     }
     lapLink.hidden = !links.laptopVia;
     setText(lapLink, links.laptopVia);

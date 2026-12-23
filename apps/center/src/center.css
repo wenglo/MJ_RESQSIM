@@ -333,7 +333,7 @@ main#main > #startklar.folded { grid-template-columns: auto minmax(0, 1fr) auto 
 .stage .zhead svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .stage .ln { fill: none; stroke: #6f777f; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 11; }
 .stage .ln.lv-ok { stroke: #1f9d55; } .stage .ln.lv-warn { stroke: #e0a000; } .stage .ln.lv-bad { stroke: var(--red); stroke-dasharray: none; }
-.stage .ln.lv-off { stroke: #c4c8cd; stroke-width: 4; } .stage .ln.none { display: none; } .stage .ln.thick { stroke-width: 11; }
+.stage .ln.lv-off { stroke: #c4c8cd; stroke-width: 4; } .stage .ln.none { display: none; }
 .stage .ln.flow { stroke-dasharray: 12 8; animation: flow 1s linear infinite; }
 @keyframes flow { to { stroke-dashoffset: -20; } }
 .stage .pibox { box-sizing: border-box; display: flex; align-items: center; align-content: flex-start; flex-wrap: wrap; gap: 0 7px; padding: 10px 12px; font: inherit; font-size: 12px; line-height: 22px;
