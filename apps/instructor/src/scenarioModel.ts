@@ -264,6 +264,8 @@ export function markerFits(checkText: string, marker: string): boolean {
 /** Laufzeit eines Sensorbefehls Instruktor → Relay → Gerät → Momentaufnahme zurück (Gerätezeit, großzügig) */
 export const REARM_MS = 3000;
 const STATE_AUTO = new Set<Auto>(['cpr', 'ecg', 'spo2', 'co2', 'pads', 'padsKid', 'pacer', 'capture', 'child', 'temp']);
+/** of these the sensors taken off at the start; CPR may already run in the first phase and counts at once */
+const SENSOR_AUTO = new Set<Auto>(['ecg', 'spo2', 'co2', 'pads', 'padsKid', 'temp']);
 export function autoDone(c: Check, o: Obs, since: number): boolean {
   switch (c.auto) {
     case 'cpr': return o.patient.cpr;
@@ -441,6 +443,9 @@ export class ScenarioRun {
       if (STATE_AUTO.has(this.phase.checks[i]?.auto as Auto)) this.rearm.set(k, at);
     } else this.st.checks[k] = { at, auto: false };
   }
+  /** Scenario start: snapshots still on their way show the device before the reset (sensors on) – such states count
+   *  only once they were seen off, or after the run time of the command */
+  settle(at: number) { this.phase.checks.forEach((c, i) => { if (SENSOR_AUTO.has(c.auto as Auto)) this.rearm.set(this.checkKey(i), at); }); }
   /** Beobachtung auswerten: automatische Maßnahmen abhaken; erfüllter Auslöser (erster in der Liste) oder null */
   observe(o: Obs): Trigger | null {
     if (this.ended) return null;

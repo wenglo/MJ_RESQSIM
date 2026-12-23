@@ -236,6 +236,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     if (sensorsOff) ctx.send({ t: 'sensors', p: SENSORS_OFF });
     const at = ctx.tNow();
     run = new ScenarioRun(JSON.parse(JSON.stringify(sc)) as Scenario, at, undefined, team);
+    run.settle(at);
     noteRecent(sc.id);
     cancelDrugs(); lastDrug.clear();
     vitals = [];

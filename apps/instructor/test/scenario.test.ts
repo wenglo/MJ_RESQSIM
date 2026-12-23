@@ -750,6 +750,23 @@ describe('Monitor → Szenario: jede Gerätehandlung hakt die passende Maßnahme
     r.observe(obs({ now: 4100 }));
     expect(r.st.checks['p1#0']).toBeUndefined();
   });
+  it('Szenariostart: Momentaufnahme von vor dem Start (Sensor noch dran) hakt nichts ab', () => {
+    const fresh = () => { const r = new ScenarioRun(sanitizeScenario({ name: 'T', phases: [{ id: 'p1', name: 'A', p: {}, checks: [{ text: 'SpO₂', auto: 'spo2' }], next: [] }] })!, 0); r.settle(0); return r; };
+    const on = { ...obs(), sensors: { ...obs().sensors, spo2: true } };
+    const r = fresh();
+    r.observe({ ...on, now: 100 });
+    expect(r.st.checks['p1#0']).toBeUndefined();
+    r.observe(obs({ now: 200 })); // sensor seen off …
+    r.observe({ ...on, now: 300 }); // … and put on by the team
+    expect(r.st.checks['p1#0']).toEqual({ at: 300, auto: true });
+    const cpr = new ScenarioRun(sanitizeScenario({ name: 'T', phases: [{ id: 'p1', name: 'A', p: {}, checks: [{ text: 'HLW', auto: 'cpr' }], next: [] }] })!, 0);
+    cpr.settle(0);
+    cpr.observe(obs({ now: 100, patient: full({ cpr: true }) })); // CPR already running in the scenario counts at once
+    expect(cpr.st.checks['p1#0']).toBeDefined();
+    const kept = fresh(); // start with the sensors on
+    kept.observe({ ...on, now: REARM_MS });
+    expect(kept.st.checks['p1#0']).toEqual({ at: REARM_MS, auto: true });
+  });
   it('Temperatursonde: Maßnahme abhaken legt die Sonde an, zurücknehmen entfernt sie', () => {
     const s = { ecg4: true, ecg6: false, spo2: true, co2: true, pads: 'corpatch', padsContact: false, nibdCuff: false, temp1: false, temp2: false } as unknown as Parameters<typeof checkSensors>[2];
     expect(checkSensors('temp', true, s)).toEqual({ temp1: true });
