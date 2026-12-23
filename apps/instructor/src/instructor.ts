@@ -226,7 +226,7 @@ function onSnapshot(s: Snapshot) {
 
 /** sent states that can be taken back: only the latest, and only while its toast shows */
 let undoSeq = 0;
-/** last state sent to the device: shown in the bottom bar while nothing is to be sent */
+/** last state sent to the device: shown in the bottom bar below the transition */
 let lastSent: { what: string; at: number } | null = null;
 function offerUndo(before: P, sent: Partial<P>, what: string, prevActive: string) {
   const seq = ++undoSeq;
@@ -1335,7 +1335,7 @@ const lastLbl = h('b');
 // over the transition slider while nothing is to be sent (its space is kept): what the device got last
 const lastBox = h('div', { class: 'lastSent' }, h('small', {}, 'Zuletzt gesendet'), lastLbl);
 const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), transIn, transLbl, lastBox);
-refreshers.push(() => setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : ''));
+refreshers.push(() => setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : 'noch nichts'));
 const discard = btn('', 'btn', () => { draft.clear(); selected = null; armed = false; refresh(); }, 'Entwurf verwerfen');
 discard.id = 'discard';
 discard.append(h('i', {}, '✕'), h('span', {}, 'Verwerfen'));
@@ -1383,8 +1383,6 @@ refreshers.push(() => {
   sendBtn.classList.toggle('armed', armed);
   sendBtn.classList.toggle('offDev', ok && !on);
   const tr = snap?.trend;
-  // nothing to send and no transition running: transition, discard and send stay out of sight (their space is kept)
-  bottom.classList.toggle('idle', !n && !(ok && on && tr));
   sendBar.style.width = tr && on ? `${100 * (1 - tr.remainingS / Math.max(0.1, tr.durS))}%` : '0';
   sendIco.set(ok && !on ? 'power' : 'send');
   setText(sendLbl, !ok ? 'Kein Gerät' : !on ? (armed ? 'Beim Einschalten ✓' : n ? 'Beim Einschalten senden' : 'Gerät aus') : tr && !n ? `Übergang ${Math.ceil(tr.remainingS)} s` : 'Senden');

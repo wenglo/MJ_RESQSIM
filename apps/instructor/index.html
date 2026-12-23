@@ -608,17 +608,15 @@
     #talkBtn.live:active:not(:disabled) { background: var(--red) !important; }
     #talkBtn.err { color: #ff9a9a !important; }
     body:not(.hub) #talkBtn { display: none !important; }
-    #bottom .trans { flex: 1; flex-direction: row; gap: 10px; }
+    /* send bar always visible (transition, discard, send); the last send as a small second line below the transition */
+    #bottom .trans { flex: 1; flex-direction: row; flex-wrap: wrap; align-content: center; column-gap: 10px; row-gap: 0; }
     #bottom .trans input { flex: 1; min-width: 70px; }
     #bottom .trans b { min-width: 58px; text-align: center; font-size: 15px; flex: none; }
     #bottom .trans small { color: #aeb4bb; }
-    #bottom .trans { position: relative; }
-    #bottom .lastSent { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; visibility: hidden; background: var(--bar); padding: 0 10px; min-width: 0; }
-    #bottom.idle .lastSent { visibility: visible; }
-    #bottom .lastSent b { font-size: 14px; font-weight: 500; color: #d3d8dd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; min-width: 0; }
-    #bottom .trans .lastSent small { display: block; }
-    /* no draft, no transition: transition time, discard and send hidden, their space kept (nothing moves when a draft starts) */
-    #bottom.idle .trans, #bottom.idle #discard, #bottom.idle #send { visibility: hidden; }
+    #bottom .lastSent { flex: 1 0 100%; display: flex; flex-direction: row; align-items: baseline; gap: 6px; min-width: 0; height: 16px; }
+    #bottom .lastSent b { font-size: 12px !important; font-weight: 500; color: #c3c9cf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left !important; min-width: 0 !important; flex: 1 1 auto !important; }
+    #bottom .trans .lastSent small { display: block !important; font-size: 11px; flex: none; }
+    #bottom .lastSent { justify-content: flex-start; }
     #discard { color: #ffd76a !important; }
     #discard:disabled { opacity: .35; }
     /* feste Breite: wechselnde Beschriftung („Beim Einschalten senden“) verschiebt weder Knopf noch Übergangsleiste */

@@ -56,10 +56,13 @@ export default async ({ page, sleep }) => {
   await I(`I.setDraft('spo2', 97)`); await ins.tap('#send'); await sleep(700);
 
   console.log('6) Zuletzt gesendet');
-  const last = await ins.eval(`const b = document.querySelector('#bottom .lastSent'); return [getComputedStyle(b).visibility, b.textContent]`);
-  ok(last[0] === 'visible' && /^Zuletzt gesendetvor \d+:\d\d · .*SpO₂ 97/.test(last[1]), `Fußleiste ohne Entwurf: ${last.join(' | ')}`);
+  // send bar always visible: transition, discard and send also without a draft; the last send below the transition
+  const bar = `const v = (q) => { const e = document.querySelector(q); return getComputedStyle(e).visibility === 'visible' && e.getBoundingClientRect().width > 0; }; const R = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }; return { vis: ['#bottom .trans input', '#discard', '#send', '#bottom .lastSent'].every(v), last: document.querySelector('#bottom .lastSent').textContent, send: document.querySelector('#send').disabled, pos: ['#bottom .trans', '#discard', '#send', '#bottom .lastSent'].map(R).join('|') }`;
+  const last = await ins.eval(bar);
+  ok(last.vis && last.send && /^Zuletzt gesendetvor \d+:\d\d · .*SpO₂ 97/.test(last.last), `ohne Entwurf: Übergang, Verwerfen, Senden (gesperrt) und „Zuletzt gesendet“ sichtbar: ${last.last}`);
   await I(`I.setDraft('hr', 90)`); await sleep(300);
-  ok(await ins.eval(`return getComputedStyle(document.querySelector('#bottom .lastSent')).visibility === 'hidden' && getComputedStyle(document.querySelector('#send')).visibility === 'visible'`), 'mit Entwurf: Übergang und Senden statt „Zuletzt“');
+  const withDraft = await ins.eval(bar);
+  ok(withDraft.vis && !withDraft.send && withDraft.pos === last.pos, `mit Entwurf: Senden frei, nichts verschiebt sich (${withDraft.pos})`);
   await ins.tap('#discard'); await sleep(300);
 
   console.log('Debriefing ohne Szenario: erst mit Szenariozeit, Dauer läuft mit');
