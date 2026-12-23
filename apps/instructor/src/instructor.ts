@@ -17,6 +17,7 @@ import { RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { RhythmId, Sensors } from '@resqsim/sim-core';
 import { Command, connect, keyEvent, Optimistic, PADS_CHOICES, padsChoice, padsCommand, Snapshot } from '@resqsim/web-shared/control';
 import { blockZoom, fullscreenOnTouch } from '@resqsim/web-shared/fullscreen';
+import { currentTheme, initTheme, setTheme, THEMES } from './theme';
 import { keepScreenAwake } from '@resqsim/web-shared/wake';
 import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
@@ -485,17 +486,17 @@ function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true
   const pt = (deg: number, r = R) => [100 + r * Math.cos((deg * Math.PI) / 180), 100 + r * Math.sin((deg * Math.PI) / 180)];
   const arc = (a: number, b: number) => { const [x1, y1] = pt(a); const [x2, y2] = pt(b); return `M${x1} ${y1} A${R} ${R} 0 ${b - a > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
   const ang = (v: number) => A0 + SW * Math.max(0, Math.min(1, (v - min) / (max - min)));
-  const allowed = svgEl('path', { fill: 'none', stroke: '#d9dce0', 'stroke-width': TW });
+  const allowed = svgEl('path', { fill: 'none', style: 'stroke: var(--dialOk)', 'stroke-width': TW });
   svg.append(
-    svgEl('circle', { cx: 100, cy: 100, r: 100, fill: '#fafafa' }),
-    svgEl('path', { d: arc(A0, A0 + SW), fill: 'none', stroke: '#f0f1f3', 'stroke-width': TW }),
+    svgEl('circle', { cx: 100, cy: 100, r: 100, style: 'fill: var(--dialBg)' }),
+    svgEl('path', { d: arc(A0, A0 + SW), fill: 'none', style: 'stroke: var(--dialRing)', 'stroke-width': TW }),
     allowed,
   );
-  const fill = svgEl('path', { fill: 'none', stroke: 'rgba(1,21,42,.13)', 'stroke-width': TW });
+  const fill = svgEl('path', { fill: 'none', style: 'stroke: var(--dialFill)', 'stroke-width': TW });
   const mark = svgEl('path', { class: 'knob', fill: 'none', stroke: '#fe6e01', 'stroke-width': TW + 2 });
-  const mark2 = svgEl('path', { class: 'knob', fill: 'none', stroke: '#01152a', 'stroke-width': TW + 2 });
-  const cur = svgEl('circle', { r: 5, fill: '#6b7178' }); // aktueller Gerätewert
-  const cur2 = svgEl('circle', { r: 5, fill: '#6b7178' });
+  const mark2 = svgEl('path', { class: 'knob', fill: 'none', style: 'stroke: var(--dialLo)', 'stroke-width': TW + 2 });
+  const cur = svgEl('circle', { r: 5, style: 'fill: var(--dialNow)' }); // aktueller Gerätewert
+  const cur2 = svgEl('circle', { r: 5, style: 'fill: var(--dialNow)' });
   const IR = R - TW / 2 - 4; // Monitorfeld in der Mitte
   const clip = svgEl('clipPath', { id: `c_${k}` });
   clip.appendChild(svgEl('circle', { cx: 100, cy: 100, r: IR }));
@@ -1253,7 +1254,19 @@ function openStart() {
     h('p', { class: 'hint' }, 'Am Ende: Debriefing → „Abschließen“ setzt alles zurück und führt hierher.'),
   ], [], 'startBox');
 }
-rPages.dev = h('div', { class: 'devPage' }, sen, devp);
+// design of this app on this device (not the simulated device): stays usable while only watching
+initTheme();
+const look = h('div', {});
+const themeSeg = h('div', { class: 'seg themeSeg', role: 'group', 'aria-label': 'Darstellung' });
+const syncTheme = () => themeSeg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.theme === currentTheme(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+for (const [v, l] of THEMES) {
+  const b = btn(l, '', () => { setTheme(v); syncTheme(); });
+  b.dataset.theme = v;
+  themeSeg.appendChild(b);
+}
+syncTheme();
+group(look, 'Darstellung des Instruktors').appendChild(themeSeg);
+rPages.dev = h('div', { class: 'devPage' }, sen, devp, look);
 
 // Ausdrucke: jeder abgerissene Ausdruck des Geräts als Dokument (ansehen, herunterladen) – im Journal, Filter „Drucke“
 const docCache = new Map<string, HTMLElement>();

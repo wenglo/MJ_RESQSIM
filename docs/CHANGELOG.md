@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Hinzugefügt
+- Instruktor: **dunkles Design** – rechts Gerät → „Darstellung des Instruktors“: Systemeinstellungen, Hell (Standard) oder Dunkel, je Gerät gespeichert; Farben nach Aufgabe benannt in `apps/instructor/index.html`, Umschalten in `src/theme.ts`; Browser-Suite `theme` misst den Kontrast aller Ansichten
 - Instruktor, Szenario-Bibliothek: Sortieren nach Name, Schwierigkeit oder Einsatzcode
 - Instruktor, Szenario-Ablauf: Zeitautomatik einer Phase anhalten und fortsetzen (`ScenarioRun.hold`, mit Unit-Test); Bibliothek: „Zuletzt verwendet“
 - **Alle 56 Bibliotheksszenarien mit Verlauf am Gerät:** die übrigen 50 CRM-Szenarien (`k-int`, `k-neu`, `k-tra`, `k-paed`, `k-gyn`, `k-tox`, `k-psy`, `k-inf`, `k-umw`, `k-ger`) laufen wie die ersten sechs nicht mehr als Erstkontakt → verzögert → versorgt, sondern mit Zeit-, Ereignis- und Geräteauslösern: ohne passende Maßnahme verschlechtert sich der Patient nach einigen Minuten, das Ereignis (z. B. O2, Glukose, Sedierung) oder die Maßnahme am Gerät führt zur Erholung, der Szenario-Saver ist eine eigene Phase (z. B. Kammerflimmern bei Hypothermie mit Schock → ROSC, Asystolie bei Bradykardie unter Betablocker/Digitalis, Apnoe beim Säugling, erneuter Anfall mit Benzodiazepin nach AML I S. 12/AML II S. 21). Jede Phase mit vollständigen Vitalwerten, Befunden auf Nachfrage und Maßnahmen nach Kompetenzstufe; Dosierungen nach AML I/II 2024 mit Seitenangabe, Ertrinken, Tauchunfall und Unterkühlung nach den RK-Checklisten. Skripte mit Figurantentext, Codewort, Requisiten und Besetzung. Unit-Test: alle `k-`-Szenarien haben mindestens drei Phasen, einen Auslöser außer „manuell“ und einen Szenario-Saver
@@ -76,6 +77,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Szenariostart ohne Sensoren: „SpO₂ gemessen“, „Kapnografie“ u. a. konnten sofort fälschlich als erledigt gelten, wenn noch ein Gerätestand von vor dem Start unterwegs war
 - Instruktor: Alarmzeilen in Journal und Zeitachse trugen den roten Rahmen der Alarmkarte (gleicher Klassenname); überzählige Striche bei „beendet · nicht quittiert“
 - Hub: Konfiguration des Medienservers wird auch dann übernommen, wenn die Datei unter Windows kurz gesperrt ist (mit Regressionstest)
 - Instruktor, Reiter EKG: Knöpfe der Schieberegler kleiner (24 statt 36 px), sie berührten sich bei untereinanderliegenden Reglern

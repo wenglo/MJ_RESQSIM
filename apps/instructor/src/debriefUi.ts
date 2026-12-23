@@ -195,7 +195,7 @@ export function initDebrief(ctx: DebriefCtx) {
           h('p', { class: 'say' }, o.say),
           noteField(`obs:${o.id}`, `Rückmeldung ${o.role}`, 'Stichworte …', 2))))));
     }
-    if (s.note) stepBox.appendChild(noteField(s.note.id, s.note.label, s.note.placeholder));
+    if (s.note) stepBox.appendChild(noteField(s.note.id, s.note.label, s.note.placeholder, s.id === 'analysis' ? 2 : 4));
   }
 
   // ── Daten ──
