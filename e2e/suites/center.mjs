@@ -138,12 +138,12 @@ export default async ({ page, sleep }) => {
     for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) if (hit(R(cards[i]), R(cards[j]))) bad.push(cards[i].dataset.node + '/' + cards[j].dataset.node);
     for (const l of document.querySelectorAll('.stage .layer')) if (!l.hidden && hit(R(l), R(q('speaker')))) bad.push('stack over the speaker');
     for (const c of cards) if ([...c.querySelectorAll('b:not(.sr), .pill:not(.only)' + (c.dataset.node === 'router' ? '' : ', .sub:not([hidden])'))].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')) bad.push(c.dataset.node + ' text cut off');
-    for (const p of document.querySelectorAll('.stage .pill')) {
-      const name = p.closest('.pibox, .txt').querySelector('b');
-      const own = p.offsetParent && p.clientWidth >= 9 + parseFloat(getComputedStyle(p).paddingLeft) && parseFloat(getComputedStyle(p, '::before').width) >= 9;
-      const host = p.closest('.node, .pibox');
-      if (host.className.includes('lv-ok')) { if (getComputedStyle(host).borderColor !== 'rgb(31, 157, 85)') bad.push('no green frame: ' + name.textContent); continue; }
-      if (!own && !(parseFloat(getComputedStyle(name, '::before').width) >= 9)) bad.push('LED not visible: ' + name.textContent);
+    // the frame is the state, no LED beside the name or the text
+    const FRAME = { 'lv-ok': 'rgb(31, 157, 85)', 'lv-todo': 'rgb(224, 160, 0)', 'lv-warn': 'rgb(224, 160, 0)' };
+    for (const c of document.querySelectorAll('.stage .node, .stage .pibox')) {
+      const want = FRAME[[...c.classList].find((x) => x.startsWith('lv-'))];
+      if (want && getComputedStyle(c).borderTopColor !== want) bad.push(c.dataset.node + ' frame ' + getComputedStyle(c).borderTopColor);
+      for (const e of c.querySelectorAll('.pill, b')) if (getComputedStyle(e, '::before').content !== 'none') bad.push(c.dataset.node + ' still has an LED');
     }
     if (getComputedStyle(q('hub').querySelector('.pill')).color !== 'rgb(255, 255, 255)') bad.push('state of the hub not readable');
     const zf = R(document.querySelector('.stage .zframe'));
@@ -211,6 +211,17 @@ export default async ({ page, sleep }) => {
   await m.eval(`document.querySelector('[data-node="router"]').click()`);
   await sleep(200);
   await m.shot('center_router.png', await m.eval(detailBox));
+  // a click on free space takes the selection away, one in the area on the right does not
+  const chosen = `return [document.querySelectorAll('.stage .sel').length, !!document.querySelector('.dhead').offsetParent, !!document.querySelector('.dnone').offsetParent].join()`;
+  await m.eval(`document.querySelector('.detail .dhead h3').click()`);
+  ok(await m.eval(chosen) === '1,true,false', 'Klick im rechten Bereich: Auswahl bleibt');
+  await m.eval(`document.querySelector('.stage .band.bottom').click()`);
+  ok(await m.eval(chosen) === '0,false,true', 'Klick in den freien Raum: Auswahl weg');
+  await sleep(2300);
+  ok(await m.eval(chosen) === '0,false,true', 'Auswahl bleibt weg nach neuen Werten');
+  await m.shot('center_ohne_auswahl.png');
+  await m.eval(`document.querySelector('[data-node="router"]').click()`);
+  ok(await m.eval(chosen) === '1,true,false', 'Karte wieder ausgewählt');
   // yellow hint: acknowledged it stays readable, but the card is green again, also after new values from the hub
   const router = `return [document.querySelector('.stage [data-node="router"]').className.includes('lv-ok'), !!document.querySelector('.dhead .todo .btn')?.offsetParent, !!document.querySelector('#netzwerk .acked')].join()`;
   await m.eval(`window.__sys.net.hints = [{ id: 'band24', level: 'warn', text: 'Laptop im 2,4-GHz-Band', fix: '5 GHz ist deutlich schneller: das 5-GHz-WLAN wählen – oder per Kabel.' }]`);

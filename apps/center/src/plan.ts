@@ -111,8 +111,9 @@ const place = (el: HTMLElement, x: number, y: number, w?: number, hh?: number) =
 };
 
 export function buildPlanView(sec: PlanSections) {
-  let sel: NodeId = (localStorage.getItem(SEL_KEY) as NodeId | null) ?? 'monitor';
-  if (!(sel in SPECS)) sel = 'monitor';
+  // null: nothing selected (saved as ''); first start: monitor
+  const saved = localStorage.getItem(SEL_KEY) ?? 'monitor';
+  let sel: NodeId | null = saved === '' ? null : saved in SPECS ? saved as NodeId : 'monitor';
   let checks: boolean[] = (() => {
     try { const v = JSON.parse(localStorage.getItem(PATIENT_KEY) ?? '[]'); return PATIENT_CHECKS.map((_, i) => !!v[i]); }
     catch { return PATIENT_CHECKS.map(() => false); }
@@ -222,7 +223,8 @@ export function buildPlanView(sec: PlanSections) {
   dHelp.setAttribute('aria-controls', 'planDesc');
   const dHead = h('div', { class: 'dhead' }, h('div', { class: 'row' }, h('div', { class: 'tt' }, dGroup, h('div', { class: 'th' }, dPill, dTitle, dHelp))), dTodo, dDesc);
   const dBody = h('div', { class: 'dbody' });
-  const detail = h('aside', { class: 'detail', 'aria-label': 'Ausgewählte Komponente' }, dHead, dBody);
+  const dNone = h('p', { class: 'dnone', hidden: '' }, 'Karte im Lageplan antippen, um sie einzurichten.');
+  const detail = h('aside', { class: 'detail', 'aria-label': 'Ausgewählte Komponente' }, dHead, dBody, dNone);
 
   // Hub
   const hubRows = h('div', { class: 'facts' });
@@ -268,7 +270,36 @@ export function buildPlanView(sec: PlanSections) {
     if (user && detail.getBoundingClientRect().top > window.innerHeight - 80) detail.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
+  function unpick() {
+    if (!sel) return;
+    sel = null;
+    localStorage.setItem(SEL_KEY, '');
+    sec.connect.focus(null);
+    render();
+  }
+  // a click on free space takes the selection away; not one on a control, in the area on the right or in a dialog.
+  // composedPath: the clicked element may already have been drawn anew
+  const KEEP = '.node, .pibox, .detail, .modal, .beamer, #toast, #startklar, button, a, input, select, textarea, label, summary';
+  document.addEventListener('click', (e) => { if (!e.composedPath().some((x) => x instanceof Element && x.matches(KEEP))) unpick(); });
+
   const LV_TEXT: Record<Level, string> = { ok: 'bereit', todo: 'offen', warn: 'teilweise', bad: 'Störung', off: 'nicht genutzt' };
+  function renderDetail(id: NodeId, n: PlanNode) {
+    setText(dGroup, SPECS[id].group);
+    setText(dTitle, SPECS[id].title);
+    // LED only, the text is on the card
+    setText(dPill, `${LV_TEXT[n.level]}: ${n.pill}`);
+    if (dPill.title !== dPill.textContent) dPill.title = dPill.textContent ?? '';
+    setCls(dPill, `led lv-${n.level}`);
+    setText(dTodoText, n.todo);
+    ackNow = n.ack ?? '';
+    dAck.hidden = !ackNow;
+    dTodo.hidden = !n.todo || n.level === 'ok';
+    setCls(dTodo, `todo lv-${n.level}`);
+    setText(dDescText, DESC[id]);
+    setStats(dKey, n.stats, symbolKey);
+    const parts = body(id);
+    if (mounted !== id || parts.some((p, i) => dBody.children[i] !== p)) { dBody.replaceChildren(...parts); mounted = id; }
+  }
   function render() {
     plan = buildPlan(sys, hubUp, checks, acked);
     if (sys && sel === 'pi' && plan.nodes.pi.level === 'off') { sel = 'mics'; localStorage.setItem(SEL_KEY, sel); }   // the Pi was removed
@@ -341,22 +372,9 @@ export function buildPlanView(sec: PlanSections) {
     camLink.hidden = !plan.camLink;
     setText(camLink, plan.camLink);
     // Detail
-    const n = nodes[sel];
-    setText(dGroup, SPECS[sel].group);
-    setText(dTitle, SPECS[sel].title);
-    // LED only, the text is on the card
-    setText(dPill, `${LV_TEXT[n.level]}: ${n.pill}`);
-    if (dPill.title !== dPill.textContent) dPill.title = dPill.textContent ?? '';
-    setCls(dPill, `led lv-${n.level}`);
-    setText(dTodoText, n.todo);
-    ackNow = n.ack ?? '';
-    dAck.hidden = !ackNow;
-    dTodo.hidden = !n.todo || n.level === 'ok';
-    setCls(dTodo, `todo lv-${n.level}`);
-    setText(dDescText, DESC[sel]);
-    setStats(dKey, n.stats, symbolKey);
-    const parts = body(sel);
-    if (mounted !== sel || parts.some((p, i) => dBody.children[i] !== p)) { dBody.replaceChildren(...parts); mounted = sel; }
+    dHead.hidden = dBody.hidden = !sel;
+    dNone.hidden = !!sel;
+    if (sel) renderDetail(sel, nodes[sel]);
     if (sys) {
       // state of the program and hours left are on the cards
       const media = sys.media;
@@ -373,7 +391,7 @@ export function buildPlanView(sec: PlanSections) {
       ], factItems);
     }
   }
-  pick(sel);
+  if (sel) pick(sel); else render();
 
   return {
     strip,

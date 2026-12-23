@@ -337,24 +337,17 @@ main#main > #startklar.folded { grid-template-columns: auto minmax(0, 1fr) auto 
 .stage .ln.flow { stroke-dasharray: 12 8; animation: flow 1s linear infinite; }
 @keyframes flow { to { stroke-dashoffset: -20; } }
 .stage .pibox { box-sizing: border-box; display: flex; align-items: center; align-content: flex-start; flex-wrap: wrap; gap: 0 7px; padding: 10px 12px; font: inherit; font-size: 12px; line-height: 22px;
-  text-align: left; color: var(--ink); background: #ece6f7; border: 2px dashed #7a4fc9; border-radius: 18px; cursor: pointer; }
+  text-align: left; color: var(--ink); background: #ece6f7; border: 2px solid var(--line); border-radius: 18px; cursor: pointer; }
 .stage .pibox[hidden], .stage .via[hidden] { display: none; }
 .stage .pibox svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .stage .pibox b { font-size: 14px; } .stage .pibox .sub { color: var(--muted); }
 .stage .pibox .pill { margin-left: auto; padding: 0 9px; border-radius: 11px; font-weight: 600; white-space: nowrap; }
-.stage .pibox.lv-warn { border-color: #e0a000; } .stage .pibox.lv-bad { border-color: var(--red); }
 .stage .stats { flex-wrap: nowrap; justify-content: space-between; gap: 10px; } .stage .stat { font-size: 13px; }
 /* values of the Pi: one common strip as wide as the two cards above it */
 .stage .pilogo { height: 26px; width: auto; margin: -2px 0; }
 .stage .pibox .stats { position: absolute; left: 8px; right: 8px; bottom: 9px; height: 40px; gap: 0; border-radius: 12px; background: #fff; }
 .stage .pibox .stat { flex: 1 1 auto; justify-content: center; gap: 5px; height: 22px; padding: 0 3px; } .stage .pibox .stat + .stat { border-left: 1px solid var(--line); }
 .stage .pibox .stat b { font-size: 15px; } .stage .pibox .stat svg { width: 20px; height: 20px; } .stage .pibox .stat .dot { width: 11px; height: 11px; }
-/* green without text: only the LED, at row cards in the corner */
-.stage .node .pill.only, .stage .pibox .pill.only { width: 9px; height: 18px; padding: 0; border-radius: 0; background: none; overflow: hidden; gap: 0; }
-.stage .pill.only::before { margin-right: 20px; }
-/* row cards and the frame of the Pi: LED in front of the name */
-.stage .node.row .pill.only, .stage .pibox .pill.only, .stage .pibox .pill::before { display: none; }
-.stage .node.row .txt:has(.pill.only) > b::before, .stage .pibox > b::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--led, #a9aeb4); }
 .stage .node .sub[hidden] { display: none; }
 .stage .pibox:hover { box-shadow: 0 4px 14px rgba(35,39,43,.16); }
 .stage .via { box-sizing: border-box; text-align: center; border-radius: 9px; font-size: 11.5px; font-weight: 700; line-height: 18px; background: #2f6fd6; color: #fff; pointer-events: none; }
@@ -364,8 +357,8 @@ main#main > #startklar.folded { grid-template-columns: auto minmax(0, 1fr) auto 
   border: 2px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.08); cursor: pointer; transition: box-shadow .2s, border-color .2s; }
 .stage .node.rail { gap: 12px; padding: 8px 18px; text-align: left; border-width: 3px; border-radius: 18px; }
 .stage .node.rail.lv-ok { background: #e4f4e9; border-color: #1f9d55; } .stage .node.rail.lv-warn { background: #fff6dc; } .stage .node.rail.lv-bad { background: #fbe3e5; }
-.stage .node.rail .txt b { font-size: 16px; } .stage .node.rail .txt b::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--led, #a9aeb4); }
-.stage .node.rail .txt { position: relative; } .stage .node.rail .pill { position: absolute; left: 144px; top: 3px; margin: 0; padding: 0; } .stage .node.rail .pill.only, .stage .node.rail .pill::before { display: none; }
+.stage .node.rail .txt b { font-size: 16px; }
+.stage .node.rail .txt { position: relative; } .stage .node.rail .pill { position: absolute; left: 126px; top: 3px; margin: 0; padding: 0; }
 .stage .node.rail .stats { flex: none; gap: 30px; } .stage .node.rail .stat { font-size: 16px; } .stage .node.rail .stat svg { width: 20px; height: 20px; } .stage .node.rail .stat .dot { width: 11px; height: 11px; }
 .stage .node.col { flex-direction: column; justify-content: center; text-align: center; }
 .stage .node.row { gap: 8px; padding: 10px; text-align: left; }
@@ -376,9 +369,9 @@ main#main > #startklar.folded { grid-template-columns: auto minmax(0, 1fr) auto 
 .stage .node .txt b { font-size: 15px; line-height: 20px; white-space: nowrap; }
 .stage .node .sub { color: var(--muted); }
 .stage .node .pill { margin-top: 4px; font-weight: 600; white-space: nowrap; color: var(--ink); }
-/* state as LED: green ready, yellow open or partly, red fault, grey not used */
-.stage .pill { background: none; gap: 0; }
-.stage .pill::before, .detail .dhead .led::before { content: ""; display: inline-block; flex: none; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--led, #a9aeb4); }
+/* state in the head on the right as LED: green ready, yellow open or partly, red fault, grey not used */
+.stage .pill { background: none; gap: 0; } .stage .pill.only { display: none; }
+.detail .dhead .led::before { content: ""; display: inline-block; flex: none; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--led, #a9aeb4); }
 :is(.stage, .detail) .lv-ok { --led: var(--green); } :is(.stage, .detail) :is(.lv-todo, .lv-warn) { --led: var(--amber); } :is(.stage, .detail) .lv-bad { --led: var(--red); }
 .detail .dhead .led { flex: none; width: 14px; height: 14px; overflow: hidden; white-space: nowrap; }
 .detail .dhead .led::before { display: block; width: 14px; height: 14px; margin: 0 20px 0 0; }
@@ -387,10 +380,8 @@ main#main > #startklar.folded { grid-template-columns: auto minmax(0, 1fr) auto 
 .stage .node .badge { position: absolute; top: 8px; right: 8px; padding: 1px 8px; border-radius: 10px; font-size: 13px; font-weight: 800; background: var(--blue); color: #fff; }
 .stage .node[data-node="mics"] .badge { background: #7a4fc9; }
 .stage .node:hover { box-shadow: 0 4px 14px rgba(35,39,43,.16); }
-/* green frame: all is well, no LED needed; the LED only stands where something is to be done or not used */
-.stage .node.lv-ok, .stage .pibox.lv-ok { border-color: #1f9d55; } .stage .pibox.lv-ok { border-style: solid; }
-.stage .node.lv-ok .pill::before, .stage .lv-ok .pill.only, .stage .node.lv-ok .txt > b::before, .stage .pibox.lv-ok > b::before { display: none !important; }
-.stage .node.lv-warn { border-color: #e0a000; } .stage .node.lv-bad { border-color: var(--red); }
+/* the frame of a card is its state: green ready, yellow open or partly, red fault, grey not used; text only where it says more */
+.stage :is(.node, .pibox).lv-ok { border-color: #1f9d55; } .stage :is(.node, .pibox):is(.lv-todo, .lv-warn) { border-color: #e0a000; } .stage :is(.node, .pibox).lv-bad { border-color: var(--red); }
 .stage .node.pulse { --pulse: 224,160,0; border-color: #e0a000; } .stage .node.pulse.lv-bad { --pulse: 214,40,58; border-color: var(--red); }
 .stage .node.pulse { animation: pulse 1.6s ease-in-out infinite; }
 .stage .node.sel, .stage .pibox.sel { box-shadow: 0 0 0 4px rgba(47,111,214,.6); } /* the frame keeps the colour of the state */
@@ -405,6 +396,7 @@ main#main > #startklar.folded { grid-template-columns: auto minmax(0, 1fr) auto 
 
 .detail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .detail .dhead { background: var(--tile2); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.detail .dnone { margin: 0; padding: 22px 16px; border-radius: 10px; background: var(--tile2); color: var(--muted); text-align: center; } .detail [hidden] { display: none; }
 .detail .dhead .row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .detail .dhead .tt { display: flex; flex-direction: column; min-width: 0; }
 .detail .dhead small { font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
