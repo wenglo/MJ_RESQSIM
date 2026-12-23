@@ -15,7 +15,7 @@ export default async ({ page, sleep }) => {
 
   console.log('1) Bibliothek');
   const tabs = await ins.eval(`return [...document.querySelectorAll('#main > .tabs > button[data-tab]')].map(b => b.querySelector('.long')?.textContent.trim() ?? '')`);
-  ok(tabs.join('|') === 'Vitalwerte|Schnellwahl · EKG|Szenarien|Debriefing', `Reiter oben: ${tabs.join('|')}`);
+  ok(tabs.join('|') === 'Vitalwerte|EKG|Szenarien|Debriefing', `Reiter oben: ${tabs.join('|')}`);
   ok(await ins.eval(`const b = [...document.querySelectorAll('#main > .tabs > button')]; const sp = document.querySelector('#main > .tabs .spacer').getBoundingClientRect(); return b.filter(x => ['scen', 'debrief'].includes(x.dataset.tab)).every(x => x.getBoundingClientRect().left >= sp.right - 1) && b.filter(x => ['vital', 'quick', 'ext'].includes(x.dataset.tab)).every(x => x.getBoundingClientRect().right <= sp.left + 1)`), 'Patient links, Szenarien/Debriefing rechts');
   // Start ohne ?start=frei: Auswahl Szenariotraining / frei steuern
   await ins.eval(`location.href = '/instructor.html'`); await sleep(2500);
