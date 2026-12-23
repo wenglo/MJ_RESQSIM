@@ -64,6 +64,7 @@ npm run e2e       # Browser-Tests
 | [apps/instructor](apps/instructor/README.md) | Instruktor-App mit Szenarien und Debriefing |
 | [apps/center](apps/center) | Zentrale (Aufbau) |
 | [apps/audience](apps/audience) | Publikum und Kamera-Seite |
+| [apps/explainer](apps/explainer/README.md) | 3D-Erklärseite des Aufbaus (eine Offline-Datei) |
 | [e2e](e2e/README.md) | Browser-Systemtests |
 | [apps/resqsim-hub](apps/resqsim-hub/README.md) | Server für den Einsatz (Kameras, Aufnahme, Tunnel) |
 | [docs](docs) | Anforderungen, Gerätereferenz, Validierung, Changelog |

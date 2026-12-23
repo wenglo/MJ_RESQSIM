@@ -1,0 +1,142 @@
+// The manikin: a signed distance field, turned into a smooth mesh (surface nets).
+// Lies on its back: head towards -x, face towards +y, its right side towards +z.
+import * as THREE from 'three';
+
+const { hypot, min, max, abs } = Math;
+const smin = (a: number, b: number, k: number) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
+const smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
+function ell(x: number, y: number, z: number, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number) {
+  const px = x - cx, py = y - cy, pz = z - cz;
+  const a = hypot(px / rx, py / ry, pz / rz), b = hypot(px / (rx * rx), py / (ry * ry), pz / (rz * rz));
+  return b < 1e-6 ? -min(rx, ry, rz) : (a * (a - 1)) / b;
+}
+function cap(x: number, y: number, z: number, a: number[], b: number[], r1: number, r2 = r1) {
+  const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], px = x - a[0], py = y - a[1], pz = z - a[2];
+  const h = min(1, max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz)));
+  return hypot(px - bx * h, py - by * h, pz - bz * h) - (r1 + (r2 - r1) * h);
+}
+
+export const WAIST = 3.05;
+function torso(x: number, y: number, z: number) {
+  let d = ell(x, y, z, 0.15, 1.0, 0, 2.35, 1.08, 1.72);
+  d = smin(d, ell(x, y, z, 2.3, 0.92, 0, 2.3, 0.88, 1.5), 0.9);
+  d = smin(d, cap(x, y, z, [-1.2, 0.98, 0], [-1.12, 0.92, 1.55], 0.62, 0.6), 0.7); // shoulders
+  d = smin(d, ell(x, y, z, -0.95, 0.88, 1.92, 0.72, 0.68, 0.52), 0.35);
+  d = smin(d, cap(x, y, z, [-2.35, 0.92, 0.1], [-1.35, 1.02, 0.85], 0.4, 0.45), 0.5); // trapezius
+  d = smin(d, ell(x, y, z, -0.38, 1.66, 0.78, 0.88, 0.44, 0.82), 0.32); // chest muscle
+  d = smin(d, cap(x, y, z, [-1.22, 1.72, 0.16], [-1.34, 1.5, 1.35], 0.1, 0.09), 0.26); // collar bone
+  d = smax(d, -cap(x, y, z, [-0.95, 2.26, 0], [0.45, 2.36, 0], 0.2), 0.35); // breast bone
+  d = smax(d, -cap(x, y, z, [0.95, 2.16, 0], [2.6, 2.02, 0], 0.17), 0.4); // midline of the belly
+  d = smax(d, -ell(x, y, z, 1.95, 1.83, 0, 0.12, 0.16, 0.09), 0.12); // navel
+  return smax(d, x - WAIST, 0.12);
+}
+function head(x: number, y: number, z: number) {
+  let d = ell(x, y, z, -3.72, 1.02, 0, 1.0, 0.98, 0.8);
+  d = smin(d, ell(x, y, z, -3.22, 1.36, 0, 0.62, 0.64, 0.56), 0.35); // face
+  d = smin(d, cap(x, y, z, [-3.0, 1.0, 0.5], [-2.68, 1.62, 0.12], 0.2, 0.2), 0.32); // jaw
+  d = smin(d, ell(x, y, z, -2.72, 1.75, 0, 0.17, 0.2, 0.2), 0.2); // chin
+  d = smin(d, cap(x, y, z, [-3.83, 1.79, 0.08], [-3.76, 1.66, 0.46], 0.13, 0.12), 0.24); // brow
+  d = smin(d, ell(x, y, z, -3.36, 1.62, 0.4, 0.2, 0.2, 0.17), 0.26); // cheek bone
+  d = smax(d, -ell(x, y, z, -3.6, 1.97, 0.3, 0.13, 0.2, 0.18), 0.16); // eye socket
+  d = smin(d, ell(x, y, z, -3.6, 1.7, 0.3, 0.12, 0.135, 0.165), 0.06); // closed lid
+  d = smin(d, cap(x, y, z, [-3.7, 1.86, 0], [-3.32, 2.13, 0], 0.075, 0.105), 0.14); // nose
+  d = smin(d, ell(x, y, z, -3.29, 2.0, 0.11, 0.085, 0.09, 0.075), 0.07);
+  d = smin(d, cap(x, y, z, [-3.09, 1.955, 0], [-3.05, 1.87, 0.2], 0.055, 0.03), 0.09); // lips
+  d = smin(d, cap(x, y, z, [-2.94, 1.95, 0], [-3.0, 1.87, 0.19], 0.06, 0.03), 0.08);
+  d = smax(d, -cap(x, y, z, [-3.015, 2.0, 0], [-3.02, 1.92, 0.17], 0.022), 0.04); // mouth
+  let ear = ell(x, y, z, -3.55, 1.02, 0.83, 0.27, 0.17, 0.1);
+  ear = smax(ear, -ell(x, y, z, -3.55, 1.05, 0.93, 0.15, 0.08, 0.09), 0.06);
+  return smin(d, ear, 0.08);
+}
+/** Distance to the body; symmetric about z = 0 */
+export function body(x: number, y: number, zz: number) {
+  const z = abs(zz);
+  let d = x > -1.7 ? torso(x, y, z) : x < -2.5 ? head(x, y, z) : min(torso(x, y, z), head(x, y, z));
+  if (x > -4 && x < -0.5) {
+    let n = cap(x, y, z, [-3.1, 0.9, 0], [-1.3, 0.95, 0], 0.46, 0.56); // neck
+    n = smin(n, cap(x, y, z, [-3.2, 1.0, 0.55], [-1.35, 1.52, 0.12], 0.12, 0.1), 0.2);
+    d = smin(d, n, 0.3);
+  }
+  return max(d, 0.02 - y);
+}
+/** Height of the body surface seen from above */
+export function topY(x: number, z: number) {
+  let y = 2.9;
+  for (let i = 0; i < 60; i++) { const d = body(x, y, z); if (d < 0.004) break; y -= d * 0.8; if (y < 0) return 0; }
+  return y;
+}
+function normalAt(x: number, y: number, z: number, out: THREE.Vector3) {
+  const e = 0.012;
+  return out.set(body(x + e, y, z) - body(x - e, y, z), body(x, y + e, z) - body(x, y - e, z), body(x, y, z + e) - body(x, y, z - e)).normalize();
+}
+
+export function bodyGeometry(step = 0.055) {
+  const x0 = -4.95, y0 = -0.08, z0 = -2.75;
+  const nx = Math.ceil(8.2 / step), ny = Math.ceil(2.6 / step), nz = Math.ceil(5.5 / step);
+  const f = new Float32Array(nx * ny * nz), id = (i: number, j: number, k: number) => i + nx * (j + ny * k);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) f[id(i, j, k)] = body(x0 + i * step, y0 + j * step, z0 + k * step);
+  const vert = new Int32Array(nx * ny * nz).fill(-1), pos: number[] = [], idx: number[] = [];
+  const C = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]];
+  const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const v = C.map(([a, b, c]) => f[id(i + a, j + b, k + c)]);
+    const inside = v.filter((q) => q < 0).length;
+    if (!inside || inside === 8) continue;
+    let sx = 0, sy = 0, sz = 0, n = 0;
+    for (const [a, b] of E) if (v[a] < 0 !== v[b] < 0) {
+      const t = v[a] / (v[a] - v[b]);
+      sx += C[a][0] + t * (C[b][0] - C[a][0]); sy += C[a][1] + t * (C[b][1] - C[a][1]); sz += C[a][2] + t * (C[b][2] - C[a][2]); n++;
+    }
+    vert[id(i, j, k)] = pos.length / 3;
+    pos.push(x0 + (i + sx / n) * step, y0 + (j + sy / n) * step, z0 + (k + sz / n) * step);
+  }
+  const quad = (a: number, b: number, c: number, d: number, flip: boolean) => { if (min(a, b, c, d) >= 0) idx.push(...(flip ? [a, c, b, a, d, c] : [a, b, c, a, c, d])); };
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const s = f[id(i, j, k)] < 0;
+    if (s !== f[id(i + 1, j, k)] < 0) quad(vert[id(i, j - 1, k - 1)], vert[id(i, j, k - 1)], vert[id(i, j, k)], vert[id(i, j - 1, k)], !s);
+    if (s !== f[id(i, j + 1, k)] < 0) quad(vert[id(i - 1, j, k - 1)], vert[id(i - 1, j, k)], vert[id(i, j, k)], vert[id(i, j, k - 1)], !s);
+    if (s !== f[id(i, j, k + 1)] < 0) quad(vert[id(i - 1, j - 1, k)], vert[id(i, j - 1, k)], vert[id(i, j, k)], vert[id(i - 1, j, k)], !s);
+  }
+  // pull the vertices onto the exact surface and take the normals from the field: smooth even with a coarse grid
+  const nor = new Float32Array(pos.length), uv = new Float32Array((pos.length / 3) * 2), n = new THREE.Vector3();
+  for (let i = 0; i < pos.length; i += 3) {
+    for (let r = 0; r < 2; r++) { normalAt(pos[i], pos[i + 1], pos[i + 2], n); const d = body(pos[i], pos[i + 1], pos[i + 2]) * 0.8; pos[i] -= n.x * d; pos[i + 1] -= n.y * d; pos[i + 2] -= n.z * d; }
+    normalAt(pos[i], pos[i + 1], pos[i + 2], n); n.toArray(nor, i);
+    uv[(i / 3) * 2] = pos[i] * 1.5; uv[(i / 3) * 2 + 1] = pos[i + 2] * 1.5;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+/** A patch with rounded corners that follows the skin (electrodes, pads) */
+export function drape(cx: number, cz: number, w: number, h: number, angle: number, lift: number, round = 0.25, tilt = 0) {
+  // seen from above, or from the side: tilt = angle around the long axis of the body
+  const up = [Math.cos(tilt), Math.sin(tilt)], along = [-up[1], up[0]];
+  const n = 26, pos: number[] = [], idx: number[] = [], c = Math.cos(angle), s = Math.sin(angle), nv = new THREE.Vector3();
+  for (let layer = 0; layer < 2; layer++) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+    let u = (i / n) * 2 - 1, v = (j / n) * 2 - 1;
+    const q = max(abs(u), abs(v)), l = hypot(u, v) || 1, squeeze = 1 - round * (1 - q / l) * 1.4; // square → rounded square
+    u *= squeeze; v *= squeeze;
+    const x = cx + (u * w * c - v * h * s) / 2, side = (tilt ? 0 : cz) + (u * w * s + v * h * c) / 2;
+    let far = 2.9;
+    const at = (r: number) => [(tilt ? 1.0 : 0) + up[0] * r + along[0] * side, up[1] * r + along[1] * side];
+    for (let q = 0; q < 60; q++) { const [yy, zz] = at(far), d = body(x, yy, zz); if (d < 0.004) break; far -= d * 0.8; }
+    const [y, z] = at(far);
+    normalAt(x, y, z, nv);
+    const edge = q > 0.93 ? 0.35 : 1, o = layer ? 0.002 : lift * edge;
+    pos.push(x + nv.x * o, y + nv.y * o, z + nv.z * o);
+  }
+  const m = n + 1;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * m + i; idx.push(a, a + m, a + 1, a + 1, a + m, a + m + 1); }
+  const rim: number[] = [];
+  for (let i = 0; i < n; i++) rim.push(i); for (let j = 0; j < n; j++) rim.push(j * m + n);
+  for (let i = n; i > 0; i--) rim.push(n * m + i); for (let j = n; j > 0; j--) rim.push(j * m);
+  rim.forEach((a, i) => { const b = rim[(i + 1) % rim.length], o = m * m; idx.push(a, b, a + o, b, b + o, a + o); });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
