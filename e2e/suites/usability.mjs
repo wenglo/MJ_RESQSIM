@@ -43,6 +43,15 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return getComputedStyle(document.querySelector('#bottom .lastSent')).visibility === 'hidden' && getComputedStyle(document.querySelector('#send')).visibility === 'visible'`), 'mit Entwurf: Übergang und Senden statt „Zuletzt“');
   await ins.tap('#discard'); await sleep(300);
 
+  console.log('Debriefing ohne Szenario: erst mit Szenariozeit, Dauer läuft mit');
+  await I(`I.setTab('debrief')`); await sleep(400);
+  const free = () => ins.eval(`const f = [...document.querySelectorAll('.fact')].find((e) => e.querySelector('small')?.textContent === 'Dauer'); const s = (t) => t.split(':').reduce((a, x) => a * 60 + Number(x), 0);
+    return f ? [s(f.querySelector('b').textContent), s(document.querySelector('#bottom .clock b').textContent)] : null`);
+  ok(!(await free()), 'ohne Szenario und ohne Szenariozeit: keine Daten, obwohl rechts getippt wurde');
+  await ins.tap('#bottom .clock'); await sleep(1500);
+  const f1 = await free(); await sleep(2500); const f2 = await free();
+  ok(f1 && Math.abs(f1[0] - f1[1]) <= 1 && f2[0] > f1[0], `freie Übung: Dauer ${f1?.[0]} s = Szenariozeit ${f1?.[1]} s, dann ${f2?.[0]} s`);
+
   console.log('4/5) Ablauf als Schritte, große ±-Tasten');
   ok(await ins.eval(`const t = (id) => document.querySelector('#main .tabs button[data-tab=' + id + '] .stepNo')?.textContent; return t('scen') === '1' && t('debrief') === '2' && !!document.querySelector('#main .tabs .stepArrow')`), 'Reiter 1 Szenarien › 2 Debriefing');
   await I(`I.setTab('scen')`); await sleep(300);
@@ -50,6 +59,12 @@ export default async ({ page, sleep }) => {
   await ins.eval(`document.querySelector('.startBtn').click()`); await sleep(1500);
   const pm = await ins.eval(`return [...document.querySelectorAll('.runVitals .steps button')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().height))`);
   ok(pm.length >= 8 && Math.min(...pm) >= 32, `±-Tasten im Ablauf mindestens 32 px hoch (${pm.join(',')})`);
+
+  console.log('Debriefing: Dauer läuft mit');
+  await I(`I.setTab('debrief')`); await sleep(400);
+  const dur = () => ins.eval(`const f = [...document.querySelectorAll('.fact')].find((e) => e.querySelector('small')?.textContent === 'Dauer'); return f ? f.querySelector('b').textContent : null`);
+  const d1 = await dur(); await sleep(2500); const d2 = await dur();
+  ok(d1 && d2 && d1 !== d2, `Dauer zählt ohne Tippen weiter (${d1} → ${d2})`);
 
   // ── (further checks above this line; the device check below ends the device) ──
   console.log('2) Gerätestatus');

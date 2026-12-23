@@ -822,6 +822,7 @@ const scen = initScenarios({
   presets: () => [...PRESETS, ...users],
   newExercise: () => newExercise(),
   startClock: () => { clock.reset(); clock.start(tNow()); },
+  clockStart: () => (clock.started ? clock.segs[0].from : null),
   saveSession: () => saveSession(),
   setActive: (n) => { active = n; selected = null; },
   showRun: () => setTab('scen'),
@@ -1242,7 +1243,8 @@ function openStart() {
   openModal('Übung beginnen', [
     h('div', { class: 'startChoices' },
       choice('Szenariotraining', 'Szenario wählen → Einsatzmeldung → Szenario → Debriefing', 'primary', () => { setTab('scen'); scen.openLibrary(); }),
-      choice('Frei steuern', 'Patient ohne Szenario selbst steuern → Debriefing', '', () => setTab('vital'))),
+      // free exercise starts here: the scenario clock runs, its debriefing counts from it
+      choice('Frei steuern', 'Patient ohne Szenario selbst steuern → Debriefing', '', () => { if (!clock.started) { clock.start(tNow()); saveSession(); } setTab('vital'); })),
     h('p', { class: 'hint' }, 'Am Ende: Debriefing → „Abschließen“ setzt alles zurück und führt hierher.'),
   ], [], 'startBox');
 }

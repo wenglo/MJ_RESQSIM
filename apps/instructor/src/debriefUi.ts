@@ -72,7 +72,7 @@ export function initDebrief(ctx: DebriefCtx) {
     choice: (k) => { const v = notes.text[`scene:${k}`]; return v === '+' || v === '-' ? v : ''; },
     setChoice: (k, v) => { if (v) notes.text[`scene:${k}`] = v; else delete notes.text[`scene:${k}`]; persist(); },
   });
-  const empty = h('p', { class: 'dbEmpty' }, 'Noch keine Daten. Nach einem Szenario – oder einer freien Übung – stehen hier Phasen, Maßnahmen, Ereignisse des Geräts und der Vitalverlauf.');
+  const empty = h('p', { class: 'dbEmpty' }, 'Noch keine Daten. Nach einem Szenario – oder einer freien Übung, sobald die Szenariozeit läuft (unten links antippen) – stehen hier Phasen, Maßnahmen, Ereignisse des Geräts und der Vitalverlauf.');
   const right = h('div', { class: 'dbRight' }, video.el,
     h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Gerät und Ablauf')),
     empty, factBox, openBox,
@@ -174,6 +174,8 @@ export function initDebrief(ctx: DebriefCtx) {
 
   // ── Daten ──
   let dataKey = '';
+  /** the „Dauer“ fact of a running exercise: counts on every refresh, not only when the facts are built anew */
+  let durEl: HTMLElement | null = null;
   function refreshData() {
     const d = ctx.data();
     const now = ctx.tNow();
@@ -189,13 +191,19 @@ export function initDebrief(ctx: DebriefCtx) {
     empty.hidden = !!d;
     // nur neu aufbauen, wenn sich etwas geändert hat (Ereignisse, Phasen, Maßnahmen, Vitalwerte im 10-s-Raster)
     const dk = d ? `${k}|${d.events.length}|${d.phases.length}|${d.checks.filter((c) => c.at).length}|${d.endedAt}|${Math.floor(d.vitals.length / 2)}|${showInstr}` : 'none';
+    if (d && durEl) setText(durEl, mmss(durationMs(d, now)));
     if (dk === dataKey) return;
     dataKey = dk;
+    durEl = null;
     factBox.innerHTML = '';
     openBox.innerHTML = '';
     tlBox.innerHTML = '';
     if (!d) return;
-    for (const f of facts(d, now)) factBox.appendChild(h('div', { class: 'fact' }, h('small', {}, f.label), h('b', {}, f.value), f.hint ? h('span', {}, f.hint) : ''));
+    for (const f of facts(d, now)) {
+      const b = h('b', {}, f.value);
+      if (f.label === 'Dauer') durEl = b;
+      factBox.appendChild(h('div', { class: 'fact' }, h('small', {}, f.label), b, f.hint ? h('span', {}, f.hint) : ''));
+    }
     fillTopics(d);
     const open = openChecks(d);
     if (open.length) openBox.append(h('div', { class: 'sectionTitle' }, 'Nicht erledigt', h('small', {}, `${open.length}`)), h('ul', {}, ...open.map((c) => h('li', {}, h('span', {}, c.text), h('small', {}, c.phase)))));

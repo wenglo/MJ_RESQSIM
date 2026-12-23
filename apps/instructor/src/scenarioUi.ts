@@ -19,6 +19,8 @@ import { fromExercise, fromRun, OBSERVERS, type DebriefData, type VitalSample } 
 type Action = [string, string, () => boolean | void];
 export interface ScenarioCtx {
   refreshers: (() => void)[];
+  /** start of the scenario clock (device time ms), null before it ran: a free exercise counts from there */
+  clockStart(): number | null;
   refresh(): void;
   /** alle Refresher sofort (nicht erst im nächsten Bild) */
   refreshNow(): void;
@@ -932,6 +934,7 @@ export function initScenarios(ctx: ScenarioCtx) {
   }
 
 
+  const freeData = () => { const st = ctx.clockStart(); return st === null ? null : fromExercise(ctx.store.list(), st, ctx.tNow(), vitals); };
   return {
     page,
     checksPage,
@@ -951,7 +954,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     jumpTo,
     prepare,
     /** Daten für das Debriefing: laufendes/beendetes Szenario, sonst das zuletzt verlassene, sonst die freie Übung */
-    debriefData: (): DebriefData | null => (run ? fromRun(run, ctx.store.list(), vitals, ctx.tNow()) : lastData ?? fromExercise(ctx.store.list(), null, ctx.tNow(), vitals)),
+    // free exercise: only once the scenario clock ran – setup clicks before it (sensors, modules) are no exercise
+    debriefData: (): DebriefData | null => (run ? fromRun(run, ctx.store.list(), vitals, ctx.tNow()) : lastData ?? freeData()),
     summary: () => (run ? { title: run.sc.name, lines: run.summary(), score: run.score() } : null),
     /** Übung abschließen: Szenario, Vorbereitung und Debriefing-Daten verwerfen (Gerät setzt der Aufrufer zurück) */
     reset() {

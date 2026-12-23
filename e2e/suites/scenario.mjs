@@ -269,7 +269,7 @@ export default async ({ page, sleep }) => {
   await ins.tap(`$[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))`); await sleep(400);
   ok(!(await I(`I.scen.active()`)) && await I(`I.scen.stage()`) !== 'prep', 'kein Szenario mehr');
   ok(await D(`d.physio.state.rhythm`) === 'SR' && await D(`d.physio.state.hr`) === 72 && await D(`d.monitor.sensors.ecg4`) === true, `Gerät im Ausgangszustand (${await D('d.physio.state.rhythm')} ${await D('d.physio.state.hr')})`);
-  ok(await I(`I.clock.elapsed(I.tNow())`) < 1000 && !(await I(`I.clock.running`)), 'Szenariouhr zurückgesetzt');
+  ok(await I(`I.clock.elapsed(I.tNow())`) < 1500 && await I(`I.clock.running`), 'Szenariouhr zurückgesetzt, läuft ab „Frei steuern“ neu');
   ok(await I(`I.active`) === 'Ausgangszustand' && await I(`I.draft.count()`) === 0, 'Instruktor wie beim ersten Start');
 
   console.log('4c) Monitor und Marker → Maßnahmen (Team NKV)');
