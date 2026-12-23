@@ -130,7 +130,7 @@ export default async ({ page, sleep }) => {
   // iPad hoch: langer Gerätestatus darf den Übergangsregler nicht verdrängen („Sofort“ ragte je nach Status hinaus)
   await ins.resize(820, 1180); await sleep(500);
   for (const t of ['nicht erreichbar', 'Gerät aus · keine Verbindung zum Hub']) {
-    const r = await ins.eval(`document.querySelector('#devBox small span').textContent = ${JSON.stringify(t)}; document.querySelector('#devBox b').textContent = 'Asystolie · Alarm hoch · Akku schwach'; for (const e of document.querySelectorAll('#bottom .clock small')) e.textContent = 'Szenariozeit · läuft (Phase 3)'; await new Promise((r) => requestAnimationFrame(r));
+    const r = await ins.eval(`document.querySelector('#devBox small span').textContent = ${JSON.stringify(t)}; document.querySelector('#devBox b').textContent = 'Asystolie · Alarm hoch · Akku schwach'; await new Promise((r) => requestAnimationFrame(r));
       const R = (e) => e.getBoundingClientRect(); const tr = document.querySelector('#bottom .trans'); return [R(tr.querySelector(':scope > b')).right, R(tr).right]`);
     ok(r[0] <= r[1] + 2, `820x1180: „Sofort“ bleibt im Regler bei Status „${t}“ (${Math.round(r[0])} > ${Math.round(r[1])})`);
   }
@@ -155,11 +155,11 @@ export default async ({ page, sleep }) => {
   const strip = await ins.eval(`const L = document.querySelector('#main > .tabs'), R = document.querySelector('.rtabs'), l = L.getBoundingClientRect(), r = R.getBoundingClientRect(), c = getComputedStyle(document.querySelector('#right')); return { y: [l.top, l.bottom, r.top, r.bottom], col: [getComputedStyle(L).backgroundColor, getComputedStyle(R).backgroundColor, c.borderLeftColor], w: parseFloat(c.borderLeftWidth) }`);
   ok(strip.y[0] === strip.y[2] && strip.y[1] === strip.y[3] && new Set(strip.col).size === 1 && strip.w >= 4, `Reiterstreifen durchgehend, rechte Spalte abgetrennt (${JSON.stringify(strip)})`);
   // through the hub the bar also has recording and announcement: everything still fits, the slider stays usable
-  await ins.eval(`const st = document.createElement('style'); st.id = 'hubKeys'; st.textContent = '#recBtn, #talkBtn { display: flex !important; }'; document.head.appendChild(st)`);
+  await ins.eval(`const st = document.createElement('style'); st.id = 'hubKeys'; st.textContent = '#bottom #recBtn, #bottom #talkBtn { display: flex !important; }'; document.head.appendChild(st)`);
   for (const [w, h] of [[1180, 820], [820, 1180], [390, 844]]) {
     await ins.resize(w, h); await sleep(300); await ins.shot(`bar_hub_${w}.png`);
-    const b = await ins.eval(`const k = [...document.querySelectorAll('.barL > *, .barR > *')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect()); const t = document.querySelector('.trans input').getBoundingClientRect(); return { right: Math.max(...k.map(r => r.right)), bottom: Math.max(...k.map(r => r.bottom)), over: k.some((a, i) => k.some((c, j) => j > i && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1)), slider: t.width }`);
-    ok(b.right <= w + 1 && b.bottom <= h + 1 && !b.over && b.slider >= 56, `${w}x${h}: Fußleiste mit Aufnahme und Durchsage passt (${JSON.stringify(b)})`);
+    const b = await ins.eval(`const e0 = [...document.querySelectorAll('.barL > *, .barR > *')].filter(e => e.offsetParent), k = e0.map(e => e.getBoundingClientRect()), row = e0.filter(e => !e.matches('.trans')).map(e => e.getBoundingClientRect().top); const t = document.querySelector('.trans input').getBoundingClientRect(); return { hub: ['#recBtn', '#talkBtn'].every(q => document.querySelector(q).offsetParent), right: Math.max(...k.map(r => r.right)), bottom: Math.max(...k.map(r => r.bottom)), rows: Math.max(...row) - Math.min(...row), cut: [...document.querySelectorAll('.barL > button, .barR > button')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.id || e.className), over: k.some((a, i) => k.some((c, j) => j > i && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1)), slider: t.width }`);
+    ok(b.hub && b.right <= w + 1 && b.bottom <= h + 1 && !b.over && !b.cut.length && b.rows < 40 && b.slider >= 56, `${w}x${h}: Fußleiste mit Aufnahme und Durchsage passt (${JSON.stringify(b)})`);
   }
   await ins.eval(`document.querySelector('#hubKeys').remove()`);
   // tab EKG: one page (no segment) with the Sofort keys, the rhythms with their ECG picture and the EKG/HLW/pacer controls
