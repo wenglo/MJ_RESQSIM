@@ -151,6 +151,8 @@ async function main() {
       async finishExercise(start = 'Frei steuern') {
         const click = (what, js) => api.eval(`const b = ${js}; if (!b) throw new Error(${JSON.stringify(`finishExercise: ${what} nicht sichtbar`)}); b.click();`);
         await api.eval(`__instr.setRTab('dev')`); await sleep(300);
+        // debriefing: the button is in the last step of the talk
+        await api.eval(`if (__instr.tab === 'debrief') { document.querySelector('.dbView [data-view=talk]').click(); [...document.querySelectorAll('.dbStepper button')].at(-1).click(); }`); await sleep(200);
         // Gerät ► Übung; im Handy-Layout bzw. im Ablauf/Debriefing der dortige Abschließen-Knopf
         await click('Abschließen-Knopf', `[...document.querySelectorAll('.mbtn, .chip')].find(b => /^(Übung abschließen|Abschließen)/.test(b.textContent.trim()) && b.offsetParent)`); await sleep(300);
         await click('Rückfrage', `[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen')`); await sleep(1500);

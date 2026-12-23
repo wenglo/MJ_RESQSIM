@@ -1168,6 +1168,8 @@
     /* Fußleiste ohne Rand für den Home-Indikator: der schmale Strich liegt über der Leiste, ein Polster darunter wäre
        eine leere zweite Leiste (iPad-Test) */
     body[data-short] { --botH: 54px; }
+    /* low screen: keys and slider keep inside the lower bar */
+    body[data-short]:not([data-layout=phone]) :is(.barL, .barR) > button { margin-top: 4px; margin-bottom: 4px; } body[data-short] #bottom .trans input { height: 30px; } body[data-short]:not([data-layout=phone]) #bottom .btn i { font-size: 17px; }
     /* Safari mit Tableiste quer (≈ 1180 × 690): Kacheln der Vitalparameter niedriger */
     body[data-short][data-layout=wide] #main { --tileMin: 200px; }
     body[data-short][data-layout=wide] .row { padding: 3px 0; }

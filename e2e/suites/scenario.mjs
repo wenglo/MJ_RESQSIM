@@ -288,7 +288,7 @@ export default async ({ page, sleep }) => {
   ok(!(await has('.runBtns .mbtn', 'Nochmal')) && !(await has('.runBtns .mbtn', 'Verlassen')), 'Ende: kein Nebenweg (Nochmal/Verlassen)');
   await ins.tap('.toDebrief'); await sleep(500);
   ok(await I(`I.tab`) === 'debrief', 'Weiter: Debriefing');
-  await tapText('.dbStepper button', 'Take-Home'); await sleep(200);
+  await ins.tap('.dbStepper li:last-child button'); await sleep(200);
   await tapText('.dbNav .mbtn', 'Abschließen'); await sleep(300);
   await tapText('#modal .mbtn', 'Abschließen'); await sleep(1500);
   ok(await I(`I.scen.stage()`) === 'none', 'Abschließen: kein Szenario');
