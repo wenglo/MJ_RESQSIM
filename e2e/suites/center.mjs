@@ -141,12 +141,19 @@ export default async ({ page, sleep }) => {
     for (const p of document.querySelectorAll('.stage .pill')) {
       const name = p.closest('.pibox, .txt').querySelector('b');
       const own = p.offsetParent && p.clientWidth >= 9 + parseFloat(getComputedStyle(p).paddingLeft) && parseFloat(getComputedStyle(p, '::before').width) >= 9;
+      const host = p.closest('.node, .pibox');
+      if (host.className.includes('lv-ok')) { if (getComputedStyle(host).borderColor !== 'rgb(31, 157, 85)') bad.push('no green frame: ' + name.textContent); continue; }
       if (!own && !(parseFloat(getComputedStyle(name, '::before').width) >= 9)) bad.push('LED not visible: ' + name.textContent);
     }
     if (getComputedStyle(q('hub').querySelector('.pill')).color !== 'rgb(255, 255, 255)') bad.push('state of the hub not readable');
     const zf = R(document.querySelector('.stage .zframe'));
     for (const c of cards) if (inside(R(c), zf) !== ['hub', 'rec'].includes(c.dataset.node) || (!['hub', 'rec'].includes(c.dataset.node) && hit(R(c), zf))) bad.push(c.dataset.node + ' and the laptop');
     for (const l of document.querySelectorAll('.stage .blabel, .stage .legend')) for (const c of cards) if (hit(R(l), R(c))) bad.push(l.className + ' over ' + c.dataset.node);
+    // labels stand beside their line, not on it
+    for (const v of document.querySelectorAll('.stage .via')) if (!v.hidden) for (const l of document.querySelectorAll('.stage .ln')) if (getComputedStyle(l).display !== 'none') {
+      const m = l.getScreenCTM(), n = l.getTotalLength(), r = R(v);
+      for (let i = 0; i <= n; i += 4) { const p = l.getPointAtLength(i).matrixTransform(m); if (p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom) { bad.push(v.textContent + ' covers a line'); break; } }
+    }
     const via = document.querySelector('.stage .via');
     if (via.hidden || via.textContent !== 'Netz · PoE') bad.push('camera label');
     if (!q('pi').textContent.includes('84 °C')) bad.push('values of the Pi');

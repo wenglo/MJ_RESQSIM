@@ -174,7 +174,7 @@ export function buildPlanView(sec: PlanSections) {
   const path = (pts: [number, number][], start = 0) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${start && y === CARD_BOTTOM ? start : y}`).join(' ');
   const camLink = h('span', { class: 'via', hidden: '' });
   const lapLink = h('span', { class: 'via quiet', hidden: '' }), usbLink = h('span', { class: 'via quiet', hidden: '' }, 'USB');
-  stage.append(place(camLink, 306, 246, 100), place(lapLink, 739, 340, 52), place(usbLink, 742, 10, 44));
+  stage.append(place(camLink, 365, 247, 70), place(lapLink, 739, 320, 52), place(usbLink, 366, 33, 44));
 
   interface Card { btn: HTMLButtonElement; pill: HTMLElement; sub: HTMLElement; stats: HTMLElement; badge: HTMLElement | null; layers: HTMLElement[] }
   const cards = new Map<NodeId, Card>();
@@ -316,6 +316,7 @@ export function buildPlanView(sec: PlanSections) {
     lapLink.hidden = !links.laptopVia;
     setText(lapLink, links.laptopVia);
     usbLink.hidden = !plan.usb;
+    place(usbLink, links.camsUsb ? 366 : 600, 33);
     const p = nodes.pi;
     piBtn.hidden = p.level === 'off';
     setCls(piBtn, `pibox lv-${p.level}${sel === 'pi' ? ' sel' : ''}`);

@@ -357,7 +357,6 @@ main#main > #startklar.folded { grid-template-columns: auto minmax(0, 1fr) auto 
 .stage .node.row .txt:has(.pill.only) > b::before, .stage .pibox > b::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--led, #a9aeb4); }
 .stage .node .sub[hidden] { display: none; }
 .stage .pibox:hover { box-shadow: 0 4px 14px rgba(35,39,43,.16); }
-.stage .pibox.sel { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(47,111,214,.25); }
 .stage .via { box-sizing: border-box; text-align: center; border-radius: 9px; font-size: 11.5px; font-weight: 700; line-height: 18px; background: #2f6fd6; color: #fff; pointer-events: none; }
 .stage .via.quiet { background: #fff; color: var(--ink); border: 1px solid var(--line); line-height: 16px; }
 .stage .layer { background: #fff; border: 2px solid var(--line); border-radius: 14px; }
@@ -365,7 +364,6 @@ main#main > #startklar.folded { grid-template-columns: auto minmax(0, 1fr) auto 
   border: 2px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.08); cursor: pointer; transition: box-shadow .2s, border-color .2s; }
 .stage .node.rail { gap: 12px; padding: 8px 18px; text-align: left; border-width: 3px; border-radius: 18px; }
 .stage .node.rail.lv-ok { background: #e4f4e9; border-color: #1f9d55; } .stage .node.rail.lv-warn { background: #fff6dc; } .stage .node.rail.lv-bad { background: #fbe3e5; }
-.stage .node.rail.sel { border-color: var(--blue); }
 .stage .node.rail .txt b { font-size: 16px; } .stage .node.rail .txt b::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--led, #a9aeb4); }
 .stage .node.rail .txt { position: relative; } .stage .node.rail .pill { position: absolute; left: 144px; top: 3px; margin: 0; padding: 0; } .stage .node.rail .pill.only, .stage .node.rail .pill::before { display: none; }
 .stage .node.rail .stats { flex: none; gap: 30px; } .stage .node.rail .stat { font-size: 16px; } .stage .node.rail .stat svg { width: 20px; height: 20px; } .stage .node.rail .stat .dot { width: 11px; height: 11px; }
@@ -389,10 +387,13 @@ main#main > #startklar.folded { grid-template-columns: auto minmax(0, 1fr) auto 
 .stage .node .badge { position: absolute; top: 8px; right: 8px; padding: 1px 8px; border-radius: 10px; font-size: 13px; font-weight: 800; background: var(--blue); color: #fff; }
 .stage .node[data-node="mics"] .badge { background: #7a4fc9; }
 .stage .node:hover { box-shadow: 0 4px 14px rgba(35,39,43,.16); }
+/* green frame: all is well, no LED needed; the LED only stands where something is to be done or not used */
+.stage .node.lv-ok, .stage .pibox.lv-ok { border-color: #1f9d55; } .stage .pibox.lv-ok { border-style: solid; }
+.stage .node.lv-ok .pill::before, .stage .lv-ok .pill.only, .stage .node.lv-ok .txt > b::before, .stage .pibox.lv-ok > b::before { display: none !important; }
 .stage .node.lv-warn { border-color: #e0a000; } .stage .node.lv-bad { border-color: var(--red); }
 .stage .node.pulse { --pulse: 224,160,0; border-color: #e0a000; } .stage .node.pulse.lv-bad { --pulse: 214,40,58; border-color: var(--red); }
 .stage .node.pulse { animation: pulse 1.6s ease-in-out infinite; }
-.stage .node.sel { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(47,111,214,.25); }
+.stage .node.sel, .stage .pibox.sel { box-shadow: 0 0 0 4px rgba(47,111,214,.6); } /* the frame keeps the colour of the state */
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--pulse),.45); } 50% { box-shadow: 0 0 0 9px rgba(var(--pulse),0); } }
 .stage .legend { display: flex; justify-content: flex-end; gap: 0 14px; white-space: nowrap; font-size: 12px; line-height: 18px; color: var(--muted); }
 .stage .legend b { color: var(--ink); } .stage .legend .k { margin: 0; padding: 0; font: inherit; line-height: 18px; color: inherit; }
