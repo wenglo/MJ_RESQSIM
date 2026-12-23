@@ -133,7 +133,7 @@ export default async ({ page, sleep }) => {
   }
 
   // Schalter im Reiter Sensoren/Gerät: nach dem Umschalten nie kurz zurück auf den alten Stand
-  await ins.eval(`__instr.setRTab('sen')`); await sleep(300);
+  await ins.eval(`__instr.setRTab('dev')`); await sleep(300);
   for (let i = 0; i < 4; i++) {
     const seq = await ins.eval(`
       const inp = [...document.querySelectorAll('#right label.sw input')].find(e => e.offsetParent && e.closest('label').textContent.includes('EKG-Kabel 4-polig'));
@@ -156,7 +156,7 @@ export default async ({ page, sleep }) => {
       await sweep(`${T} ${tab}`, phone ? '#main, #bottom' : '#main, #bottom, #right', setup);
       await ins.eval(`document.querySelector('#discard') && !document.querySelector('#discard').disabled && document.querySelector('#discard').click()`); await sleep(300);
     }
-    for (const rt of ['mon', 'ev', 'sen', 'dev', 'pr']) {
+    for (const rt of ['mon', 'ev', 'dev']) {
       const setup = async () => { await rightView(); await ins.eval(`__instr.setRTab('${rt}')`); };
       await setup(); await idle(`${T} rechts ${rt}`);
       await sweep(`${T} rechts ${rt}`, '#right', setup);

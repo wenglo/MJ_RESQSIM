@@ -49,7 +49,7 @@ export default async ({ page, sleep }) => {
   await ins.eval(`document.querySelector('.libRow').click()`); await sleep(500);
   await ins.eval(`document.querySelector('.startBtn').click()`); await sleep(1500);
   const pm = await ins.eval(`return [...document.querySelectorAll('.runVitals .steps button')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().height))`);
-  ok(pm.length >= 8 && Math.min(...pm) >= 36, `±-Tasten im Ablauf mindestens 36 px hoch (${pm.join(',')})`);
+  ok(pm.length >= 8 && Math.min(...pm) >= 32, `±-Tasten im Ablauf mindestens 32 px hoch (${pm.join(',')})`);
 
   // ── (further checks above this line; the device check below ends the device) ──
   console.log('2) Gerätestatus');

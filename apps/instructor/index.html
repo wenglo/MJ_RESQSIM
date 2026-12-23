@@ -784,14 +784,14 @@
     .rvCols { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); }
     .rvCols > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     /* eine Zeile je Wert: Name · Wert · −/+ */
-    .runVitals .tile.mini { display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 2px 6px 2px 10px; min-height: 0; }
+    .runVitals .tile.mini { display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 0 6px 0 10px; min-height: 0; }
     .runVitals .tile.mini .ttl { font-size: 13px; }
     .runVitals > .secHead { margin: 0 2px; }
     .runVitals .tile.mini .head { overflow: hidden; }
     .runVitals .tile.mini .head { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
     .runVitals .tile.mini .val { font-size: 19px; }
     .runVitals .tile.mini .steps { gap: 4px; flex: none; }
-    .runVitals .tile.mini .steps button { width: 46px; height: 36px; font-size: 20px; }
+    .runVitals .tile.mini .steps button { width: 46px; height: 34px; font-size: 20px; }
     .runVitals .tile.mini.off { opacity: .45; }
     .runVitals .rhythmMini { padding: 5px 8px; }
     .runVitals .rhythmMini .rhythmBtn { flex: 1; min-width: 0; min-height: 38px; }
@@ -1088,7 +1088,7 @@
     /* Szenario-Ablauf: Vitalwerte einzeilig (Einheit weg, Name genügt), Zeilen dichter */
     body[data-short] .runVitals .tile.mini .ttl small { display: none; }
     body[data-short] .runVitals .tile.mini { min-height: 0; }
-    body[data-short] .runVitals .tile.mini .steps button { height: 36px; }
+    body[data-short] .runVitals .tile.mini .steps button { height: 32px; }
     body[data-short] .runVitals .rhythmMini { padding: 2px 6px; }
     body[data-short] .runVitals .rhythmMini .rhythmBtn { min-height: 32px; padding: 4px 8px; }
     body[data-short] .runVitals .rhythmMini .rhythmBtn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

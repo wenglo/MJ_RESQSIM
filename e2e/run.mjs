@@ -21,8 +21,8 @@ const VITE = join(dirname(createRequire(join(APP, 'package.json')).resolve('vite
 const ALL = ['dial', 'mirror', 'keys', 'rekg', 'pacer', 'a11y', 'markers', 'usability', 'jump', 'restart', 'two-devices', 'printouts', 'retarget', 'transitions',
   'control', 'screens', 'scenario', 'debrief', 'video', 'layout', 'center', 'stable', 'fit', 'perf', 'monkey', 'built'];
 const TIMEOUT_MS = 10 * 60_000;
-/** längere Läufe: fit prüft jede Phase aller Szenarien in vier Fenstergrößen */
-const TIMEOUT_OF = { fit: 25 * 60_000 };
+/** longer runs: fit checks every phase of all scenarios in four window sizes; stable taps every control (≈ 10 min) */
+const TIMEOUT_OF = { fit: 25 * 60_000, stable: 15 * 60_000 };
 
 const sel = process.argv.slice(2);
 const unknown = sel.filter((s) => !ALL.includes(s) && !s.startsWith('_')); // _name: lokale Hilfsskripte
