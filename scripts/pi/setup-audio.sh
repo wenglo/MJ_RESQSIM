@@ -27,6 +27,8 @@ INSTALL_DIR="/opt/resqsim-audio"
 CONF_DIR="/etc/resqsim-audio"
 SERVICE="resqsim-audio"
 SVC_USER="resqsim-audio"
+STATUS_SERVICE="resqsim-status"   # state and devices for the center (pi_status.py, port 8555)
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 DEVICE=""
 SPEAKER=""
@@ -227,12 +229,49 @@ WantedBy=multi-user.target
 EOF
 }
 
+# Status for the center: what is plugged in, does the audio service run (read only, own service so it answers even
+# when the audio service fails). Without pi_status.py next to this script an installed version stays as it is.
+install_status() {
+  local mic="$DEVICE"
+  [[ $TEST -eq 1 ]] && mic=""
+  printf '{"mic": "%s", "speaker": "%s"}\n' "$mic" "$SPEAKER" >"$CONF_DIR/status.json"
+  if [[ -f "$SRC_DIR/pi_status.py" ]]; then
+    install -m 0644 "$SRC_DIR/pi_status.py" "$INSTALL_DIR/pi_status.py"
+  elif [[ ! -f "$INSTALL_DIR/pi_status.py" ]]; then
+    warn "pi_status.py liegt nicht neben dem Skript – die Zentrale sieht dann nicht, was am Pi angeschlossen ist"
+    return 0
+  fi
+  cat >"/etc/systemd/system/${STATUS_SERVICE}.service" <<EOF
+[Unit]
+Description=RESQSIM Status des Raspberry Pi
+After=network.target
+
+[Service]
+User=${SVC_USER}
+SupplementaryGroups=systemd-journal
+ExecStart=/usr/bin/python3 ${INSTALL_DIR}/pi_status.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable "$STATUS_SERVICE" >/dev/null 2>&1
+  systemctl restart "$STATUS_SERVICE"
+  say "Status für die Zentrale: http://<Pi>:8555/status"
+}
+
 case "$ACTION" in
   list) list_devices; exit 0 ;;
   uninstall)
     [[ $EUID -eq 0 ]] || die "Bitte mit sudo aufrufen"
-    systemctl disable --now "$SERVICE" 2>/dev/null || true
-    rm -f "/etc/systemd/system/${SERVICE}.service"
+    systemctl disable --now "$SERVICE" "$STATUS_SERVICE" 2>/dev/null || true
+    rm -f "/etc/systemd/system/${SERVICE}.service" "/etc/systemd/system/${STATUS_SERVICE}.service"
     systemctl daemon-reload
     rm -rf "$INSTALL_DIR" "$CONF_DIR"
     userdel "$SVC_USER" 2>/dev/null || true
@@ -244,7 +283,7 @@ esac
 
 say "Pakete installieren (ffmpeg, alsa-utils, curl)"
 apt-get update -qq
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg alsa-utils curl avahi-daemon >/dev/null
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg alsa-utils curl avahi-daemon python3 >/dev/null
 
 if [[ $TEST -eq 0 && -z "$DEVICE" ]]; then
   DEVICE=$(find_device) || die "Kein Aufnahmegerät gefunden – Funkempfänger/USB-Audio angesteckt? (sudo bash $0 --list)"
@@ -275,6 +314,7 @@ write_service
 systemctl daemon-reload
 systemctl enable "$SERVICE" >/dev/null 2>&1
 systemctl restart "$SERVICE"
+install_status
 sleep 3
 
 if systemctl is-active --quiet "$SERVICE"; then

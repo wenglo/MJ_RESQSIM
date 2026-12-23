@@ -28,6 +28,7 @@ import httpx
 
 from .cameras import StreamDenied, rtsp_status
 from .network import IS_WINDOWS, _run, neighbors
+from .talkback import VOG_PATH
 
 #: gängige Werkseinstellungen (Benutzer, Passwort) – bewusst kurz, siehe oben
 DEFAULT_LOGINS: tuple[tuple[str, str], ...] = (
@@ -225,18 +226,16 @@ def lan_neighbors() -> list[str]:
     return [n["ip"] for n in neighbors(None)]
 
 
-async def scan_net_mics(hosts: list[str], ports: Iterable[int] = NET_MIC_PORTS, paths: Iterable[str] = NET_MIC_PATHS,
-                        connect_timeout: float = 0.5, parallel: int = SCAN_PARALLEL,
-                        known: Iterable[str] = ()) -> list[dict[str, Any]]:
-    """Check hosts for an open RTSP port, then send one unauthenticated DESCRIBE per path (the Pi lets anyone read).
-    A hit needs status 200 – MediaMTX answers 404 while nothing is published on the path. mDNS names ("….local") are
-    deliberately not used: on a router without internet the laptop does not resolve them reliably (scripts/pi/README.md).
+async def open_rtsp(hosts: list[str], ports: Iterable[int] = NET_MIC_PORTS, connect_timeout: float = 0.5,
+                    parallel: int = SCAN_PARALLEL, known: Iterable[str] = ()) -> list[tuple[str, int]]:
+    """Hosts with an open RTSP port (host, port). mDNS names ("….local") are deliberately not used: on a router without
+    internet the laptop does not resolve them reliably (scripts/pi/README.md).
 
     The fast sweep (0.5 s per host, many in parallel) misses devices on a busy WLAN – measured: the live Pi was missed in
     2 of 4 searches. So a calm second pass checks again, with a longer timeout and retries, every swept host the laptop
     now knows via ARP plus `known` (hosts of mics already added)."""
     sem = asyncio.Semaphore(parallel)
-    ports, paths = list(ports), list(paths)
+    ports, known = list(ports), list(known)
 
     async def check(host: str, port: int) -> tuple[str, int] | None:
         async with sem:
@@ -251,11 +250,64 @@ async def scan_net_mics(hosts: list[str], ports: Iterable[int] = NET_MIC_PORTS, 
             return True if await _port_open(host, port, CALM_TIMEOUT) else None
         return (host, port) if await _settled(attempt) else None
 
-    open_ += [x for x in await asyncio.gather(*(recheck(h, p) for h in calm for p in ports if (h, p) not in open_)) if x]
-    urls = [(h, p, path, f"rtsp://{h}:{p}/{path}") for h, p in open_ for path in paths]
-    codes = await asyncio.gather(*(_settled(lambda u=u: asyncio.to_thread(rtsp_status, u, "", "", 3.0)) for *_, u in urls))
-    return [{"url": u, "host": h, "port": p, "path": path} for (h, p, path, u), code in zip(urls, codes, strict=True)
-            if code == 200]
+    return open_ + [x for x in await asyncio.gather(*(recheck(h, p) for h in calm for p in ports if (h, p) not in open_)) if x]
+
+
+async def _describe(servers: Iterable[tuple[str, int]], paths: Iterable[str]) -> dict[tuple[str, int, str], int | None]:
+    """One unauthenticated DESCRIBE per server and path (the Pi lets anyone read) → RTSP status code."""
+    keys = [(h, p, path) for h, p in servers for path in paths]
+    codes = await asyncio.gather(*(_settled(lambda u=f"rtsp://{h}:{p}/{path}": asyncio.to_thread(rtsp_status, u, "", "", 3.0))
+                                   for h, p, path in keys))
+    return dict(zip(keys, codes, strict=True))
+
+
+def _hit(host: str, port: int, path: str) -> dict[str, Any]:
+    return {"url": f"rtsp://{host}:{port}/{path}", "host": host, "port": port, "path": path}
+
+
+async def live_mics(servers: Iterable[tuple[str, int]], paths: Iterable[str] = NET_MIC_PATHS) -> list[dict[str, Any]]:
+    """Running audio streams. A hit needs status 200 – MediaMTX answers 404 while nothing is published on the path."""
+    return [_hit(*k) for k, code in (await _describe(servers, paths)).items() if code == 200]
+
+
+#: path that no Pi has: tells MediaMTX (400 for an unknown path) from servers that answer 404 to everything
+UNKNOWN_PATH = "resqsim-probe"
+
+
+async def speakers(servers: Iterable[tuple[str, int]]) -> list[dict[str, Any]]:
+    """Pis with a speaker for announcements (path "vog") – found without playing a sound. MediaMTX answers DESCRIBE with
+    404 for a configured path nobody sends to (idle speaker), 200 during an announcement and 400 for a path that is not
+    configured (measured with v1.22.1, the version of the Pi script)."""
+    servers = list(servers)
+    codes = await _describe(servers, (VOG_PATH, UNKNOWN_PATH))
+    return [_hit(h, p, VOG_PATH) for h, p in servers
+            if codes[h, p, VOG_PATH] in (200, 404) and codes[h, p, UNKNOWN_PATH] == 400]
+
+
+async def scan_net_mics(hosts: list[str], known: Iterable[str] = ()) -> list[dict[str, Any]]:
+    return await live_mics(await open_rtsp(hosts, known=known))
+
+
+async def scan_speakers(hosts: list[str], known: Iterable[str] = ()) -> list[dict[str, Any]]:
+    return await speakers(await open_rtsp(hosts, known=known))
+
+
+async def scan_pi_audio(hosts: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(mics, speakers) with a single sweep of the network."""
+    servers = await open_rtsp(hosts)
+    return await live_mics(servers), await speakers(servers)
+
+
+def new_hosts(wanted: dict[str, set[str]], hits: Iterable[dict[str, Any]], taken: Iterable[str] = ()) -> dict[str, str]:
+    """Old host → new host for devices whose address changed with the network. wanted: old host → paths used there.
+    Only clear cases: exactly one found host offers all these paths, and no other old host could be the same one."""
+    offers: dict[str, set[str]] = {}
+    for d in hits:
+        offers.setdefault(d["host"], set()).add(d["path"])
+    taken = set(taken)
+    fits = {old: [h for h, have in offers.items() if paths <= have and h not in taken] for old, paths in wanted.items()}
+    return {old: hs[0] for old, hs in fits.items()
+            if len(hs) == 1 and not any(hs[0] in other for o, other in fits.items() if o != old)}
 
 
 def merge_found(discovered: list[dict[str, Any]], scanned: list[dict[str, Any]]) -> list[dict[str, Any]]:

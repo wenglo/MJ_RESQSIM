@@ -18,7 +18,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from resqsim_hub import app as appmod
-from resqsim_hub import autosetup
+from resqsim_hub import autosetup, pi_status
 from resqsim_hub import cameras as camlib
 from resqsim_hub import names as nameslib
 from resqsim_hub.cameras import Camera
@@ -88,6 +88,7 @@ class TestApi(unittest.TestCase):
         self.add(source="net", rtsp_live=url1, name="Funk Teamleiter")
         found = [{"url": u, "host": "192.168.1.36", "port": 8554, "path": u[-4:]} for u in (url1, url2)]
         with mock.patch.object(autosetup, "lan_networks", return_value=[("192.168.1.20", 24)]), \
+                mock.patch.object(pi_status, "fetch_status", mock.AsyncMock(return_value=None)), \
                 mock.patch.object(autosetup, "scan_net_mics", mock.AsyncMock(return_value=found)) as scan:
             r = self.c.get("/api/mics/discover")
         self.assertEqual(r.status_code, 200, r.text)

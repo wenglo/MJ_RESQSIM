@@ -1,6 +1,6 @@
 // Zentrale · Mikrofone: am Laptop oder aus dem Netz (Raspberry Pi, Audio-over-IP-Encoder)
 import { describe, expect, it } from 'vitest';
-import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, sortNetMicHits } from '../src/micModel';
+import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, otherNetText, sortNetMicHits } from '../src/micModel';
 
 describe('Netz-Mikrofon', () => {
   it('erkennt Mikrofone aus dem Netz an der Stream-Adresse', () => {
@@ -44,13 +44,28 @@ describe('Netz-Mikrofon', () => {
   });
 });
 
+// Cause: laptop on another router – the mic was silent and nothing said that it belongs to another network
+describe('set up in another network', () => {
+  const mic = { id: 'mic1', kind: 'mic' as const, name: 'Funk', host: '192.168.1.36', home: 'WLAN „RESQSIM“ (192.168.1.x)' };
+  it('names devices and their network', () => {
+    const text = otherNetText([mic, { ...mic, id: 'vog', kind: 'speaker', name: 'Lautsprecher' }]);
+    expect(text).toContain('Mikrofon „Funk“, Lautsprecher – eingerichtet: WLAN „RESQSIM“ (192.168.1.x).');
+    expect(otherNetText([{ ...mic, home: '' }])).toContain('Adresse 192.168.1.36');
+  });
+  it('nothing to say: no audio device affected', () => {
+    expect(otherNetText(undefined)).toBeNull();
+    expect(otherNetText([{ ...mic, kind: 'camera' }])).toBeNull();
+  });
+});
+
 // Cause: the center did not find the Pi in the simulation room – the stream URL had to be typed in by hand
 describe('network mic search', () => {
   const hit = (host: string, path: string, used_by = ''): NetMicHit => ({ url: `rtsp://${host}:8554/${path}`, host, port: 8554, path, used_by });
 
   it('sorts new streams first, then by address (numeric) and path', () => {
     const res = sortNetMicHits([hit('192.168.1.36', 'mic1', 'Funk'), hit('192.168.1.100', 'mic1'), hit('192.168.1.9', 'mic2'), hit('192.168.1.9', 'mic1')]);
-    expect(res.map(netMicHitTitle)).toEqual(['192.168.1.9 · mic1', '192.168.1.9 · mic2', '192.168.1.100 · mic1', '192.168.1.36 · mic1']);
+    expect(res.map(netMicHitTitle)).toEqual(['Mikrofon mic1 · 192.168.1.9', 'Mikrofon mic2 · 192.168.1.9', 'Mikrofon mic1 · 192.168.1.100', 'Mikrofon mic1 · 192.168.1.36']);
+    expect(netMicHitTitle({ ...hit('192.168.1.36', 'mic1'), link: 'cable' })).toBe('Mikrofon mic1 · 192.168.1.36 (Netzwerkkabel)');
   });
 
   it('shows what is already added and which channel mic2 is', () => {

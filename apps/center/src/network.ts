@@ -1,21 +1,20 @@
 /**
  * Zentrale · „Netzwerk“ (Stufe 1, mit jedem Router): schmales Band über ganze Breite zwischen Startklar-Leiste und den
  * Bereichen – das Netz ist die Grundlage für alles darunter.
- *  - drei Felder: Router (Antwortzeit, Link zur Oberfläche) · Laptop (Kabel/WLAN, Band, Signal) · Geräte im Netz (Anzahl)
+ *  - drei Felder: Router (Adresse, Link zur Oberfläche) · Laptop (Kabel/WLAN, Band) · Geräte im Netz; Messwerte: Router-Karte im Lageplan
  *  - Probleme (rot/gelb) als kurze Zeilen im Band, jeweils mit Abhilfe
  *  - „Details“: Dialog mit allen Werten, Tipps und der Geräteliste (Kameras und Ansichten über die IP-Adresse zugeordnet)
  * Die Werte misst der Hub laufend (resqsim_hub/network.py); die Seite zeigt nur an.
  */
 import { btn, h } from '@resqsim/web-shared/dom';
 import { NetInfo, SystemInfo } from '@resqsim/web-shared/hub';
-import { gwLevel } from './planModel';
-import { modal } from './ui';
+import { acked, ackedRow } from './acks';
+import type { Dot, Stat } from './piModel';
+import { gwLevel, levelLed, netHints, signalLevel } from './planModel';
+import { facts, modal } from './ui';
 
 type Dev = NonNullable<NetInfo['devices']>[number];
 
-/** WLAN-Signal in Prozent → 3/2/1 */
-const sigLevel = (p: number | null | undefined) => p == null ? null : p >= 65 ? 3 : p >= 40 ? 2 : 1;
-const LEVEL_TEXT = ['keine Antwort', 'schwach', 'mittel', 'gut'];
 const BAND: Record<string, string> = { '2.4': '2,4 GHz', 5: '5 GHz', 6: '6 GHz' };
 const ms = (x: number | null | undefined) => x == null ? '–' : `${x < 10 ? x.toLocaleString('de-AT', { maximumFractionDigits: 1 }) : Math.round(x)} ms`;
 const mbit = (x: number | null | undefined) => x == null ? '' : x >= 1000 ? `${(x / 1000).toLocaleString('de-AT', { maximumFractionDigits: 1 })} Gbit/s` : `${Math.round(x)} Mbit/s`;
@@ -29,21 +28,15 @@ export function linkText(n: NetInfo | undefined): string {
   return join([`WLAN${w?.ssid ? ` „${w.ssid}“` : ''}`, w?.band && BAND[w.band]]);
 }
 
-const bars = (lvl: number | null, label: string, title: string) => lvl == null
-  ? h('span', { class: 'reach' }, label)
-  : h('span', { class: `reach l${lvl}`, title }, h('span', { class: `bars l${lvl}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), label);
-
 const devName = (d: Dev) => d.kind === 'camera' ? `Kamera „${d.name}“` : d.kind === 'view' ? d.name : d.private ? 'Handy oder Tablet' : 'Unbekanntes Gerät';
 const devDetail = (d: Dev) => join([d.ip, d.kind === 'other' && d.private && 'private WLAN-Adresse', d.seen === false && 'noch nicht gesehen']);
 const devKind = (d: Dev) => d.kind === 'camera' ? 'Kamera' : d.kind === 'view' ? 'Ansicht' : 'Sonstiges';
 
-/** „1 Kamera · 2 Ansichten · 2 weitere“ */
-function devSummary(ds: Dev[]): string {
+/** Known devices, e.g. „1 Kamera · 2 Ansichten“ (the total is on the router's card) */
+function devKnown(ds: Dev[]): string {
   const c = ds.filter((d) => d.kind === 'camera').length;
   const v = ds.filter((d) => d.kind === 'view').length;
-  const o = ds.length - c - v;
-  return join([c && `${c} ${c === 1 ? 'Kamera' : 'Kameras'}`, v && `${v} ${v === 1 ? 'Ansicht' : 'Ansichten'}`,
-    o && `${o} ${c || v ? 'weitere' : o === 1 ? 'Gerät' : 'Geräte'}`]) || 'noch keine gesehen';
+  return join([c && `${c} ${c === 1 ? 'Kamera' : 'Kameras'}`, v && `${v} ${v === 1 ? 'Ansicht' : 'Ansichten'}`]) || 'Geräteliste';
 }
 
 const cell = (label: string, value: (Node | string)[], sub: string, extra?: Node) =>
@@ -55,16 +48,18 @@ function details(n: NetInfo | undefined): Node[] {
   const g = n.gateway;
   const w = n.wlan;
   const hints = (n.hints ?? []).map((x) => h('div', { class: `hint ${x.level}` }, h('b', {}, x.text), x.fix ? h('span', {}, x.fix) : ''));
-  const row = (k: string, v: string) => [h('dt', {}, k), h('dd', {}, v || '–')];
+  const stat = (label: string, value: string | number | null | undefined | false, led?: Dot): Stat[] => value ? [{ label, value: String(value), led }] : [];
   const devs = (n.devices ?? []).filter((d) => d.kind !== 'router');
   return [
     ...(hints.length ? [h('div', { class: 'nethints' }, ...hints)] : []),
-    h('dl', { class: 'netdl' },
-      ...row('Router', join([g?.ip ?? n.link.gateway, g?.avg_ms != null && `Ø ${ms(g.avg_ms)}`, g?.jitter_ms != null && `Schwankung ${ms(g.jitter_ms)}`,
-        g?.loss_pct != null && `${g.loss_pct} % Aussetzer`])),
-      ...row('Laptop', join([linkText(n), n.link.ip])),
-      ...(n.link.type === 'wlan' && w ? row('WLAN', join([w.channel && `Kanal ${w.channel}`, w.radio, w.signal != null && `Signal ${w.signal} %`,
-        w.rssi != null && `${w.rssi} dBm`, w.rx_mbps && mbit(w.rx_mbps)])) : row('Adapter', join([n.link.adapter, mbit(n.link.speed_mbps)])))),
+    h('h3', { class: 'sub' }, 'Router'),
+    facts([...stat('Adresse', g?.ip ?? n.link.gateway), ...stat('Antwortzeit', g?.avg_ms != null && ms(g.avg_ms), levelLed(gwLevel(g))),
+      ...stat('Schwankung', g?.jitter_ms != null && ms(g.jitter_ms), (g?.jitter_ms ?? 0) > 25 ? 'wait' : 'ok'), ...stat('Aussetzer', g?.loss_pct != null && `${g.loss_pct} %`, !g?.loss_pct ? 'ok' : g.loss_pct >= 20 ? 'bad' : 'wait')]),
+    h('h3', { class: 'sub' }, 'Laptop'),
+    facts([...(n.link.type === 'wlan'
+      ? [{ label: 'WLAN', value: w?.ssid ?? 'verbunden' }, ...stat('Signal', w?.signal != null && `${w.signal} %`, levelLed(signalLevel(w?.signal))), ...stat('Pegel', w?.rssi != null && `${w.rssi} dBm`),
+        ...stat('Band', w?.band && BAND[w.band]), ...stat('Kanal', w?.channel), ...stat('Funkstandard', w?.radio), ...stat('Tempo', mbit(w?.rx_mbps))]
+      : [...stat('Verbindung', 'Kabel'), ...stat('Tempo', mbit(n.link.speed_mbps)), ...(n.link.adapter ? [{ label: 'Adapter', value: n.link.adapter }] : [])]), ...stat('Adresse', n.link.ip)]),
     h('h3', { class: 'sub' }, devs.length ? `Geräte im Netz (${devs.length})` : 'Geräte im Netz'),
     devs.length
       ? h('div', { class: 'list' }, ...devs.map((d) => h('div', { class: `item dev${d.seen === false ? ' off' : ''}`, title: d.mac ?? '' },
@@ -92,17 +87,20 @@ export function buildNetwork() {
     update(s: SystemInfo) {
       const n = s.net;
       last = n;
-      const k = JSON.stringify(n ? { ...n, at: 0 } : null);
+      const hs = netHints(n, acked);
+      const k = JSON.stringify([n ? { ...n, at: 0 } : null, hs.acked.map((x) => x.key)]);
       if (k === sig) return;
       sig = k;
       if (body?.isConnected) body.replaceChildren(...details(n));
 
-      const probs = (n?.hints ?? []).filter((x) => x.level !== 'info').sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1));
+      // the first one is in the head of the area (plan.ts), where it can be acknowledged
+      const probs = hs.open.slice(1);
       // höchstens zwei Hinweise im Band, der Rest steht im Dialog
       const MAX_TIPS = 2;
       tips.replaceChildren(...probs.slice(0, MAX_TIPS).map((x) => h('div', { class: `hint ${x.level}` }, h('b', {}, x.text), x.fix ? h('span', {}, x.fix) : '')),
-        ...(probs.length > MAX_TIPS ? [h('button', { type: 'button', class: 'more' }, `+ ${probs.length - MAX_TIPS} ${probs.length - MAX_TIPS === 1 ? "weiterer Hinweis" : "weitere Hinweise"} – Details`)] : []));
-      tips.querySelector('.more')?.addEventListener('click', open);
+        ...(probs.length > MAX_TIPS ? [h('button', { type: 'button', class: 'more' }, `+ ${probs.length - MAX_TIPS} ${probs.length - MAX_TIPS === 1 ? "weiterer Hinweis" : "weitere Hinweise"} – Details`)] : []),
+        ...hs.acked.map((x) => ackedRow(x.key, x.text)));
+      tips.querySelector(':scope > .more')?.addEventListener('click', open);
 
       if (!n?.link) {
         cells.replaceChildren(cell('Router', [h('i', { class: `dot ${n ? 'bad' : ''}` }), n ? 'nicht gefunden' : 'wird geprüft …'],
@@ -113,23 +111,20 @@ export function buildNetwork() {
       const gl = gwLevel(g);
       const routerLink = h('a', { class: 'icon', href: `http://${n.link.gateway}/`, target: '_blank', rel: 'noopener',
         title: 'Router-Oberfläche öffnen', 'aria-label': 'Router-Oberfläche öffnen' }, '↗');
-      // keine Antwort: nur „antwortet nicht“ – Balken mit „keine Antwort“ daneben wären doppelt (und sprengten das Feld)
+      // response time, signal and number of devices are on the router's card in the plan: here what they belong to
       const router = cell('Router',
-        [h('i', { class: `dot ${gl == null ? '' : gl === 0 ? 'bad' : gl === 1 ? 'wait' : 'ok'}` }),
-          h('span', { class: 'ell' }, g?.avg_ms != null ? ms(g.avg_ms) : g?.samples ? 'antwortet nicht' : 'prüfe …'),
-          gl ? bars(gl, LEVEL_TEXT[gl], 'Verbindung vom Laptop zum Router') : ''],
-        join([g?.ip ?? n.link.gateway, g?.jitter_ms != null && `Schwankung ${ms(g.jitter_ms)}`, g?.loss_pct && `${g.loss_pct} % Aussetzer`]), routerLink);
+        [h('i', { class: `dot ${levelLed(gl) ?? ''}` }),
+          h('span', { class: 'ell' }, g?.ip ?? n.link.gateway)],
+        gl == null ? 'wird geprüft …' : gl === 0 ? 'antwortet nicht' : g?.loss_pct ? `${g.loss_pct} % Aussetzer` : 'Einstellungen im Router öffnen', routerLink);
 
       const w = n.wlan;
       const wifi = n.link.type === 'wlan';
-      const sl = wifi ? sigLevel(w?.signal) : 3;
       const laptop = cell('Laptop',
-        [h('i', { class: `dot ${sl === 1 ? 'wait' : 'ok'}` }), h('span', { class: 'ell' }, wifi ? `WLAN${w?.ssid ? ` „${w.ssid}“` : ''}` : 'Kabel'),
-          wifi ? bars(sl, w?.signal != null ? `${w.signal} %` : '', `WLAN-Signal${w?.rssi != null ? ` (${w.rssi} dBm)` : ''}`) : ''],
-        wifi ? join([w?.band && BAND[w.band], w?.channel && `Kanal ${w.channel}`, w?.rx_mbps && mbit(w.rx_mbps)]) : join([mbit(n.link.speed_mbps), n.link.ip]));
+        [h('i', { class: `dot ${wifi ? levelLed(signalLevel(w?.signal)) ?? '' : 'ok'}` }), h('span', { class: 'ell' }, wifi ? join(['WLAN', w?.band && BAND[w.band]]) : 'Kabel')],
+        wifi ? join([w?.channel && `Kanal ${w.channel}`, w?.rx_mbps && mbit(w.rx_mbps)]) : join([mbit(n.link.speed_mbps), n.link.ip]));
 
       const ds = (n.devices ?? []).filter((d) => d.kind !== 'router');
-      const devices = cell('Geräte im Netz', [h('i', { class: 'dot ok' }), String(ds.length)], devSummary(ds),
+      const devices = cell('Geräte im Netz', [h('i', { class: 'dot ok' }), h('span', { class: 'ell' }, devKnown(ds))], 'Adressen und Zuordnung',
         btn('Details', open, 'btn small', 'Alle Werte und die Geräteliste anzeigen'));
       cells.replaceChildren(router, laptop, devices);
     },

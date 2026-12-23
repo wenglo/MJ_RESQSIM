@@ -73,9 +73,11 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
   zum Antippen in fester Reihenfolge: Netzwerk, Hub, Monitor, Instruktor, Kameras, Mikrofone, Aufnahme, Patient. Was nicht genutzt
   wird (keine Kameras/Mikrofone eingerichtet, Publikum, Internet), zählt nicht. Ist alles erledigt, wird „Instruktor-Ansicht öffnen“
   zum Hauptknopf; fällt danach etwas aus, wird der Schritt wieder offen bzw. rot.
-- **Lageplan** (`apps/center/src/plan.ts`, Zustände in `planModel.ts`): der Aufbau in drei Bändern – *Trainingsraum* (Patient,
-  Monitor, Kameras, Funkmikrofone), *Zentrale & Netz* (WLAN-Router, die Zentrale – dieser Laptop – als Rahmen, darin der RESQSIM-Hub als Server, Internet), *Instruktion & Publikum* (Instruktor,
-  Publikum, Aufnahme) – mit einer Karte je Komponente (Symbol, Zustand) und je einer eigenen Leitung zum Hub (grün fließend: Daten kommen an,
+- **Lageplan** (`apps/center/src/plan.ts`, Zustände in `planModel.ts`): der Aufbau, wie er verbunden ist. Links oben der *Trainingsraum* (Patient,
+  Monitor, Kameras, Funkmikrofone, Lautsprecher; ein Rahmen „Raspberry Pi“ mit Zustand und Werten, sobald ein Pi eingerichtet ist), darunter der
+  *WLAN-Router* als Balken, an dem alle Geräte hängen, dann *Instruktion & Publikum* und Internet. Rechts als hohes Feld die Zentrale (dieser Laptop)
+  mit RESQSIM-Hub und Aufnahme; eine Leitung verbindet sie mit dem Router (Kabel/WLAN), USB-Kameras und USB-Mikrofone führen direkt dorthin.
+  Je Komponente eine Karte (Symbol, Zustand) und eine eigene Leitung (grün fließend: Daten kommen an,
   gelb: teilweise, rot: Störung, dunkel gepunktet: noch offen, hell gepunktet: nicht genutzt). Mehrere Kameras bzw. Mikrofone erscheinen als Stapel mit Anzahl.
   Der nächste offene Schritt pulsiert. Der Plan wird als Ganzes auf die Breite skaliert.
 - **Detailbereich** (rechts, schmal darunter): Klick auf eine Karte zeigt Erklärung, offene Aufgabe und ihren Bereich –
@@ -113,12 +115,15 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
     zeigt dann „Videostream gesperrt“.
   - *RTSP*: für Kameras ohne ONVIF. *Testbild*: Farbbalken mit Piepton (ffmpeg) zum Ausprobieren ohne Kamera.
   - *USB*: Webcam oder HDMI-Capture-Stick direkt am Laptop (siehe „USB-Kameras“ unten).
-- **Mikrofone** mit Live-Pegel (siehe unten).
+- **Mikrofone** mit Live-Pegel (siehe unten). **Lautsprecher** und **Raspberry Pi** haben eigene Karten; Zustand des Pi (`resqsim_hub/pi_status.py`, `scripts/pi/README.md`
+  Abschnitt 5; in `GET /api/system` unter `pis`).
 - **Netzwerk** (schmales Band über ganze Breite unter der Startklar-Leiste – das Netz ist die Grundlage für alles darunter;
-  funktioniert mit jedem Router, ohne dessen Zugangsdaten – `resqsim_hub/network.py`). Drei Felder: **Router** mit Antwortzeit
-  (Ping alle 5 s) und Link zur Router-Oberfläche, **Laptop** per Kabel (Verbindungstempo) oder WLAN (Name, Band, Kanal, Signal),
-  **Geräte im Netz** als Anzahl. Darunter höchstens zwei **Hinweise mit Abhilfe** (Router antwortet nicht/langsam, Laptop im
-  2,4-GHz-Band, schwaches Signal, Kamera in einem anderen Netz als der Laptop). **Details** öffnet alle Werte, Tipps und die
+  funktioniert mit jedem Router, ohne dessen Zugangsdaten – `resqsim_hub/network.py`). Antwortzeit, WLAN-Signal und Anzahl der Geräte stehen auf der Router-Karte im Lageplan. Drei Felder: **Router** mit Adresse, Verbindung
+  (Ping alle 5 s) und Link zur Router-Oberfläche, **Laptop** per Kabel (Verbindungstempo) oder WLAN (Name, Band, Kanal, Tempo),
+  **Geräte im Netz** nach Art. Darunter höchstens zwei **Hinweise mit Abhilfe** (Router antwortet nicht/langsam, Laptop im
+  2,4-GHz-Band, schwaches Signal, **anderes Netz als beim Einrichten**: Kameras, Netz-Mikrofone oder Lautsprecher antworten nicht
+  und gehören zu einem anderen Netz – erkannt an der IP-Adresse oder am Router, hinter dem sie zuletzt geantwortet haben,
+  `resqsim_hub/device_nets.py`, gemerkt in `data/device_nets.json`). Gelbe Hinweise lassen sich mit „Zur Kenntnis genommen“ quittieren. **Details** öffnet alle Werte, Tipps und die
   Geräteliste (ARP-Tabelle, zugeordnet zu Kameras und verbundenen Ansichten über die IP-Adresse; Handys/Tablets mit privater
   WLAN-Adresse als solche erkannt). Im Betrieb zusätzlich eine Kachel „Netzwerk“ in der Startklar-Leiste.
 - **Profil** (Kopfzeile): den eingerichteten Aufbau (Kameras mit Zugangsdaten, Mikrofone) unter einem Namen speichern, z. B.
@@ -137,7 +142,7 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
 
 Schnittstellen der Zentrale: `GET /api/system` (inkl. `events`, `profile`, `net`), `GET /api/system/netcheck`,
 `GET /api/system/diagnostics.zip`, `POST /api/system/access-key/renew`, `POST /api/identify` (`{role: monitor|audience}`),
-`GET /api/cameras/discover?login=1` (Suche mit Anmeldung, Antwort mit `login`: ok/login/error), `GET /api/mics/discover` (Netz-Mikrofone: laufende Ton-Streams `rtsp://<ip>:8554/mic1|mic2` im lokalen Netz, mit `used_by`), `GET/PUT /api/talkback` (Durchsage-Ziel `{target: "rtsp://<pi>:8554/vog"}`, leer = aus), `POST /api/talkback/test` (Gong direkt an den Pi), `PUT /api/talkback/live` (`{live}`: Instruktor spricht – Seiten schalten den Raumton stumm; Stufe Instruktor, nur das steuernde Gerät; gilt 5 s ohne Wiederholung, nach dem Loslassen noch 1 s), `POST /api/cameras` und `/api/cameras/probe` mit `auto: true` (Zugangsdaten aus der Suche), `GET /api/cameras/<id>/snapshot.jpg`, `POST /api/cameras/<id>/relocate`, `POST /api/cameras/<id>/address` (`{ip, port}`),
+`GET /api/cameras/discover?login=1` (Suche mit Anmeldung, Antwort mit `login`: ok/login/error), `GET /api/mics/discover` (Netz-Mikrofone: laufende Ton-Streams `rtsp://<ip>:8554/mic1|mic2` im lokalen Netz, mit `used_by`), `GET /api/speakers/discover` (Pis mit Lautsprecher für Durchsagen, lautlos gesucht, mit `current`), `POST /api/audio/relocate` (nach Netzwechsel: Netz-Mikrofone und Lautsprecher im aktuellen Netz suchen und Adressen übernehmen, Antwort `{moved, open}`), `GET/PUT /api/talkback` (Durchsage-Ziel `{target: "rtsp://<pi>:8554/vog"}`, leer = aus), `POST /api/talkback/test` (Gong direkt an den Pi), `PUT /api/talkback/live` (`{live}`: Instruktor spricht – Seiten schalten den Raumton stumm; Stufe Instruktor, nur das steuernde Gerät; gilt 5 s ohne Wiederholung, nach dem Loslassen noch 1 s), `POST /api/cameras` und `/api/cameras/probe` mit `auto: true` (Zugangsdaten aus der Suche), `GET /api/cameras/<id>/snapshot.jpg`, `POST /api/cameras/<id>/relocate`, `POST /api/cameras/<id>/address` (`{ip, port}`),
 `GET`/`POST /api/profiles`, `POST /api/profiles/<id>/load`, `DELETE /api/profiles/<id>`.
 
 ## Schnittstellen für Aufnahme und Publikum
