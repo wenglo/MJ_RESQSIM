@@ -10,7 +10,9 @@ genannten Größen, Stärken und Radien zu. Die Browser-Suite `theme` prüft Kon
 ## 1. Grundsätze
 
 1. **Alles auf einen Blick:** Hauptansichten ohne Scrollen, kein Seitenkopf, keine abgeschnittenen Texte mit „…“.
-2. **Nichts bewegt sich beim Antippen:** feste Breiten für wechselnde Beschriftungen, Schalter flackern nicht.
+2. **Nichts springt:** weder beim Antippen noch beim Scrollen, bei laufenden Werten oder wenn sich ein Status ändert.
+   Platz wird vorab reserviert (feste Breiten für wechselnde Beschriftungen, feste Höhe für Hinweise), Ziffern sind gleich
+   breit, Schalter flackern nicht, Listen federn am Ende nicht nach.
 3. **Fläche statt Linie:** Bereiche trennt die Helligkeit (Grund → Kachel → weiße Karte), nicht Rahmen oder Schatten.
 4. **Dunkelblau rahmt, Hell arbeitet:** Reiterstreifen, Trennbalken und Fußleiste sind dunkelblau (Farbe des M im Logo).
 5. **Orange = Auswahl, Fortschritt, Hauptaktion** (Farbe des J). Text auf Orange ist dunkelblau. Je Ansicht eine Hauptaktion.
@@ -203,5 +205,5 @@ auf dem iPad quer jede ohne Scrollen.
 - [ ] Nur Variablen aus Abschnitt 2, nur Größen und Radien aus Abschnitt 3 und 4
 - [ ] Vorhandener Baustein aus Abschnitt 5 verwendet
 - [ ] Hell und dunkel angesehen, `wide`, `tall` und `phone`
-- [ ] Nichts verschiebt sich, nichts abgeschnitten, nichts zu scrollen
+- [ ] Nichts springt (Antippen, Scrollen, laufende Werte, Statuswechsel), nichts abgeschnitten, nichts zu scrollen
 - [ ] Dieses Dokument angepasst, falls sich das Aussehen absichtlich geändert hat
