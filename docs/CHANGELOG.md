@@ -73,6 +73,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Start (`RESQSIM_starten.cmd`): `npm install` läuft jetzt auch, wenn `node_modules` veraltet ist – geänderte `package-lock.json` oder `package.json` bzw. fehlender Link auf ein Workspace-Paket (`scripts/ensure-deps.mjs`, Stempel `node_modules/.resqsim-deps`, Unit-Test `ensureDeps.test.ts`). Vorher nur bei fehlendem `node_modules`; nach der Aufteilung in Monitor/Instruktor/Zentrale/Publikum brach der Start daher mit „failed to resolve import @resqsim/web-shared/av.css“ ab
 - Hub: Konfiguration des Medienservers wird auch dann übernommen, wenn die Datei unter Windows kurz gesperrt ist (mit Regressionstest)
 - Instruktor, Reiter EKG: Knöpfe der Schieberegler kleiner (24 statt 36 px), sie berührten sich bei untereinanderliegenden Reglern
 - Instruktor: „Zuletzt gesendet“ zeigte nach einem Phasenwechsel oder einer Medikamentenwirkung des Szenarios noch den Zustand davor, und „Rückgängig“ hätte diesen veralteten Zustand zurückgeschickt – Szenario-Sendungen zählen jetzt als zuletzt gesendet und beenden ein angebotenes Rückgängig (Suite `usability`)
