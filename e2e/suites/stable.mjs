@@ -173,29 +173,23 @@ export default async ({ page, sleep }) => {
       await ins.eval(`if (!document.querySelector('.prepPage')?.offsetParent) [...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach')).click()`);
     };
     await prep(); await idle(`${T} Vorbereitung`);
-    // two steps: „Infos und Ablauf“ changes the page (new content on purpose), head and back button stay
-    const step1 = async () => { await prep(); await ins.eval(`const s = document.querySelector('.prepStep[data-step="2"]'); s.offsetParent && document.querySelector('.prepHead .backBtn').click()`); };
-    const step2 = async () => { await step1(); await ins.eval(`document.querySelector('.prepMore').click()`); };
-    await sweep(`${T} Vorbereitung`, '.prepPage', step1, null, ['.prepMore', '.prepStep']);
-    await step2(); await idle(`${T} Infos und Ablauf`);
-    await sweep(`${T} Infos und Ablauf`, '.prepStep[data-step="2"]', step2);
-    await step1();
-    // Zeigen (Einsatzmeldung, Figurant, Plenum): Zurück-Knopf, Titel und Alarmkarte an derselben Stelle wie auf der Startseite
+    await sweep(`${T} Vorbereitung`, '.prepPage', prep, null, ['.infoTabs button']);
+    // Zeigen (Einsatzmeldung, Figurant, Plenum): Zurück-Knopf, Titel und Umschalter an derselben Stelle wie auf der Startseite
     for (const kind of ['info', 'dispatch', 'figurant', 'plenum']) {
       await prep(); await sleep(150);
       const r = await ins.eval(`
         const R = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; };
         const pp = document.querySelector('.prepPage');
-        const a = { back: R(pp.querySelector('.prepHead .backBtn')), title: R(pp.querySelector('.prepHead .lt b')).slice(0, 2), card: R(pp.querySelector('.alarm')).slice(0, 2) };
-        document.querySelector('.prepTile[data-kind=${kind}]').click();
+        const a = { back: R(pp.querySelector('.prepHead .backBtn')), title: R(pp.querySelector('.prepHead .lt b')).slice(0, 2), card: [...pp.querySelectorAll('.infoTabs button')].flatMap(R) };
+        document.querySelector('.prepPage .infoTabs [data-kind=${kind}]').click();
         await new Promise(r => setTimeout(r, 300));
         const p = document.querySelector('.present:not([hidden])');
-        const b = { back: R(p.querySelector('.presHead .backBtn')), title: R(p.querySelector('.presHead .lt b')).slice(0, 2), card: p.querySelector('.alarm') ? R(p.querySelector('.alarm')).slice(0, 2) : a.card };
+        const b = { back: R(p.querySelector('.presHead .backBtn')), title: R(p.querySelector('.presHead .lt b')).slice(0, 2), card: [...p.querySelectorAll('.infoTabs button')].flatMap(R) };
         p.querySelector('.presHead .backBtn').click();
         await new Promise(r => setTimeout(r, 200));
         return { a, b };`);
       const same = (x, y) => x.every((v, i) => Math.abs(v - y[i]) <= 1);
-      ok(same(r.a.back, r.b.back) && same(r.a.title, r.b.title) && same(r.a.card, r.b.card), `${T} Zeigen ${kind}: Zurück ${r.a.back} → ${r.b.back}, Titel ${r.a.title} → ${r.b.title}, Karte ${r.a.card} → ${r.b.card}`);
+      ok(same(r.a.back, r.b.back) && same(r.a.title, r.b.title) && same(r.a.card, r.b.card), `${T} Zeigen ${kind}: Zurück ${r.a.back} → ${r.b.back}, Titel ${r.a.title} → ${r.b.title}, Umschalter ${r.a.card} → ${r.b.card}`);
     }
     // Szenario läuft
     await prep(); await sleep(200);

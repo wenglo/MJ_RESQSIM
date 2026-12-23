@@ -9,7 +9,7 @@ import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructo
 import { protocolPages } from '../src/debrief';
 import {
   autoDone, BUILTIN, markerFits, MARKER_LINKS, normTeam, teamText, regular as isRegular, checkScenario, checkSensors, regular, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
-  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, stepLabel, sortScenarios, type Check, type Level, type Obs, type Scenario,
+  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, nextText, stepLabel, sortScenarios, type Check, type Level, type Obs, type Scenario,
 } from '../src/scenarioModel';
 
 let T = 0;
@@ -822,6 +822,12 @@ describe('Wie geht es weiter: ein Eintrag je Ziel, Zeitautomatik anhalten', () =
   it('Beschriftung nur, wenn sie mehr sagt als das Ziel', () => {
     expect(stepLabel({ kind: 'manual', to: 'b', label: 'Kollaps auslösen' }, 'Kollaps: Kammerflimmern')).toBe('');
     expect(stepLabel({ kind: 'manual', to: 'b', label: 'Fremdkörper gelöst' }, 'Nach Lösung')).toBe('Fremdkörper gelöst');
+  });
+  it('Ablauf auf der Startseite: ein Text je Ziel', () => {
+    const [g] = nextGroups(phase([{ kind: 'time', to: 'b', s: 300 }, { kind: 'manual', to: 'b', label: 'Kollaps auslösen' }]));
+    expect(nextText(g, 'Kollaps: Kammerflimmern')).toBe('von selbst nach 5:00 min oder durch Sie');
+    expect(nextText({ to: 'b', manual: [{ kind: 'manual', to: 'b', label: 'Beatmung wirksam' }], autos: [] }, 'Unter Beatmung')).toBe('Beatmung wirksam (durch Sie)');
+    expect(nextText({ to: 'b', manual: [], autos: [{ kind: 'shock', to: 'b' }] }, 'ROSC')).toBe('nach Schock');
   });
   it('Wartetext', () => {
     expect(triggerWait({ kind: 'time', to: 'b', s: 300 }, [6000, 300_000])).toBe('von selbst in 4:54');

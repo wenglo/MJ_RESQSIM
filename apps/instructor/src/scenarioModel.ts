@@ -373,6 +373,13 @@ export function nextGroups(ph: Phase): NextGroup[] {
   const l = [...by.values()];
   return [...l.filter((g) => !g.autos.length), ...l.filter((g) => g.autos.length)];
 }
+/** Course on the start page, one text per target: „von selbst nach 5:00 min oder durch Sie“, „nach Schock“, „Beatmung wirksam (durch Sie)“ */
+export function nextText(g: NextGroup, target: string): string {
+  const autos = g.autos.map((t) => (t.kind === 'time' ? `von selbst ${triggerText(t)}` : triggerText(t)));
+  const labels = g.manual.map((t) => stepLabel(t, target)).filter(Boolean);
+  if (g.manual.length) autos.push(labels.length ? `${labels.join(' / ')} (durch Sie)` : 'durch Sie');
+  return autos.join(' oder ');
+}
 /** Label of a manual step worth showing beside the target („Fremdkörper gelöst“ → „Nach Lösung“), '' if it only repeats
  *  the name of the target („Kollaps auslösen“ → „Kollaps: Kammerflimmern“) */
 export function stepLabel(t: Trigger, target: string): string {
