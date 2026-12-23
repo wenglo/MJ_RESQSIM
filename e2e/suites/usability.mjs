@@ -42,7 +42,12 @@ export default async ({ page, sleep }) => {
     // 740 px = Safari with its bars, never fullscreen (which keeps room at the top for Safari's ✕)
     await ins.eval(`document.body.toggleAttribute('data-fs', ${hh !== 740} && document.body.hasAttribute('data-fs'))`);
     await I(`I.setTab('quick')`); await sleep(300);
+    // sliders below each other: the knobs never touch (the knob is always 36 px unless --thumb says otherwise)
+    const gap = await ins.eval(`let g = 99; for (const box of document.querySelectorAll('.quickPage .ext .rows')) { const y = [...box.querySelectorAll('input[type=range]')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); return [r.top + r.height / 2, parseFloat(getComputedStyle(e).getPropertyValue('--thumb')) || 36]; });
+      for (let i = 1; i < y.length; i++) g = Math.min(g, y[i][0] - y[i - 1][0] - y[i][1]); } return Math.round(g)`);
+    ok(gap >= 6 && gap < 99, `${w}x${hh}: Schieberegler berühren sich nicht (Abstand ${gap} px)`);
     const o = await ins.eval(`const m = document.querySelector('#main'); return [m.scrollHeight, m.clientHeight, document.querySelectorAll('.quickPage .qRhythm').length]`);
+    await ins.shot(`quick_${w}x${hh}.png`);
     ok(o[0] <= o[1] + 1 && o[2] === 12, `${w}x${hh}: Reiter EKG mit ${o[2]} Rhythmen und allen Reglern ohne Scrollen (${o[0]} / ${o[1]} px)`);
   }
   await ins.resize(1180, 820); await sleep(600);

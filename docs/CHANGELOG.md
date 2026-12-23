@@ -67,6 +67,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Instruktor, Reiter EKG: Knöpfe der Schieberegler kleiner (24 statt 36 px), sie berührten sich bei untereinanderliegenden Reglern
 - Instruktor: „Zuletzt gesendet“ zeigte nach einem Phasenwechsel oder einer Medikamentenwirkung des Szenarios noch den Zustand davor, und „Rückgängig“ hätte diesen veralteten Zustand zurückgeschickt – Szenario-Sendungen zählen jetzt als zuletzt gesendet und beenden ein angebotenes Rückgängig (Suite `usability`)
 - Instruktor-Debriefing: Die Kennzahl „Dauer“ stand still und sprang erst bei einem Klick rechts weiter (sie wurde nur bei neuen Ereignissen neu gezeichnet) – sie zählt jetzt jede Sekunde. Ohne Szenario zeigte das Debriefing schon nach einem Einrichtungs-Klick (Sensor, Modul) eine „freie Übung“ mit Dauer ab diesem Klick: Eine freie Übung beginnt jetzt mit der Szenariozeit – „Frei steuern“ startet sie, ebenso der Tipp auf die Uhr unten links (Suiten `usability`, `debrief`)
 - Browser-Tests: bei kaltem Dev-Server meldete eine Suite gelegentlich „__sim is not defined“ – `about:blank` antwortete schon mit „complete“, während die Navigation noch lief; `page()` wartet jetzt, bis Gerät (`__sim`) bzw. Instruktor (`__instr`) bereit sind
