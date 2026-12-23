@@ -18,6 +18,7 @@ export default async ({ page, sleep }) => {
   ok(tabs.join('|') === 'Vitalwerte|EKG|Szenarien|Debriefing', `Reiter: ${tabs.join('|')}`);
   await I(`I.setTab('scen')`); await sleep(300);
   await tapText('.libRow', 'Apfelbaum'); await sleep(400);
+  await ins.tap('.prepMore'); await sleep(200);
   await ins.tap('.prepTile[data-kind=info]'); await sleep(300);
   ok(await ins.eval(`return document.querySelector('.present:not([hidden])').textContent.includes('Biene')`), 'Startseite → „Instruktor-Infos“: Skript mit Codewort');
   await ins.tap('.present .presHead .backBtn'); await sleep(200);
@@ -27,6 +28,7 @@ export default async ({ page, sleep }) => {
   await ins.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`); await sleep(200);
   ok(await ins.eval(`return [...document.querySelectorAll('.present')].every(p => p.hidden)`), 'Plenum: Escape schließt');
   ok(await ins.eval(`return document.querySelector('.prepTile[data-kind=plenum]').classList.contains('done')`), 'Plenum-Kachel: gezeigt ✓');
+  await ins.tap('.prepHead .backBtn'); await sleep(200);
   await ins.tap('.startBtn'); await sleep(1500);
   ok(await I(`I.scen.stage()`) === 'run', 'Szenario läuft');
   const p = await dev.eval(`return __sim.device.physio.state`);

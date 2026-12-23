@@ -163,7 +163,7 @@ export default async ({ page, sleep }) => {
       await ins.eval(`document.querySelector('#discard') && !document.querySelector('#discard').disabled && document.querySelector('#discard').click()`); await sleep(300);
     }
     // Bibliothek
-    const lib = async () => { await mainView(); await ins.eval(`__instr.setTab('scen')`); await ins.eval(`const b = document.querySelector('.prepPage .backBtn'); b && b.offsetParent && b.click()`); };
+    const lib = async () => { await mainView(); await ins.eval(`__instr.setTab('scen')`); await ins.eval(`for (let i = 0; i < 2; i++) { const b = document.querySelector('.prepPage .backBtn'); b && b.offsetParent && b.click(); }`); };
     await lib(); await idle(`${T} Bibliothek`);
     await sweep(`${T} Bibliothek`, '.libHead', lib, '.libBody');
     await ins.eval(`const b = [...document.querySelectorAll('.libReset')].find(b => b.offsetParent); b && b.click()`);
@@ -173,7 +173,13 @@ export default async ({ page, sleep }) => {
       await ins.eval(`if (!document.querySelector('.prepPage')?.offsetParent) [...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach')).click()`);
     };
     await prep(); await idle(`${T} Vorbereitung`);
-    await sweep(`${T} Vorbereitung`, '.prepPage', prep);
+    // two steps: „Infos und Ablauf“ changes the page (new content on purpose), head and back button stay
+    const step1 = async () => { await prep(); await ins.eval(`const s = document.querySelector('.prepStep[data-step="2"]'); s.offsetParent && document.querySelector('.prepHead .backBtn').click()`); };
+    const step2 = async () => { await step1(); await ins.eval(`document.querySelector('.prepMore').click()`); };
+    await sweep(`${T} Vorbereitung`, '.prepPage', step1, null, ['.prepMore', '.prepStep']);
+    await step2(); await idle(`${T} Infos und Ablauf`);
+    await sweep(`${T} Infos und Ablauf`, '.prepStep[data-step="2"]', step2);
+    await step1();
     // Zeigen (Einsatzmeldung, Figurant, Plenum): Zurück-Knopf, Titel und Alarmkarte an derselben Stelle wie auf der Startseite
     for (const kind of ['info', 'dispatch', 'figurant', 'plenum']) {
       await prep(); await sleep(150);

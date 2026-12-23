@@ -259,6 +259,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       cancelDrugs();
       run = null;
       persistRun();
+      prepStep = 1;
       prep = { sc: JSON.parse(JSON.stringify(sc)) as Scenario, sensorsOff: sc.sensorsOff, team: [] };
       persistPrep();
       // neue Vorbereitung: noch nichts gezeigt
@@ -435,6 +436,14 @@ export function initScenarios(ctx: ScenarioCtx) {
   // ───────── Start eines Szenarios: eigene Seite im Reiter (kein Fenster) ─────────
   /** Einsatzmeldung, drei Kacheln zum Zeigen (Briefing, Meldung, Plenum), Sensoren, Start */
   const prepPage = h('div', { class: 'prepPage' });
+  /** 1 = team and start, 2 = behind it: things to show (tiles) and the course of the scenario */
+  let prepStep: 1 | 2 = 1;
+  const setPrepStep = (n: 1 | 2) => {
+    prepStep = n;
+    prepPage.querySelectorAll<HTMLElement>('.prepStep').forEach((el) => { el.hidden = el.dataset.step !== String(n); });
+    prepPage.closest('#main')?.scrollTo({ top: 0 });
+    fitAll();
+  };
   /** in dieser Vorbereitung schon gezeigt (✓ an der Kachel) */
   const shown = new Set<string>();
   let shownFor = '';
@@ -481,7 +490,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       return b;
     };
     // Instruktor-Infos: Hintergrund, Lernziele, Skript, Ablauf – nicht für die Teilnehmer
-    const infoTile = btn(h('span', {}, h('i', {}, 'i'), h('b', {}, 'Instruktor-Infos'), h('small', {}, 'Hintergrund, Lernziele, Skript, Ablauf')), 'prepTile info',
+    const infoTile = btn(h('span', {}, h('i', {}, 'i'), h('b', {}, 'Instruktor-Infos'), h('small', {}, 'nur für Sie')), 'prepTile info',
       () => present(sc, 'info'), 'Instruktor-Infos – nur für den Instruktor');
     infoTile.dataset.kind = 'info';
     const sw = h('input', { type: 'checkbox' }) as HTMLInputElement;
@@ -502,23 +511,26 @@ export function initScenarios(ctx: ScenarioCtx) {
     startBtn.title = START_NOTE;
     prepPage.append(
       h('div', { class: 'prepHead' },
-        btn('‹', 'backBtn', () => { prep = null; persistPrep(); ctx.refresh(); }, 'Zurück zur Liste'),
+        btn('‹', 'backBtn', () => { if (prepStep === 2) { setPrepStep(1); return; } prep = null; persistPrep(); ctx.refresh(); }, 'Zurück'),
         h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, [sc.category, sc.difficulty, `${n} Phase${n === 1 ? '' : 'n'}`].filter(Boolean).join(' · ')))),
-      dispatchCard(sc),
-      h('div', { class: 'secHead' }, h('b', {}, 'Vor dem Start'), helpBtn('Instruktor-Infos sind nur für Sie. Kacheln 1–3 öffnen, um sie den Teilnehmenden zu zeigen.')),
-      h('div', { class: 'prepTiles' },
-        infoTile,
-        tile('dispatch', '1', 'Einsatzmeldung', 'Alarmkarte'),
-        tile('figurant', '2', 'Figurant', 'Rolle, Antworten, Codewort'),
-        tile('plenum', '3', 'Plenum', 'Beobachtungsaufträge')),
-      flowBox(sc),
-      h('div', { class: 'prepStart' },
-        // Niveau und Sensoren in einer Zeile (Platz für den Ablauf)
-        h('div', { class: 'prepOpts' },
-          h('div', { class: 'teamBox' }, h('span', { class: 'lbl' }, 'Niveau'), teamRow, h('div', { class: 'teamNotes' }, nHidden, sc.crew ? h('small', { class: 'teamNote', title: `vorgesehen: ${teamText(sc.crew)}` }, `vorgesehen: ${teamText(sc.crew)}`) : '')),
-          h('label', { class: 'sw', title: 'Sensoren zu Beginn abnehmen: das Team legt sie selbst an' }, h('span', {}, 'Start ohne Sensoren'), sw)),
-        startBtn, startNote));
-    fitAll();
+      // step 1: what every start needs – dispatch, team, sensors, start
+      h('div', { class: 'prepStep', 'data-step': '1' },
+        dispatchCard(sc),
+        h('div', { class: 'secHead' }, h('b', {}, 'Team'), helpBtn('Höchste Kompetenz im Team. Maßnahmen höherer Stufen werden dann nicht erwartet.')),
+        h('div', { class: 'teamBox' }, teamRow, h('div', { class: 'teamNotes' }, nHidden, sc.crew ? h('small', { class: 'teamNote', title: `vorgesehen: ${teamText(sc.crew)}` }, `vorgesehen: ${teamText(sc.crew)}`) : '')),
+        h('label', { class: 'sw', title: 'Sensoren zu Beginn abnehmen: das Team legt sie selbst an' }, h('span', {}, 'Start ohne Sensoren'), sw),
+        btn(h('span', {}, h('b', {}, 'Infos und Ablauf'), h('small', {}, `Einsatzmeldung, Figurant und Plenum zeigen · ${n} Phase${n === 1 ? '' : 'n'}`)), 'prepMore', () => setPrepStep(2), 'Instruktor-Infos, Kacheln zum Zeigen und Ablauf des Szenarios'),
+        h('div', { class: 'prepStart' }, startBtn, startNote)),
+      // step 2: background for the instructor, tiles to show, course
+      h('div', { class: 'prepStep', 'data-step': '2' },
+        h('div', { class: 'secHead' }, h('b', {}, 'Infos'), helpBtn('Instruktor-Infos sind nur für Sie. Kacheln 1–3 öffnen, um sie den Teilnehmenden zu zeigen.')),
+        h('div', { class: 'prepTiles' },
+          infoTile,
+          tile('dispatch', '1', 'Einsatzmeldung', 'Alarmkarte'),
+          tile('figurant', '2', 'Figurant', 'Rolle, Codewort'),
+          tile('plenum', '3', 'Plenum', 'Beobachtung')),
+        flowBox(sc)));
+    setPrepStep(prepStep);
   }
 
   // ───────── Ablauf: Phasenleiste oben, links „Jetzt“ und „Wie geht es weiter?“, rechts die Maßnahmen ─────────
@@ -566,7 +578,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     ['Übung abschließen …', 'finBtn', () => { setTimeout(() => ctx.finish(), 0); }],
     ['Beenden', 'danger', () => advance('end', 'abgebrochen')],
   ]);
-  /** Phasenleiste: Stationen mit Verbindungen – erledigt grün, aktuell rot, mögliche nächste gestrichelt */
+  /** Phasenleiste: Stationen mit Verbindungen – erledigt dunkelblau, aktuell orange, mögliche nächste orange umrandet */
   function track(r: ScenarioRun) {
     const sc = r.sc;
     const cur = r.ended ? '' : r.st.phase;
@@ -609,7 +621,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     const targetOf = (to: string) => (to === 'end' ? 'Ende' : `${phaseNo(to)}${phaseName(to)}`);
     // Ziel ausgeschrieben („Phase 3: Name“) und als Nummer wie in der Phasenleiste – Phasennamen enthalten selbst „·“
     const noOf = (to: string) => (to === 'end' ? '' : String(sc.phases.findIndex((p) => p.id === to) + 1));
-    const goalOf = (to: string) => (to === 'end' ? 'Ende des Szenarios, dann Debriefing' : `Phase ${noOf(to)}: ${phaseName(to)}`);
+    // the number stands in the badge and on the button: here only the name of the target
+    const goal = (to: string) => { const x = to === 'end' ? 'Ende, dann Debriefing' : phaseName(to); return h('span', { title: x }, `→ ${x}`); };
     const badge = (to: string) => h('span', { class: `to${to === 'end' ? ' end' : ''}`, 'aria-hidden': 'true' }, to === 'end' ? '■' : noOf(to));
     const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
     for (const t of ph.next.filter(regular)) {
@@ -617,19 +630,19 @@ export function initScenarios(ctx: ScenarioCtx) {
       // eine Zeile je Möglichkeit: links das Ziel (Nummer), Mitte Bedingung und Ziel, rechts der Knopf
       if (t.kind === 'manual') {
         mans.appendChild(h('div', { class: 'trig man' }, badge(t.to),
-          h('div', { class: 'tt' }, h('b', {}, t.label || 'Weiter'), h('span', {}, h('em', {}, 'Sie entscheiden'), ` → ${goalOf(t.to)}`)),
+          h('div', { class: 'tt' }, h('b', {}, t.label || 'Weiter'), goal(t.to)),
           h('div', { class: 'tr' }, btn(t.to === 'end' ? 'Beenden' : `Weiter zu ${noOf(t.to)}`, 'chip goBtn', () => advance(t.to, t.label || 'Weiter'), `${t.label || 'Weiter'} → ${target}`))));
         continue;
       }
       const prog = h('small');
       const bar = h('i');
       autos.appendChild(h('div', { class: 'trig' }, badge(t.to),
-        h('div', { class: 'tt' }, h('b', {}, cap(triggerText(t))), h('span', {}, h('em', {}, 'Automatisch'), ` → ${goalOf(t.to)}`), h('div', { class: 'tbar' }, bar)),
+        h('div', { class: 'tt' }, h('b', {}, cap(triggerText(t))), goal(t.to), h('div', { class: 'tbar' }, bar)),
         h('div', { class: 'tr' }, prog, btn('Sofort', 'chip', () => advance(t.to, `${triggerText(t)} (Instruktor)`), `Nicht abwarten – sofort: ${target}`))));
       trigs.push({ t, prog, bar });
     }
     if (!ph.next.length) mans.appendChild(h('div', { class: 'trig man' }, badge('end'),
-      h('div', { class: 'tt' }, h('b', {}, 'Letzte Phase'), h('span', {}, h('em', {}, 'Sie entscheiden'), ` → ${goalOf('end')}`)),
+      h('div', { class: 'tt' }, h('b', {}, 'Letzte Phase'), goal('end')),
       h('div', { class: 'tr' }, btn('Beenden', 'chip goBtn', () => advance('end', 'Instruktor'), 'Szenario beenden → Debriefing'))));
     // Rettungsanker (rechts in der Titelzeile, kein eigener Platz): Szenario leichter oder schwerer machen – je nachdem,
     // wie das Team arbeitet. Abkürzungen stehen bewusst nicht als großer Knopf beim regulären Weg.
@@ -643,7 +656,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       return b;
     };
     const nextBox = (h('div', { class: 'nextBox' },
-      h('div', { class: 'sectionTitle nextHead' }, h('span', {}, 'Wie geht es weiter?'), h('span', { class: 'savers', role: 'group', 'aria-label': 'Rettungsanker' }, saverBtn('life'), saverBtn('scenario'))),
+      h('div', { class: 'secHead nextHead' }, h('b', {}, 'Wie geht es weiter?'), h('span', { class: 'savers', role: 'group', 'aria-label': 'Rettungsanker' }, saverBtn('life'), saverBtn('scenario'))),
       mans.childElementCount ? mans : '', autos.childElementCount ? autos : ''));
     return { phaseBox, nextBox, phaseTime, trigs };
   }

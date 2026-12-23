@@ -30,6 +30,10 @@ export default async ({ page, sleep }) => {
       // gleich nach dem Antippen messen: die Startseite muss sofort eingepasst sein (kein Umspringen, auch im Hintergrund)
       const o0 = await over();
       ok(!o0, `${w}x${hgt} ${name} · Startseite: ${o0}`);
+      await ins.eval(`document.querySelector('.prepMore').click()`);
+      const o2 = await over();
+      ok(!o2, `${w}x${hgt} ${name} · Infos und Ablauf: ${o2}`);
+      await ins.eval(`document.querySelector('.prepHead .backBtn').click()`);
       await ins.eval(`document.querySelector('.teamPick button[data-lv=NKV]').click()`); await sleep(100);
       await ins.eval(`document.querySelector('.startBtn').click()`); await sleep(700);
       if (await ins.eval(`return __instr.scen.stage()`) !== 'run') { ok(false, `${name}: Start fehlgeschlagen`); continue; }
