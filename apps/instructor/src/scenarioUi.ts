@@ -5,6 +5,7 @@
 import { normalizePatient, type Sensors } from '@resqsim/sim-core';
 import type { Command, Snapshot } from '@resqsim/web-shared/control';
 import { btn, h, setText } from './dom';
+import { helpBtn } from './modal';
 import { Draft, EventStore, full, mmss, Preset, type FeedItem } from './instructorModel';
 import {
   AUTO_LABEL, BUILTIN, stateLine, isChildScenario, CATEGORIES, DIFFICULTIES, expected, LEVEL_LABEL, LEVEL_SHORT, LEVELS, normTeam, teamText, type Level, DISPATCH_CODES, dispatchCode, checkScenario, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, newId,
@@ -18,6 +19,10 @@ import { fromExercise, fromRun, OBSERVERS, type DebriefData, type VitalSample } 
 type Action = [string, string, () => boolean | void];
 export interface ScenarioCtx {
   refreshers: (() => void)[];
+  /** start of the scenario clock (device time ms), null before it ran: a free exercise counts from there */
+  clockStart(): number | null;
+  /** the scenario sent a state to the device (phase, drug effect): shown as „Zuletzt gesendet“, ends an offered undo */
+  noteSent(what: string): void;
   refresh(): void;
   /** alle Refresher sofort (nicht erst im nächsten Bild) */
   refreshNow(): void;
@@ -45,8 +50,6 @@ export interface ScenarioCtx {
   showDebrief(): void;
   /** Übung abschließen (mit Rückfrage): alles in den Ausgangszustand, zurück zum Start */
   finish(): void;
-  /** HLW-Taste für den Kopf des Ablaufs (Reanimation ohne Reiterwechsel) */
-  hlwBtn?: HTMLElement;
   /** von Hand abgehakte/zurückgenommene Maßnahme am Gerät nachbilden (Sensor, HLW, Notarzt) */
   linkCheck?(c: Check, on: boolean): void;
   download(b: Blob, name: string): void;
@@ -107,6 +110,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       drugTimers.push(window.setTimeout(() => {
         if (run?.ended || !ctx.online()) return;
         ctx.send({ t: 'trend', p: st.p, durS: st.durS });
+        ctx.noteSent(`Wirkung ${DRUG_LABEL[drug]}`);
         ctx.draft.sent(st.p, ctx.tNow());
         ctx.refresh();
       }, Math.max(0, st.atS - elapsed) * 1000));
@@ -185,6 +189,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const target = run.target(cur, ph);
     ctx.send({ t: 'shockOutcome', v: phaseShockOutcome(run.sc, ph) });
     ctx.send({ t: 'trend', p: target, durS: ph.durS });
+    ctx.noteSent(`Szenario: ${ph.name}`);
     ctx.draft.clear();
     ctx.draft.sent(target, ctx.tNow());
     ctx.setActive(ph.name);
@@ -425,6 +430,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     present(sc, 'info');
   }
   let startBtn: HTMLButtonElement | null = null;
+  const START_NOTE = 'Start setzt das Gerät in den Ausgangszustand und leert Journal und Szenariouhr.';
   let startNote: HTMLElement | null = null;
   // ───────── Start eines Szenarios: eigene Seite im Reiter (kein Fenster) ─────────
   /** Einsatzmeldung, drei Kacheln zum Zeigen (Briefing, Meldung, Plenum), Sensoren, Start */
@@ -491,13 +497,15 @@ export function initScenarios(ctx: ScenarioCtx) {
     const showCount = () => { const n = lvCount(pr.team); setText(nHidden, n ? `${n} Maßnahme${n === 1 ? '' : 'n'} nicht erwartet` : 'alle Maßnahmen erwartet'); nHidden.title = n ? 'Maßnahmen höherer Kompetenzstufen werden bei diesem Niveau nicht erwartet' : ''; };
     const teamRow = levelSeg('Niveau', () => pr.team, (t) => { pr.team = t; persistPrep(); showCount(); });
     showCount();
-    startNote = h('p', { class: 'startNote' }, 'Start setzt das Gerät in den Ausgangszustand und leert Journal und Szenariouhr.');
+    // under the start button only when something stands in the way (no device, device off); the routine note is the button's tooltip
+    startNote = h('p', { class: 'startNote' });
+    startBtn.title = START_NOTE;
     prepPage.append(
       h('div', { class: 'prepHead' },
         btn('‹', 'backBtn', () => { prep = null; persistPrep(); ctx.refresh(); }, 'Zurück zur Liste'),
         h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, [sc.category, sc.difficulty, `${n} Phase${n === 1 ? '' : 'n'}`].filter(Boolean).join(' · ')))),
       dispatchCard(sc),
-      h('div', { class: 'secHead' }, h('b', {}, 'Vor dem Start'), h('small', {}, 'Infos nur für Sie · Kacheln 1–3 zum Zeigen öffnen')),
+      h('div', { class: 'secHead' }, h('b', {}, 'Vor dem Start'), helpBtn('Instruktor-Infos sind nur für Sie. Kacheln 1–3 öffnen, um sie den Teilnehmenden zu zeigen.')),
       h('div', { class: 'prepTiles' },
         infoTile,
         tile('dispatch', '1', 'Einsatzmeldung', 'Alarmkarte'),
@@ -547,6 +555,17 @@ export function initScenarios(ctx: ScenarioCtx) {
       })));
   }
   const askEnd = () => ctx.confirmDo('Szenario beenden?', 'Der Ablauf endet hier, danach folgt das Debriefing. Der Patientenzustand am Gerät bleibt.', 'Beenden', () => advance('end', 'abgebrochen'));
+  /** One „Ende …“ in the run header instead of „Beenden“ and „Abschließen …“ side by side (easily mixed up):
+   *  the dialog names both ways out – end the scenario (→ debriefing) or close the whole exercise (reset) */
+  const askEndMenu = () => ctx.openModal('Szenario beenden?', [
+    h('p', {}, h('b', {}, 'Beenden: '), 'Der Ablauf endet hier, danach folgt das Debriefing. Der Patientenzustand am Gerät bleibt.'),
+    h('p', {}, h('b', {}, 'Übung abschließen: '), 'Szenario, Debriefing und Patient werden zurückgesetzt – zurück zum Start.'),
+  ], [
+    ['Abbrechen', '', () => {}],
+    // finish() asks again in its own dialog: open it after this one has closed
+    ['Übung abschließen …', 'finBtn', () => { setTimeout(() => ctx.finish(), 0); }],
+    ['Beenden', 'danger', () => advance('end', 'abgebrochen')],
+  ]);
   /** Phasenleiste: Stationen mit Verbindungen – erledigt grün, aktuell rot, mögliche nächste gestrichelt */
   function track(r: ScenarioRun) {
     const sc = r.sc;
@@ -665,10 +684,9 @@ export function initScenarios(ctx: ScenarioCtx) {
     top.append(
       h('div', { class: 'runHead' },
         h('div', { class: 'lt' }, h('b', {}, sc.name), h('small', {}, r.ended ? 'beendet · ' : 'läuft · ', total)),
-        !r.ended && ctx.hlwBtn ? ctx.hlwBtn : '',
         btn('Infos …', 'chip infoChip', () => infos(sc), 'Briefing, Einsatzmeldung, Rettungsanker, Hintergrund'),
-        !r.ended ? btn('Beenden', 'chip endBtn', askEnd, 'Szenario beenden – danach Debriefing') : '',
-        btn('Abschließen …', 'chip finBtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')),
+        !r.ended ? btn('Ende …', 'chip endBtn', askEndMenu, 'Szenario beenden (→ Debriefing) oder Übung abschließen')
+          : btn('Abschließen …', 'chip finBtn', () => ctx.finish(), 'Szenario, Debriefing und Patient zurücksetzen – zurück zum Start')),
       track(r));
     if (r.ended) {
       const [done, n] = r.score();
@@ -696,7 +714,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     reserveHeight(r);
     const count = h('small');
     const cbar = h('i');
-    checksPage.appendChild(h('div', { class: 'secHead' }, h('b', {}, 'Erwartete Maßnahmen'), count, h('small', {}, 'antippen = abhaken')));
+    checksPage.appendChild(h('div', { class: 'secHead' }, h('b', {}, 'Erwartete Maßnahmen'), count, helpBtn('Maßnahme antippen = abhaken (nochmal = zurücknehmen). Das Gerätesymbol heißt: wird am Gerät automatisch erkannt.')));
     if (ph.checks.some(r.expects)) checksPage.appendChild(h('div', { class: 'cbar' }, cbar));
     const checks: Live['checks'] = [];
     const cl = h('div', { class: 'checks' });
@@ -737,7 +755,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const on = ctx.online();
     startBtn.disabled = !on;
     setText(startNote, !on ? 'Kein Gerät verbunden – Start möglich, sobald das Gerät verbunden ist.'
-      : s?.display.power === 'off' ? 'Das Gerät ist aus: Der Patient wird vorbereitet, das Team schaltet den Monitor selbst ein.' : 'Start setzt das Gerät in den Ausgangszustand und leert Journal und Szenariouhr.');
+      : s?.display.power === 'off' ? 'Das Gerät ist aus: Der Patient wird vorbereitet, das Team schaltet den Monitor selbst ein.' : '');
   }
   function fitAll() {
     const M = page.closest('#main') as HTMLElement | null;
@@ -772,7 +790,9 @@ export function initScenarios(ctx: ScenarioCtx) {
       // rechts in fester Breite (kein Umbruch, kein Springen): Zeit des Häkchens bzw. „automatisch“; Details im Tooltip
       const how = c.c.auto ? `automatisch: ${c.c.auto === 'event' ? `Ereignis „${c.c.ev}“` : AUTO_LABEL[c.c.auto]}` : '';
       const at = st ? mmss(Math.max(0, st.at - run.st.startedAt)) : '';
-      setText(c.small, st ? (st.auto ? `Gerät ${at}` : `✓ ${at}`) : c.c.auto ? 'automatisch' : '');
+      setText(c.small, st ? (st.auto ? `Gerät ${at}` : `✓ ${at}`) : '');
+      // not yet done and recognised by the device: small device symbol instead of the word „automatisch“
+      c.small.classList.toggle('auto', !st && !!c.c.auto);
       const tip = st ? `abgehakt bei ${at}${st.auto ? ' · am Gerät erkannt' : ''}` : how;
       if (c.el.title !== tip) c.el.title = tip;
     }
@@ -918,6 +938,7 @@ export function initScenarios(ctx: ScenarioCtx) {
   }
 
 
+  const freeData = () => { const st = ctx.clockStart(); return st === null ? null : fromExercise(ctx.store.list(), st, ctx.tNow(), vitals); };
   return {
     page,
     checksPage,
@@ -937,7 +958,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     jumpTo,
     prepare,
     /** Daten für das Debriefing: laufendes/beendetes Szenario, sonst das zuletzt verlassene, sonst die freie Übung */
-    debriefData: (): DebriefData | null => (run ? fromRun(run, ctx.store.list(), vitals, ctx.tNow()) : lastData ?? fromExercise(ctx.store.list(), null, ctx.tNow(), vitals)),
+    // free exercise: only once the scenario clock ran – setup clicks before it (sensors, modules) are no exercise
+    debriefData: (): DebriefData | null => (run ? fromRun(run, ctx.store.list(), vitals, ctx.tNow()) : lastData ?? freeData()),
     summary: () => (run ? { title: run.sc.name, lines: run.summary(), score: run.score() } : null),
     /** Übung abschließen: Szenario, Vorbereitung und Debriefing-Daten verwerfen (Gerät setzt der Aufrufer zurück) */
     reset() {

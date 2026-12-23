@@ -28,7 +28,7 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return document.querySelector('#recBtn').classList.contains('on')`), 'Aufnahme startet mit dem Szenario');
   await sleep(8000);
   await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Kollaps auslösen')).querySelector('.goBtn')`); await sleep(36000);
-  await tapText('.qMark', 'Nachbesprechen'); await sleep(500);
+  await ins.tap('#markerBtn'); await sleep(300); await tapText('#modal .markGrp.quick .markChip', 'Nachbesprechen'); await sleep(500);
   await ins.tap('.runHlw'); await sleep(15000);
   await I(`I.setRTab('sen')`); await sleep(200);
   await ins.tap(`$[...document.querySelectorAll('.sw')].find(l => l.textContent.trim().startsWith('Pads am Patienten')).querySelector('input')`); await sleep(1000);
@@ -38,7 +38,7 @@ export default async ({ page, sleep }) => {
   ok(await D(`d.s.defi.shocks`) === 1, 'Schock');
   await ins.tap('.runHlw'); await sleep(8000);
   await I(`I.setRTab('mon')`); await sleep(300);
-  await tapText('.qMark', 'Gut gemacht'); await sleep(3000);
+  await ins.tap('#markerBtn'); await sleep(300); await tapText('#modal .markGrp.quick .markChip', 'Gut gemacht'); await sleep(3000);
   await ins.shot('video_run.png');
   await ins.tap(`$document.querySelector('.endBtn')`); await sleep(400);
   await tapText('#modal button', 'Beenden'); await sleep(2000);

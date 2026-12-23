@@ -6,10 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PATIENT, normalizePatient, RHYTHMS, rhythmDef, Simulator, type PatientState } from '@resqsim/sim-core';
 import { applyCommand, describe as describeEvent, snapshot, tickTrend, type Command } from '@resqsim/web-shared/control';
 import { protocolPages, wrap } from '../src/debrief';
-import { MARKER_SUGGESTIONS, MAX_DOCS, mergeDocs,
+import { alarmParams, MARKER_QUICK, MARKER_SUGGESTIONS, MAX_DOCS, mergeDocs,
   changeText, cprToggle, DeviceFollower, Draft, EventStore, full, hasRate, hrRange, perfused, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
   type NumKey,
   isDoctorCall, markerTone,
+  undoPayload,
+  collapseFeed,
 } from '../src/instructorModel';
 
 let T = 0;
@@ -623,5 +625,50 @@ describe('Marker: Bewertung und Notarzt', () => {
     expect(s.doctorCall()?.at).toBe(9);
     expect(isDoctorCall({ key: 'na|1', at: 1, text: 'Notarzt alarmiert', level: 'therapy', type: 'notarzt' })).toBe(true);
     expect(isDoctorCall({ key: 'm|1', at: 1, text: 'Marker 1: Notarzt alarmiert – verspätet', level: 'marker', type: 'marker' })).toBe(false);
+  });
+});
+
+describe('Minimal UI', () => {
+  it('journal: quick runs of the same value change become one row, nothing else merges', () => {
+    const it = (at: number, text: string, level: 'instr' | 'therapy' = 'instr') => ({ key: `k${at}`, at, text, level, type: level === 'instr' ? 'instr' : 'defi.shock' });
+    // newest first, as the journal lists them
+    const list = [it(40_000, 'Instruktor: HF 130'), it(30_000, 'Instruktor: HF 125'), it(20_000, 'Instruktor: HF 120'), it(10_000, 'Schock 200 J', 'therapy'), it(5_000, 'Instruktor: HF 110')];
+    const out = collapseFeed(list);
+    expect(out.map((e) => e.text)).toEqual(['Instruktor: HF 120 → 125 → 130', 'Schock 200 J', 'Instruktor: HF 110']);
+    expect(out[0].at).toBe(40_000); // stands where the latest change stands
+    // different values (HF and SpO₂), or more than 60 s apart: separate rows
+    expect(collapseFeed([it(20_000, 'Instruktor: SpO₂ 90'), it(10_000, 'Instruktor: HF 120')])).toHaveLength(2);
+    expect(collapseFeed([it(200_000, 'Instruktor: HF 130'), it(10_000, 'Instruktor: HF 120')])).toHaveLength(2);
+    // device events never merge
+    expect(collapseFeed([it(20_000, 'Schock 200 J', 'therapy'), it(10_000, 'Schock 200 J', 'therapy')])).toHaveLength(2);
+  });
+  it('undo of a send: the target values before it, rhythm and rate as a pair', () => {
+    const before = { ...DEFAULT_PATIENT, hr: 72, spo2: 97, rhythm: 'SR' } as typeof DEFAULT_PATIENT;
+    expect(undoPayload(before, { spo2: 84 })).toEqual({ spo2: 97 });
+    expect(undoPayload(before, { rhythm: 'VF', pulse: false })).toEqual({ rhythm: 'SR', hr: 72, pulse: before.pulse });
+    expect(undoPayload(before, { hr: 150 })).toEqual({ hr: 72, rhythm: 'SR' });
+  });
+  it('values turn red only while the device alarms on them (active limit alarms)', () => {
+    const a = (text: string, active = true) => ({ text, prio: 'high', active });
+    expect([...alarmParams([a('HF > 120/min'), a('SpO2 < 90 %'), a('NIBD sys < 90 mmHg'), a('NIBD dia > 100 mmHg'), a('CO2 > 50 mmHg'), a('AF < 8/min'), a('T1 < 35,0 °C')])].sort())
+      .toEqual(['dia', 'etco2', 'hr', 'rr', 'spo2', 'sys', 'temp1']);
+    expect([...alarmParams([a('PP < 50/min')])]).toEqual(['hr']);
+    // ended but not acknowledged, technical alarms, nothing: neutral
+    expect(alarmParams([a('HF > 120/min', false), a('EKG-Elektrode R lose'), a('Kein NIBD-Signal')]).size).toBe(0);
+    expect(alarmParams(undefined).size).toBe(0);
+  });
+  it('limit alarm texts of the device match the mapping', () => {
+    const sim = boot();
+    cmd(sim, { t: 'sensors', p: { ecg4: true, spo2: true } });
+    cmd(sim, { t: 'trend', p: { hr: 170, spo2: 80 }, durS: 0 });
+    tick(sim, 15000, 100);
+    const al = snapshot(sim.device, T).display.alarms;
+    expect([...alarmParams(al)].sort(), JSON.stringify(al)).toEqual(['hr', 'spo2']);
+  });
+  it('marker dialog: frequent markers first, every suggestion exactly once', () => {
+    const all = MARKER_SUGGESTIONS.flatMap((g) => g.items);
+    for (const m of MARKER_QUICK) expect(all).toContain(m);
+    const rest = MARKER_SUGGESTIONS.flatMap((g) => g.items.filter((i) => !MARKER_QUICK.includes(i)));
+    expect(new Set([...MARKER_QUICK, ...rest]).size).toBe(all.length);
   });
 });

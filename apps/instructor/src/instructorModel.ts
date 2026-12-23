@@ -60,6 +60,15 @@ export const full = (p: Partial<P>): P => ({ ...DEFAULT_PATIENT, ...p });
 
 /** Änderungen am Patienten, die erst mit „Senden“ wirksam werden. Der Entwurf ist immer ein Zustand, den das Gerät
  *  unverändert übernimmt (gleiche Regeln wie Physiology.set: Standardfrequenz beim Rhythmuswechsel, Normalisierung). */
+/** Undo of a send: the device's target values of the sent keys before it (rhythm and rate stay a pair) */
+export function undoPayload(before: P, sent: Partial<P>): Partial<P> {
+  const keys = new Set(Object.keys(sent) as (keyof P)[]);
+  if (keys.has('rhythm') || keys.has('hr')) { keys.add('rhythm'); keys.add('hr'); }
+  const out: Partial<P> = {};
+  for (const k of keys) (out as Record<string, unknown>)[k] = before[k];
+  return out;
+}
+
 export class Draft {
   /** Zielzustand des Geräts: aktueller Patient mit den Endwerten laufender Übergänge und gesendeten, vom Gerät noch
    *  nicht bestätigten Werten – Bezug für den Entwurf und die Anzeige (kein Zurückspringen nach „Senden“) */
@@ -237,6 +246,36 @@ export const mmss = (ms: number) => {
 export type FeedLevel = DeviceEvent['level'] | 'marker' | 'instr';
 export interface FeedItem { key: string; at: number; text: string; level: FeedLevel; type: string; k?: string }
 export type FeedFilter = 'all' | 'therapy' | 'alarm' | 'instr';
+/** Journal display: instructor changes of the same value in quick succession (≤ windowMs apart, only one number
+ *  differs) become one row „HF 120 → 125 → 130“ at the time of the latest; device events and everything else stay.
+ *  list: newest first. */
+export function collapseFeed(list: readonly FeedItem[], windowMs = 60_000): FeedItem[] {
+  const NUM = /\d+(?:[.,]\d+)?/g;
+  const shape = (t: string) => t.replace(NUM, '#');
+  const out: FeedItem[] = [];
+  let run: FeedItem[] = [];
+  const flush = () => {
+    if (!run.length) return;
+    if (run.length === 1) { out.push(run[0]); run = []; return; }
+    const nums = run.map((e) => e.text.match(NUM) ?? []);
+    const diff = nums[0].map((_, i) => nums.some((n) => n[i] !== nums[0][i]));
+    const seq = [...run].reverse();
+    let n = -1;
+    const text = seq[0].text.replace(NUM, (m) => { n++; return diff[n] ? seq.map((e) => (e.text.match(NUM) ?? [])[n]).join(' → ') : m; });
+    out.push({ ...run[0], key: `${run[0].key}+${run.length}`, text });
+    run = [];
+  };
+  for (const e of list) {
+    const prev = run[run.length - 1];
+    const ok = e.level === 'instr' && prev && prev.at - e.at <= windowMs && shape(e.text) === shape(prev.text)
+      && (() => { const a = e.text.match(NUM) ?? [], b = run[0].text.match(NUM) ?? []; return a.filter((x, i) => x !== b[i]).length <= 1; })();
+    if (ok) { run.push(e); continue; }
+    flush();
+    if (e.level === 'instr' && (e.text.match(NUM) ?? []).length) run = [e]; else out.push(e);
+  }
+  flush();
+  return out;
+}
 /** Verlauf der Übung: Ereignisse des Geräts (über Meldungen gesammelt, auch über Neuladen der Geräteseite hinweg),
  *  Marker/Notizen und Eingriffe des Instruktors. Schlüssel stabil → Liste wird nur ergänzt, nie neu aufgebaut. */
 export class EventStore {
@@ -376,11 +415,27 @@ export const markerTone = (text: string): MarkerTone => TONE[text.replace(/^Mark
 /** Notarzt-Alarmierung: als Marker „Notarzt alarmiert“ (ältere Sitzungen: eigener Eintragstyp) */
 export const isDoctorCall = (e: FeedItem) => e.type === 'notarzt' || (e.type === 'marker' && /^Marker \d+: Notarzt alarmiert$/.test(e.text));
 
-/** häufigste Marker: direkt in der Übersicht (ein Tippen); alle übrigen und eigener Text über „Marker“ unten */
+/** most frequent markers: first group in the marker dialog (button „Marker“ at the bottom), then all others and own text */
 export const MARKER_QUICK: readonly string[] = [
   'Notarzt alarmiert', 'Kreislaufstillstand erkannt', 'HLW-Beginn', 'Rhythmuskontrolle', 'Helferwechsel', 'ROSC erkannt',
   'Adrenalin 1 mg', 'Amiodaron 300 mg', 'Sauerstoff', 'i.v.-Zugang', 'Gut gemacht', 'Nachbesprechen',
 ];
+
+/** Limit alarm texts of the device (sim-core alarms.ts, GAN Tab. 11-1: „HF > 120/min“, „NIBD sys < 90 mmHg“) → patient value */
+const ALARM_PARAM: [RegExp, NumKey][] = [
+  [/^(HF|PP) [<>] /, 'hr'], [/^SpO2 [<>] /, 'spo2'], [/^CO2 [<>] /, 'etco2'], [/^AF [<>] /, 'rr'],
+  [/^NIBD sys [<>] /, 'sys'], [/^NIBD dia [<>] /, 'dia'], [/^T1 [<>] /, 'temp1'],
+];
+/** Values the device is currently alarming on (active alarms only): shown red in the instructor, all others neutral */
+export function alarmParams(alarms: readonly { text: string; active: boolean }[] | undefined): Set<NumKey> {
+  const out = new Set<NumKey>();
+  for (const a of alarms ?? []) {
+    if (!a.active) continue;
+    const m = ALARM_PARAM.find(([re]) => re.test(a.text));
+    if (m) out.add(m[1]);
+  }
+  return out;
+}
 
 export class DeviceFollower {
   static SILENT_MS = 3000;

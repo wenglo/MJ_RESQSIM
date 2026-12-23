@@ -20,6 +20,10 @@ export default async ({ page, sleep }) => {
   };
   const D = '.tile.hf .dial';
   const rect = (sel) => ins.eval(`const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [b.left, b.top, b.width].map(Math.round)`);
+  // the first touch switches to fullscreen on purpose (fullscreenOnTouch, like Safari on the iPad) and the page lays out once
+  // anew: measure the resting position only after that, otherwise the fullscreen change looks like a moving dial
+  await touch([await ins.center('.tile.hf .ttl')]); await sleep(400);
+  ok(await ins.eval(`return 'fs' in document.body.dataset`), 'erster Tipp: Vollbild');
   const r0 = await rect(D), rb0 = await rect('.tile.bp .dial');
   const v0 = await hr();
   const imgs = () => ins.eval(`return [...document.querySelectorAll('.tile .dial image')].map(i => i.getAttribute('href')).join('|')`);
