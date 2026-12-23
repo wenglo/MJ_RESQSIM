@@ -116,12 +116,12 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
 - **Mikrofone** mit Live-Pegel (siehe unten). **Lautsprecher** und **Raspberry Pi** haben eigene Karten; Zustand des Pi (`resqsim_hub/pi_status.py`, `scripts/pi/README.md`
   Abschnitt 5; in `GET /api/system` unter `pis`).
 - **Netzwerk** (schmales Band über ganze Breite unter der Startklar-Leiste – das Netz ist die Grundlage für alles darunter;
-  funktioniert mit jedem Router, ohne dessen Zugangsdaten – `resqsim_hub/network.py`). Drei Felder: **Router** mit Antwortzeit
-  (Ping alle 5 s) und Link zur Router-Oberfläche, **Laptop** per Kabel (Verbindungstempo) oder WLAN (Name, Band, Kanal, Signal),
-  **Geräte im Netz** als Anzahl. Darunter höchstens zwei **Hinweise mit Abhilfe** (Router antwortet nicht/langsam, Laptop im
+  funktioniert mit jedem Router, ohne dessen Zugangsdaten – `resqsim_hub/network.py`). Antwortzeit, WLAN-Signal und Anzahl der Geräte stehen auf der Router-Karte im Lageplan. Drei Felder: **Router** mit Adresse, Verbindung
+  (Ping alle 5 s) und Link zur Router-Oberfläche, **Laptop** per Kabel (Verbindungstempo) oder WLAN (Name, Band, Kanal, Tempo),
+  **Geräte im Netz** nach Art. Darunter höchstens zwei **Hinweise mit Abhilfe** (Router antwortet nicht/langsam, Laptop im
   2,4-GHz-Band, schwaches Signal, **anderes Netz als beim Einrichten**: Kameras, Netz-Mikrofone oder Lautsprecher antworten nicht
   und gehören zu einem anderen Netz – erkannt an der IP-Adresse oder am Router, hinter dem sie zuletzt geantwortet haben,
-  `resqsim_hub/device_nets.py`, gemerkt in `data/device_nets.json`). **Details** öffnet alle Werte, Tipps und die
+  `resqsim_hub/device_nets.py`, gemerkt in `data/device_nets.json`). Gelbe Hinweise lassen sich mit „Zur Kenntnis genommen“ quittieren. **Details** öffnet alle Werte, Tipps und die
   Geräteliste (ARP-Tabelle, zugeordnet zu Kameras und verbundenen Ansichten über die IP-Adresse; Handys/Tablets mit privater
   WLAN-Adresse als solche erkannt). Im Betrieb zusätzlich eine Kachel „Netzwerk“ in der Startklar-Leiste.
 - **Profil** (Kopfzeile): den eingerichteten Aufbau (Kameras mit Zugangsdaten, Mikrofone) unter einem Namen speichern, z. B.

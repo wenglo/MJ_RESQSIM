@@ -35,6 +35,15 @@ const CHECK = `
 export default async ({ page, sleep }) => {
   const c = await page('/center.html', { w: 1400, h: 900 });
   await sleep(1500);
+  // strip with the steps can be folded to one line
+  const strip = `const s = document.querySelector('#startklar'); return { h: s.offsetHeight, chips: [...s.querySelectorAll('.chip')].filter((x) => x.offsetParent).map((x) => x.innerText.trim()), go: !!s.querySelector('.go:not([hidden])').offsetParent }`;
+  const full = await c.eval(strip);
+  await c.eval(`document.querySelector('#startklar .fold').click()`);
+  const slim = await c.eval(strip);
+  ok(full.chips.length > 4 && slim.chips.length === 1 && /^\S+\s+\S/.test(slim.chips[0]) && slim.go && slim.h <= 64 && slim.h < full.h, `Startklar-Leiste eingeklappt: nur der aktuelle Schritt (${slim.chips.join(', ')}; ${full.h} → ${slim.h} px)`);
+  await c.shot('center_leiste_eingeklappt.png');
+  await c.eval(`document.querySelector('#startklar .fold').click()`);
+  ok((await c.eval(strip)).h === full.h, 'Startklar-Leiste wieder ausgeklappt');
   // Lageplan: Router antippen → Bereich „Netzwerk“ öffnet sich im Seitenbereich
   await c.eval(`document.querySelector('button.node[data-node="router"]').click()`);
   await sleep(500);
@@ -91,7 +100,7 @@ export default async ({ page, sleep }) => {
   const notice = `document.querySelector('#mikrofone .nethints .hint')`;
   ok(await m.eval(`return !!${notice}?.offsetParent && ${notice}.textContent.includes('Funk Teamleiter')`), 'Hinweis „Anderes Netz“ bei den Mikrofonen');
   ok(await m.eval(`const s = document.querySelector('#mikrofone'); return s.scrollWidth <= s.clientWidth + 1`), 'Mikrofone: nichts ragt heraus');
-  ok(await m.eval(`const t = document.querySelector('.pis .pi')?.textContent ?? ''; return t.includes('nicht angesteckt') && t.includes('bcm2835 Headphones') && t.includes('Unterspannung')`), 'Zustand des Pi mit Geräten');
+  ok(await m.eval(`const t = document.querySelector('.pis .pi')?.textContent ?? ''; return t.includes('Funkempfängerfehlt') && t.includes('bcm2835 Headphones') && t.includes('Unterspannung')`), 'Zustand des Pi mit Geräten');
   const box = `const b = document.querySelector('#mikrofone').getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) }`;
   await m.shot('center_anderes_netz.png', await m.eval(box));
   await m.eval(`${notice}.querySelector('button').click()`);
@@ -113,7 +122,11 @@ export default async ({ page, sleep }) => {
     s.cameras = [1, 2, 3].map((i) => ({ id: 'cam' + i, name: 'Kamera ' + i, kind: 'onvif', ip: '', onvif_port: 80, user: '', rtsp_live: '', rtsp_record: '', info: {} }))
       .concat([1, 2, 3].map((i) => ({ id: 'mic' + i, name: 'Funk ' + i, kind: 'mic', ip: '', onvif_port: 80, user: '', rtsp_live: 'rtsp://172.20.10.5:8554/mic' + i, rtsp_record: '', info: {} })));
     for (const c of s.cameras) s.streams[c.id] = { ready: true };
-    s.pis[0].state = 'ready'; s.pis[0].status.undervoltage = false;`);
+    s.pis[0].state = 'ready'; s.pis[0].status.uptime_s = 260000; s.pis[0].status.temp_c = 84;
+    s.net = { ssid: 'RK-Dienststelle-Mattsee-Schulung', link: { gateway: '172.20.10.1', iface: null, type: 'wlan', speed_mbps: null, adapter: null, ip: '172.20.10.2' },
+      wlan: { ssid: 'RK-Dienststelle-Mattsee-Schulung', band: '5', channel: 44, radio: '802.11ax', signal: 94, rssi: -48, rx_mbps: 866, tx_mbps: 866 },
+      gateway: { ip: '172.20.10.1', last_ms: 3, avg_ms: 3, jitter_ms: 1, loss_pct: 0, samples: 10 }, hints: [],
+      devices: Array.from({ length: 12 }, (_, i) => ({ ip: '172.20.10.' + (i + 3), mac: null, kind: 'other', name: '' })) };`);
   await sleep(2600);
   const layout = await m.eval(`
     const R = (e) => e.getBoundingClientRect(), q = (id) => document.querySelector('.stage [data-node="' + id + '"]');
@@ -124,20 +137,44 @@ export default async ({ page, sleep }) => {
     for (const c of cards) if (!['mics', 'speaker'].includes(c.dataset.node) && hit(R(c), pi)) bad.push(c.dataset.node + ' in the frame');
     for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) if (hit(R(cards[i]), R(cards[j]))) bad.push(cards[i].dataset.node + '/' + cards[j].dataset.node);
     for (const l of document.querySelectorAll('.stage .layer')) if (!l.hidden && hit(R(l), R(q('speaker')))) bad.push('stack over the speaker');
-    for (const c of cards) if ([...c.querySelectorAll('b, .sub, .pill')].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')) bad.push(c.dataset.node + ' text cut off');
+    for (const c of cards) if ([...c.querySelectorAll('b:not(.sr), .pill:not(.only)')].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')) bad.push(c.dataset.node + ' text cut off');
+    for (const p of document.querySelectorAll('.stage .pill')) {
+      const name = p.closest('.pibox, .txt').querySelector('b');
+      const own = p.offsetParent && p.clientWidth >= 9 + parseFloat(getComputedStyle(p).paddingLeft) && parseFloat(getComputedStyle(p, '::before').width) >= 9;
+      if (!own && !(parseFloat(getComputedStyle(name, '::before').width) >= 9)) bad.push('LED not visible: ' + name.textContent);
+    }
+    if (getComputedStyle(q('hub').querySelector('.pill')).color !== 'rgb(255, 255, 255)') bad.push('state of the hub not readable');
     const via = document.querySelector('.stage .via');
     if (via.hidden || via.textContent !== 'Netz · PoE') bad.push('camera label');
-    if (!q('pi').textContent.includes('bereit')) bad.push('state of the Pi');
+    if (!q('pi').textContent.includes('84 °C')) bad.push('values of the Pi');
+    if (!q('pi').querySelector(':scope > svg')) bad.push('symbol of the Pi');
+    const st = R(q('pi').querySelector('.stats')), k = pi.width / q('pi').offsetWidth;
+    if (st.top - R(q('mics')).bottom < 7 * k || pi.bottom - st.bottom < 7 * k || st.height < 36 * k) bad.push('values of the Pi squeezed');
+    if (Math.abs(st.left - R(q('mics')).left) > 3 || Math.abs(st.right - R(q('speaker')).right) > 3) bad.push('values of the Pi not as wide as the cards');
+    if (!q('router').textContent.includes('94 %')) bad.push('values of the router');
+    for (const e of [...q('pi').children, ...document.querySelectorAll('.stage .stat')]) {
+      const host = e.closest('[data-node]');
+      const box = R(host);
+      if (!inside(R(e), { left: box.left, right: box.right, top: box.top, bottom: box.bottom - 4 })) bad.push(host.dataset.node + ': ' + e.textContent + ' sticks out');
+      if ([...e.querySelectorAll('b:not(.sr)')].some((x) => x.scrollWidth > x.clientWidth + 1)) bad.push(host.dataset.node + ': ' + e.textContent + ' cut off');
+    }
+    for (const id of ['mics', 'speaker']) if (hit(R(q(id)), R(q('pi').querySelector('.stats')))) bad.push(id + ' over the values');
     return bad;`);
   ok(!layout.length, `Lageplan mit Pi: ${layout.join(', ')}`);
   await m.shot('center_lageplan_pi.png', await m.eval(`const b = document.querySelector('.planwrap').getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) }`));
   const vis = `const v = (s) => !!document.querySelector('#mikrofone ' + s)?.offsetParent; return [document.querySelector('#mikrofone h2 span').textContent, v('.pis .pi'), v('.list'), v('.talk')].join()`;
   await m.eval(`document.querySelector('[data-node="pi"]').click()`);
   ok(await m.eval(vis) === 'Raspberry Pi,true,false,false', 'Pi angetippt: nur der Pi');
+  const detailBox = `const b = document.querySelector('.detail').getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(Math.min(b.height, 890 - b.top)) }`;
+  ok(await m.eval(`const p = document.querySelector('.pis'); return p.querySelectorAll('.stat').length === 3 && p.querySelectorAll('.fact').length >= 2 && !p.textContent.includes('84 °C') && p.scrollWidth <= p.clientWidth + 1`), 'Pi rechts: Symbole und Zeilen, ohne die Werte vom Lageplan');
+  await m.shot('center_pi.png', await m.eval(detailBox));
   await m.eval(`document.querySelector('[data-node="speaker"]').click()`);
   ok(await m.eval(vis) === 'Lautsprecher,false,false,true', 'Lautsprecher angetippt: nur die Durchsage');
   await m.eval(`document.querySelector('[data-node="mics"]').click()`);
   ok(await m.eval(vis) === 'Mikrofone,false,true,false', 'Mikrofone angetippt: nur die Mikrofone');
+  ok(await m.eval(`return !!document.querySelector('.piline').offsetParent`), 'Pi zu heiß: Zeile bei den Mikrofonen');
+  await m.eval(`const p = window.__sys.pis[0].status; p.temp_c = 48; p.undervoltage = false;`);
+  await sleep(2600);
   ok(await m.eval(`return !document.querySelector('.piline').offsetParent`), 'Pi in Ordnung: keine Zeile bei den Mikrofonen');
   // the name of a microphone was 4 px wide in the narrow area
   await m.eval(`if (!document.querySelector('.item.microw')) document.querySelector('#mikrofone .list').innerHTML = '<div class="item microw net"><i class="dot ok"></i><div class="meta"><b>Funk Teamleiter</b><small>Netz</small></div><div class="meter"><i></i></div><select class="ch"><option>beide Kanäle</option></select><div class="acts"><button class="icon">✎</button><button class="icon">✕</button></div></div>'`);
@@ -147,6 +184,33 @@ export default async ({ page, sleep }) => {
   await m.shot('center_mikrofone_kurz.png', await m.eval(`const b = document.querySelector('.detail').getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(Math.min(b.height, 890 - b.top)) }`));
   await m.eval(`document.querySelector('.dhead .help').click()`);
   ok(await m.eval(desc), '„?“ zeigt die Erklärung');
+  await m.eval(`document.querySelector('[data-node="router"]').click()`);
+  ok(await m.eval(`const k = document.querySelector('.symkey'); return !!k.offsetParent && k.textContent.includes('WLAN-Signal')`), '„?“ erklärt die Symbole');
+
+  await m.eval(`document.querySelector('[data-node="router"]').click()`);
+  await sleep(200);
+  await m.shot('center_router.png', await m.eval(detailBox));
+  // yellow hint: acknowledged it stays readable, but the card is green again, also after new values from the hub
+  const router = `return [document.querySelector('.stage [data-node="router"]').className.includes('lv-ok'), !!document.querySelector('.dhead .todo .btn')?.offsetParent, !!document.querySelector('#netzwerk .acked')].join()`;
+  await m.eval(`window.__sys.net.hints = [{ id: 'band24', level: 'warn', text: 'Laptop im 2,4-GHz-Band', fix: '5 GHz ist deutlich schneller: das 5-GHz-WLAN wählen – oder per Kabel.' }]`);
+  await sleep(2600);
+  ok(await m.eval(router) === 'false,true,false', 'gelber Hinweis lässt sich quittieren');
+  ok(await m.eval(`const c = document.querySelector('.stage [data-node="router"]'), r = (e) => e.getBoundingClientRect(), p = c.querySelector('.pill'), st = r(c.querySelector('.stats'));
+    return p.offsetParent && p.textContent === 'Hinweis' && r(c).bottom - st.bottom >= 7 && st.top > r(p).bottom && r(p).left > r(c.querySelector('.txt b')).left + 80`), 'Router mit Hinweis: Werte haben Platz');
+  await m.shot('center_hinweis.png', await m.eval(detailBox));
+  await m.shot('center_hinweis_karte.png', await m.eval(`const b = document.querySelector('.planwrap').getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) }`));
+  await m.eval(`document.querySelector('.dhead .todo .btn').click()`);
+  await sleep(2600);
+  ok(await m.eval(router) === 'true,false,true', 'quittierter Hinweis: Karte grün, Hinweis nachlesbar');
+  await m.shot('center_hinweis_quittiert.png', await m.eval(detailBox));
+  await m.eval(`document.querySelector('#netzwerk .acked button').click()`);
+  ok(await m.eval(router) === 'false,true,false', '„Wieder anzeigen“ holt den Hinweis zurück');
+  await m.eval(`document.querySelector('.dhead .todo .btn').click(); window.__sys.net.hints = [];`);
+  await sleep(2600);
+  await m.eval(`[...document.querySelectorAll('#netzwerk button')].find((b) => b.textContent === 'Details').click()`);
+  await sleep(300);
+  ok(await m.eval(`return document.querySelectorAll('.netdetails .fact').length >= 10`), 'Netzwerk-Details als einzelne Zeilen');
+  await m.shot('center_netz_details.png');
 
   console.log(`center: ${passes} ok, ${fails} Fehler`);
   if (fails) console.log('FAIL center');

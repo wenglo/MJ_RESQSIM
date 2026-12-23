@@ -7,8 +7,9 @@
  *  - Der Patient ist nicht vernetzt: er gilt als bereit, wenn die Vorbereitung abgehakt ist (Puppe, Figurant).
  */
 import type { NetInfo, ReachStats, SystemInfo } from '@resqsim/web-shared/hub';
+import { ackKey, type IsAcked } from './ackModel';
 import { isNetMic } from './micModel';
-import { piSummary, streamHost } from './piModel';
+import { type Dot, piSummary, type Stat, streamHost } from './piModel';
 import { speakerAnswers } from './talkbackModel';
 
 export type NodeId = 'patient' | 'monitor' | 'cams' | 'mics' | 'speaker' | 'pi' | 'router' | 'hub' | 'tunnel' | 'instr' | 'beamer' | 'rec';
@@ -26,6 +27,10 @@ export interface PlanNode {
   sub: string;
   /** Anzahl der Geräte (gestapelte Karte ab 2) */
   count: number;
+  /** key of the yellow hint in todo that can be acknowledged (ackModel.ts) */
+  ack?: string;
+  /** measured values shown on the card itself */
+  stats?: Stat[];
 }
 export interface Plan {
   nodes: Record<NodeId, PlanNode>;
@@ -92,26 +97,61 @@ export const fmtHours = (x: number) => x >= 48 ? `${Math.round(x / 24)} Tage` : 
 export const REC_WARN_H = 3;
 export const REC_BAD_H = 1;
 
+/** WLAN signal in percent: 3 = good, 2 = medium, 1 = weak */
+export const signalLevel = (p: number | null | undefined) => p == null ? null : p >= 65 ? 3 : p >= 40 ? 2 : 1;
+/** Quality 3 … 0 (gwLevel, signalLevel) as LED */
+export const levelLed = (l: number | null): Dot | undefined => l == null ? undefined : l === 3 ? 'ok' : l === 0 ? 'bad' : 'wait';
+
 const node = (id: NodeId, level: Level, pill: string, todo = '', sub = '', count = 1): PlanNode => ({ id, level, pill, todo, sub, count });
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** Strip with the steps folded? Without a choice of the user: open while something is to be done, folded when all is ready.
+ *  The choice is kept separately for both, so a new fault opens the strip again even after folding it when ready */
+export interface FoldPref { open?: boolean; ready?: boolean }
+export const stripFolded = (pref: FoldPref, ready: boolean) => (ready ? pref.ready : pref.open) ?? ready;
+
+/** Green says it all: show the text of the state only when it tells more (numbers, running recording) */
+export const ledOnly = (n: PlanNode) => n.level === 'ok' && !/\d/.test(n.pill) && n.pill !== 'nimmt auf';
+
+/** Hints of the network by what is to be done: faults first, then the yellow ones, acknowledged ones apart */
+export function netHints(net: NetInfo | null | undefined, isAcked: IsAcked = () => false) {
+  const where = net?.ssid ?? net?.link?.gateway ?? '';
+  const all = (net?.hints ?? []).map((x) => ({ ...x, key: x.level === 'warn' && x.id ? ackKey(where, x.id) : '' }));
+  const seen = (x: { key: string }) => !!x.key && isAcked(x.key);
+  return { open: [...all.filter((x) => x.level === 'bad'), ...all.filter((x) => x.level === 'warn' && !seen(x))], acked: all.filter(seen) };
+}
+
 /** Zustand aller Komponenten. s = null: noch keine Werte vom Hub; checks = Häkchen der Patienten-Vorbereitung */
-export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly boolean[]): Plan {
+export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly boolean[], isAcked: IsAcked = () => false): Plan {
   const n = (k: string) => s?.presence[k] ?? 0;
   const nodes = {} as Record<NodeId, PlanNode>;
 
   // Netzwerk
   const net = s?.net;
   const gl = gwLevel(net?.gateway);
-  const nbad = net?.hints?.find((x) => x.level === 'bad');
-  const nwarn = net?.hints?.find((x) => x.level === 'warn');
+  const hints = netHints(net, isAcked);
+  const nbad = hints.open.find((x) => x.level === 'bad');
+  const nwarn = hints.open.find((x) => x.level === 'warn');
+  // the weak connection itself is acknowledged together with its hint
+  const weak = gl === 1 && !hints.acked.some((x) => x.id === 'loss' || x.id === 'slow');
   nodes.router = !net ? node('router', 'todo', 'prüfe …', 'Netzwerk wird geprüft …', 'eigenes Netz')
     : !net.link ? node('router', 'bad', 'kein Router', 'Laptop ist mit keinem Router verbunden – WLAN oder Kabel prüfen.', 'eigenes Netz')
     : gl === 0 ? node('router', 'bad', 'Router weg', 'Der Router antwortet nicht – Strom und Verbindung prüfen.', net.ssid ?? 'eigenes Netz')
     : nbad ? node('router', 'bad', 'Störung', `${nbad.text} – ${nbad.fix}`, net.ssid ?? 'eigenes Netz')
     : gl == null ? node('router', 'todo', 'prüfe …', 'Netzwerk wird geprüft …', net.ssid ?? 'eigenes Netz')
-    : node('router', nwarn || gl === 1 ? 'warn' : 'ok', net.gateway?.avg_ms != null ? `${Math.round(net.gateway.avg_ms)} ms` : 'verbunden',
-      nwarn ? `${nwarn.text} – ${nwarn.fix}` : gl === 1 ? 'Schwache Verbindung zum Router.' : '', net.ssid ?? 'Kabel');
+    : node('router', nwarn || weak ? 'warn' : 'ok', weak ? 'schwach' : nwarn ? 'Hinweis' : 'verbunden',
+      nwarn ? `${nwarn.text} – ${nwarn.fix}` : weak ? 'Schwache Verbindung zum Router.' : '', net.ssid ?? 'Kabel');
+  if (nwarn?.key && nodes.router.level === 'warn') nodes.router.ack = nwarn.key;
+
+  if (net?.link) {
+    const g = net.gateway;
+    const sig = net.wlan?.signal;
+    nodes.router.stats = [
+      { icon: 'pulse', label: 'Antwortzeit', value: g?.avg_ms != null ? `${Math.round(g.avg_ms)} ms` : '–', led: levelLed(gl) },
+      net.link.type === 'lan' ? { icon: 'cable', label: 'Kabel', value: 'angesteckt', led: 'ok', state: true } : { icon: 'wifi', label: 'WLAN-Signal', value: sig != null ? `${sig} %` : '–', led: levelLed(signalLevel(sig)) },
+      { icon: 'devices', label: 'Geräte', value: String((net.devices ?? []).filter((d) => d.kind !== 'router').length) },
+    ];
+  }
 
   // Hub (dieser Laptop)
   nodes.hub = !hubUp ? node('hub', 'bad', 'getrennt', 'Keine Verbindung zum Hub – läuft das Programm auf dem Laptop?', 'Server')
@@ -165,9 +205,10 @@ export function buildPlan(s: SystemInfo | null, hubUp: boolean, checks: readonly
 
   // Raspberry Pi: brings microphones and speaker into the network (frame around both)
   const pis = s?.pis ?? [];
-  const pi = piSummary(pis);
+  const pi = piSummary(pis, isAcked);
   nodes.pi = !pi ? node('pi', 'off', 'keiner', '', '', 0)
     : node('pi', pi.dot === 'ok' ? 'ok' : pi.dot === 'wait' ? 'warn' : 'bad', pi.pill, pi.todo, 'bringt Ton ins Netz', pis.length);
+  if (pi) { nodes.pi.stats = pi.stats; nodes.pi.ack = pi.ack; }
 
   // Publikum (freiwillig)
   const aud = n('audience');

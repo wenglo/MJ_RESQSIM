@@ -1,7 +1,7 @@
 // Lageplan der Zentrale: Zustand der Komponenten, Reihenfolge der Schritte, nächster Schritt
 import { describe, expect, it } from 'vitest';
 import type { CameraInfo, StreamStats, SystemInfo } from '@resqsim/web-shared/hub';
-import { buildPlan, PATIENT_CHECKS, recordHours, REC_BAD_H, REC_WARN_H } from '../src/planModel';
+import { buildPlan, stripFolded, PATIENT_CHECKS, recordHours, REC_BAD_H, REC_WARN_H } from '../src/planModel';
 
 const stream = (ready = true): StreamStats => ({ ready, ready_since: null, source: null, video: null, audio: null } as unknown as StreamStats);
 const cam = (id: string, kind: CameraInfo['kind'] = 'onvif'): CameraInfo =>
@@ -123,6 +123,31 @@ describe('Lageplan der Zentrale', () => {
   it('Hub: Medienserver fehlt bzw. startet', () => {
     expect(buildPlan(sys({ media: { available: false, running: false, restarts: 0, started_ms: null } }), true, ALL).nodes.hub.level).toBe('bad');
     expect(buildPlan(sys({ media: { available: true, running: false, restarts: 0, started_ms: null } }), true, ALL).nodes.hub.level).toBe('warn');
+  });
+
+  it('strip with the steps: folded when ready, open while something is to be done, the user decides', () => {
+    expect([stripFolded({}, false), stripFolded({}, true)]).toEqual([false, true]);
+    expect([stripFolded({ open: true }, false), stripFolded({ ready: false }, true)]).toEqual([true, false]);
+    expect(stripFolded({ ready: true }, false)).toBe(false);
+  });
+  it('router: a yellow hint can be acknowledged, a fault cannot', () => {
+    const band = { id: 'band24', level: 'warn' as const, text: '2,4 GHz', fix: '5 GHz' };
+    const router = (hints: { id: string; level: 'bad' | 'warn'; text: string; fix: string }[], seen: string[] = [], avg_ms = 3) => {
+      const s = sys();
+      return buildPlan({ ...s, net: { ...s.net!, ssid: 'Home', hints, gateway: { ...s.net!.gateway!, avg_ms } } }, true, ALL, (k) => seen.includes(k)).nodes.router;
+    };
+    expect(router([band])).toMatchObject({ level: 'warn', ack: 'Home|band24' });
+    expect(router([band], ['Home|band24'])).toMatchObject({ level: 'ok', todo: '' });
+    expect(router([band], ['Office|band24']).level).toBe('warn');
+    expect(router([band, { ...band, id: 'slow' }], ['Home|band24'], 150)).toMatchObject({ level: 'warn', ack: 'Home|slow' });
+    expect(router([{ ...band, id: 'slow' }], ['Home|slow'], 150).level).toBe('ok');
+    const bad = router([{ ...band, id: 'signal', level: 'bad' }], ['Home|signal']);
+    expect([bad.level, bad.ack]).toEqual(['bad', undefined]);
+  });
+  it('router: measured values on the card, the pill says how it is', () => {
+    const r = buildPlan(sys(), true, ALL).nodes.router;
+    expect([r.pill, r.stats?.map((x) => x.value)]).toEqual(['verbunden', ['3 ms', '–', '0']]);
+    expect(buildPlan(sys({ net: { ssid: null, link: null } }), true, ALL).nodes.router.stats).toBeUndefined();
   });
 
   it('speaker and Raspberry Pi: shown with their state, never a step', () => {

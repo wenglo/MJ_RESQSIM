@@ -11,8 +11,9 @@ import { LevelMeter } from '@resqsim/web-shared/sound';
 import { play, Player } from '@resqsim/web-shared/stream';
 import { buildTalkback } from './talkback';
 import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, otherNetText, sortNetMicHits } from './micModel';
-import { piSummary, piView } from './piModel';
-import { askText, confirmDo, fold, modal, searchProgress, toast } from './ui';
+import { acked, ackedRow } from './acks';
+import { piStats, piSummary, piView } from './piModel';
+import { askText, confirmDo, facts, fold, modal, searchProgress, toast } from './ui';
 
 interface AudioDevice { name: string; device: string; used_by: string }
 const MAX = 4;
@@ -42,15 +43,22 @@ export function buildMics(openPi: () => void) {
   el.append(piLine, pis, list, talk.el);
   let pisSig = '';
   function showPis(s: SystemInfo) {
-    const views = (s.pis ?? []).map(piView);
-    const k = JSON.stringify(views);
+    const views = (s.pis ?? []).map((p) => piView(p, acked));
+    const k = JSON.stringify([views, s.pis]);
     if (k === pisSig) return;
     pisSig = k;
-    const sum = piSummary(s.pis ?? []);
+    const sum = piSummary(s.pis ?? [], acked);
     piLine.hidden = !sum || sum.dot === 'ok';
     piLine.replaceChildren(h('i', { class: `dot ${sum?.dot ?? 'ok'}` }), h('span', {}, `Raspberry Pi: ${sum?.pill ?? ''}`), h('b', {}, 'Details'));
-    pis.replaceChildren(...views.map((v) => h('div', { class: 'pi' }, h('i', { class: `dot ${v.dot}` }),
-      h('div', {}, h('b', {}, v.title), ...v.warnings.map((w) => h('small', { class: 'err' }, w)), ...v.lines.map((l) => h('small', {}, l))))));
+    // one Pi: name, state and the values of piStats are already on its frame in the plan and in the head of this area
+    const one = views.length === 1;
+    pis.replaceChildren(...views.map((v, i) => h('div', { class: one ? 'pi one' : 'pi' }, ...(one ? [] : [h('i', { class: `dot ${v.dot}` })]),
+      h('div', {}, ...(one ? [] : [h('b', {}, v.title)]), ...v.warnings.filter((w) => !w.acked && (!one || w.text !== sum?.todo)).map((w) => h('small', { class: 'err' }, w.text)),
+        facts(one ? v.facts : [...piStats(s.pis![i]), ...v.facts]),
+        ...(v.devices ? [facts(v.devices.length ? v.devices.map((d) => ({ label: d.name, value: d.use, led: d.active ? 'ok' : undefined }))
+          : [{ label: 'Angeschlossene Geräte', value: 'keine' }])] : []),
+        ...v.warnings.filter((w) => w.acked).map((w) => ackedRow(w.key, w.text)),
+        ...(v.note ? [h('small', {}, v.note)] : [])))));
   }
   async function relocate() {
     otherBtn.disabled = true;
