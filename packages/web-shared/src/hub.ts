@@ -146,7 +146,8 @@ export interface NetInfo {
     rx_mbps: number | null; tx_mbps: number | null } | null;
   gateway?: { ip: string; last_ms: number | null; avg_ms: number | null; jitter_ms: number | null; loss_pct: number | null; samples: number } | null;
   devices?: { ip: string; mac: string | null; kind: 'router' | 'camera' | 'view' | 'other'; name: string; private?: boolean; seen?: boolean }[];
-  hints?: { level: 'bad' | 'warn' | 'info'; text: string; fix: string }[];
+  /** id: kind of the hint, stays the same while the values in the text change (to acknowledge it) */
+  hints?: { id?: string; level: 'bad' | 'warn' | 'info'; text: string; fix: string }[];
   /** devices set up in another network than the current one (resqsim_hub/device_nets.py); home: that network, '' = unknown */
   foreign?: ForeignDevice[];
   at?: number | null;
@@ -158,6 +159,8 @@ export interface PiInfo {
   state: 'off' | 'starting' | 'stuck' | 'no_mic' | 'no_sound' | 'ready';
   /** null: no status service on the Pi (older setup script) or not reachable */
   status: { uptime_s: number | null; temp_c: number | null; booting: boolean | null; undervoltage: boolean | null; service: string; message: string;
+    /** addresses at the network cable (null: older status service) */
+    wired?: string[] | null;
     mic_connected: boolean | null; speaker_connected: boolean | null; devices: { name: string; kind: 'capture' | 'playback'; active: boolean }[] } | null;
 }
 export interface ForeignDevice { id: string; kind: 'camera' | 'mic' | 'speaker'; name: string; host: string; home: string }

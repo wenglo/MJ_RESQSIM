@@ -110,6 +110,7 @@ class TestNetHints(unittest.TestCase):
                                                "host": "192.168.1.80", "home": ""}])
         levels = {h["text"].split(" (")[0]: h["level"] for h in out}
         self.assertEqual(levels["Router antwortet langsam"], "warn")
+        self.assertEqual([h["id"] for h in out], ["slow", "foreign", "band24", "signal", "wlan"])
         self.assertEqual(levels["Anderes Netz als beim Einrichten: Kamera „Kamera Bett“"], "bad")
         self.assertEqual(levels["Laptop im 2,4-GHz-Band"], "warn")
         self.assertEqual(levels["Schwaches WLAN-Signal"], "bad")          # unter 25 %

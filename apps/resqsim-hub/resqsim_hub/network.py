@@ -259,35 +259,37 @@ def foreign_hint(foreign: Sequence[dict[str, str]], now: str) -> tuple[str, str]
 
 def hints(link: dict[str, Any] | None, wlan: dict[str, Any] | None, gw: dict[str, Any] | None, has_cams: bool,
           foreign: Sequence[dict[str, str]] = ()) -> list[dict[str, str]]:
-    """Konkrete Hinweise mit Abhilfe; level bad (rot), warn (gelb), info (grau)."""
+    """Konkrete Hinweise mit Abhilfe; level bad (rot), warn (gelb), info (grau).
+
+    id: kind of the hint, independent of the values in the text (the center lets the user acknowledge yellow ones)."""
     out: list[dict[str, str]] = []
 
-    def add(level: str, text: str, fix: str = "") -> None:
-        out.append({"level": level, "text": text, "fix": fix})
+    def add(hint_id: str, level: str, text: str, fix: str = "") -> None:
+        out.append({"id": hint_id, "level": level, "text": text, "fix": fix})
 
     if not link:
-        add("bad", "Kein Router gefunden", "WLAN verbinden oder Netzwerkkabel zum Router anstecken.")
+        add("no_router", "bad", "Kein Router gefunden", "WLAN verbinden oder Netzwerkkabel zum Router anstecken.")
         return out
     if gw and gw["samples"] >= 2:
         if gw["avg_ms"] is None:
-            add("bad", "Router antwortet nicht", "Strom und Kabel des Routers prüfen, ggf. Router neu starten.")
+            add("dead", "bad", "Router antwortet nicht", "Strom und Kabel des Routers prüfen, ggf. Router neu starten.")
         elif gw["loss_pct"] and gw["loss_pct"] >= 20:
-            add("warn", f"Verbindung zum Router setzt aus ({gw['loss_pct']} % ohne Antwort)",
+            add("loss", "warn", f"Verbindung zum Router setzt aus ({gw['loss_pct']} % ohne Antwort)",
                 "Näher an den Router oder den Laptop per Kabel anschließen.")
         elif gw["avg_ms"] > 30 or (gw["jitter_ms"] or 0) > 25:
-            add("warn", f"Router antwortet langsam (Ø {gw['avg_ms']:.0f} ms)",
+            add("slow", "warn", f"Router antwortet langsam (Ø {gw['avg_ms']:.0f} ms)",
                 "Das WLAN ist ausgelastet oder gestört – Laptop per Kabel anschließen oder näher an den Router.")
     if foreign:
-        add("bad", *foreign_hint(foreign, current_label(link, wlan)))
+        add("foreign", "bad", *foreign_hint(foreign, current_label(link, wlan)))
     if link["type"] == "wlan" and wlan:
         if wlan["band"] == "2.4":
-            add("warn", "Laptop im 2,4-GHz-Band",
+            add("band24", "warn", "Laptop im 2,4-GHz-Band",
                 "5 GHz ist deutlich schneller: im Router getrennte WLAN-Namen für 2,4 und 5 GHz vergeben und das 5-GHz-WLAN wählen – oder per Kabel.")
         if wlan["signal"] is not None and wlan["signal"] < 40:
-            add("bad" if wlan["signal"] < 25 else "warn", f"Schwaches WLAN-Signal ({wlan['signal']} %)",
+            add("signal", "bad" if wlan["signal"] < 25 else "warn", f"Schwaches WLAN-Signal ({wlan['signal']} %)",
                 "Laptop näher an den Router stellen oder per Kabel anschließen.")
         if has_cams:
-            add("info", "Laptop per WLAN verbunden", "Am stabilsten läuft die Aufnahme, wenn der Laptop per Kabel am Router hängt.")
+            add("wlan", "info", "Laptop per WLAN verbunden", "Am stabilsten läuft die Aufnahme, wenn der Laptop per Kabel am Router hängt.")
     return out
 
 
