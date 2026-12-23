@@ -237,8 +237,8 @@
     .prepLeft .teamPick { flex: 1 1 100%; }
     .prepLeft .teamPick button { min-height: 42px; font-size: 15px; }
     .prepLeft .teamNote { white-space: normal; }
-    /* dispatch on the start page: calm white card; the red one is for showing it to the team */
-    .prepLeft .alarm { border: 0; border-radius: 6px; padding: 10px 12px; background: var(--tile2); }
+    /* dispatch on the start page: calm white card with a frame in the logo orange; the red one is for showing it to the team */
+    .prepLeft .alarm { border: 2px solid var(--orange); border-radius: 6px; padding: 10px 12px; background: var(--tile2); }
     .prepLeft .alarm .alarmTop { background: none; color: var(--muted); padding: 0; text-transform: none; letter-spacing: 0; font-weight: 400; }
     .prepLeft .alarm .alarmTop b.code { background: var(--ctl2); color: var(--ink2); padding: 2px 7px; }
     .prepLeft .alarm .kw { font-size: 18px; font-weight: 700; padding: 6px 0 4px; }
@@ -786,7 +786,7 @@
     .startBtn:disabled { opacity: .5; }
     /* Alarmkarte der Einsatzmeldung */
     /* only the dispatch card: alarm rows of the journal and the time line have the class „alarm“ too */
-    .alarm:has(> .alarmTop) { border-radius: 10px; overflow: hidden; border: 2px solid #c4202f; background: var(--tile2); }
+    .alarm:where(:has(> .alarmTop)) { border-radius: 10px; overflow: hidden; border: 2px solid #c4202f; background: var(--tile2); }
     .alarm .alarmTop { display: flex; justify-content: space-between; align-items: center; background: #c4202f; color: #fff; padding: 6px 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; }
     .alarm .alarmTop time { text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
     .alarm .alarmTop b.code { background: #fff; color: #c4202f; border-radius: 4px; padding: 1px 7px; margin-right: 4px; letter-spacing: 0; }
