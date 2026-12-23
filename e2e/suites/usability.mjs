@@ -113,7 +113,7 @@ export default async ({ page, sleep }) => {
   await dev.s('Page.navigate', { url: 'about:blank' }); await sleep(4500);
   const lost = await st();
   const [r2, g2] = await rgb();
-  ok(lost.startsWith('st lost | aus') && lost.includes('alarmBox lost') && r2 > g2 && await ins.eval(`return document.querySelector('#devBox small').textContent`) === 'Monitor · getrennt', `Monitor weg: „aus“ rot (${lost})`);
+  ok(lost.startsWith('st lost | aus') && lost.includes('alarmBox lost') && r2 > g2 && await ins.eval(`return document.querySelector('#devBox small').textContent`) === 'Monitor\ngetrennt', `Monitor weg: „aus“ rot (${lost})`);
   console.log(`Usability-E2E: ${passes} ok, ${fails} fehlgeschlagen`);
   if (fails) throw new Error(`${fails} Prüfungen fehlgeschlagen`);
 };

@@ -6,13 +6,13 @@ export default async ({ page, sleep }) => {
   for (const k of ['down', 'up']) { await dev.eval(`__sim.feed({kind:'${k}',control:'POWER',t:performance.now(),source:'mouse'})`); await sleep(150); }
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   const theme = () => ins.eval(`return document.documentElement.dataset.theme ?? 'light'`);
-  const pick = async (t) => { await ins.eval(`__instr.setRTab('dev'); document.querySelector('.themeSeg [data-theme=${t}]').click()`); await sleep(150); };
+  const pick = async (t) => { await ins.eval(`__instr.setRTab('more'); document.querySelector('.themeSeg [data-theme=${t}]').click()`); await sleep(150); };
   const system = (v) => ins.s('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] });
 
   console.log('1) Auswahl');
   await system('dark'); await sleep(200);
   ok(await theme() === 'light', 'Standard hell, auch wenn das System dunkel ist');
-  await ins.eval(`__instr.setRTab('dev')`); await sleep(200);
+  await ins.eval(`__instr.setRTab('more')`); await sleep(200);
   ok(await ins.eval(`return [...document.querySelectorAll('.themeSeg button')].map(b => b.textContent).join('|')`) === 'Systemeinstellungen|Hell|Dunkel', 'drei Möglichkeiten');
   ok(await ins.eval(`return document.querySelector('.themeSeg .on').textContent`) === 'Hell', '„Hell“ vorausgewählt');
   await ins.eval(`document.querySelector('.themeSeg').scrollIntoView()`);
@@ -24,7 +24,7 @@ export default async ({ page, sleep }) => {
   await pick('dark');
   ok(await theme() === 'dark' && await ins.eval(`return document.querySelector('meta[name=theme-color]').content === getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()`), 'Dunkel, auch die Statusleiste');
   await ins.eval(`location.reload()`); await sleep(2500);
-  ok(await theme() === 'dark' && await ins.eval(`__instr.setRTab('dev'); return document.querySelector('.themeSeg .on').textContent`) === 'Dunkel', 'nach Neuladen weiter dunkel');
+  ok(await theme() === 'dark' && await ins.eval(`__instr.setRTab('more'); return document.querySelector('.themeSeg .on').textContent`) === 'Dunkel', 'nach Neuladen weiter dunkel');
 
   // every visible text against what is really behind it (nearest opaque background, translucent layers mixed in)
   const contrast = () => ins.eval(`
@@ -49,12 +49,27 @@ export default async ({ page, sleep }) => {
       if (k < need - .05) out.add(k.toFixed(1) + ' „' + t.slice(0, 24) + '“ ' + (e.className || e.tagName) + ' < ' + (e.parentElement.className || e.parentElement.tagName));
     }
     return [...out].slice(0, 25);`);
-  const check = async (name) => { await sleep(350); await ins.shot(`dark_${name}.png`); const bad = await contrast(); ok(!bad.length, `${name}: zu wenig Kontrast\n      ${bad.join('\n      ')}`); };
+  // type scale of index.html: words only in these sizes, larger ones only for measured values and signs; no weight above 700
+  const sizes = () => ins.eval(`
+    const out = new Set(), w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const t = w.currentNode.textContent.trim(), e = w.currentNode.parentElement;
+      if (!t || !e.offsetParent || e.closest('svg, option, script, style')) continue;
+      const cs = getComputedStyle(e), px = parseFloat(cs.fontSize), word = /\\p{L}{2}/u.test(t);
+      if (!(word ? [12, 13, 14, 16, 18] : [12, 13, 14, 15, 16, 17, 18, 20, 22, 26, 28]).includes(px) || Number(cs.fontWeight) > 700) out.add(px + '/' + cs.fontWeight + ' „' + t.slice(0, 24) + '“ ' + (e.className || e.tagName) + ' < ' + (e.parentElement.className || e.parentElement.tagName));
+    }
+    return [...out].slice(0, 25);`);
+  const check = async (name) => { await sleep(350); await ins.shot(`dark_${name}.png`); const bad = await contrast(); ok(!bad.length, `${name}: zu wenig Kontrast\n      ${bad.join('\n      ')}`); if (name !== 'handy') { const odd = await sizes(); ok(!odd.length, `${name}: Schrift außerhalb der Größenstufen\n      ${odd.join('\n      ')}`); } };
   console.log('2) Kontrast im Dunkeln');
   await sleep(3000);
   const I = (x) => ins.eval(`__instr.${x}`);
   const click = (sel) => ins.eval(`document.querySelector(${JSON.stringify(sel)}).click()`);
   await I(`setTab('vital')`); await check('vital_dev');
+  // „Gerät“ in short pages: nothing to scroll on a tablet, so nothing can move under the finger
+  for (const d of ['sen', 'ibp', 'tech', 'web', 'more']) {
+    await I(`setRTab('${d}')`); await check(`geraet_${d}`);
+    ok(await ins.eval(`const b = document.querySelector('#rightBody'); return b.scrollHeight <= b.clientHeight + 1`), `Gerät/${d} ohne Scrollen`);
+  }
   await ins.eval(`document.querySelector('.themeSeg').scrollIntoView()`); await check('setting');
   await I(`setTab('quick')`); await I(`setRTab('mon')`); await check('ekg');
   await click('.rareBtn'); await check('weitere'); await click('#modal .actions button');

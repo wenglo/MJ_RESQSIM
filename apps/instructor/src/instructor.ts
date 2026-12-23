@@ -145,7 +145,7 @@ function onControl(c: CtlMsg) {
 function applyWatch() {
   const w = watching();
   document.body.classList.toggle('watch', w);
-  for (const el of [...Object.values(pages), sen, devp, noteBtn, markerBtn, clockBtn, rec.foot]) if (el) el.inert = w;
+  for (const el of [...Object.values(pages), sen, devPages.ibp, devp, devPages.web, exBox, noteBtn, markerBtn, clockBtn, rec.foot]) if (el) el.inert = w;
   // „Übung beginnen“ ist für zuschauende Geräte sinnlos
   if (w && !modal.hidden && modalBox.classList.contains('startBox')) closeModal();
 }
@@ -798,10 +798,20 @@ const rBody = h('div', { id: 'rightBody' });
 const rPages: Record<string, HTMLElement> = {};
 const rBtns: Record<string, HTMLButtonElement> = {};
 let rTab = 'mon';
+/** „Gerät“ in short pages instead of one long one; the chosen page stays until the app is reloaded */
+const DEV_PAGES: [string, string][] = [['sen', 'Sensoren'], ['ibp', 'IBD'], ['tech', 'Technik'], ['web', 'Leitstelle'], ['more', 'Mehr']];
+const devPages: Record<string, HTMLElement> = Object.fromEntries(DEV_PAGES.map(([id]) => [id, h('div', {})]));
+const devSeg = h('div', { class: 'seg devSeg', role: 'group', 'aria-label': 'Gerät' });
+function setDevPage(t: string) {
+  for (const [id] of DEV_PAGES) devPages[id].hidden = id !== t;
+  devSeg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.page === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+}
+for (const [id, label] of DEV_PAGES) { const b = btn(label, '', () => { setDevPage(id); rBody.scrollTop = 0; }); b.dataset.page = id; devSeg.appendChild(b); }
+setDevPage('sen');
 /** three tabs on the right: 'sen' (sensors) is the top of „Gerät“, 'pr' (printouts) the filter „Drucke“ of the journal */
 const setRTab = (t: string) => {
   if (t === 'pr') { filter = 'docs'; t = 'ev'; } else if (t === 'ev' && filter === 'docs') filter = 'all';
-  if (t === 'sen') t = 'dev';
+  if (DEV_PAGES.some(([id]) => id === t)) { setDevPage(t); t = 'dev'; }
   rTab = t;
   for (const [k, p] of Object.entries(rPages)) p.hidden = k !== t;
   for (const [k, b] of Object.entries(rBtns)) { b.classList.toggle('on', k === t); b.setAttribute('aria-selected', String(k === t)); }
@@ -1063,7 +1073,7 @@ const seg = (parent: HTMLElement, label: string, opts: [string, string][], get: 
   refreshers.push(() => { const cur = snap ? get(snap) : ''; for (const [v, b] of bs) { b.classList.toggle('on', v === cur); b.disabled = !online(); } });
 };
 const group = (parent: HTMLElement, title: string) => { const g = h('div', { class: 'group' }, h('div', { class: 'sectionTitle' }, title)); parent.appendChild(g); return g; };
-const sen = h('div', {});
+const sen = devPages.sen;
 const gDef = group(sen, 'Defibrillation');
 seg(gDef, '', PADS_CHOICES, padsChoice, padsCommand, (_, t) => `Therapieelektroden: ${t}`);
 sw(gDef, 'Pads am Patienten (Hautkontakt)', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }), (v) => `Pads ${v ? 'angelegt' : 'entfernt'}`);
@@ -1102,7 +1112,7 @@ sw(gOxi, 'Temperatursonde T1', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p
 sw(gOxi, 'Temperatursonde T2', (s) => s.sensors.temp2, (v) => ({ t: 'sensors', p: { temp2: v } }), (v) => `Temperatursonde T2 ${v ? 'angeschlossen' : 'entfernt'}`);
 sw(gOxi, 'CPR-Feedback-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }), (v) => `CPR-Sensor ${v ? 'angeschlossen' : 'entfernt'}`);
 // IBD: Transducer je Kanal und Höhe des Zweiwegeventils über dem Referenzpunkt (GAN S. 151)
-const gIbp = group(sen, 'IBD-Transducer (Messort · Höhe über Referenzpunkt)');
+const gIbp = group(devPages.ibp, 'Messort · Höhe des Transducers über dem Referenzpunkt');
 const IBP_SITES: [string, string][] = [['none', '–'], ['art', 'arteriell'], ['cvp', 'ZVK'], ['icp', 'ICP']];
 const HEIGHTS = [-20, -10, -5, 0, 5, 10, 20];
 for (const ch of [1, 2, 3, 4]) {
@@ -1127,7 +1137,7 @@ for (const ch of [1, 2, 3, 4]) {
 sw(gIbp, 'Nächster Nullabgleich schlägt fehl', (s) => s.sensors.ibpCalFail, (v) => ({ t: 'sensors', p: { ibpCalFail: v } }), (v) => `IBD-Nullabgleich ${v ? 'schlägt fehl' : 'normal'}`);
 
 // Gerät
-const devp = h('div', {});
+const devp = devPages.tech;
 const gMod = group(devp, 'Module');
 const links: [string, string][] = [['ir', 'gesteckt'], ['radio', 'Funk'], ['none', 'getrennt']];
 seg(gMod, 'Patientenbox', links, (s) => s.modules.pbox, (v) => ({ t: 'modules', p: { pbox: v as 'ir' } }), (_, t) => `Patientenbox ${t}`);
@@ -1159,7 +1169,7 @@ batt('Akku Defibrillator', 'defi');
 const gLic = group(devp, 'Lizenz');
 seg(gLic, 'R-EKG-Interpretation', [['glasgow', 'Glasgow Full Scale'], ['hes', 'HES Pro']], (s) => s.interp ?? 'glasgow', (v) => ({ t: 'interp', v: v as 'glasgow' }), (_, t) => `Lizenz R-EKG: ${t}`);
 // Telemetrie & Bluetooth: Umgebung (Funknetz, Reichweite) und Leitstellen-Nachrichten
-const gTel = group(devp, 'Telemetrie · Bluetooth');
+const gTel = group(devPages.web, 'Telemetrie · Bluetooth');
 sw(gTel, 'Funknetz verfügbar (Mobilfunk/WLAN)', (s) => s.comms?.network ?? true, (v) => ({ t: 'links', p: { network: v } }), (v) => `Funknetz ${v ? 'verfügbar' : 'ausgefallen'}`);
 sw(gTel, 'Bluetooth-Geräte in Reichweite', (s) => s.comms?.btRange ?? true, (v) => ({ t: 'links', p: { btRange: v } }), (v) => `Bluetooth-Geräte ${v ? 'in Reichweite' : 'außer Reichweite'}`);
 const telState = h('p', { class: 'hint keep' });
@@ -1169,7 +1179,7 @@ refreshers.push(() => {
   const c = snap?.comms;
   setText(telState, !c || !online() ? '' : `Telemetrie: ${TM[c.tm] ?? c.tm} · Bluetooth: ${c.btLinks.join(', ') || 'keine Verbindung'}${c.offline ? ' · Offline-Modus am Gerät aktiv' : ''}${c.rekgTx ? ` · R-EKG ${c.rekgTx.nr}: ${c.rekgTx.state === 'ok' ? 'übertragen' : c.rekgTx.state === 'running' ? 'wird gesendet' : 'fehlgeschlagen'}` : ''}`);
 });
-const gWeb = group(devp, 'webMessage an das Gerät (Leitstelle)');
+const gWeb = group(devPages.web, 'webMessage an das Gerät');
 const webText = h('textarea', { rows: '3', maxlength: '500', placeholder: 'Nachricht der Leitstelle …', 'aria-label': 'Nachricht der Leitstelle' }) as HTMLTextAreaElement;
 const WEB_TEMPLATES = [
   'Zielklinik: Herzkatheterlabor informiert, Aufnahme direkt im HKL.',
@@ -1178,7 +1188,7 @@ const WEB_TEMPLATES = [
   'Notarzt trifft in ca. 5 Minuten ein.',
 ];
 const tplBox = h('div', { class: 'chips wrap' });
-for (const tpl of WEB_TEMPLATES) tplBox.appendChild(btn(tpl.length > 34 ? `${tpl.slice(0, 32)}…` : tpl, 'chip tpl', () => { webText.value = tpl; refresh(); }, tpl));
+for (const tpl of WEB_TEMPLATES) tplBox.appendChild(btn(tpl, 'chip tpl', () => { webText.value = tpl; refresh(); }, tpl));
 /** Grund, warum das Gerät gerade keine webMessage empfangen kann (wie Device.receiveWebMessage), sonst '' */
 function webBlock(): string {
   if (!online() || !snap) return 'Kein Gerät verbunden.';
@@ -1209,7 +1219,8 @@ refreshers.push(() => {
   keyedList(webList, msgs, (m) => `${m.nr}|${m.read}|${m.text}`, (m) => h('div', { class: `web ${m.read ? 'read' : ''}` },
     h('b', {}, `Nr. ${m.nr}`), h('span', {}, m.text), h('small', {}, m.read ? 'geöffnet' : 'ungelesen')), webCache);
 });
-const gEx = group(devp, 'Übung');
+const exBox = h('div', {});
+const gEx = group(exBox, 'Übung');
 /** neue Übung: Gerät (Patient, Sensoren, Module, Umgebung) zurück, Entwurf, Verlauf und Szenariouhr leer */
 function newExercise() {
   optimistic.clear();
@@ -1256,7 +1267,7 @@ function openStart() {
 }
 // design of this app on this device (not the simulated device): stays usable while only watching
 initTheme();
-const look = h('div', {});
+const look = devPages.more;
 const themeSeg = h('div', { class: 'seg themeSeg', role: 'group', 'aria-label': 'Darstellung' });
 const syncTheme = () => themeSeg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.theme === currentTheme(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
 for (const [v, l] of THEMES) {
@@ -1266,7 +1277,8 @@ for (const [v, l] of THEMES) {
 }
 syncTheme();
 group(look, 'Darstellung des Instruktors').appendChild(themeSeg);
-rPages.dev = h('div', { class: 'devPage' }, sen, devp, look);
+look.appendChild(exBox);
+rPages.dev = h('div', { class: 'devPage' }, devSeg, ...DEV_PAGES.map(([id]) => devPages[id]));
 
 // Ausdrucke: jeder abgerissene Ausdruck des Geräts als Dokument (ansehen, herunterladen) – im Journal, Filter „Drucke“
 const docCache = new Map<string, HTMLElement>();
@@ -1356,7 +1368,7 @@ transIn.addEventListener('input', () => { transitionS = STEPS[Number(transIn.val
 const lastLbl = h('b');
 // middle of the bar, display only: what the device got last
 const lastBox = h('div', { class: 'lastSent' }, h('small', {}, 'Zuletzt gesendet'), lastLbl);
-const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), transIn, transLbl);
+const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), lastBox, transIn, transLbl);
 refreshers.push(() => { setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : 'noch nichts'); lastBox.title = lastSent?.what ?? ''; });
 const discard = btn('', 'btn', () => { draft.clear(); selected = null; armed = false; refresh(); }, 'Entwurf verwerfen');
 discard.id = 'discard';
@@ -1377,7 +1389,7 @@ const takeBtn = btn('', 'btn', openTakeover, 'Steuerung übernehmen (PIN aus der
 takeBtn.id = 'take';
 takeBtn.append(h('i', {}, icon('swap')), h('span', { class: 'long' }, 'Steuerung übernehmen'), h('span', { class: 'short' }, 'Übernehmen'));
 // filled = to tap, outlined = locked right now, plain text = display only
-bottom.append(h('div', { class: 'barL' }, clockBtn, rec.foot, markerBtn, talk.el, alarmBox), lastBox, h('div', { class: 'barR' }, trans, discard, sendBtn, watchBox, takeBtn));
+bottom.append(h('div', { class: 'barL' }, clockBtn, rec.foot, markerBtn, talk.el, alarmBox), h('div', { class: 'barR' }, trans, discard, sendBtn, watchBox, takeBtn));
 refreshers.push(() => {
   const b = ctl?.by;
   setText(watchLbl, !b ? 'Steuerung frei' : `Es steuert ${b.device === 'unbekannt' ? 'ein anderes Gerät' : b.device}${b.online ? '' : ' (getrennt)'}`);
@@ -1393,7 +1405,7 @@ refreshers.push(() => {
   // monitor status like the scenario time beside it: „ein“ green, „aus“ red (switched off or not connected, reason in the label; blinking if it was lost)
   const lost = !ok0 && (!linkUp || deviceSeen > 0);
   const why = !ok0 ? (!linkUp ? 'kein Server' : deviceSeen ? 'getrennt' : 'wartet') : d!.power === 'booting' ? 'startet' : d!.power === 'off' || d!.mode === 'monitor' ? '' : MODE_NAME[d!.mode] ?? d!.mode;
-  setText(devLbl, why ? `Monitor · ${why}` : 'Monitor');
+  setText(devLbl, why ? `Monitor\n${why}` : 'Monitor');
   const up = ok0 && d!.power !== 'off';
   setText(alarmB, up ? 'ein' : 'aus');
   setCls(alarmB, `st ${lost ? 'lost' : up ? 'on' : 'off'}`);

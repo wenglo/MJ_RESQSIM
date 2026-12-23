@@ -131,7 +131,7 @@ export default async ({ page, sleep }) => {
   await ins.resize(820, 1180); await sleep(500);
   for (const t of ['nicht erreichbar', 'Gerät aus · keine Verbindung zum Hub']) {
     const r = await ins.eval(`document.querySelector('#devBox small span').textContent = ${JSON.stringify(t)}; document.querySelector('#devBox b').textContent = 'Asystolie · Alarm hoch · Akku schwach'; for (const e of document.querySelectorAll('#bottom .clock small')) e.textContent = 'Szenariozeit · läuft (Phase 3)'; await new Promise((r) => requestAnimationFrame(r));
-      const R = (e) => e.getBoundingClientRect(); const tr = document.querySelector('#bottom .trans'); return [R(tr.querySelector('b')).right, R(tr).right]`);
+      const R = (e) => e.getBoundingClientRect(); const tr = document.querySelector('#bottom .trans'); return [R(tr.querySelector(':scope > b')).right, R(tr).right]`);
     ok(r[0] <= r[1] + 2, `820x1180: „Sofort“ bleibt im Regler bei Status „${t}“ (${Math.round(r[0])} > ${Math.round(r[1])})`);
   }
   // logo colours: navy bars, orange main actions with readable (navy) text – contrast at least 4.5 : 1
@@ -142,14 +142,15 @@ export default async ({ page, sleep }) => {
   ok(col.primary[0] === 'rgb(254, 110, 1)' && col.primary[1] >= 4.5, `Hauptaktion orange, lesbar (${col.primary[0]}, ${col.primary[1].toFixed(1)} : 1)`);
   ok(col.end[1] >= 4.5 && !col.end[0].startsWith('rgb(214, 40'), `„Ende …“ nicht rot, lesbar (${col.end[0]})`);
   ok(col.bar === 'rgb(1, 21, 42)', `Fußleiste im Logo-Dunkelblau (${col.bar})`);
-  // bottom bar: keys are filled or outlined, display is plain text; the last send stands in the middle
+  // bottom bar: keys are filled or outlined, display is plain text; the slider fills the space between monitor and „Verwerfen“, the last send stands centred above it
   await ins.resize(1180, 820); await sleep(300);
   const keys = await ins.eval(`const st = (q) => { const c = getComputedStyle(document.querySelector(q)); return [c.backgroundColor !== 'rgba(0, 0, 0, 0)', c.boxShadow !== 'none']; };
-    const L = document.querySelector('.lastSent').getBoundingClientRect(); return { clock: st('#bottom .clock'), marker: st('#markerBtn'), dev: st('#devBox'), last: st('.lastSent'), send: st('#send'), mid: Math.abs((L.left + L.right) / 2 - innerWidth / 2) }`);
+    const R = (q) => document.querySelector(q).getBoundingClientRect(), L = R('.lastSent'), S = R('.trans input'); return { gapL: S.left - R('#devBox').right, gapR: R('#discard').left - S.right, above: L.bottom <= S.top + 1, clock: st('#bottom .clock'), marker: st('#markerBtn'), dev: st('#devBox'), last: st('.lastSent'), send: st('#send'), mid: Math.abs((L.left + L.right) / 2 - (S.left + S.right) / 2) }`);
   ok(keys.clock[0] && keys.clock[1] && keys.marker[0] && keys.marker[1], 'Fußleiste: Szenariozeit und Marker als Knöpfe erkennbar');
   ok(!keys.dev[0] && !keys.dev[1] && !keys.last[0] && !keys.last[1], 'Fußleiste: Monitor-Status und „Zuletzt gesendet“ ohne Knopfrahmen');
   ok(!keys.send[0] && keys.send[1], 'Fußleiste: gesperrtes „Senden“ nur als Umriss');
-  ok(keys.mid <= 2, `„Zuletzt gesendet“ in der Mitte (${keys.mid} px daneben)`);
+  ok(keys.mid <= 2 && keys.above, `„Zuletzt gesendet“ mittig über dem Regler (${keys.mid} px daneben)`);
+  ok(keys.gapL >= 0 && keys.gapL <= 24 && keys.gapR >= 0 && keys.gapR <= 24, `Regler reicht von Monitor bis Verwerfen (${keys.gapL} / ${keys.gapR} px)`);
   // tab EKG: one page (no segment) with the Sofort keys, the rhythms with their ECG picture and the EKG/HLW/pacer controls
   await ins.resize(1180, 820); await sleep(500);
   await ins.tap('#main .tabs button[data-tab=quick]'); await sleep(300);

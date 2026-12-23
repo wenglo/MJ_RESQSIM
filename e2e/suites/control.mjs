@@ -32,7 +32,7 @@ export default async ({ page, sleep }) => {
   ok(await I(`I.draft.current().rhythm`) === 'VF', 'Schnellwahl → Entwurf VF');
   ok(await ins.eval(`return document.querySelector('#toast').textContent`) === 'Monitor ist aus – als Entwurf vorgemerkt', 'Hinweis');
   // webMessage bei ausgeschaltetem Gerät gesperrt
-  await I(`I.setRTab('dev')`); await sleep(300);
+  await I(`I.setRTab('web')`); await sleep(300);
   ok(await ins.eval(`return [...document.querySelectorAll('.mbtn')].find(b=>b.textContent==='webMessage senden').disabled`), 'webMessage gesperrt (aus)');
   ok((await ins.eval(`return document.querySelector('.warnText').textContent`)).includes('nicht eingeschaltet'), 'Grund angezeigt');
   // Einschalten → vorgemerkter Entwurf wird gesendet, Uhr startet
@@ -138,11 +138,12 @@ export default async ({ page, sleep }) => {
   await tapText('.elGrid .el', 'R'); await sleep(900);
   ok(await D(`!d.monitor.sensors.electrodesOff.includes('R') && !d.monitor.sensors.electrodesPoor.includes('R')`), 'R gut');
   ok(await ins.eval(`return [...document.querySelectorAll('.elGrid .el')].find(e=>e.textContent==='V1').disabled`), 'V1 ohne 6-pol. Kabel gesperrt');
+  await I(`I.setRTab('ibp')`); await sleep(200);
   await ins.tap(`$[...document.querySelectorAll('.ibpRow')][0].querySelectorAll('button')[1]`); await sleep(900);
   ok(await D(`d.monitor.sensors.ibp[0]`) === 'art', 'P1 arteriell');
   await ins.eval(`const s = [...document.querySelectorAll('.ibpRow select')][0]; s.value = '10'; s.dispatchEvent(new Event('change'));`); await sleep(900);
   ok(await D(`d.monitor.sensors.ibpHeightCm[0]`) === 10, 'P1 Höhe +10 cm');
-  await I(`I.setRTab('dev')`); await sleep(300);
+  await I(`I.setRTab('tech')`); await sleep(300);
   await tapText('.seg button', 'Funk'); await sleep(900);
   ok(await D(`d.s.modules.pbox`) === 'radio', 'P-Box Funk');
   await tapText('.seg button', 'gesteckt'); await sleep(900);
@@ -151,6 +152,7 @@ export default async ({ page, sleep }) => {
   await tapText('.seg button', 'HES Pro'); await sleep(900);
   ok(await D(`d.licenses.hesPro`) === true, 'Lizenz HES');
   await tapText('.seg button', 'Glasgow'); await sleep(600);
+  await I(`I.setRTab('web')`); await sleep(200);
   await swTap('Funknetz verfügbar (Mobilfunk/WLAN)'); await sleep(900);
   ok(await D(`d.comms.network`) === false, 'Funknetz aus');
   ok((await ins.eval(`return document.querySelector('.warnText').textContent`)).includes('Funknetz'), 'webMessage: Grund Funknetz');
@@ -186,7 +188,7 @@ export default async ({ page, sleep }) => {
   ok(await I(`I.tab`) === 'vital', 'Reiter Vitalparameter nach Neustart');
 
   console.log('7) Übung abschließen (Gerät-Reiter)');
-  await I(`I.setRTab('dev')`); await sleep(300);
+  await I(`I.setRTab('more')`); await sleep(300);
   await tapText('.mbtn', 'Übung abschließen'); await sleep(200);
   await tapText('#modal .mbtn', 'Abschließen'); await sleep(1500);
   ok(await D(`d.physio.state.rhythm`) === 'SR' && await D(`d.monitor.sensors.ibp[0]`) === 'none', 'Gerät im Ausgangszustand');

@@ -133,7 +133,7 @@ export default async ({ page, sleep }) => {
   }
 
   // Schalter im Reiter Sensoren/Gerät: nach dem Umschalten nie kurz zurück auf den alten Stand
-  await ins.eval(`__instr.setRTab('dev')`); await sleep(300);
+  await ins.eval(`__instr.setRTab('sen')`); await sleep(300);
   for (let i = 0; i < 4; i++) {
     const seq = await ins.eval(`
       const inp = [...document.querySelectorAll('#right label.sw input')].find(e => e.offsetParent && e.closest('label').textContent.includes('EKG-Kabel 4-polig'));
