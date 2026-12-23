@@ -60,6 +60,14 @@ export default async ({ page, sleep }) => {
     ok(r.tabsFit, `${tag}: Reiter passen in eine Zeile`);
     await ins.shot(`L_${tag}.png`);
   }
+  // mirrored device screen: whole width of the column (landscape) or whole height (portrait), never cut off, alarms visible
+  for (const [w, hgt] of [[1180, 820], [1180, 690], [820, 1180], [820, 1049]]) {
+    await ins.resize(w, hgt); await sleep(500);
+    await ins.eval(`__instr.setRTab('mon')`); await sleep(300);
+    const g = await ins.eval(`const R = (e) => e.getBoundingClientRect(); const s = R(document.querySelector('.mon .screen')), b = document.querySelector('#rightBody'), r = R(b), al = R(document.querySelector('.monAlarms'));
+      return { w: Math.round(s.width), ratio: s.width / s.height, wide: Math.abs(s.width - r.width) < 2, high: Math.abs(s.height - r.height) < 3, inside: s.bottom <= r.bottom + 1 && s.right <= r.right + 1 && al.top < r.bottom - 20, scroll: b.scrollHeight - b.clientHeight }`);
+    ok((w > hgt ? g.wide && g.w >= 370 : g.high) && Math.abs(g.ratio - 4 / 3) < 0.02 && g.inside && g.scroll <= 1, `${w}x${hgt}: Gerätebild so groß wie möglich und ganz sichtbar ${JSON.stringify(g)}`);
+  }
   // Szenario starten: Reiter „Szenarien“ zeigt Ablauf; nächster Schritt ohne Scrollen sichtbar
   await ins.resize(1180, 740); await sleep(600);
   await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);

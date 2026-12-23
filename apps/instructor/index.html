@@ -144,28 +144,27 @@
     .chip.endBtn:active { background: #10263d; }
     .chip.finBtn, .mbtn.finBtn { background: var(--navy); color: #fff; border-color: var(--navy); }
     .chip.finBtn:active, .mbtn.finBtn:active { background: #10263d; }
-    .track { position: relative; display: flex; align-items: flex-start; background: #fff; border-radius: 10px; padding: 6px 6px 4px; overflow-x: auto; scrollbar-width: none; }
+    .track { position: relative; display: flex; align-items: flex-start; background: var(--tile2); border-radius: 6px; padding: 6px 6px 4px; overflow-x: auto; scrollbar-width: none; }
     .track .node { flex: 1 1 0; min-width: 72px; position: relative; border: 0; background: none; padding: 0 3px; font: inherit; color: #8a9196; cursor: pointer; }
     .track .node > span { display: flex; flex-direction: column; align-items: center; gap: 1px; }
     /* Verbindungslinie zur vorigen Station */
     .track .node::before { content: ''; position: absolute; top: 12px; left: calc(-50% + 14px); right: calc(50% + 14px); height: 3px; border-radius: 2px; background: #dde0e4; }
     .track .node:first-child::before { display: none; }
-    .track .node.done::before, .track .node.cur::before { background: var(--green); }
-    .track .node.next::before { background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px 9px); }
+    .track .node.done::before, .track .node.cur::before { background: var(--navy); }
     .track .node i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 13px;
       background: #fff; border: 2px solid #c9ced3; color: #6b7378; box-sizing: border-box; }
     .track .node .nl { display: flex; align-items: baseline; justify-content: center; gap: 5px; max-width: 100%; min-width: 0; min-height: 15px; }
     .track .node b { font-size: 12px; font-weight: 500; line-height: 1.2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .track .node small:empty { display: none; }
     .track .node small { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; line-height: 13px; }
-    .track .node.done i { background: var(--green); border-color: var(--green); color: #fff; }
+    .track .node.done i { background: var(--navy); border-color: var(--navy); color: #fff; }
     .track .node.done { color: #3b4248; }
     .track .node.cur i { background: var(--accent); border-color: var(--accent); color: var(--navy); animation: nodePulse 2s ease-out infinite; }
     .track .node.cur b { color: var(--ink); font-weight: 700; }
     /* only numbers in the bar; the name of the current phase (the others in the tooltip) – no row of cut-off names */
     .track .node:not(.cur) .nl b { display: none; }
     .track .node.cur small { color: var(--accentInk); font-weight: 700; }
-    .track .node.next i { border-style: dashed; border-color: var(--accent); color: var(--accentInk); }
+    .track .node.next i { border-color: var(--accent); color: var(--accentInk); }
     .track .node.next small { color: var(--accentInk); }
     .track .node.end i { font-size: 14px; }
     .track .node[aria-disabled=true] { cursor: default; }
@@ -175,31 +174,36 @@
     @container main (max-width: 560px) { .track .node { min-width: 0; } .track .node b { display: none; } }
     /* Wie geht es weiter? */
     .runWrap .trig { grid-template-columns: auto minmax(0, 1fr) auto; }
-    .trig .to { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: var(--accentInk); border: 2px dashed var(--accent); box-sizing: border-box; }
+    .trig .to { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #4b5259; background: #e3e6ea; }
     .trig .to.end { font-size: 11px; }
-    .trig .tt em { font-style: normal; font-weight: 600; color: #1e7a3c; }
-    .trig:not(.man) .tt em { color: #5a6168; }
     .trig .tt span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .trig.man .goBtn { background: var(--green); color: #fff; min-width: 100px; font-weight: 600; }
-    .trig:not(.man) .tr .chip { min-width: 76px; }
+    .trig.man .goBtn { background: var(--accent); color: var(--navy); min-width: 100px; font-weight: 700; }
+    .trig:not(.man) .tr .chip { min-width: 100px; }
     .cbar { height: 5px; border-radius: 3px; background: #e3e6ea; overflow: hidden; margin: -2px 0 6px; }
-    .cbar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .3s; }
-    .runWrap .phaseBox { background: #fff; }
+    .cbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
     /* Start eines Szenarios: eigene Seite statt Fenster */
     /* Start eines Szenarios: volle Breite und Höhe, „Szenario starten“ unten */
     .page.scenPage:has(> .prepPage:not([hidden])) { display: flex; flex-direction: column; }
     .prepPage { display: flex; flex-direction: column; gap: 10px; width: 100%; flex: 1 0 auto; }
     /* Inhalte in natürlicher Größe (nicht gestreckt, Schrift wie im übrigen Instruktor) – volle Breite, Start unten */
-    .prepPage > .alarm .kw { font-size: 22px; padding: 10px 14px 4px; }
-    .prepPage > .alarm dl { font-size: 15px; padding: 4px 14px 10px; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 4px 12px; }
-    .prepPage > .alarm dl dd.w { grid-column: span 3; }
-    body[data-layout=phone] .prepPage > .alarm dl { grid-template-columns: auto minmax(0, 1fr); } body[data-layout=phone] .prepPage > .alarm dl dd.w { grid-column: auto; }
+    .prepPage .alarm .kw { font-size: 22px; padding: 10px 14px 4px; }
+    .prepPage .alarm dl { font-size: 15px; padding: 4px 14px 10px; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 4px 12px; }
+    .prepPage .alarm dl dd.w { grid-column: span 3; }
+    body[data-layout=phone] .prepPage .alarm dl { grid-template-columns: auto minmax(0, 1fr); } body[data-layout=phone] .prepPage .alarm dl dd.w { grid-column: auto; }
     .prepPage .prepTile { min-height: 0; padding: 9px 14px; }
     .prepPage .prepTile > span { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
     .prepPage .prepTile > span > i { grid-row: span 2; margin: 0; }
     /* Untertitel wechselt („gezeigt · nochmal“): einzeilig, damit die Kachel nie höher wird */
     .prepPage .prepTile > span > b, .prepPage .prepTile > span > small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .prepPage > .prepStart { margin-top: auto; }
+    .prepStep { display: flex; flex-direction: column; gap: inherit; flex: 1 0 auto; min-width: 0; }
+    .prepStep .prepStart { margin-top: auto; }
+    .prepStep > .sw { background: var(--tile2); margin: 0; min-height: 52px; }
+    /* way to step 2: a quiet row like a list entry, the start stays the only main action */
+    .prepMore { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; border: 0; border-radius: 6px; background: var(--tile2); padding: 6px 14px 6px 12px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+    .prepMore > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .prepMore small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prepMore::after { content: '›'; font-size: 26px; line-height: 1; color: var(--muted); }
+    .prepMore:active { background: #eceef0; }
     /* Ablauf: eine Zeile je Phase (Name · Zustand · weiter), Zeilen in natürlicher Höhe; reicht der Platz nicht, scrollt nur die Liste */
     .prepFlow { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
     .prepFlow .secHead { margin: 2px 2px 0; }
@@ -247,11 +251,8 @@
     .prepTile.done i { background: var(--green); color: #fff; }
     .prepTile.info i { background: var(--ink); color: #fff; font-family: Georgia, serif; font-style: italic; }
     .prepStart { display: flex; flex-direction: column; gap: 6px; }
-    .prepStart .sw { background: var(--tile2); }
-    .prepOpts { display: flex; gap: 6px; align-items: stretch; }
-    .prepOpts .teamBox { flex: 1 1 auto; min-width: 0; }
-    .prepOpts .sw { flex: none; margin: 0; }
-    body[data-layout=phone] .prepOpts { flex-direction: column; }
+    .prepStep .teamPick { flex: 1 1 380px; }
+    .prepStep .teamPick button { min-height: 46px; font-size: 16px; }
     .teamBox { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; background: var(--tile2); border-radius: 6px; padding: 6px 10px 6px 12px; }
     .teamBox .lbl { font-weight: 600; min-width: 42px; }
     .seg.teamPick { margin: 0; flex: 0 1 300px; min-width: 220px; }
@@ -298,20 +299,21 @@
     .runChecks.c3 .chk .txt .lv { flex: none; }
     /* links kompakt: aktuelle Phase, nächster Schritt, darunter die Vitalwerte – alles ohne Scrollen */
     .runWrap .phaseBox { padding: 8px 12px; gap: 3px; }
-    .runWrap .phName { font-size: 19px; line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .runWrap .phName { color: var(--ink); font-size: 19px; line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .runWrap .phaseBox .note { font-size: 13px; line-height: 1.28; }
     .runWrap .phTitle { gap: 10px; } .runWrap .phTitle > span { font-size: 12px; flex: none; white-space: nowrap; }
     .runWrap .phTitle time { font-size: 16px; }
-    .runWrap .nextBox { position: static; box-shadow: inset 0 0 0 2px #b9dcc4; padding: 0 8px 6px; }
-    .runWrap .nextBox .sectionTitle { font-size: 12px; margin-top: 5px; }
     /* Rettungsanker: klein rechts in der Titelzeile von „Wie geht es weiter?“ (kein Abkürzen verleiten, kein Scrollen) */
-    .runWrap .nextHead { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
-    .runWrap .nextHead > span:first-child { flex: 1; white-space: nowrap; }
+    .runWrap .nextHead { align-items: center; gap: 8px; margin: 0 2px 5px; }
+    .runWrap .nextHead > b { flex: 1; white-space: nowrap; }
+    body[data-layout=phone] .runWrap .nextHead { flex-wrap: wrap; }
     .savers { display: flex; gap: 6px; flex: none; }
-    .chip.saver { min-height: 28px; padding: 2px 10px; border: 2px solid; background: #fff; text-transform: none; letter-spacing: 0; font-size: 13px; }
+    .chip.saver { min-height: 28px; padding: 2px 11px; font-size: 13px; }
+    .chip.saver b { font-weight: 600; font-size: 13px; }
+    /* like the difficulty in the library: small coloured dot plus word */
+    .chip.saver::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: #3a9a5e; }
     .chip.saver small { color: var(--muted); font-weight: 400; }
-    .chip.saver.life { border-color: #7cc596; color: #1f6b38; }
-    .chip.saver.scenario { border-color: #e7b24c; color: #8a5a00; }
+    .chip.saver.scenario::before { background: #e08a1e; }
     .chip.saver:disabled { opacity: .4; }
     .saverModal .saverTxt { background: #f4f5f6; border-radius: 8px; padding: 10px 12px; line-height: 1.4; }
     .saverModal .saverGo { margin-top: 8px; text-align: left; }
@@ -321,6 +323,7 @@
     .runWrap .nextBtn b { font-size: 17px; }
     .runWrap .nextBtn small { font-size: 12px; }
     .runWrap .nexts { gap: 4px; }
+    .runWrap .nexts + .nexts { margin-top: 4px; }
     .runWrap .trig { padding: 4px 8px; font-size: 13px; gap: 8px; }
     .runWrap .trig .tt span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .runWrap .trig .tt b { font-size: 13px; line-height: 1.22; display: block; }
@@ -463,7 +466,7 @@
     .mini .val { font-size: 22px; }
     /* Regler (EKG · HLW · Schrittmacher) */
     .ext { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; align-content: start; }
-    .ext .row { grid-template-columns: minmax(0, 1.7fr) minmax(56px, 1fr) 34px; gap: 6px; padding: 2px 0; font-size: 12.5px; line-height: 1.2; }
+    .ext .row { grid-template-columns: minmax(0, 2.2fr) minmax(56px, 1fr) 34px; gap: 6px; padding: 2px 0; font-size: 12.5px; line-height: 1.2; }
     .ext .rows .sw { padding: 4px 0; font-size: 13px; }
     .ext .sectionTitle { margin: 4px 2px 3px; }
     .ext input[type=range] { height: 30px; }
@@ -513,12 +516,18 @@
     .mon .screen { position: relative; background: #000; border-radius: 6px; aspect-ratio: 4 / 3; overflow: hidden; }
     .mon .screen canvas { width: 100%; height: 100%; display: block; object-fit: contain; }
     .monNote { position: absolute; inset: 0; display: grid; place-items: center; color: #9aa1a8; font-size: 14px; text-align: center; padding: 10px; pointer-events: none; }
+    /* the mirror uses the whole width of the column, up to its edges */
+    body[data-layout=wide] .mon .screen { margin: -8px -8px 0; border-radius: 0; }
     /* one quiet line under the mirror: only values the device screen may not show */
     .monVals { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 6px; margin-top: 6px; }
     .monVals > div { display: flex; align-items: baseline; gap: 6px; padding: 2px 4px; min-width: 0; }
     .monVals small { color: var(--muted); font-size: 12px; white-space: nowrap; }
     .monVals b { font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .monAlarms { display: grid; gap: 4px; }
+    /* narrow list: the alarms are on the mirrored screen anyway */
+    .monAlarms { background: var(--tile2); border-radius: 6px; padding: 0 10px; }
+    .monAlarms .al { padding: 5px 0; font-size: 13px; background: none; border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--line); }
+    .monAlarms .al:last-child { border-bottom: 0; }
+    .monAlarms .empty.small { padding: 5px 0; }
     .al { display: flex; align-items: center; gap: 8px; background: var(--tile2); border-radius: 6px; padding: 7px 10px; font-size: 14px; }
     .al i { width: 10px; height: 10px; border-radius: 2px; flex: none; background: #888; }
     .al.high i { background: #d6283a; } .al.medium i { background: #f2b70c; } .al.low i { background: #3aa0e0; } .al.reminder i { background: #9aa0a6; }
@@ -680,7 +689,7 @@
     .phaseLine .ln.past { background: #8fcaa3; }
     .phaseLine .dot.seen { background: #b9dcc4; color: #1f6b38; }
     .phaseLine .dot.on { background: var(--green); color: #fff; box-shadow: 0 0 0 4px rgba(47,160,90,.3); }
-    .phaseBox { background: var(--tile2); border-radius: 8px; padding: 10px 12px; border-left: 5px solid var(--green); display: flex; flex-direction: column; gap: 6px; }
+    .phaseBox { background: var(--tile2); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
     .phTitle { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); font-size: 13px; }
     .phTitle > span { color: var(--muted); font-size: 13px; }
     .phTitle time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 16px; color: var(--ink); }
@@ -689,31 +698,26 @@
     .target { font-size: 13px; color: #3b4248; background: var(--tile); border-radius: 6px; padding: 6px 8px; }
     .target small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 1px; }
     /* nächster Schritt: hervorgehoben direkt unter der Phase */
-    .nextBox { background: #e8f3ec; border-radius: 8px; padding: 2px 10px 10px; box-shadow: inset 0 0 0 2px #b9dcc4, 0 -6px 14px -6px rgba(0,0,0,.18);
-      /* bleibt am unteren Rand der Spalte sichtbar, solange er sonst darunter läge */
-      position: sticky; bottom: 0; z-index: 2; }
-    .nextBox .sectionTitle { margin-top: 8px; color: #1f6b38; }
     .checks { display: grid; gap: 5px; }
-    .chk { display: grid; grid-template-columns: 30px minmax(0, 1fr); grid-template-rows: auto auto; gap: 1px 8px; align-items: center; text-align: left; border: 0; background: var(--tile2); border-radius: 8px; padding: 9px 10px; min-height: 48px; }
+    .chk { display: grid; grid-template-columns: 30px minmax(0, 1fr); grid-template-rows: auto auto; gap: 1px 8px; align-items: center; text-align: left; border: 0; background: var(--tile2); border-radius: 6px; padding: 9px 10px; min-height: 48px; }
     .chk .box { grid-row: span 2; width: 26px; height: 26px; border-radius: 6px; border: 2px solid #aeb4ba; display: grid; place-items: center; }
     .chk .txt { font-size: 15px; }
     .chk small { font-size: 12px; color: var(--muted); }
     .chk small:empty { display: none; }
-    .chk.done { background: #e4f4e9; }
     .chk.done .box { background: var(--green); border-color: var(--green); }
     .chk.done .box::after { content: "✓"; color: #fff; font-weight: 700; }
-    .chk.done .txt { color: #2c5a3a; }
+    .chk.done .txt { color: var(--muted); }
     .nexts { display: grid; gap: 6px; }
     .nextBtn { display: flex; justify-content: center; text-align: center; min-height: 52px; }
     .nextBtn span { display: flex; flex-direction: column; align-items: center; }
     .nextBtn small { font-weight: 400; opacity: .85; font-size: 13px; }
-    .trig { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--tile2); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+    .trig { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--tile2); border-radius: 6px; padding: 8px 10px; font-size: 14px; }
     .trig .tt span { display: block; color: var(--muted); font-size: 13px; }
     .trig .tr { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
     .trig small { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 700; font-size: 15px; }
     .trig .chip { min-height: 38px; background: #e3e6ea; }
     .tbar { height: 4px; background: #e3e6ea; border-radius: 2px; overflow: hidden; margin-top: 4px; }
-    .tbar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .4s linear; }
+    .tbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s linear; }
     .endBtn { margin-top: 8px; }
     .runEnd { background: var(--tile2); border-radius: 8px; padding: 10px 12px; }
     .runEnd .score { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
@@ -821,16 +825,17 @@
     .rvCols { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); }
     .rvCols > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     /* eine Zeile je Wert: Name · Wert · −/+ */
-    .runVitals .tile.mini { display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 0 6px 0 10px; min-height: 0; }
+    .runVitals .tile.mini { display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 0 4px 0 10px; min-height: 0; background: var(--tile2); }
     .runVitals .tile.mini .ttl { font-size: 13px; }
-    .runVitals > .secHead { margin: 0 2px; }
+    .runVitals > .secHead { margin: 0 2px; align-items: center; }
+    .runVitals > .secHead .helpBtn { margin-block: 0; }
     .runVitals .tile.mini .head { overflow: hidden; }
     .runVitals .tile.mini .head { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
     .runVitals .tile.mini .val { font-size: 19px; }
     .runVitals .tile.mini .steps { gap: 4px; flex: none; }
-    .runVitals .tile.mini .steps button { width: 46px; height: 34px; font-size: 20px; }
+    .runVitals .tile.mini .steps button { width: 46px; height: 34px; font-size: 20px; background: #eceef0; }
     .runVitals .tile.mini.off { opacity: .45; }
-    .runVitals .rhythmMini { padding: 5px 8px; }
+    .runVitals .tile.rhythmMini { padding: 0; }
     .runVitals .rhythmMini .rhythmBtn { flex: 1; min-width: 0; min-height: 38px; }
     .runBtns.endRow { grid-template-columns: 1fr 1fr; margin-top: 8px; }
     .runBtns.endRow .endBtn { margin-top: 0; }
@@ -1097,11 +1102,11 @@
     /* ══ iPad quer / Desktop: Patient (Reiter) bis zum linken Rand, rechts das Gerät ══ */
     body[data-layout=wide] {
       --dial: 128px;
-      grid-template-columns: minmax(0, 1fr) 336px; grid-template-rows: minmax(0, 1fr) var(--botH);
+      grid-template-columns: minmax(0, 1fr) 372px; grid-template-rows: minmax(0, 1fr) var(--botH);
       grid-template-areas: "main right" "bottom bottom";
     }
     body[data-layout=wide] #right { border-left: 1px solid var(--line); }
-    @media (min-width: 1300px) { body[data-layout=wide] { grid-template-columns: minmax(0, 1fr) 380px; --dial: 150px; } }
+    @media (min-width: 1300px) { body[data-layout=wide] { grid-template-columns: minmax(0, 1fr) 440px; --dial: 150px; } }
 
     /* ══ iPad hoch: Patient oben, Gerät unten ══ */
     body[data-layout=tall] {
@@ -1123,7 +1128,6 @@
     body[data-short] .runVitals .tile.mini .ttl small { display: none; }
     body[data-short] .runVitals .tile.mini { min-height: 0; }
     body[data-short] .runVitals .tile.mini .steps button { height: 32px; }
-    body[data-short] .runVitals .rhythmMini { padding: 2px 6px; }
     body[data-short] .runVitals .rhythmMini .rhythmBtn { min-height: 32px; padding: 4px 8px; }
     body[data-short] .runVitals .rhythmMini .rhythmBtn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     body[data-short] .rvCols, body[data-short] .rvCols > div { gap: 4px; }
@@ -1136,8 +1140,8 @@
     body[data-short][data-layout=tall] { grid-template-rows: minmax(0, 67fr) minmax(0, 33fr) var(--botH); }
     body[data-short] .tabs { margin-bottom: 6px; }
     body[data-short] .tabs button { padding-top: 7px; padding-bottom: 7px; }
-    body[data-short] .prepPage > .alarm .kw { font-size: 19px; padding: 6px 14px 2px; }
-    body[data-short] .prepPage > .alarm dl { padding: 2px 14px 6px; gap: 2px 12px; }
+    body[data-short] .prepPage .alarm .kw { font-size: 19px; padding: 6px 14px 2px; }
+    body[data-short] .prepPage .alarm dl { padding: 2px 14px 6px; gap: 2px 12px; }
     body[data-short] .prepPage .prepTile { padding: 6px 12px; }
     body[data-short] .prepStart .startBtn { min-height: 48px; }
     body[data-short][data-layout=wide] .prepPage { gap: 6px; }
@@ -1161,7 +1165,11 @@
     body[data-layout=tall] #bottom .trans { min-width: 140px; }
     body[data-layout=tall] #send { width: 136px; font-size: 14px !important; }
     body[data-layout=tall] #right { border-top: 1px solid var(--line); }
-    body[data-layout=tall] .mon { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+    body[data-layout=tall] .mon { display: grid; grid-template-columns: calc(var(--monH) * 4 / 3 - 8px) minmax(0, 1fr); gap: 10px; align-items: start; }
+    /* mirror as high as the area below the tabs, up to its edges: whole picture, nothing cut off at the bottom */
+    body[data-layout=tall] { --monH: calc((100dvh - var(--botH)) * .36 - 43px); }
+    body[data-short][data-layout=tall] { --monH: calc((100dvh - var(--botH)) * .33 - 45px); }
+    body[data-layout=tall] .mon .screen { margin: -8px 0 -8px -8px; border-radius: 0; }
     body[data-layout=tall] .mon .monVals { margin-top: 0; }
     body[data-layout=tall] .mon .sectionTitle { margin: 6px 2px 3px; }
     body[data-layout=tall] .monAlarms > * { padding-top: 3px; padding-bottom: 3px; }

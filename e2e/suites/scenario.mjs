@@ -97,6 +97,14 @@ export default async ({ page, sleep }) => {
   ok(!(await ins.eval(`return !!document.querySelector('#main > .tabs .resetBtn')`)), 'kein ↺ zwischen den Reitern (Ausgangszustand: Karte in der Schnellwahl)');
   const pre = { hr: await D(`d.physio.state.hr`), rhythm: await D(`d.physio.state.rhythm`) };
   ok(pre.hr === 72 && pre.rhythm === 'SR', `Gerät vor dem Start unverändert: ${JSON.stringify(pre)}`);
+  // two steps: 1 = dispatch, team, sensors, start; 2 = infos and course behind it
+  const step = () => ins.eval(`return [...document.querySelectorAll('.prepStep')].filter(e => e.offsetParent).map(e => e.dataset.step).join()`);
+  ok(await step() === '1' && await ins.eval(`return !!document.querySelector('.startBtn').offsetParent && !document.querySelector('.prepTile').offsetParent && !document.querySelector('.prepFlow').offsetParent`), 'Schritt 1: Team und Start, ohne Kacheln und Ablauf');
+  await ins.tap('.prepMore'); await sleep(300);
+  ok(await step() === '2' && await ins.eval(`const m = document.querySelector('#main'); return !!document.querySelector('.prepTile').offsetParent && !!document.querySelector('.prepFlow').offsetParent && m.scrollHeight <= m.clientHeight + 1`), 'Schritt 2: Kacheln und Ablauf, ohne Scrollen');
+  await ins.tap('.prepHead .backBtn'); await sleep(200);
+  ok(await step() === '1' && await I(`I.scen.stage()`) === 'prep' && await pressed() === 'RS', '‹ aus Schritt 2 führt zu Schritt 1, nicht zur Liste');
+  await ins.tap('.prepMore'); await sleep(200);
   await ins.tap('.prepTile[data-kind=info]'); await sleep(300);
   ok(await has('.present:not([hidden]) .instrInfo .flow li', 'Kollaps: Kammerflimmern') && await ins.eval(`return document.querySelector('#modal').hidden && !!document.querySelector('.present .presHead .backBtn')`), '„Instruktor-Infos“: in derselben Ansicht mit Zurück, kein eigenes Fenster');
   await ins.tap('.present .presHead .backBtn'); await sleep(200);
@@ -114,12 +122,13 @@ export default async ({ page, sleep }) => {
   await ins.s('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await ins.s('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' }); await sleep(200);
   ok(await ins.eval(`return document.querySelector('.present').hidden && !!document.querySelector('.prepPage').offsetParent`), 'Escape schließt die Ansicht, Startseite bleibt');
   ok(await ins.eval(`return [...document.querySelectorAll('.prepTile.done')].map(b => b.dataset.kind).join()`) === 'dispatch', 'gezeigt: Einsatzmeldung mit ✓');
+  await ins.tap('.prepHead .backBtn'); await sleep(200);
   ok(await has('.prepPage .alarm dd', 'Lindenweg 4') && await has('.alarm dd', 'männlich, 58 Jahre') && await has('.alarm dd', 'RTW, NEF'), 'Alarmkarte: Ort, Patient, Kräfte');
   await ins.eval(`location.reload()`); await sleep(2500);
   ok(await I(`I.scen.stage()`) !== 'prep' && await I(`I.tab`) === 'vital', 'Neustart des Instruktors: keine Vorbereitung, Reiter Vitalparameter');
   await I(`I.setTab('scen')`); await sleep(300);
   await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(300);
-  ok(await ins.eval(`return document.querySelectorAll('.prepTile.done').length`) === 0, 'neue Vorbereitung: nichts gezeigt');
+  ok(await ins.eval(`return document.querySelectorAll('.prepTile.done').length`) === 0 && await step() === '1', 'neue Vorbereitung: nichts gezeigt, Schritt 1');
   await ins.tap('.prepHead .backBtn'); await sleep(300);
   ok(await I(`I.scen.stage()`) === 'none' && await ins.eval(`return !!document.querySelector('.scenLib').offsetParent`), '‹ zurück zur Liste');
   await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(300);
