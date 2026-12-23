@@ -268,7 +268,7 @@ function now(p: Partial<P>, name?: string) {
   if (!powered()) {
     if (name) { const pr = preset(name); draft.load(presetTarget(draft.current(), pr.p, pr.reset)); selected = name; }
     else for (const [k, v] of Object.entries(p)) draft.set(k as keyof P, v as never);
-    toast(online() ? 'Gerät ist aus – als Entwurf vorgemerkt' : 'Kein Gerät verbunden – als Entwurf vorgemerkt');
+    toast(online() ? 'Monitor ist aus – als Entwurf vorgemerkt' : 'Kein Monitor verbunden – als Entwurf vorgemerkt');
     refresh();
     return;
   }
@@ -291,7 +291,7 @@ function loadPreset(pr: Preset) {
 /** Gerätebefehl sofort (Sensoren, Module …) mit Eintrag im Verlauf */
 function act(c: Command, text: string) {
   if (watching()) { watchHint(); return; }
-  if (!online()) { toast('Kein Gerät verbunden'); return; }
+  if (!online()) { toast('Kein Monitor verbunden'); return; }
   if (send(c) !== false) { snap = optimistic.add(snap, c, Date.now()); refresh(); }
   store.instr(tNow(), `Instruktor: ${text}`);
   saveSession();
@@ -705,17 +705,18 @@ pages.vital = h('div', { class: 'page vital' },
 );
 
 // EKG · HLW · Schrittmacher
-function slideRow(parent: HTMLElement, k: NumKey, enabled: () => boolean = () => true) {
+/** label: shorter text where the section heading already says the rest (the full name stays for screen readers) */
+function slideRow(parent: HTMLElement, k: NumKey, enabled: () => boolean = () => true, label = SPEC[k]!.label) {
   const s = SPEC[k]!;
   const inp = h('input', { type: 'range', min: String(s.min), max: String(s.max), step: String(s.step), 'aria-label': s.label }) as HTMLInputElement;
   const out = h('output');
   inp.addEventListener('input', () => setDraft(k, clampKey(k, Number(inp.value)) as P[typeof k]));
-  const row = h('div', { class: 'row' }, h('span', {}, `${s.label}${s.unit ? ` (${s.unit})` : ''}`), inp, out);
+  const row = h('div', { class: 'row' }, h('span', { title: s.label }, label), inp, out);
   parent.appendChild(row);
   refreshers.push(() => {
     const v = val(k) as number;
     if (document.activeElement !== inp && inp.value !== String(v)) inp.value = String(v);
-    setText(out, fmt(k, v));
+    setText(out, `${fmt(k, v)}${s.unit ? ` ${s.unit}` : ''}`);
     out.classList.toggle('pend', pending(k));
     const on = enabled();
     inp.disabled = !on;
@@ -746,22 +747,29 @@ const rEcg = section(extA, 'EKG');
 slideRow(rEcg, 'vfAmplitudeMv', () => val('rhythm') === 'VF');
 slideRow(rEcg, 'pvcPerMin', hasRateNow);
 slideRow(rEcg, 'stElevationMv', hasRateNow);
-slideRow(rEcg, 'muscleArtifact');
-slideRow(rEcg, 'motionArtifact');
 const rCpr = section(extB, 'Reanimation', 'ERC: 100–120/min, 5–6 cm');
 boolRow(rCpr, 'Thoraxkompressionen laufen', 'cpr');
-slideRow(rCpr, 'cprRate');
-slideRow(rCpr, 'cprDepthCm');
-const rCirc = section(extB, 'Kreislauf · Atmung');
-slideRow(rCirc, 'perfusionIndex');
+slideRow(rCpr, 'cprRate', undefined, 'Frequenz');
+slideRow(rCpr, 'cprDepthCm', undefined, 'Tiefe');
+const rCirc = section(extC, 'Kreislauf · Atmung');
+slideRow(rCirc, 'perfusionIndex', undefined, 'Perfusion');
 boolRow(rCirc, 'Atemwegsobstruktion (Kapnogramm ohne Plateau)', 'co2Obstruction');
-const rIbp = section(extC, 'Invasive Drücke'); // arterial = blood pressure sys/dia on the tab Vitalwerte
+const rPace = section(extC, 'Schrittmacher');
+slideRow(rPace, 'pacingThresholdMa', undefined, 'Schwelle');
+boolRow(rPace, 'Mechanische Capture (Puls bei Stimulation)', 'pacingMechanicalCapture');
+// rarely needed values in a dialog: more room for the others, nothing on the page moves
+const rareBox = h('div', { class: 'rareRows' });
+const rArt = section(rareBox, 'Störungen im EKG');
+slideRow(rArt, 'muscleArtifact');
+slideRow(rArt, 'motionArtifact');
+const rIbp = section(rareBox, 'Invasive Drücke'); // arterial = blood pressure sys/dia on the tab Vitalwerte
 slideRow(rIbp, 'cvp');
 slideRow(rIbp, 'icp');
-const rPace = section(extC, 'Schrittmacher');
-slideRow(rPace, 'pacingThresholdMa');
-boolRow(rPace, 'Mechanische Capture (Puls bei Stimulation)', 'pacingMechanicalCapture');
-boolRow(rPace, 'Implantierter Schrittmacher', 'implantedPacer');
+boolRow(section(rareBox, 'Schrittmacher'), 'Implantierter Schrittmacher', 'implantedPacer');
+const RARE = ['muscleArtifact', 'motionArtifact', 'cvp', 'icp', 'implantedPacer'] as const;
+const rareBtn = btn(h('span', {}, h('b', {}, 'Weitere Werte'), h('small', {}, 'Störungen, ZVD, Hirndruck, Implantat')), 'rareBtn',
+  () => openModal('Weitere Werte', [rareBox, h('p', { class: 'hint' }, 'Gilt wie alle Werte erst mit „Senden“ unten.')], [['Fertig', 'primary', () => {}]], 'rareModal'), 'Muskelzittern, Bewegung, ZVD, Hirndruck, implantierter Schrittmacher');
+refreshers.push(() => rareBtn.classList.toggle('pend', RARE.some((k) => pending(k))));
 const rShock = section(extA, 'Nächster Schock', 'wirkt sofort');
 const outSel = h('select', { 'aria-label': 'Reaktion auf Schock' }) as HTMLSelectElement;
 const OUTCOMES: [string, string][] = [['', 'unverändert'], ['SR|1', 'Sinusrhythmus mit Puls (ROSC)'], ['SR|0', 'Sinusrhythmus ohne Puls (PEA)'], ['ASY|0', 'Asystolie'], ['VF|0', 'Kammerflimmern']];
@@ -776,6 +784,7 @@ refreshers.push(() => {
   if (snap && document.activeElement !== outSel) { const v = snap.shockOutcome ? `${snap.shockOutcome.rhythm}|${snap.shockOutcome.pulse ? 1 : 0}` : ''; if (outSel.value !== v) outSel.value = v; }
 });
 // one tab „EKG“: Sofort keys, rhythms, states, then EKG · HLW · Schrittmacher in three columns – all without scrolling
+extB.appendChild(rareBtn);
 quickPage.append(ext);
 pages.quick = quickPage;
 pages.scen = h('div', { class: 'page scenPage' });
@@ -1284,10 +1293,9 @@ clockBtn.addEventListener('pointerdown', () => {
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) clockBtn.addEventListener(ev, () => clearTimeout(clockHold));
 clockBtn.addEventListener('click', () => { if (clockHeld) { clockHeld = false; return; } clock.toggle(tNow()); saveSession(); refresh(); });
 /** Gerät: Verbindung, Ein/Aus, Betriebsart – Alarme nicht hier, nur im Alarmmenü (Vorgabe Instruktor) */
-const devDot = h('i', { class: 'pwr' });
 const devLbl = h('span');
 const alarmB = h('b', {}, '–');
-const alarmBox = h('div', { class: 'alarmBox', id: 'devBox' }, h('small', {}, devDot, devLbl), alarmB);
+const alarmBox = h('div', { class: 'alarmBox', id: 'devBox' }, h('small', {}, devLbl), alarmB);
 /** Marker: Zeitpunkt gilt ab dem Tippen (nicht ab der Auswahl); Vorschlag antippen setzt ihn sofort */
 function setMarker(at: number, note = '') {
   const n = store.marker(at, note);
@@ -1366,12 +1374,13 @@ refreshers.push(() => {
   clockBtn.classList.toggle('running', clock.running);
   const d = snap?.display;
   const ok0 = online();
-  // device status at a glance: on (white), off (grey), waiting for a first device (yellow), lost or no server (red, blinking)
+  // monitor status like the scenario time beside it: „ein“ green, „aus“ red (switched off or not connected, reason in the label; blinking if it was lost)
   const lost = !ok0 && (!linkUp || deviceSeen > 0);
-  setCls(devDot, `pwr ${!d || !ok0 ? (lost ? 'bad' : 'none') : d.power}`);
-  setText(devLbl, 'Gerät');
-  setText(alarmB, !ok0 ? (!linkUp ? 'kein Server' : deviceSeen ? 'nicht erreichbar' : 'warte …') : d!.power === 'off' ? 'aus' : d!.power === 'booting' ? 'startet …' : `ein · ${MODE_NAME[d!.mode] ?? d!.mode}`);
-  setCls(alarmB, `st ${lost ? 'lost' : !ok0 ? 'wait' : d!.power === 'off' ? 'off' : 'on'}`);
+  const why = !ok0 ? (!linkUp ? 'kein Server' : deviceSeen ? 'getrennt' : 'wartet') : d!.power === 'booting' ? 'startet' : d!.power === 'off' || d!.mode === 'monitor' ? '' : MODE_NAME[d!.mode] ?? d!.mode;
+  setText(devLbl, why ? `Monitor · ${why}` : 'Monitor');
+  const up = ok0 && d!.power !== 'off';
+  setText(alarmB, up ? 'ein' : 'aus');
+  setCls(alarmB, `st ${lost ? 'lost' : up ? 'on' : 'off'}`);
   alarmBox.classList.toggle('lost', lost);
   const n = draft.count();
   const ok = online(), on = powered();
@@ -1385,8 +1394,8 @@ refreshers.push(() => {
   const tr = snap?.trend;
   sendBar.style.width = tr && on ? `${100 * (1 - tr.remainingS / Math.max(0.1, tr.durS))}%` : '0';
   sendIco.set(ok && !on ? 'power' : 'send');
-  setText(sendLbl, !ok ? 'Kein Gerät' : !on ? (armed ? 'Beim Einschalten ✓' : n ? 'Beim Einschalten senden' : 'Gerät aus') : tr && !n ? `Übergang ${Math.ceil(tr.remainingS)} s` : 'Senden');
-  sendBtn.title = !ok ? 'Kein Gerät verbunden' : !on ? 'Das Gerät ist ausgeschaltet: der Entwurf wird erst beim Einschalten gesendet (antippen zum Vormerken)' : 'Entwurf an das Gerät senden';
+  setText(sendLbl, !ok ? 'Kein Monitor' : !on ? (armed ? 'Beim Einschalten ✓' : n ? 'Beim Einschalten senden' : 'Monitor aus') : tr && !n ? `Übergang ${Math.ceil(tr.remainingS)} s` : 'Senden');
+  sendBtn.title = !ok ? 'Kein Monitor verbunden' : !on ? 'Der Monitor ist ausgeschaltet: der Entwurf wird erst beim Einschalten gesendet (antippen zum Vormerken)' : 'Entwurf an den Monitor senden';
 });
 
 // ───────────────────────── Rhythmus-Auswahl ─────────────────────────

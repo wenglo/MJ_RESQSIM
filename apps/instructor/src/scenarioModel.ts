@@ -327,6 +327,44 @@ export function triggerText(t: Trigger): string {
   }
 }
 
+/** What an automatic transition waits for, with its progress [a, b]: „von selbst in 4:54“, „wartet auf Schock“, „Schock 1 von 3“ */
+export function triggerWait(t: Trigger, [a, b]: [number, number], paused = false): string {
+  const many = (one: string, name: string) => (b > 1 ? `${name} ${Math.min(a, b)} von ${b}` : `wartet auf ${one}`);
+  switch (t.kind) {
+    case 'manual': return '';
+    case 'time': return paused ? `angehalten, noch ${mmss(Math.max(0, b - a))}` : `von selbst in ${mmss(Math.max(0, b - a))}`;
+    case 'shock': return many('Schock', 'Schock');
+    case 'syncShock': return many('synchronisierten Schock', 'Sync-Schock');
+    case 'asyncShock': return many('unsynchronisierten Schock', 'Schock');
+    case 'analysis': return many('Analyse', 'Analyse');
+    case 'rekg': return many('12-Kanal-EKG', '12-Kanal-EKG');
+    case 'event': return many(t.ev ? `Ereignis „${t.ev}“` : 'ein Ereignis', t.ev || 'Ereignis');
+    case 'pacer': return 'wartet auf Stimulation durch den Schrittmacher';
+    case 'capture': return 'wartet auf Capture des Schrittmachers';
+    case 'cpr': return 'wartet auf Beginn der HLW';
+  }
+}
+export interface NextGroup { to: string; manual: Trigger[]; autos: Trigger[] }
+/** Regular ways on from a phase, one entry per target: several triggers with the same target are one possibility for
+ *  the instructor. Targets that wait for the instructor come first. */
+export function nextGroups(ph: Phase): NextGroup[] {
+  const by = new Map<string, NextGroup>();
+  for (const t of ph.next.filter(regular)) {
+    let g = by.get(t.to);
+    if (!g) by.set(t.to, (g = { to: t.to, manual: [], autos: [] }));
+    (t.kind === 'manual' ? g.manual : g.autos).push(t);
+  }
+  const l = [...by.values()];
+  return [...l.filter((g) => !g.autos.length), ...l.filter((g) => g.autos.length)];
+}
+/** Label of a manual step worth showing beside the target („Fremdkörper gelöst“ → „Nach Lösung“), '' if it only repeats
+ *  the name of the target („Kollaps auslösen“ → „Kollaps: Kammerflimmern“) */
+export function stepLabel(t: Trigger, target: string): string {
+  const l = (t.label ?? '').trim();
+  const first = (x: string) => /[\p{L}\d-]+/u.exec(x)?.[0].toLowerCase() ?? '';
+  return !l || first(l) === first(target) ? '' : l;
+}
+
 /** Reaktion des Geräts auf einen Schock in dieser Phase: Rhythmus der Zielphase, sofort am Gerät (unabhängig von der
  *  Verbindung). Nur eindeutig, wenn genau ein Schock-Auslöser ohne Unterscheidung synchron/asynchron besteht – sonst
  *  wechselt der Instruktor den Zustand nach dem Ereignis. */
@@ -353,6 +391,9 @@ export interface RunState {
   off?: Record<string, number>;
   /** mitspielende Kompetenzen über RS hinaus (leer: reines RS-Team) */
   team?: Level[];
+  /** time triggers of the current phase: held since (device time), time already held before that */
+  heldAt?: number;
+  heldMs?: number;
 }
 /** Laufendes Szenario */
 export class ScenarioRun {
@@ -397,7 +438,20 @@ export class ScenarioRun {
       const mark = !dev && o.events.some((e) => e.type === 'marker' && e.at > since && markerFits(c.text, e.text));
       if (dev || mark) this.st.checks[k] = { at: o.now, auto: true };
     });
-    return ph.next.find((t) => triggerDone(t, o, this.st.phaseAt)) ?? null;
+    return ph.next.find((t) => triggerDone(t, o, this.since(t, o.now))) ?? null;
+  }
+  get held() { return this.st.heldAt !== undefined; }
+  /** hold or resume the time triggers of this phase; events at the device still count */
+  hold(on: boolean, now: number) {
+    if (on === this.held || this.ended) return;
+    if (on) { this.st.heldAt = now; return; }
+    this.st.heldMs = (this.st.heldMs ?? 0) + Math.max(0, now - this.st.heldAt!);
+    delete this.st.heldAt;
+  }
+  /** start of the measuring for a trigger: phase start, for time triggers without the time on hold */
+  since(t: Trigger, now: number): number {
+    if (t.kind !== 'time') return this.st.phaseAt;
+    return this.st.phaseAt + (this.st.heldMs ?? 0) + (this.held ? Math.max(0, now - this.st.heldAt!) : 0);
   }
   /** Phase wechseln (Auslöser, Sprung des Instruktors). Gibt die neue Phase zurück oder null bei Ende. */
   goto(to: string, at: number, via: string): Phase | null {
@@ -408,6 +462,8 @@ export class ScenarioRun {
     }
     this.st.phase = to;
     this.st.phaseAt = at;
+    delete this.st.heldAt;
+    delete this.st.heldMs;
     this.st.path.push({ phase: to, at, via });
     return this.phase;
   }

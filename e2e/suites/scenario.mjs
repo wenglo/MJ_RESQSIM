@@ -42,21 +42,27 @@ export default async ({ page, sleep }) => {
   await I(`I.setTab('vital')`); await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);
   ok(await ins.eval(`return [...document.querySelectorAll('.libRow')].filter(r => r.offsetParent).length`) >= 6, 'mitgelieferte Szenarien');
   await ins.shot('sc_lib.png');
-  // Filter nach Kategorie und Einsatzcode
+  // Kategorien links, Szenarien der gewählten rechts
+  const cat = async (c) => { await ins.tap(`$[...document.querySelectorAll('.libNav button')].find(b => b.dataset.cat === ${JSON.stringify(c)})`); await sleep(200); };
+  const setCode = async (c) => { await ins.tap('.moreFilter'); await sleep(200); await ins.eval(`const s = document.querySelector('#modal select'); s.value = '${c}'; s.dispatchEvent(new Event('change'))`); await tapText('#modal .actions .mbtn', 'Fertig'); await sleep(200); };
+  ok(await ins.eval(`return document.querySelector('.libNav button.on').dataset.cat`) === 'Internistisch' && !(await ins.eval(`return !!document.querySelector('.libNav .recent')`)), 'Start: erste Kategorie, noch nichts „zuletzt verwendet“');
+  await cat('');
   const visRows = () => ins.eval(`return [...document.querySelectorAll('.libRow')].filter(r => r.offsetParent).map(r => r.querySelector('b').textContent)`);
   const nAll = (await visRows()).length;
   ok(nAll >= 60, `Bibliothek: ${nAll} Szenarien`);
   const heads = await ins.eval(`return [...document.querySelectorAll('.libCat b')].filter(g => g.offsetParent).map(g => g.textContent)`);
-  ok(heads[0] === 'Internistisch' && heads.includes('Pädiatrisch') && heads.includes('Geriatrisch') && heads[heads.length - 1] === 'Eigene Szenarien', `Kategorien geordnet (${heads.join(' | ')})`);
-  await ins.eval(`const s = document.querySelectorAll('.libFilter select')[0]; s.value = 'Pädiatrisch'; s.dispatchEvent(new Event('change'))`); await sleep(300);
+  ok(heads[0] === 'Internistisch' && heads.includes('Pädiatrisch') && heads.includes('Geriatrisch') && await ins.eval(`return [...document.querySelectorAll('.libNav button')].pop().dataset.cat`) === 'Eigene Szenarien', `Kategorien geordnet (${heads.join(' | ')})`);
+  await cat('Pädiatrisch');
   let rows = await visRows();
   ok(rows.length === 12 && rows.includes('Bellender Husten in der Nacht') && !rows.some((r) => /^[A-ZÄ]{3}-\d/.test(r)), `Filter Kategorie: ${rows.length} Kinder-Szenarien, Titel ohne Kennung`);
-  await ins.eval(`const s = document.querySelectorAll('.libFilter select')[1]; s.value = 'B3'; s.dispatchEvent(new Event('change'))`); await sleep(300);
+  await setCode('B3');
+  ok(await ins.eval(`return document.querySelector('.moreFilter').classList.contains('active')`), 'Filter-Knopf zeigt aktiven Filter');
   rows = await visRows();
   ok(rows.length === 1 && rows[0] === 'Seit gestern nichts behalten', `Filter Kategorie + Code B3: ${rows.join()}`);
   await tapText('.libReset', 'Filter aufheben'); await sleep(300);
+  await cat('');
   ok((await visRows()).length === nAll, 'Filter aufgehoben');
-  await ins.eval(`const s = document.querySelectorAll('.libFilter select')[1]; s.value = 'A1'; s.dispatchEvent(new Event('change'))`); await sleep(300);
+  await setCode('A1');
   rows = await visRows();
   ok(rows.length >= 5 && rows.includes('Wehen schneller als erwartet') && rows.some((r) => r.startsWith('Kammerflimmern')), `Filter Code A1: ${rows.length}`);
   await tapText('.libReset', 'Filter aufheben'); await sleep(300);
@@ -66,12 +72,19 @@ export default async ({ page, sleep }) => {
   ok(rows.length >= 6 && rows.some((r) => r.startsWith('Apfelbaum')) && await ins.eval(`return [...document.querySelectorAll('.libRow')].filter(r => r.offsetParent).every(r => r.classList.contains('leicht'))`), `Filter Schwierigkeit leicht: ${rows.length}`);
   await ins.tap('.diffSeg button[data-diff=""]'); await sleep(300);
   ok((await visRows()).length === nAll, 'Schwierigkeit: alle');
+  // phone: swipe strip, no category out of reach, the chosen one in view
+  await ins.resize(390, 844); await sleep(400);
+  await cat('Eigene Szenarien'); await sleep(200);
+  ok(await ins.eval(`const n = document.querySelector('.libNav'), r = n.querySelector('.on').getBoundingClientRect(); return getComputedStyle(n).overflowX === 'auto' && n.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth && r.left >= 0 && r.left < innerWidth`), 'Handy: Kategorien wischbar, letzte erreichbar und im Bild');
+  await ins.resize(1180, 820); await sleep(400);
+  await cat('Internistisch');
   await ins.eval(`const s = document.querySelector('.libSearch'); s.value = 'wespe'; s.dispatchEvent(new Event('input'))`); await sleep(300);
   rows = await visRows();
   ok(rows.length === 1 && rows[0] === 'Wespenstich beim Kaffee' && await ins.eval(`return document.activeElement !== null`), `Suche „wespe“: ${rows.join()}`);
   await tapText('.libReset', 'Filter aufheben'); await sleep(300);
   ok((await visRows()).length === nAll && await ins.eval(`return document.querySelector('.libSearch').value === ''`), 'Suche aufgehoben');
-  ok(await ins.eval(`const R = (e) => e.getBoundingClientRect(); const r = [...document.querySelectorAll('.libRow')].filter(x => x.offsetParent); return R(r[1]).top === R(r[0]).top`), 'Karten nebeneinander');
+  ok(await ins.eval(`const R = (e) => e.getBoundingClientRect(); const r = [...document.querySelectorAll('.libRow')].filter(x => x.offsetParent); const x = r.map(e => Math.round(R(e.querySelector('.code')).left)); return R(r[1]).top >= R(r[0]).bottom && new Set(x).size === 1 && R(document.querySelector('.libNav')).right <= R(r[0]).left && !document.querySelector('.libRow .edit')`), 'Zeilen untereinander, Codes in einer Spalte, Kategorien links, kein „Bearbeiten“ in der Liste');
+  await cat('Internistisch');
   await ins.shot('sc_lib2.png');
   await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(300);
   console.log('1b) Startseite: Einsatzmeldung, Kacheln zum Zeigen, Start (Gerät bleibt unverändert)');
@@ -156,7 +169,7 @@ export default async ({ page, sleep }) => {
   // minimal UI: run header = name, Infos, Ende; HLW with the patient values; phase bar shows only the current name
   ok(await ins.eval(`const h = document.querySelector('.runHead'); return !h.querySelector('.runHlw') && !h.querySelector('.finBtn') && h.querySelector('.endBtn').textContent.trim() === 'Ende …'`), 'Kopf des Ablaufs: nur Infos und „Ende …“');
   ok(await ins.eval(`return !!document.querySelector('.runVitals .secHead .runHlw').offsetParent`), 'HLW-Taste bei den Vitalwerten des Ablaufs');
-  ok(await ins.eval(`const n = [...document.querySelectorAll('.track .node:not(.end)')]; return n.filter(x => x.querySelector('.nl b').offsetParent).length === 1 && !!n[0].querySelector('.nl b').offsetParent && n.every(x => x.title.includes(x.querySelector('.nl b').textContent))`), 'Phasenleiste: Name nur der aktuellen Phase, alle im Tooltip');
+  ok(await ins.eval(`const n = [...document.querySelectorAll('.track .node:not(.end)')]; return n.every(x => !x.querySelector('.nl b').offsetParent) && document.querySelector('.phName').textContent === n[0].querySelector('.nl b').textContent && n.every(x => x.title.includes(x.querySelector('.nl b').textContent))`), 'Phasenleiste: keine (abgeschnittenen) Namen, aktueller darunter, alle im Tooltip');
   await ins.tap('.runHead .endBtn'); await sleep(300);
   ok(await ins.eval(`const t = [...document.querySelectorAll('#modal .actions .mbtn')].map(b => b.textContent); return t.join('|') === 'Abbrechen|Übung abschließen …|Beenden'`), '„Ende …“: Abbrechen, Übung abschließen, Beenden');
   await ins.tap(`$[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abbrechen')`); await sleep(300);
@@ -177,7 +190,17 @@ export default async ({ page, sleep }) => {
   await ins.tap(`$[...document.querySelectorAll('.chk')][2]`); await sleep(1500);
   ok(await D(`d.monitor.sensors.spo2`) === false && await I(`!I.scen.run.st.checks['p1#2']`), 'zurückgenommen → Sensor abgenommen, bleibt offen');
   // Zeit-Auslöser zeigt Restzeit
-  ok((await ins.eval(`return document.querySelector('.trig small').textContent`)).startsWith('noch 4:5'), 'Restzeit');
+  ok((await ins.eval(`return document.querySelector('.trig .wait').textContent`)).startsWith('von selbst in 4:5'), 'Restzeit');
+  ok(await ins.eval(`return document.querySelector('.phaseBox .phNo').textContent === '1' && getComputedStyle(document.querySelector('.phNo')).backgroundColor === getComputedStyle(document.querySelector('.track .node.cur i')).backgroundColor`), 'Nummer der Phase links neben der Beschreibung, wie in der Leiste');
+  // several ways to the same phase = one row, one button, one bar; „hold“ stops the time
+  ok(await ins.eval(`const t = [...document.querySelectorAll('.nextBox .trig')]; return t.length === 1 && t[0].querySelectorAll('.goBtn').length === 1 && t[0].querySelectorAll('.tbar').length === 1 && t[0].querySelector('b').textContent === 'Kollaps: Kammerflimmern' && t[0].querySelector('.goBtn').textContent === 'Weiter zu Phase 2' && !t[0].querySelector('.goBtn.hot')`), 'ein Ziel = eine Zeile mit einem Knopf (grau, geht auch von selbst weiter)');
+  await ins.tap('.holdBtn'); await sleep(700);
+  const held = () => ins.eval(`return document.querySelector('.trig .wait').textContent`);
+  const h1 = await held(); await sleep(2500); const h2 = await held();
+  ok(h1.startsWith('angehalten, noch 4:') && h1 === h2, `Zeitautomatik angehalten: ${h1} → ${h2}`);
+  await ins.tap('.holdBtn'); await sleep(2500);
+  const h3 = await held();
+  ok(h3.startsWith('von selbst in 4:') && h3 !== h2.replace('angehalten, noch', 'von selbst in'), `läuft weiter: ${h3}`);
   await ins.shot('sc_run1.png');
 
   console.log('2b) Vitalwerte im Ablauf frei ändern');
@@ -204,9 +227,9 @@ export default async ({ page, sleep }) => {
   const hrB = await D(`d.physio.state.hr`), sysB = await D(`d.physio.state.sys`);
   ok(hrB > hrA + 12 && sysB > sysA + 18, `nach ~40 s Anstieg zur Spitze (HF ${hrA} → ${hrB}, sys ${sysA} → ${sysB})`);
   console.log('3) Kollaps (Weiter)');
-  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Kollaps auslösen')).querySelector('.goBtn')`); await sleep(1500);
+  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Kollaps')).querySelector('.goBtn')`); await sleep(1500);
   // Kammerflimmern: regulär „nach Schock“, Abkürzungen nur als Rettungsanker (nicht groß, nicht „möglich“ in der Leiste)
-  ok(await ins.eval(`return !document.querySelector('.nextBox .trig.man') && document.querySelector('.nextBox .trig .tt b').textContent === 'Nach Schock'`), 'Wie geht es weiter: nur der reguläre Weg');
+  ok(await ins.eval(`const t = [...document.querySelectorAll('.nextBox .trig')]; return t.length === 1 && t[0].querySelector('.wait').textContent === 'wartet auf Schock' && !t[0].querySelector('.tbar') && !t[0].querySelector('.holdBtn')`), 'Wie geht es weiter: nur der reguläre Weg');
   ok(await ins.eval(`return [...document.querySelectorAll('.track .node.next b')].map(e => e.textContent).join() === 'Nach 1. Schock: VF persistiert'`), 'Phasenleiste: nur reguläres Ziel „möglich“');
   ok(await ins.eval(`const b = [...document.querySelectorAll('.nextBox .saver')]; return b.length === 2 && b[0].title.includes('ROSC') && b[1].title.includes('Asystolie') && b.every(x => !x.disabled)`), 'Rettungsanker: Life-Saver ROSC, Szenario-Saver Asystolie');
   ok(await ins.eval(`const m = document.querySelector('#main').getBoundingClientRect(); return [...document.querySelectorAll('.nextBox .savers *')].every(e => !e.offsetParent || e.getBoundingClientRect().right <= m.right + 1)`), 'Rettungsanker passen in die Spalte');
@@ -243,7 +266,7 @@ export default async ({ page, sleep }) => {
   ok(await has('#modalTitle', 'Szenario beenden'), 'Ende in der Phasenleiste fragt nach');
   await tapText('#modal .mbtn', 'Abbrechen'); await sleep(200);
   ok(!(await I(`I.scen.run.ended`)), 'Abbrechen: läuft weiter');
-  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Szenario beenden')).querySelector('.goBtn')`); await sleep(800);
+  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Beenden')).querySelector('.goBtn')`); await sleep(800);
   ok(await I(`I.scen.run.ended`), 'beendet');
   ok(await I(`I.tab`) === 'debrief' && (await ins.eval(`return document.querySelector('.dbHead .lt b').textContent`)).includes('Kammerflimmern'), 'Ende: automatisch im Reiter Debriefing mit den Daten des Szenarios');
   await I(`I.setTab('scen')`); await sleep(300);
@@ -323,7 +346,11 @@ export default async ({ page, sleep }) => {
 
   console.log('5) Editor');
   await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);
-  await tapText('.libTools .chip', '＋ Neu'); await sleep(300);
+  ok(await ins.eval(`const r = document.querySelector('.libNav .recent'); return !!r && document.querySelector('.libNav button') === r && r.querySelector('small').textContent === '2'`), '„Zuletzt verwendet“ oben mit 2 Szenarien');
+  await tapText('.libNav button', 'Zuletzt verwendet'); await sleep(200);
+  ok((await visRows())[0].startsWith('Asystolie'), 'zuletzt gestartetes zuerst');
+  await ins.tap('.libMore'); await sleep(200);
+  await tapText('#modal .newSc', 'Neues Szenario'); await sleep(300);
   ok(await ins.eval(`return !document.querySelector('#modal .actions .primary').disabled`) === false, 'Speichern gesperrt ohne Name');
   await ins.tap(`$document.querySelector('.scEd .field input')`); await ins.type('Testszenario Hypoxie');
   await sleep(200);
@@ -344,10 +371,11 @@ export default async ({ page, sleep }) => {
   await ins.eval(`location.reload()`); await sleep(2000);
   ok(await I(`I.tab`) === 'vital' && await I(`I.scen.stage()`) === 'none', `Neustart: Ausgangszustand (${await I('I.scen.stage()')})`);
   await I(`I.setTab('scen')`); await sleep(300);
+  await cat('Eigene Szenarien');
   ok(await has('.libRow b', 'Testszenario Hypoxie'), 'eigenes Szenario bleibt nach Neustart');
   // Bearbeiten: Abschnitte zu, Phasen zugeklappt mit Zusammenfassung
   const own = `[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent === 'Testszenario Hypoxie')`;
-  await ins.tap(`$${own}.querySelector('.edit')`); await sleep(400);
+  await ins.tap(`$${own}`); await sleep(300); await ins.tap('.prepHead .editSc'); await sleep(400);
   ok(await ins.eval(`return [...document.querySelectorAll('#modal details.phEd')].length === 2 && [...document.querySelectorAll('#modal details.phEd')].every(d => !d.open)`), 'Phasen zugeklappt');
   ok((await ins.eval(`return document.querySelector('.phEd summary').textContent`)).includes('SpO₂ 82'), 'Zusammenfassung im Kopf der Phase');
   // Einsatzmeldung im Editor
@@ -358,7 +386,7 @@ export default async ({ page, sleep }) => {
   ok(await has('.libRow small', 'Atemnot'), 'Stichwort gespeichert und in der Liste');
   // Export
   await ins.eval(`window.__dl = []; HTMLAnchorElement.prototype.click = function () { window.__dl.push(this.download); };`);
-  await ins.tap(`$${own}.querySelector('.edit')`); await sleep(400);
+  await ins.tap(`$${own}`); await sleep(300); await ins.tap('.prepHead .editSc'); await sleep(400);
   await tapText('.edMore .textBtn', 'Exportieren'); await sleep(300);
   ok((await ins.eval(`return window.__dl`)).includes('szenario-Testszenario_Hypoxie.json'), `Export ${await ins.eval('return window.__dl')}`);
   // Löschen
@@ -367,6 +395,7 @@ export default async ({ page, sleep }) => {
   ok(!(await has('.libRow b', 'Testszenario Hypoxie')), 'gelöscht');
 
   console.log('6) Layouts');
+  await cat('');
   for (const [w, h] of [[1180, 740], [820, 1180], [390, 844]]) {
     await ins.resize(w, h); await sleep(600);
     const bad = await ins.eval(`
@@ -374,10 +403,11 @@ export default async ({ page, sleep }) => {
       for (const el of document.querySelectorAll('#main button, #main input, #main select')) {
         if (!el.offsetParent) continue;
         const r = el.getBoundingClientRect();
-        if (r.right > innerWidth + 1 || r.left < -1) out.push('außerhalb: ' + (el.textContent || el.tagName).trim().slice(0, 30));
+        if (!el.closest('.libNav') && (r.right > innerWidth + 1 || r.left < -1)) out.push('außerhalb: ' + (el.textContent || el.tagName).trim().slice(0, 30));
       }
       const lt = document.querySelector('.libTools .lt');
       if (lt && lt.scrollWidth > lt.clientWidth + 1) out.push('abgeschnitten: ' + lt.textContent.trim().slice(0, 30));
+      out.push(...[...document.querySelectorAll('.scenLib *')].filter(e => e.offsetParent && !e.closest('select') && getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent).map(t => 'abgeschnitten: ' + t));
       return [...new Set(out)].slice(0, 6);`);
     ok(!bad.length, `${w}x${h} Bibliothek: ${bad.join(' | ')}`);
     await ins.shot(`sc_lib_${w}x${h}.png`);
