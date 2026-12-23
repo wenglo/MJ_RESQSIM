@@ -7,10 +7,10 @@ describe('Design des Instruktors', () => {
     expect(themeChoice('dark')).toBe('dark');
     expect(themeChoice('system')).toBe('system');
   });
-  it('nur „Systemeinstellungen“ folgt dem System', () => {
+  it('nur „System“ folgt dem System', () => {
     expect(resolveTheme('light', true)).toBe('light');
     expect(resolveTheme('dark', false)).toBe('dark');
     expect([resolveTheme('system', true), resolveTheme('system', false)]).toEqual(['dark', 'light']);
   });
-  it('Auswahl: Systemeinstellungen, Hell, Dunkel', () => expect(THEMES.map((t) => t[1])).toEqual(['Systemeinstellungen', 'Hell', 'Dunkel']));
+  it('Auswahl in der Reihenfolge der Taste: Hell, Dunkel, System', () => expect(THEMES.map((t) => t[1])).toEqual(['Hell', 'Dunkel', 'System']));
 });

@@ -6,25 +6,27 @@ export default async ({ page, sleep }) => {
   for (const k of ['down', 'up']) { await dev.eval(`__sim.feed({kind:'${k}',control:'POWER',t:performance.now(),source:'mouse'})`); await sleep(150); }
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   const theme = () => ins.eval(`return document.documentElement.dataset.theme ?? 'light'`);
-  const pick = async (t) => { await ins.eval(`__instr.setRTab('more'); document.querySelector('.themeSeg [data-theme=${t}]').click()`); await sleep(150); };
+  const pick = async (t) => { await ins.eval(`const b = document.querySelector('#themeBtn'); for (let i = 0; i < 3 && b.dataset.choice !== '${t}'; i++) b.click();`); await sleep(150); };
   const system = (v) => ins.s('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] });
 
   console.log('1) Auswahl');
   await system('dark'); await sleep(200);
   ok(await theme() === 'light', 'Standard hell, auch wenn das System dunkel ist');
-  await ins.eval(`__instr.setRTab('more')`); await sleep(200);
-  ok(await ins.eval(`return [...document.querySelectorAll('.themeSeg button')].map(b => b.textContent).join('|')`) === 'Systemeinstellungen|Hell|Dunkel', 'drei Möglichkeiten');
-  ok(await ins.eval(`return document.querySelector('.themeSeg .on').textContent`) === 'Hell', '„Hell“ vorausgewählt');
-  await ins.eval(`document.querySelector('.themeSeg').scrollIntoView()`);
-  ok(await ins.eval(`return [...document.querySelectorAll('.themeSeg button')].every(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth)`), 'Beschriftungen vollständig');
+  const label = () => ins.eval(`return document.querySelector('#themeBtn .alt .on').textContent`);
+  ok(await label() === 'Hell', '„Hell“ vorausgewählt');
+  // key in the bottom bar: one tap = next, no menu, nothing in the bar moves
+  const seen = [], pos = [];
+  for (let i = 0; i < 4; i++) { seen.push(await label()); pos.push(await ins.eval(`return [...document.querySelectorAll('.barL > *, .barR > *')].map(e => Math.round(e.getBoundingClientRect().x)).join()`)); await ins.tap('#themeBtn'); await sleep(150); }
+  ok(seen.join('|') === 'Hell|Dunkel|System|Hell' && await ins.eval(`return document.querySelector('#modal').hidden`), `Durchschalten ohne Fenster (${seen.join('|')})`);
+  ok(new Set(pos).size === 1, `Leiste bleibt beim Umschalten stehen (${pos.join(' / ')})`);
   await pick('system');
   ok(await theme() === 'dark', 'Systemeinstellungen: dunkel wie das System');
   await system('light'); await sleep(200);
   ok(await theme() === 'light', 'System wechselt auf hell: Instruktor folgt sofort');
   await pick('dark');
-  ok(await theme() === 'dark' && await ins.eval(`return document.querySelector('meta[name=theme-color]').content === getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()`), 'Dunkel, auch die Statusleiste');
+  ok(await theme() === 'dark' && await ins.eval(`return document.querySelector('meta[name=theme-color]').content === getComputedStyle(document.documentElement).getPropertyValue('--strip').trim()`), 'Dunkel, auch die Statusleiste');
   await ins.eval(`location.reload()`); await sleep(2500);
-  ok(await theme() === 'dark' && await ins.eval(`__instr.setRTab('more'); return document.querySelector('.themeSeg .on').textContent`) === 'Dunkel', 'nach Neuladen weiter dunkel');
+  ok(await theme() === 'dark' && await label() === 'Dunkel', 'nach Neuladen weiter dunkel');
 
   // every visible text against what is really behind it (nearest opaque background, translucent layers mixed in)
   const contrast = () => ins.eval(`
@@ -65,12 +67,11 @@ export default async ({ page, sleep }) => {
   const I = (x) => ins.eval(`__instr.${x}`);
   const click = (sel) => ins.eval(`document.querySelector(${JSON.stringify(sel)}).click()`);
   await I(`setTab('vital')`); await check('vital_dev');
-  // „Gerät“ in short pages: nothing to scroll on a tablet, so nothing can move under the finger
-  for (const d of ['sen', 'ibp', 'tech', 'web', 'more']) {
+  // „Einstellungen“ in short pages: nothing to scroll on a tablet, so nothing can move under the finger
+  for (const d of ['sen', 'ibp', 'tech', 'web']) {
     await I(`setRTab('${d}')`); await check(`geraet_${d}`);
-    ok(await ins.eval(`const b = document.querySelector('#rightBody'); return b.scrollHeight <= b.clientHeight + 1`), `Gerät/${d} ohne Scrollen`);
+    ok(await ins.eval(`const b = document.querySelector('#rightBody'); return b.scrollHeight <= b.clientHeight + 1`), `Einstellungen/${d} ohne Scrollen`);
   }
-  await ins.eval(`document.querySelector('.themeSeg').scrollIntoView()`); await check('setting');
   await I(`setTab('quick')`); await I(`setRTab('mon')`); await check('ekg');
   await click('.rareBtn'); await check('weitere'); await click('#modal .actions button');
   await click('#markerBtn'); await check('marker'); await click('#modal .actions button');

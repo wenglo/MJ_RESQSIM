@@ -115,7 +115,7 @@ export default async ({ page, sleep }) => {
   ok(await pressed() === 'NFS' && await has('.teamNotes', '4 Maßnahmen'), 'NFS: ASS erwartet, i.v. nicht');
   await ins.tap('.teamPick button[data-lv=""]'); await sleep(200);
   ok(await pressed() === 'RS' && await has('.teamNotes', '5 Maßnahmen'), 'zurück auf RS');
-  ok(await ins.eval(`return [...document.querySelectorAll('.rtabs > button')].map(b => b.textContent.trim()).join('|') === 'Monitor|Journal|Gerät'`), 'rechts drei Reiter: Monitor, Journal, Gerät');
+  ok(await ins.eval(`return [...document.querySelectorAll('.rtabs > button')].map(b => b.textContent.trim()).join('|') === 'Monitor|Journal|Einstellungen'`), 'rechts drei Reiter: Monitor, Journal, Einstellungen');
   ok(!(await ins.eval(`return !!document.querySelector('#main > .tabs .resetBtn')`)), 'kein ↺ zwischen den Reitern (Ausgangszustand: Karte in der Schnellwahl)');
   const pre = { hr: await D(`d.physio.state.hr`), rhythm: await D(`d.physio.state.rhythm`) };
   ok(pre.hr === 72 && pre.rhythm === 'SR', `Gerät vor dem Start unverändert: ${JSON.stringify(pre)}`);

@@ -188,7 +188,7 @@ export default async ({ page, sleep }) => {
   ok(await I(`I.tab`) === 'vital', 'Reiter Vitalparameter nach Neustart');
 
   console.log('7) Übung abschließen (Gerät-Reiter)');
-  await I(`I.setRTab('more')`); await sleep(300);
+  await I(`I.setRTab('tech')`); await sleep(300);
   await tapText('.mbtn', 'Übung abschließen'); await sleep(200);
   await tapText('#modal .mbtn', 'Abschließen'); await sleep(1500);
   ok(await D(`d.physio.state.rhythm`) === 'SR' && await D(`d.monitor.sensors.ibp[0]`) === 'none', 'Gerät im Ausgangszustand');

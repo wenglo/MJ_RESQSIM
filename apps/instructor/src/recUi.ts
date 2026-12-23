@@ -96,8 +96,8 @@ export function initRec(ctx: RecCtx) {
   function refreshFoot() {
     const r = rec();
     const on = active();
-    setText(recSub, on ? 'Aufnahme läuft' : auto ? 'Aufnahme · mit Szenario' : 'Aufnahme');
-    setText(recLbl, on ? mmss(Math.max(0, serverNow() - (r?.started_ms ?? serverNow()))) : r?.state === 'finalizing' ? 'wird fertig …' : 'aus');
+    // running or not: red dot and time
+    setText(recLbl, on ? mmss(Math.max(0, serverNow() - (r?.started_ms ?? serverNow()))) : r?.state === 'finalizing' ? 'speichert' : 'aus');
     setCls(recBtn, `recBox${on ? ' on' : ''}`);
   }
 

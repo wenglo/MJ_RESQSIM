@@ -151,6 +151,17 @@ export default async ({ page, sleep }) => {
   ok(!keys.send[0] && keys.send[1], 'Fußleiste: gesperrtes „Senden“ nur als Umriss');
   ok(keys.mid <= 2 && keys.above, `„Zuletzt gesendet“ mittig über dem Regler (${keys.mid} px daneben)`);
   ok(keys.gapL >= 0 && keys.gapL <= 24 && keys.gapR >= 0 && keys.gapR <= 24, `Regler reicht von Monitor bis Verwerfen (${keys.gapL} / ${keys.gapR} px)`);
+  // both tab rows on one strip (same height and colour), the right column set apart by a divider in the same colour
+  const strip = await ins.eval(`const L = document.querySelector('#main > .tabs'), R = document.querySelector('.rtabs'), l = L.getBoundingClientRect(), r = R.getBoundingClientRect(), c = getComputedStyle(document.querySelector('#right')); return { y: [l.top, l.bottom, r.top, r.bottom], col: [getComputedStyle(L).backgroundColor, getComputedStyle(R).backgroundColor, c.borderLeftColor], w: parseFloat(c.borderLeftWidth) }`);
+  ok(strip.y[0] === strip.y[2] && strip.y[1] === strip.y[3] && new Set(strip.col).size === 1 && strip.w >= 4, `Reiterstreifen durchgehend, rechte Spalte abgetrennt (${JSON.stringify(strip)})`);
+  // through the hub the bar also has recording and announcement: everything still fits, the slider stays usable
+  await ins.eval(`const st = document.createElement('style'); st.id = 'hubKeys'; st.textContent = '#recBtn, #talkBtn { display: flex !important; }'; document.head.appendChild(st)`);
+  for (const [w, h] of [[1180, 820], [820, 1180], [390, 844]]) {
+    await ins.resize(w, h); await sleep(300); await ins.shot(`bar_hub_${w}.png`);
+    const b = await ins.eval(`const k = [...document.querySelectorAll('.barL > *, .barR > *')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect()); const t = document.querySelector('.trans input').getBoundingClientRect(); return { right: Math.max(...k.map(r => r.right)), bottom: Math.max(...k.map(r => r.bottom)), over: k.some((a, i) => k.some((c, j) => j > i && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1)), slider: t.width }`);
+    ok(b.right <= w + 1 && b.bottom <= h + 1 && !b.over && b.slider >= 56, `${w}x${h}: Fußleiste mit Aufnahme und Durchsage passt (${JSON.stringify(b)})`);
+  }
+  await ins.eval(`document.querySelector('#hubKeys').remove()`);
   // tab EKG: one page (no segment) with the Sofort keys, the rhythms with their ECG picture and the EKG/HLW/pacer controls
   await ins.resize(1180, 820); await sleep(500);
   await ins.tap('#main .tabs button[data-tab=quick]'); await sleep(300);

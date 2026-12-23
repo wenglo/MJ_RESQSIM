@@ -9,7 +9,7 @@
        iPadOS zeichnet sie dort verschwommen; außerdem stimmte 100dvh nicht (Streifen unter der Fußleiste). -->
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Instruktor" />
-  <meta name="theme-color" content="#e4e6e9" />
+  <meta name="theme-color" content="#01152a" />
   <meta name="format-detection" content="telephone=no" />
   <link rel="apple-touch-icon" href="/instructor-icon.png" />
   <title>MJ_RESQSIM – Instruktor</title>
@@ -20,7 +20,7 @@
   <style>
     :root {
       /* colours by role; the light set is the default, the dark one below overrides it (theme.ts sets data-theme on <html>) */
-      --bar: #01152a; --bar2: #10263d; --bg: #e4e6e9; --tile: #f4f5f6; --tile2: #ffffff; --line: #d5d8dc;
+      --bar: #01152a; --bar2: #10263d; --strip: #01152a; --stripH: 45px; --bg: #e4e6e9; --tile: #f4f5f6; --tile2: #ffffff; --line: #d5d8dc;
       --ink: #23272b; --ink2: #3d444b; --muted: #5a6168; --faint: #8b9299; --red: #d6283a; --amber: #f2c94c; --amber2: #fff3cc;
       --active: #efe2bd; --green: #1f7f45; --blue: #2f6fd6;
       /* controls: tab, switch/button, small button, slider track, right column, dark key, chosen segment, input, outlines */
@@ -38,7 +38,7 @@
     }
     :root[data-theme=dark] {
       color-scheme: dark;
-      --bg: #0a1420; --tile: #132030; --tile2: #1e2f42; --line: #34485d;
+      --strip: #22384f; --bg: #0a1420; --tile: #132030; --tile2: #1e2f42; --line: #34485d;
       --ink: #e9eef3; --ink2: #c6d1dc; --muted: #a6b4c2; --faint: #9aa9b8; --amber2: #4d4014;
       --active: #4a4224; --green: #217d47; --blue: #6ea3f5;
       --tab: #1b2a3b; --ctl: #2b3e53; --ctl2: #31465c; --track: #4b6179; --side: #0e1a28; --key: #30455b; --raised: #4c657f; --field: #0d1926; --edge: #5f768e;
@@ -65,7 +65,7 @@
     body[data-fs]:not([data-layout=phone]) #main > .tabs { padding-left: 74px; }
     body[data-fs][data-layout=tall] #main > .tabs button { padding-left: 11px; padding-right: 11px; }
     body {
-      background: var(--bg); color: var(--ink); font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--strip); color: var(--ink); font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       display: grid; height: 100dvh; overflow: hidden; -webkit-user-select: none; user-select: none; overscroll-behavior: none;
       padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
     }
@@ -95,8 +95,10 @@
     /* iPad hoch: Zustände-Knopf in der Reiterzeile, zeigt den aktiven Zustand */
 
     /* ── Spalten ── */
-    #main { container: main / inline-size; grid-area: main; overflow: auto; scrollbar-gutter: stable; -webkit-overflow-scrolling: touch; padding: 10px; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-    #main > .tabs { flex: none; }
+    #main { container: main / inline-size; grid-area: main; overflow: auto; scrollbar-gutter: stable; -webkit-overflow-scrolling: touch; --padX: 10px; padding: 0 var(--padX) 10px; background: var(--bg); box-shadow: inset 0 var(--stripH) 0 var(--strip); /* also behind the space kept for the scroll bar */ min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+    /* tabs of both columns on one navy strip of the same height, like the bar at the bottom; it stays while the page below scrolls */
+    #main { scroll-padding-top: var(--stripH); }
+    #main > .tabs { flex: none; position: sticky; top: 0; z-index: 7; margin: 0 calc(-1 * var(--padX)) 10px; padding: 6px var(--padX) 0; }
     #main > .page:not([hidden]) { flex: 1 0 auto; }
     #right { grid-area: right; background: var(--side); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
     #rightBody { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 8px; min-height: 0; overflow-anchor: none; overscroll-behavior: none; }
@@ -379,13 +381,13 @@
     .addCard { margin: 10px 0 4px; width: 100%; border: 2px dashed var(--edge); background: transparent; border-radius: 6px; padding: 12px; color: var(--muted); }
     .secHead .addCard { margin: 0; width: auto; border: 0; padding: 4px 8px; min-height: 30px; color: var(--ink); font-weight: 600; }
     /* Reiter */
-    .tabs { display: flex; gap: 4px; margin-bottom: 8px; align-items: stretch; }
-    .tabs button { border: 0; background: var(--tab); color: var(--ink2); padding: 10px 16px; border-radius: 6px 6px 0 0; font-weight: 500; white-space: nowrap; }
-    .tabs button.on { background: var(--tile2); color: var(--ink); font-weight: 600; box-shadow: inset 0 3px 0 var(--orange); }
+    .tabs { display: flex; gap: 4px; align-items: stretch; height: var(--stripH); background: var(--strip); }
+    .tabs button { border: 0; background: rgba(255,255,255,.1); color: #d3dbe4; padding: 0 16px; border-radius: 6px 6px 0 0; font-weight: 500; white-space: nowrap; }
+    .tabs button.on { background: var(--bg); color: var(--ink); font-weight: 600; box-shadow: inset 0 3px 0 var(--orange); }
     .tabs .spacer { flex: 1; }
     .tabs .stepNo { display: none; place-items: center; width: 20px; height: 20px; margin-right: 7px; border-radius: 50%; background: #aab1b9; color: #fff; font-style: normal; font-size: 12px; font-weight: 700; vertical-align: 1px; }
     .tabs button.on .stepNo { background: var(--orange); color: var(--navy); }
-    .tabs .stepArrow { align-self: center; color: var(--faint); font-size: 20px; line-height: 1; margin: 0 -1px; }
+    .tabs .stepArrow { align-self: center; color: #aeb9c5; font-size: 20px; line-height: 1; margin: 0 -1px; }
     /* tab EKG: rhythm cards with their ECG picture, states as one row, controls in three columns */
     .qRhythms { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-bottom: 2px; }
     .quickPage > .secHead { margin: 8px 2px 5px; }
@@ -422,8 +424,8 @@
     .mbtn.startChoice small { font-size: 14px; font-weight: 400; line-height: 1.35; opacity: .9; }
     body[data-layout=phone] .startChoices { grid-template-columns: 1fr; }
     body[data-layout=phone] .mbtn.startChoice { min-height: 110px; }
-    .rtabs { margin: 0; background: var(--bar2); padding: 6px 6px 0; flex: none; }
-    .rtabs button { flex: 1; padding: 9px 2px; font-size: 14px; position: relative; min-width: 0; }
+    .rtabs { padding: 6px 6px 0; flex: none; } .rtabs button.on { background: var(--side); }
+    .rtabs button { flex: 1; padding: 0 2px; font-size: 14px; position: relative; min-width: 0; }
     .badge { position: absolute; top: 2px; right: 4px; background: var(--amber); color: #3a3000; border-radius: 9px; font-size: 12px; padding: 0 5px; font-weight: 600; }
     /* Vital-Kacheln */
     .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -533,7 +535,6 @@
     .devPage .sw { min-height: 40px; padding-top: 4px; padding-bottom: 4px; margin-bottom: 3px; } .devPage .elGrid { margin-bottom: 4px; } .devPage .elGrid .el { padding: 8px 2px; }
     .devPage .hint { margin: 3px 2px; } .devPage .group { margin-bottom: 2px; } .devPage .sectionTitle { margin-bottom: 4px; }
     .devPage > .devSeg { margin-bottom: 6px; } .devSeg button { font-size: 13px; padding-left: 2px; padding-right: 2px; }
-    .seg.themeSeg { display: grid; grid-template-columns: 2.1fr 1fr 1fr; } /* longest label in full; fixed widths: the bold chosen one must not push the others */
     .seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(0,0,0,.15); font-weight: 600; }
     .seg button:disabled:not(.on) { opacity: .5; }
     .segLabel { font-size: 13px; color: var(--muted); margin: 8px 2px 4px; }
@@ -626,7 +627,7 @@
     #bottom .clock small, #bottom .alarmBox small { color: #aeb4bb; white-space: nowrap; }
     /* Aufnahme (nur über den Hub) */
     body:not(.hub) #recBtn, body:not(.hub) .vBox { display: none !important; }
-    #bottom .recBox { min-width: 122px; align-items: flex-start; }
+    #bottom .recBox { min-width: 110px; align-items: flex-start; }
     #bottom .recBox .recIn { display: flex; align-items: center; gap: 8px; }
     #bottom .recBox .recTx { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
     #bottom .recBox small { color: #aeb4bb; white-space: nowrap; }
@@ -1024,7 +1025,7 @@
     body[data-layout=phone] .dbTimeline li.m i { display: none; }
     body[data-layout=phone] .page.dbPage { padding: 8px; }
     .scenLib { display: flex; flex-direction: column; }
-    .libHead { position: sticky; top: 0; z-index: 2; background: var(--tile); padding: 0 0 8px; display: flex; flex-direction: column; gap: 8px; }
+    .libHead { position: sticky; top: var(--stripH); z-index: 2; background: var(--tile); padding: 0 0 8px; display: flex; flex-direction: column; gap: 8px; }
     .libTools { display: flex; align-items: center; gap: 8px; min-height: 40px; }
     .libTools .lt { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
     .libTools > button { flex: none; }
@@ -1049,7 +1050,7 @@
     #modal .filterBox .field { display: grid; gap: 6px; } #modal .filterBox select { min-height: 44px; } #modal .filterBox .patSeg button { flex: 1; }
     /* categories left (stay in view), scenarios of the chosen one right */
     .libMain { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 12px; align-items: start; }
-    .libNav { position: sticky; top: 98px; display: grid; gap: 2px; }
+    .libNav { position: sticky; top: calc(var(--stripH) + 98px); display: grid; gap: 2px; }
     .libNav button { border: 0; border-radius: 6px; background: transparent; padding: 0 10px; min-height: 40px; text-align: left; font: inherit; font-size: 14px; line-height: 1.15; color: var(--ink); cursor: pointer; }
     .libNav button > span { display: flex; align-items: center; gap: 8px; }
     .libNav button > span > span { flex: 1; min-width: 0; }
@@ -1143,11 +1144,12 @@
     /* ══ iPad quer / Desktop: Patient (Reiter) bis zum linken Rand, rechts das Gerät ══ */
     body[data-layout=wide] {
       --dial: 128px;
-      grid-template-columns: minmax(0, 1fr) 372px; grid-template-rows: minmax(0, 1fr) var(--botH);
+      grid-template-columns: minmax(0, 1fr) 376px; grid-template-rows: minmax(0, 1fr) var(--botH);
       grid-template-areas: "main right" "bottom bottom";
     }
-    body[data-layout=wide] #right { border-left: 1px solid var(--line); }
-    @media (min-width: 1300px) { body[data-layout=wide] { grid-template-columns: minmax(0, 1fr) 440px; --dial: 150px; } }
+    /* the right column is a panel of its own: navy divider joining the strip above and the bar below */
+    body[data-layout=wide] #right { border-left: 6px solid var(--strip); }
+    @media (min-width: 1300px) { body[data-layout=wide] { grid-template-columns: minmax(0, 1fr) 445px; --dial: 150px; } }
 
     /* ══ iPad hoch: Patient oben, Gerät unten ══ */
     body[data-layout=tall] {
@@ -1161,7 +1163,7 @@
           damit alles ohne Scrollen bleibt. ══ */
     /* Fußleiste ohne Rand für den Home-Indikator: der schmale Strich liegt über der Leiste, ein Polster darunter wäre
        eine leere zweite Leiste (iPad-Test) */
-    body[data-short] { --botH: 54px; }
+    body[data-short] { --botH: 54px; --stripH: 39px; }
     /* low screen: keys and slider keep inside the lower bar */
     body[data-short]:not([data-layout=phone]) :is(.barL, .barR) > button { margin-top: 4px; margin-bottom: 4px; } body[data-short] #bottom .trans input { height: 28px; } body[data-short]:not([data-layout=phone]) #bottom .btn i { font-size: 17px; }
     /* Safari mit Tableiste quer (≈ 1180 × 690): Kacheln der Vitalparameter niedriger */
@@ -1174,15 +1176,14 @@
     body[data-short] .runVitals .rhythmMini .rhythmBtn { min-height: 32px; padding: 4px 8px; }
     body[data-short] .runVitals .rhythmMini .rhythmBtn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     body[data-short] .rvCols, body[data-short] .rvCols > div { gap: 4px; }
-    body[data-short] #main { padding-top: 6px; padding-bottom: 6px; }
+    body[data-short] #main { padding-bottom: 6px; }
     body[data-short] .runWrap { gap: 6px; }
     body[data-short] .runTop { gap: 4px; }
     body[data-short] .runWrap .phaseBox { padding: 5px 12px; } body[data-short] .phText { gap: 2px; }
     body[data-short] .runWrap .phaseBox .note { font-size: 12px; line-height: 1.22; }
     body[data-short][data-layout=wide] .dbNote textarea { min-height: 44px; height: 60px; }
     body[data-short][data-layout=tall] { grid-template-rows: minmax(0, 67fr) minmax(0, 33fr) var(--botH); }
-    body[data-short] .tabs { margin-bottom: 6px; }
-    body[data-short] .tabs button { padding-top: 7px; padding-bottom: 7px; }
+    body[data-short] #main > .tabs { margin-bottom: 6px; }
     body[data-short] .prepStart .startBtn { min-height: 48px; }
     body[data-short][data-layout=wide] .prepPage { gap: 6px; }
     body[data-short][data-layout=wide] .prepStart .startBtn { min-height: 44px; }
@@ -1197,13 +1198,13 @@
     body[data-layout=tall] #bottom .lastSent b { font-size: 12px; display: block; white-space: nowrap; text-overflow: ellipsis; }
     body[data-layout=tall] :is(.barL, .barR) > * { padding: 0 9px; } body[data-layout=tall] :is(.barL, .barR) > button { margin: 2px 2px 4px; }
     body[data-layout=tall] .barL > button { flex: none; } body[data-layout=tall] #bottom .clock .ico { display: none; }
-    body[data-layout=tall] #bottom .clock { min-width: 0; } body[data-layout=tall] :is(#markerBtn, #discard) { font-size: 12px; gap: 0; } body[data-layout=tall] :is(#markerBtn, #discard) i { font-size: 17px; }
+    body[data-layout=tall] #bottom .clock { min-width: 0; } body[data-layout=tall] :is(#markerBtn, #themeBtn, #discard) { font-size: 12px; gap: 0; } body[data-layout=tall] :is(#markerBtn, #themeBtn, #discard) i { font-size: 17px; }
     body[data-layout=tall] #bottom .alarmBox { flex: 0 0 82px; }
     /* iPad upright: talk button as icon only – state shows by colour (red = talking, amber = connecting) */
     body[data-layout=tall] #talkBtn span { display: none; }
     body[data-layout=tall] #talkBtn { padding: 0 10px; }
     /* recording label keeps its width (else it runs into the device box); the device box shortens with … instead */
-    body[data-layout=tall] #bottom .recBox { min-width: max-content; }
+    body[data-layout=tall] #bottom .recBox { min-width: 100px; }
     body[data-layout=tall] #bottom .trans { padding: 0 6px; display: flex; flex-direction: row; }
     /* hoch ist die Fußleiste knapp: Beschriftung „Übergang“ weg (der Wert steht daneben), sonst ragt „Sofort“ hinaus */
     body[data-layout=tall] #bottom .trans > small { display: none; }
@@ -1212,11 +1213,11 @@
        sonst ragte „Sofort“ je nach Statustext („nicht erreichbar“) hinaus */
     body[data-layout=tall] #bottom .trans { min-width: 140px; }
     body[data-layout=tall] #send { width: 136px; font-size: 14px !important; }
-    body[data-layout=tall] #right { border-top: 1px solid var(--line); }
+    body[data-layout=tall] #right { border-top: 0; }
     body[data-layout=tall] .mon { display: grid; grid-template-columns: calc(var(--monH) * 4 / 3 - 8px) minmax(0, 1fr); gap: 10px; align-items: start; }
     /* mirror as high as the area below the tabs, up to its edges: whole picture, nothing cut off at the bottom */
-    body[data-layout=tall] { --monH: calc((100dvh - var(--botH)) * .36 - 43px); }
-    body[data-short][data-layout=tall] { --monH: calc((100dvh - var(--botH)) * .33 - 45px); }
+    body[data-layout=tall] { --monH: calc((100dvh - var(--botH)) * .36 - 45px); }
+    body[data-short][data-layout=tall] { --monH: calc((100dvh - var(--botH)) * .33 - 39px); }
     body[data-layout=tall] .mon .screen { margin: -8px 0 -8px -8px; border-radius: 0; }
     body[data-layout=tall] .mon .monVals { margin-top: 0; }
     body[data-layout=tall] .mon .sectionTitle { margin: 6px 2px 3px; }
@@ -1243,8 +1244,8 @@
     body[data-layout=phone] .page.quickPage, body[data-layout=phone] .page.scenPage, body[data-layout=phone] .page.ext { padding: 8px; }
     /* phone: five tabs with the phase number of a running scenario („2/7“) in 390 px */
     body[data-layout=phone] .tabs { gap: 2px; }
-    body[data-layout=phone] .tabs button { padding: 10px 6px; }
-    body[data-layout=phone] #main { padding: 8px max(6px, env(safe-area-inset-right)) 12px max(6px, env(safe-area-inset-left)); }
+    body[data-layout=phone] .tabs button { padding: 0 6px; }
+    body[data-layout=phone] #main { --padX: 6px; padding: 0 var(--padX) 12px; }
     body[data-layout=phone] .grid2 { gap: 6px; }
     body[data-layout=phone] .tile { padding: 8px; }
     body[data-layout=phone] .tile .ctl { flex-direction: column; gap: 6px; }
@@ -1280,7 +1281,7 @@
     body[data-layout=phone] #take .long { display: none; }
     body[data-layout=phone] #take .short { display: inline; }
     body[data-layout=phone] #bottom .watchBox b { font-size: 13px; }
-    body[data-layout=phone] #markerBtn span, body[data-layout=phone] #discard span, body[data-layout=phone] #talkBtn span { display: none; }
+    body[data-layout=phone] #markerBtn span, body[data-layout=phone] #themeBtn span, body[data-layout=phone] #discard span, body[data-layout=phone] #talkBtn span { display: none; }
     body[data-layout=phone] #send { width: 96px; }
     body[data-layout=phone] #send span:not(.badge) { font-size: 13px; white-space: normal; line-height: 1.1; }
     body[data-layout=phone] .rgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

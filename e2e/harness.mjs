@@ -150,7 +150,7 @@ async function main() {
        *  Abschnitt Zustand für den nächsten hinterlässt. */
       async finishExercise(start = 'Frei steuern') {
         const click = (what, js) => api.eval(`const b = ${js}; if (!b) throw new Error(${JSON.stringify(`finishExercise: ${what} nicht sichtbar`)}); b.click();`);
-        await api.eval(`__instr.setRTab('more')`); await sleep(300);
+        await api.eval(`__instr.setRTab('tech')`); await sleep(300);
         // debriefing: the button is in the last step of the talk
         await api.eval(`if (__instr.tab === 'debrief') { document.querySelector('.dbView [data-view=talk]').click(); [...document.querySelectorAll('.dbStepper button')].at(-1).click(); }`); await sleep(200);
         // Gerät ► Übung; im Handy-Layout bzw. im Ablauf/Debriefing der dortige Abschließen-Knopf

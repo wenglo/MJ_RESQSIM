@@ -6,7 +6,7 @@
  *    rechts davon der Ablauf: Szenarien (Liste bzw. Ablauf eines laufenden Szenarios) · Debriefing.
  *  - Vitalparameter (Drehregler, ±) – Änderungen sammeln sich als Entwurf (gelb) und gelten erst mit „Senden“
  *    (mit Übergangszeit). Der Entwurf folgt denselben medizinischen Regeln wie das Gerät (normalizePatient).
- *  - Rechts: Monitor (Live-Bild, Alarme), Journal (Ereignisse, Marker, Protokoll-PDF, Ausdrucke), Gerät (Sensoren, Module,
+ *  - Rechts: Monitor (Live-Bild, Alarme), Journal (Ereignisse, Marker, Protokoll-PDF, Ausdrucke), Einstellungen (Sensoren, Module,
  *    Telemetrie, webMessage).
  *  - Ausgeschaltetes Gerät: nichts wird gesendet; der Entwurf kann für das Einschalten vorgemerkt werden.
  * Layouts: „wide“ (iPad quer, Patient + Gerät nebeneinander), „tall“ (iPad hoch), „phone“ (eine Ansicht zur Zeit).
@@ -798,17 +798,17 @@ const rBody = h('div', { id: 'rightBody' });
 const rPages: Record<string, HTMLElement> = {};
 const rBtns: Record<string, HTMLButtonElement> = {};
 let rTab = 'mon';
-/** „Gerät“ in short pages instead of one long one; the chosen page stays until the app is reloaded */
-const DEV_PAGES: [string, string][] = [['sen', 'Sensoren'], ['ibp', 'IBD'], ['tech', 'Technik'], ['web', 'Leitstelle'], ['more', 'Mehr']];
+/** „Einstellungen“ in short pages instead of one long one; the chosen page stays until the app is reloaded */
+const DEV_PAGES: [string, string][] = [['sen', 'Sensoren'], ['ibp', 'IBD'], ['tech', 'Technik'], ['web', 'Leitstelle']];
 const devPages: Record<string, HTMLElement> = Object.fromEntries(DEV_PAGES.map(([id]) => [id, h('div', {})]));
-const devSeg = h('div', { class: 'seg devSeg', role: 'group', 'aria-label': 'Gerät' });
+const devSeg = h('div', { class: 'seg devSeg', role: 'group', 'aria-label': 'Einstellungen' });
 function setDevPage(t: string) {
   for (const [id] of DEV_PAGES) devPages[id].hidden = id !== t;
   devSeg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.page === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
 }
 for (const [id, label] of DEV_PAGES) { const b = btn(label, '', () => { setDevPage(id); rBody.scrollTop = 0; }); b.dataset.page = id; devSeg.appendChild(b); }
 setDevPage('sen');
-/** three tabs on the right: 'sen' (sensors) is the top of „Gerät“, 'pr' (printouts) the filter „Drucke“ of the journal */
+/** three tabs on the right: 'sen' (sensors) is the first page of „Einstellungen“, 'pr' (printouts) the filter „Drucke“ of the journal */
 const setRTab = (t: string) => {
   if (t === 'pr') { filter = 'docs'; t = 'ev'; } else if (t === 'ev' && filter === 'docs') filter = 'all';
   if (DEV_PAGES.some(([id]) => id === t)) { setDevPage(t); t = 'dev'; }
@@ -820,7 +820,7 @@ const setRTab = (t: string) => {
   rBody.scrollTop = 0;
   refresh();
 };
-for (const [id, label, short] of [['mon', 'Monitor', 'Monitor'], ['ev', 'Journal', 'Journal'], ['dev', 'Gerät', 'Gerät']] as const) {
+for (const [id, label, short] of [['mon', 'Monitor', 'Monitor'], ['ev', 'Journal', 'Journal'], ['dev', 'Einstellungen', 'Einstellungen']] as const) {
   rBtns[id] = btn(label === short ? label : h('span', { class: 'long' }, label), '', () => setRTab(id));
   if (label !== short) rBtns[id].appendChild(h('span', { class: 'short' }, short));
   rBtns[id].setAttribute('role', 'tab');
@@ -1265,19 +1265,7 @@ function openStart() {
     h('p', { class: 'hint' }, 'Am Ende: Debriefing → „Abschließen“ setzt alles zurück und führt hierher.'),
   ], [], 'startBox');
 }
-// design of this app on this device (not the simulated device): stays usable while only watching
-initTheme();
-const look = devPages.more;
-const themeSeg = h('div', { class: 'seg themeSeg', role: 'group', 'aria-label': 'Darstellung' });
-const syncTheme = () => themeSeg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.theme === currentTheme(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-for (const [v, l] of THEMES) {
-  const b = btn(l, '', () => { setTheme(v); syncTheme(); });
-  b.dataset.theme = v;
-  themeSeg.appendChild(b);
-}
-syncTheme();
-group(look, 'Darstellung des Instruktors').appendChild(themeSeg);
-look.appendChild(exBox);
+devp.appendChild(exBox);
 rPages.dev = h('div', { class: 'devPage' }, devSeg, ...DEV_PAGES.map(([id]) => devPages[id]));
 
 // Ausdrucke: jeder abgerissene Ausdruck des Geräts als Dokument (ansehen, herunterladen) – im Journal, Filter „Drucke“
@@ -1307,8 +1295,7 @@ right.append(rTabs, rBody);
 // ───────────────────────── Fußleiste ─────────────────────────
 const bottom = h('footer', { id: 'bottom' });
 const clockB = h('b', {}, '00:00:00');
-const clockLblAlt = altLabel(['Szenariozeit · steht', 'Szenariozeit · läuft']);
-const clockLbl = h('small', {}, clockLblAlt.el);
+const clockLbl = h('small', {}, 'Szenariozeit');
 const clockIco = icon('play');
 const clockBtn = h('button', { class: 'clock btn', type: 'button', title: 'Szenariozeit starten/stoppen (gedrückt halten: zurücksetzen)' }, h('span', { class: 'clkIn' }, clockIco, h('span', { class: 'clkTx' }, clockLbl, clockB))) as HTMLButtonElement;
 let clockHold = 0, clockHeld = false;
@@ -1389,7 +1376,22 @@ const takeBtn = btn('', 'btn', openTakeover, 'Steuerung übernehmen (PIN aus der
 takeBtn.id = 'take';
 takeBtn.append(h('i', {}, icon('swap')), h('span', { class: 'long' }, 'Steuerung übernehmen'), h('span', { class: 'short' }, 'Übernehmen'));
 // filled = to tap, outlined = locked right now, plain text = display only
-bottom.append(h('div', { class: 'barL' }, clockBtn, rec.foot, markerBtn, talk.el, alarmBox), h('div', { class: 'barR' }, trans, discard, sendBtn, watchBox, takeBtn));
+// design of this app on this device (not the simulated device): each tap goes one further; stays usable while only watching
+initTheme();
+const themeLbl = altLabel(THEMES.map(([, l]) => l));
+const themeIco = icon('sun');
+const themeBtn = btn('', 'btn', () => { const i = THEMES.findIndex(([v]) => v === currentTheme()); setTheme(THEMES[(i + 1) % THEMES.length][0]); syncTheme(); }, 'Darstellung: Hell, Dunkel oder wie das System');
+themeBtn.id = 'themeBtn';
+themeBtn.append(h('i', {}, themeIco), h('span', {}, themeLbl.el));
+function syncTheme() {
+  const c = currentTheme(), l = THEMES.find(([v]) => v === c)![1];
+  themeBtn.dataset.choice = c;
+  themeBtn.setAttribute('aria-label', `Darstellung: ${l}`);
+  themeLbl.set(l);
+  themeIco.set(c === 'light' ? 'sun' : c === 'dark' ? 'moon' : 'half');
+}
+syncTheme();
+bottom.append(h('div', { class: 'barL' }, clockBtn, rec.foot, markerBtn, themeBtn, talk.el, alarmBox), h('div', { class: 'barR' }, trans, discard, sendBtn, watchBox, takeBtn));
 refreshers.push(() => {
   const b = ctl?.by;
   setText(watchLbl, !b ? 'Steuerung frei' : `Es steuert ${b.device === 'unbekannt' ? 'ein anderes Gerät' : b.device}${b.online ? '' : ' (getrennt)'}`);
@@ -1397,7 +1399,8 @@ refreshers.push(() => {
 });
 refreshers.push(() => {
   setText(clockB, hms(clock.elapsed(tNow())));
-  clockLblAlt.set(clock.running ? 'Szenariozeit · läuft' : 'Szenariozeit · steht');
+  // running or not: icon and colour, for screen readers the pressed state
+  clockBtn.setAttribute('aria-pressed', String(clock.running));
   clockBtn.classList.toggle('running', clock.running);
   clockIco.set(clock.running ? 'pause' : 'play');
   const d = snap?.display;
@@ -1467,14 +1470,14 @@ function showView(v: 'main' | 'right') {
   document.body.dataset.view = v;
   for (const [k, b] of Object.entries(navBtns)) b.classList.toggle('on', k === v);
 }
-for (const [id, label] of [['main', 'Patient'], ['right', 'Gerät']] as const) {
+for (const [id, label] of [['main', 'Patient'], ['right', 'Monitor']] as const) {
   navLbl[id] = h('span', {}, label);
   navBtns[id] = btn(navLbl[id], '', () => showView(id));
   nav.appendChild(navBtns[id]);
 }
 const navBadge = h('span', { class: 'badge' });
 navBtns.main.appendChild(navBadge);
-// iPhone: Verbindung/Ein-Aus des Geräts als Punkt am Reiter „Gerät“ (die Fußleiste hat dafür keinen Platz)
+// iPhone: Verbindung/Ein-Aus des Geräts als Punkt am Reiter „Monitor“ (die Fußleiste hat dafür keinen Platz)
 const navDot = h('i', { class: 'pwr' });
 navBtns.right.prepend(navDot);
 refreshers.push(() => setCls(navDot, `pwr ${online() && snap ? snap.display.power : linkUp ? 'none' : 'bad'}`));
