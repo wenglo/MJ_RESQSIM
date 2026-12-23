@@ -574,6 +574,11 @@
     #bottom .trans input { flex: 1; min-width: 70px; }
     #bottom .trans b { min-width: 58px; text-align: center; font-size: 15px; flex: none; }
     #bottom .trans small { color: #aeb4bb; }
+    #bottom .trans { position: relative; }
+    #bottom .lastSent { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; visibility: hidden; background: var(--bar); padding: 0 10px; min-width: 0; }
+    #bottom.idle .lastSent { visibility: visible; }
+    #bottom .lastSent b { font-size: 14px; font-weight: 500; color: #d3d8dd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; min-width: 0; }
+    #bottom .trans .lastSent small { display: block; }
     /* no draft, no transition: transition time, discard and send hidden, their space kept (nothing moves when a draft starts) */
     #bottom.idle .trans, #bottom.idle #discard, #bottom.idle #send { visibility: hidden; }
     #discard { color: #ffd76a !important; }
@@ -786,7 +791,7 @@
     .runVitals .tile.mini .head { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
     .runVitals .tile.mini .val { font-size: 19px; }
     .runVitals .tile.mini .steps { gap: 4px; flex: none; }
-    .runVitals .tile.mini .steps button { width: 38px; height: 30px; }
+    .runVitals .tile.mini .steps button { width: 46px; height: 36px; font-size: 20px; }
     .runVitals .tile.mini.off { opacity: .45; }
     .runVitals .rhythmMini { padding: 5px 8px; }
     .runVitals .rhythmMini .rhythmBtn { flex: 1; min-width: 0; min-height: 38px; }
@@ -1083,7 +1088,7 @@
     /* Szenario-Ablauf: Vitalwerte einzeilig (Einheit weg, Name genügt), Zeilen dichter */
     body[data-short] .runVitals .tile.mini .ttl small { display: none; }
     body[data-short] .runVitals .tile.mini { min-height: 0; }
-    body[data-short] .runVitals .tile.mini .steps button { height: 28px; }
+    body[data-short] .runVitals .tile.mini .steps button { height: 36px; }
     body[data-short] .runVitals .rhythmMini { padding: 2px 6px; }
     body[data-short] .runVitals .rhythmMini .rhythmBtn { min-height: 32px; padding: 4px 8px; }
     body[data-short] .runVitals .rhythmMini .rhythmBtn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

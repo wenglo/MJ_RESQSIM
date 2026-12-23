@@ -226,14 +226,18 @@ function onSnapshot(s: Snapshot) {
 
 /** sent states that can be taken back: only the latest, and only while its toast shows */
 let undoSeq = 0;
+/** last state sent to the device: shown in the bottom bar while nothing is to be sent */
+let lastSent: { what: string; at: number } | null = null;
 function offerUndo(before: P, sent: Partial<P>, what: string, prevActive: string) {
   const seq = ++undoSeq;
+  lastSent = { what, at: tNow() };
   const back = undoPayload(before, sent);
   toastAction(`${what} gesendet`, 'Rückgängig', () => {
     if (seq !== undoSeq || watching() || !powered()) { toast('Nicht mehr rückgängig zu machen'); return; }
     undoSeq++;
     send({ t: 'trend', p: back, durS: 0 });
     store.instr(tNow(), `Instruktor: rückgängig (${what})`);
+    lastSent = { what: `rückgängig: ${what}`, at: tNow() };
     draft.sent(back, tNow());
     active = prevActive;
     saveSession();
@@ -248,7 +252,7 @@ function commit() {
   const p = draft.payload();
   const before = { ...draft.base }, prevActive = active;
   send({ t: 'trend', p, durS: transitionS });
-  offerUndo(before, p, selected ?? `${Object.keys(p).filter((k) => k !== 'temp2').length} Werte`, prevActive);
+  offerUndo(before, p, changeText(p, 0, selected ?? undefined).replace(/^Instruktor: /, ''), prevActive);
   store.instr(tNow(), changeText(p, transitionS, selected ?? undefined));
   if (selected) active = selected;
   selected = null;
@@ -272,7 +276,7 @@ function now(p: Partial<P>, name?: string) {
   const payload: Partial<P> = pr ? presetTarget(draft.base, pr.p, pr.reset) : p;
   const before = { ...draft.base }, prevActive = active;
   send({ t: 'trend', p: payload, durS: 0 });
-  offerUndo(before, payload, name ?? ('cpr' in p ? (p.cpr ? 'HLW ein' : 'HLW aus') : 'Änderung'), prevActive);
+  offerUndo(before, payload, changeText(p, 0, name).replace(/^Instruktor: /, ''), prevActive);
   store.instr(tNow(), changeText(p, 0, name));
   draft.sent(payload, tNow());
   if (name) { active = name; if (selected === name) selected = null; }
@@ -1215,6 +1219,7 @@ function askFinish() {
   confirmDo('Übung abschließen?', `Szenario${scen.stage() === 'run' ? ' (läuft noch)' : ''}, Debriefing mit Notizen, Patient, Sensoren, Module, Szenariouhr, Journal und Ausdrucke werden zurückgesetzt – wie beim ersten Start. Das Gerät selbst (Ein/Aus, Einsätze) bleibt. Eigene Szenarien und gespeicherte Zustände bleiben erhalten. Protokoll vorher sichern (Debriefing → Protokoll).`, 'Abschließen', () => setTimeout(finishAll, 0));
 }
 function finishAll() {
+  lastSent = null;
   scen.reset();
   debrief.reset();
   newExercise();
@@ -1328,7 +1333,11 @@ const transIn = h('input', { type: 'range', min: '0', max: String(STEPS.length -
 const transLbl = h('b', {}, 'Sofort');
 const transName = (s: number) => (s ? (s < 60 ? `${s} s` : `${String(s / 60).replace('.', ',')} min`) : 'Sofort');
 transIn.addEventListener('input', () => { transitionS = STEPS[Number(transIn.value)] ?? 0; setText(transLbl, transName(transitionS)); });
-const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), transIn, transLbl);
+const lastLbl = h('b');
+// over the transition slider while nothing is to be sent (its space is kept): what the device got last
+const lastBox = h('div', { class: 'lastSent' }, h('small', {}, 'Zuletzt gesendet'), lastLbl);
+const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), transIn, transLbl, lastBox);
+refreshers.push(() => setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : '–'));
 const discard = btn('', 'btn', () => { draft.clear(); selected = null; armed = false; refresh(); }, 'Entwurf verwerfen');
 discard.id = 'discard';
 discard.append(h('i', {}, '✕'), h('span', {}, 'Verwerfen'));

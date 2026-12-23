@@ -36,6 +36,21 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return !document.querySelector('#modal').hidden && !!document.querySelector('#modal .markChip')`), 'kurz tippen danach: Dialog wie bisher');
   await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find((b) => b.textContent === 'Abbrechen').click()`); await sleep(200);
 
+  console.log('6) Zuletzt gesendet');
+  const last = await ins.eval(`const b = document.querySelector('#bottom .lastSent'); return [getComputedStyle(b).visibility, b.textContent]`);
+  ok(last[0] === 'visible' && /^Zuletzt gesendetvor \d+:\d\d · .*SpO₂ 97/.test(last[1]), `Fußleiste ohne Entwurf: ${last.join(' | ')}`);
+  await I(`I.setDraft('hr', 90)`); await sleep(300);
+  ok(await ins.eval(`return getComputedStyle(document.querySelector('#bottom .lastSent')).visibility === 'hidden' && getComputedStyle(document.querySelector('#send')).visibility === 'visible'`), 'mit Entwurf: Übergang und Senden statt „Zuletzt“');
+  await ins.tap('#discard'); await sleep(300);
+
+  console.log('4/5) Ablauf als Schritte, große ±-Tasten');
+  ok(await ins.eval(`const t = (id) => document.querySelector('#main .tabs button[data-tab=' + id + '] .stepNo')?.textContent; return t('scen') === '1' && t('debrief') === '2' && !!document.querySelector('#main .tabs .stepArrow')`), 'Reiter 1 Szenarien › 2 Debriefing');
+  await I(`I.setTab('scen')`); await sleep(300);
+  await ins.eval(`document.querySelector('.libRow').click()`); await sleep(500);
+  await ins.eval(`document.querySelector('.startBtn').click()`); await sleep(1500);
+  const pm = await ins.eval(`return [...document.querySelectorAll('.runVitals .steps button')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().height))`);
+  ok(pm.length >= 8 && Math.min(...pm) >= 36, `±-Tasten im Ablauf mindestens 36 px hoch (${pm.join(',')})`);
+
   // ── (further checks above this line; the device check below ends the device) ──
   console.log('2) Gerätestatus');
   const st = () => ins.eval(`const b = document.querySelector('#devBox b'); return b.className + ' | ' + b.textContent + ' | ' + document.querySelector('#devBox').className`);
