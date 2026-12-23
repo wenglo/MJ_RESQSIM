@@ -21,6 +21,8 @@ export interface ScenarioCtx {
   refreshers: (() => void)[];
   /** start of the scenario clock (device time ms), null before it ran: a free exercise counts from there */
   clockStart(): number | null;
+  /** the scenario sent a state to the device (phase, drug effect): shown as „Zuletzt gesendet“, ends an offered undo */
+  noteSent(what: string): void;
   refresh(): void;
   /** alle Refresher sofort (nicht erst im nächsten Bild) */
   refreshNow(): void;
@@ -108,6 +110,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       drugTimers.push(window.setTimeout(() => {
         if (run?.ended || !ctx.online()) return;
         ctx.send({ t: 'trend', p: st.p, durS: st.durS });
+        ctx.noteSent(`Wirkung ${DRUG_LABEL[drug]}`);
         ctx.draft.sent(st.p, ctx.tNow());
         ctx.refresh();
       }, Math.max(0, st.atS - elapsed) * 1000));
@@ -186,6 +189,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const target = run.target(cur, ph);
     ctx.send({ t: 'shockOutcome', v: phaseShockOutcome(run.sc, ph) });
     ctx.send({ t: 'trend', p: target, durS: ph.durS });
+    ctx.noteSent(`Szenario: ${ph.name}`);
     ctx.draft.clear();
     ctx.draft.sent(target, ctx.tNow());
     ctx.setActive(ph.name);

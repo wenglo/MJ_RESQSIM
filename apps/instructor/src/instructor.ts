@@ -22,7 +22,7 @@ import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
 import { initRec } from './recUi';
 import {
-  alarmParams, changeText, clampKey, DeviceFollower, MARKER_QUICK, MARKER_SUGGESTIONS, markerTone, mergeDocs, type PrintDoc, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
+  alarmParams, changeText, collapseFeed, clampKey, DeviceFollower, MARKER_QUICK, MARKER_SUGGESTIONS, markerTone, mergeDocs, type PrintDoc, Draft, EventStore, FeedFilter, FeedItem, fmt, full, hasRate, hms, hrRange, mmss, NumKey, P, perfused,
   cprToggle, Preset, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
   undoPayload,
 } from './instructorModel';
@@ -820,6 +820,7 @@ const scen = initScenarios({
   newExercise: () => newExercise(),
   startClock: () => { clock.reset(); clock.start(tNow()); },
   clockStart: () => (clock.started ? clock.segs[0].from : null),
+  noteSent: (what) => { lastSent = { what, at: tNow() }; undoSeq++; },
   saveSession: () => saveSession(),
   setActive: (n) => { active = n; selected = null; },
   showRun: () => setTab('scen'),
@@ -1010,11 +1011,13 @@ refreshers.push(() => {
   if (scenKey !== lastScen) { feedCache.clear(); feed.innerHTML = ''; }
   lastScen = scenKey;
   feedVer = store.version;
-  const list = store.list(filter).slice(0, 300);
+  // quick runs of the same value change (HF 120 → 125 → 130) as one row
+  const list = collapseFeed(store.list(filter).slice(0, 300));
   keyedList(feed, list.length ? list : [null as unknown as FeedItem], (e) => (e ? e.key : 'empty'), (e) => {
     if (!e) return h('div', { class: 'empty' }, 'Noch keine Einträge. Schocks, Analysen, Alarme, Moduswechsel am Gerät sowie Ihre Eingriffe und Marker erscheinen hier mit Szenariozeit.');
     const s = clock.at(e.at);
-    return h('div', { class: `ev ${e.level}${e.type === 'marker' ? ` ${markerTone(e.text)}` : ''}` },
+    // scenario entries (start, phases, end) stand out among the grey instructor entries
+    return h('div', { class: `ev ${e.level}${e.type === 'marker' ? ` ${markerTone(e.text)}` : ''}${e.text.startsWith('Szenario') ? ' scen' : ''}` },
       h('time', {}, h('b', {}, s === null ? '' : mmss(s)), h('small', {}, new Date(e.at).toLocaleTimeString('de-AT'))),
       keyMark(e.type) ?? h('i', {}, LEVEL_ICON[e.level] ?? '•'), h('span', {}, e.text));
   }, feedCache);

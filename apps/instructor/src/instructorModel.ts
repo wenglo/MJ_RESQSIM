@@ -246,6 +246,36 @@ export const mmss = (ms: number) => {
 export type FeedLevel = DeviceEvent['level'] | 'marker' | 'instr';
 export interface FeedItem { key: string; at: number; text: string; level: FeedLevel; type: string; k?: string }
 export type FeedFilter = 'all' | 'therapy' | 'alarm' | 'instr';
+/** Journal display: instructor changes of the same value in quick succession (≤ windowMs apart, only one number
+ *  differs) become one row „HF 120 → 125 → 130“ at the time of the latest; device events and everything else stay.
+ *  list: newest first. */
+export function collapseFeed(list: readonly FeedItem[], windowMs = 60_000): FeedItem[] {
+  const NUM = /\d+(?:[.,]\d+)?/g;
+  const shape = (t: string) => t.replace(NUM, '#');
+  const out: FeedItem[] = [];
+  let run: FeedItem[] = [];
+  const flush = () => {
+    if (!run.length) return;
+    if (run.length === 1) { out.push(run[0]); run = []; return; }
+    const nums = run.map((e) => e.text.match(NUM) ?? []);
+    const diff = nums[0].map((_, i) => nums.some((n) => n[i] !== nums[0][i]));
+    const seq = [...run].reverse();
+    let n = -1;
+    const text = seq[0].text.replace(NUM, (m) => { n++; return diff[n] ? seq.map((e) => (e.text.match(NUM) ?? [])[n]).join(' → ') : m; });
+    out.push({ ...run[0], key: `${run[0].key}+${run.length}`, text });
+    run = [];
+  };
+  for (const e of list) {
+    const prev = run[run.length - 1];
+    const ok = e.level === 'instr' && prev && prev.at - e.at <= windowMs && shape(e.text) === shape(prev.text)
+      && (() => { const a = e.text.match(NUM) ?? [], b = run[0].text.match(NUM) ?? []; return a.filter((x, i) => x !== b[i]).length <= 1; })();
+    if (ok) { run.push(e); continue; }
+    flush();
+    if (e.level === 'instr' && (e.text.match(NUM) ?? []).length) run = [e]; else out.push(e);
+  }
+  flush();
+  return out;
+}
 /** Verlauf der Übung: Ereignisse des Geräts (über Meldungen gesammelt, auch über Neuladen der Geräteseite hinweg),
  *  Marker/Notizen und Eingriffe des Instruktors. Schlüssel stabil → Liste wird nur ergänzt, nie neu aufgebaut. */
 export class EventStore {

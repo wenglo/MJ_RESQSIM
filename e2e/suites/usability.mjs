@@ -47,6 +47,14 @@ export default async ({ page, sleep }) => {
   }
   await ins.resize(1180, 820); await sleep(600);
 
+  console.log('Journal: Werteänderungen kurz hintereinander in einer Zeile');
+  for (const v of [94, 92, 90]) { await I(`I.setDraft('spo2', ${v})`); await ins.tap('#send'); await sleep(700); }
+  await I(`I.setRTab('ev')`); await sleep(500);
+  const row = await ins.eval(`return [...document.querySelectorAll('.evPage .feed:not(.docs) .ev')].slice(0, 2).map((e) => e.textContent)`);
+  ok(row[0]?.includes('SpO₂ 94 → 92 → 90') && !row[1]?.includes('SpO₂ 92'), `eine Zeile: ${row[0]}`);
+  await I(`I.setRTab('mon')`);
+  await I(`I.setDraft('spo2', 97)`); await ins.tap('#send'); await sleep(700);
+
   console.log('6) Zuletzt gesendet');
   const last = await ins.eval(`const b = document.querySelector('#bottom .lastSent'); return [getComputedStyle(b).visibility, b.textContent]`);
   ok(last[0] === 'visible' && /^Zuletzt gesendetvor \d+:\d\d · .*SpO₂ 97/.test(last[1]), `Fußleiste ohne Entwurf: ${last.join(' | ')}`);
@@ -68,6 +76,10 @@ export default async ({ page, sleep }) => {
   await I(`I.setTab('scen')`); await sleep(300);
   await ins.eval(`document.querySelector('.libRow').click()`); await sleep(500);
   await ins.eval(`document.querySelector('.startBtn').click()`); await sleep(1500);
+  ok((await ins.eval(`return document.querySelector('#bottom .lastSent b').textContent`)).includes('Szenario: '), 'Szenariostart: „Zuletzt gesendet“ nennt die Phase, nicht den Zustand davor');
+  await I(`I.setRTab('ev')`); await sleep(400);
+  ok(await ins.eval(`return [...document.querySelectorAll('.evPage .feed:not(.docs) .ev.scen')].some((e) => e.textContent.includes('Phase 1'))`), 'Journal: Phasenwechsel hervorgehoben');
+  await I(`I.setRTab('mon')`);
   const pm = await ins.eval(`return [...document.querySelectorAll('.runVitals .steps button')].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().height))`);
   ok(pm.length >= 8 && Math.min(...pm) >= 32, `±-Tasten im Ablauf mindestens 32 px hoch (${pm.join(',')})`);
 
