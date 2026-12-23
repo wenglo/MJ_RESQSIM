@@ -264,6 +264,8 @@ export function markerFits(checkText: string, marker: string): boolean {
 /** Laufzeit eines Sensorbefehls Instruktor → Relay → Gerät → Momentaufnahme zurück (Gerätezeit, großzügig) */
 export const REARM_MS = 3000;
 const STATE_AUTO = new Set<Auto>(['cpr', 'ecg', 'spo2', 'co2', 'pads', 'padsKid', 'pacer', 'capture', 'child', 'temp']);
+/** of these the sensors taken off at the start; CPR may already run in the first phase and counts at once */
+const SENSOR_AUTO = new Set<Auto>(['ecg', 'spo2', 'co2', 'pads', 'padsKid', 'temp']);
 export function autoDone(c: Check, o: Obs, since: number): boolean {
   switch (c.auto) {
     case 'cpr': return o.patient.cpr;
@@ -441,6 +443,9 @@ export class ScenarioRun {
       if (STATE_AUTO.has(this.phase.checks[i]?.auto as Auto)) this.rearm.set(k, at);
     } else this.st.checks[k] = { at, auto: false };
   }
+  /** Scenario start: snapshots still on their way show the device before the reset (sensors on) – such states count
+   *  only once they were seen off, or after the run time of the command */
+  settle(at: number) { this.phase.checks.forEach((c, i) => { if (SENSOR_AUTO.has(c.auto as Auto)) this.rearm.set(this.checkKey(i), at); }); }
   /** Beobachtung auswerten: automatische Maßnahmen abhaken; erfüllter Auslöser (erster in der Liste) oder null */
   observe(o: Obs): Trigger | null {
     if (this.ended) return null;
@@ -508,7 +513,7 @@ export class ScenarioRun {
       ph.checks.forEach((c, i) => {
         if (!this.expects(c)) return;
         const done = this.st.checks[`${ph.id}#${i}`];
-        out.push(`   ${done ? '[x]' : '[ ]'} ${done ? rel(done.at) : '    '}  ${c.text}${done?.auto ? ' (Gerät)' : ''}`);
+        out.push(`   ${done ? '[x]' : '[ ]'} ${done ? rel(done.at) : '    '}  ${c.text}${done?.auto ? ' (Monitor)' : ''}`);
       });
     });
     if (this.st.endedAt !== null) out.push(`${rel(this.st.endedAt)}  Szenario beendet`);
@@ -555,11 +560,11 @@ export function checkScenario(sc: Scenario): Issue[] {
     const st = normalizePatient(raw);
     const r = rhythmDef(st.rhythm);
     const rng = hrRange(st.rhythm);
-    if (ph.p.hr !== undefined && rng && (ph.p.hr < rng[0] || ph.p.hr > rng[1])) out.push({ level: 'warn', phase: ph.id, text: `${where}: HF ${ph.p.hr} bei ${r.label} nicht möglich – Gerät setzt ${st.hr}` });
-    if (raw.rhythm !== st.rhythm && ph.p.rhythm) out.push({ level: 'warn', phase: ph.id, text: `${where}: ${rhythmDef(raw.rhythm).label} mit HF ${st.hr} heißt am Gerät ${r.label}` });
+    if (ph.p.hr !== undefined && rng && (ph.p.hr < rng[0] || ph.p.hr > rng[1])) out.push({ level: 'warn', phase: ph.id, text: `${where}: HF ${ph.p.hr} bei ${r.label} nicht möglich – der Monitor setzt ${st.hr}` });
+    if (raw.rhythm !== st.rhythm && ph.p.rhythm) out.push({ level: 'warn', phase: ph.id, text: `${where}: ${rhythmDef(raw.rhythm).label} mit HF ${st.hr} heißt am Monitor ${r.label}` });
     if (!perfused(st)) {
       if (ph.p.rr !== undefined && ph.p.rr > 0 && !ph.p.cpr) out.push({ level: 'warn', phase: ph.id, text: `${where}: Kreislaufstillstand mit Atemfrequenz ${ph.p.rr} – keine Spontanatmung möglich (Schnappatmung allenfalls kurz)` });
-      if (st.etco2 > 20) out.push({ level: 'warn', phase: ph.id, text: `${where}: etCO₂ ${st.etco2} im Stillstand – unter HLW realistisch 10–20 mmHg (Gerät zeigt höchstens 20)` });
+      if (st.etco2 > 20) out.push({ level: 'warn', phase: ph.id, text: `${where}: etCO₂ ${st.etco2} im Stillstand – unter HLW realistisch 10–20 mmHg (der Monitor zeigt höchstens 20)` });
     } else {
       if (st.sys - st.dia < 15) out.push({ level: 'warn', phase: ph.id, text: `${where}: Blutdruckamplitude ${st.sys - st.dia} mmHg sehr klein` });
       if (st.sys < 50) out.push({ level: 'warn', phase: ph.id, text: `${where}: systolisch ${st.sys} mmHg – Puls kaum tastbar, eher Kreislaufstillstand/PEA` });

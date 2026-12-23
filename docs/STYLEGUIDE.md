@@ -1,7 +1,8 @@
 # MJ_RESQSIM – Styleguide für Bedienoberflächen
 
-Vorbild ist die **Instruktor-Ansicht** (`apps/instructor/index.html`, Branch `feature/instructor`).
-Jede neue oder überarbeitete Bedienseite (Instruktor, Zentrale, Einrichtung, Dialoge …) folgt diesem Dokument.
+**Für den Instruktor gilt [`UI_INSTRUKTOR.md`](UI_INSTRUKTOR.md)** (hell und dunkel, Stand Dezember 2026), nicht dieses Dokument.
+Die folgenden Regeln beschreiben die übrigen Seiten, vor allem die Zentrale; Vorbild war eine frühere Instruktor-Ansicht.
+Jede neue oder überarbeitete Bedienseite (Zentrale, Einrichtung, Dialoge …) folgt diesem Dokument.
 Ausnahmen: der **Monitor selbst** (bildet das echte corpuls C3 nach) und die **Publikums-/Bühnenansicht**
 (dunkle Videobühne) – sie haben eigene Vorgaben.
 

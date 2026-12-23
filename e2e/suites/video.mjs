@@ -46,6 +46,7 @@ export default async ({ page, sleep }) => {
   await sleep(1500);
   ok(!(await ins.eval(`return document.querySelector('#recBtn').classList.contains('on')`)), 'Aufnahme endet mit dem Szenario');
   await I(`I.setTab('debrief')`);
+  await ins.eval(`document.querySelector('.dbView [data-view=time]').click()`);
   // warten, bis die Aufnahme fertig ist und gefunden wurde
   for (let i = 0; i < 30 && !(await ins.eval(`return (document.querySelector('.vHead small')?.textContent ?? '').startsWith('Aufnahme:')`)); i++) await sleep(1000);
   console.log('  Status:', await ins.eval(`return document.querySelector('.vHead small').textContent`));

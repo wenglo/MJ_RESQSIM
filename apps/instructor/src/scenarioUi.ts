@@ -192,7 +192,7 @@ export function initScenarios(ctx: ScenarioCtx) {
   // ───────── Ablauf ─────────
   function applyPhase(ph: Phase, first = false) {
     if (!run) return;
-    if (!ctx.online()) { pendingApply = true; ctx.toast('Kein Gerät verbunden – Phase wird gesendet, sobald es da ist'); return; }
+    if (!ctx.online()) { pendingApply = true; ctx.toast('Kein Monitor verbunden – Phase wird gesendet, sobald er da ist'); return; }
     pendingApply = false;
     // Bezug: Zielzustand des Geräts (laufende Übergänge zu Ende gedacht), nicht ein Zwischenwert
     const cur = first ? full({}) : ctx.draft.base;
@@ -231,11 +231,12 @@ export function initScenarios(ctx: ScenarioCtx) {
     ctx.refresh();
   }
   function start(sc: Scenario, sensorsOff: boolean, team: Level[] = []) {
-    if (!ctx.online()) { ctx.toast('Kein Gerät verbunden'); return false; }
+    if (!ctx.online()) { ctx.toast('Kein Monitor verbunden'); return false; }
     ctx.newExercise();
     if (sensorsOff) ctx.send({ t: 'sensors', p: SENSORS_OFF });
     const at = ctx.tNow();
     run = new ScenarioRun(JSON.parse(JSON.stringify(sc)) as Scenario, at, undefined, team);
+    run.settle(at);
     noteRecent(sc.id);
     cancelDrugs(); lastDrug.clear();
     vitals = [];
@@ -260,7 +261,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     const i = run.sc.phases.findIndex((p) => p.id === id);
     const p = run.sc.phases[i];
     if (!p) return;
-    ctx.confirmDo(`Zu Phase ${i + 1} springen?`, `„${p.name}“: ${stateLine(normalizePatient(full(p.p)))}. Der Zustand wird an das Gerät gesendet.`, 'Springen', () => advance(p.id, 'Sprung (Instruktor)'));
+    ctx.confirmDo(`Zu Phase ${i + 1} springen?`, `„${p.name}“: ${stateLine(normalizePatient(full(p.p)))}. Der Zustand wird an den Monitor gesendet.`, 'Springen', () => advance(p.id, 'Sprung (Instruktor)'));
   }
   /** Szenario auswählen: Ablauf zeigt Briefing und Einsatzmeldung, gestartet wird dort */
   function prepare(sc: Scenario) {
@@ -280,7 +281,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       ctx.refresh();
       openPrep();
     };
-    if (run && !run.ended) ctx.confirmDo('Laufendes Szenario beenden?', `„${run.sc.name}“ läuft noch. Wenn Sie „${sc.name}“ auswählen, endet es; der Patientenzustand am Gerät bleibt, bis Sie das neue Szenario starten.`, 'Beenden und auswählen', () => setTimeout(go, 0));
+    if (run && !run.ended) ctx.confirmDo('Laufendes Szenario beenden?', `„${run.sc.name}“ läuft noch. Wenn Sie „${sc.name}“ auswählen, endet es; der Patientenzustand am Monitor bleibt, bis Sie das neue Szenario starten.`, 'Beenden und auswählen', () => setTimeout(go, 0));
     else go();
   }
   /** höchste Ereignisnummer des Geräts: sinkt sie, wurde der Simulator neu gestartet (Seite neu geladen) */
@@ -294,8 +295,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     if (run.ended) return;
     if (restarted) {
       // neu gestartetes Gerät hat den Normalpatienten: aktuelle Phase wiederherstellen
-      ctx.toast('Gerät neu gestartet – aktuelle Phase erneut gesendet');
-      ctx.store.instr(ctx.tNow(), `Szenario: Gerät neu gestartet, Phase ${run.index + 1} erneut gesendet`);
+      ctx.toast('Monitor neu gestartet – aktuelle Phase erneut gesendet');
+      ctx.store.instr(ctx.tNow(), `Szenario: Monitor neu gestartet, Phase ${run.index + 1} erneut gesendet`);
       applyPhase(run.phase, !!run.phase.reset);
     }
     if (pendingApply && ctx.online()) applyPhase(run.phase);
@@ -443,7 +444,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       : infoSheet(false, infoCard('Rettungsanker', [h('p', {}, 'Für dieses Szenario ist kein Skript hinterlegt (Bearbeiten → Durchführung).')], 'full'));
   }
   let startBtn: HTMLButtonElement | null = null;
-  const START_NOTE = 'Start setzt das Gerät in den Ausgangszustand und leert Journal und Szenariouhr.';
+  const START_NOTE = 'Start setzt den Monitor in den Ausgangszustand und leert Journal und Szenariouhr.';
   let startNote: HTMLElement | null = null;
   // ───────── Start eines Szenarios: eigene Seite im Reiter (kein Fenster) ─────────
   /** Einsatzmeldung, drei Kacheln zum Zeigen (Briefing, Meldung, Plenum), Sensoren, Start */
@@ -546,11 +547,11 @@ export function initScenarios(ctx: ScenarioCtx) {
         ctx.refresh();
       })));
   }
-  const askEnd = () => ctx.confirmDo('Szenario beenden?', 'Der Ablauf endet hier, danach folgt das Debriefing. Der Patientenzustand am Gerät bleibt.', 'Beenden', () => advance('end', 'abgebrochen'));
+  const askEnd = () => ctx.confirmDo('Szenario beenden?', 'Der Ablauf endet hier, danach folgt das Debriefing. Der Patientenzustand am Monitor bleibt.', 'Beenden', () => advance('end', 'abgebrochen'));
   /** One „Ende …“ in the run header instead of „Beenden“ and „Abschließen …“ side by side (easily mixed up):
    *  the dialog names both ways out – end the scenario (→ debriefing) or close the whole exercise (reset) */
   const askEndMenu = () => ctx.openModal('Szenario beenden?', [
-    h('p', {}, h('b', {}, 'Beenden: '), 'Der Ablauf endet hier, danach folgt das Debriefing. Der Patientenzustand am Gerät bleibt.'),
+    h('p', {}, h('b', {}, 'Beenden: '), 'Der Ablauf endet hier, danach folgt das Debriefing. Der Patientenzustand am Monitor bleibt.'),
     h('p', {}, h('b', {}, 'Übung abschließen: '), 'Szenario, Debriefing und Patient werden zurückgesetzt – zurück zum Start.'),
   ], [
     ['Abbrechen', '', () => {}],
@@ -715,7 +716,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     reserveHeight(r);
     const count = h('small');
     const cbar = h('i');
-    checksPage.appendChild(h('div', { class: 'secHead' }, h('b', {}, 'Erwartete Maßnahmen'), count, helpBtn('Maßnahme antippen = abhaken (nochmal = zurücknehmen). Das Gerätesymbol heißt: wird am Gerät automatisch erkannt.')));
+    checksPage.appendChild(h('div', { class: 'secHead' }, h('b', {}, 'Erwartete Maßnahmen'), count, helpBtn('Maßnahme antippen = abhaken (nochmal = zurücknehmen). Das Monitorsymbol heißt: wird am Monitor automatisch erkannt.')));
     if (ph.checks.some(r.expects)) checksPage.appendChild(h('div', { class: 'cbar' }, cbar));
     const checks: Live['checks'] = [];
     const cl = h('div', { class: 'checks' });
@@ -794,10 +795,10 @@ export function initScenarios(ctx: ScenarioCtx) {
       // rechts in fester Breite (kein Umbruch, kein Springen): Zeit des Häkchens bzw. „automatisch“; Details im Tooltip
       const how = c.c.auto ? `automatisch: ${c.c.auto === 'event' ? `Ereignis „${c.c.ev}“` : AUTO_LABEL[c.c.auto]}` : '';
       const at = st ? mmss(Math.max(0, st.at - run.st.startedAt)) : '';
-      setText(c.small, st ? (st.auto ? `Gerät ${at}` : `✓ ${at}`) : '');
+      setText(c.small, st ? (st.auto ? `Monitor ${at}` : `✓ ${at}`) : '');
       // not yet done and recognised by the device: small device symbol instead of the word „automatisch“
       c.small.classList.toggle('auto', !st && !!c.c.auto);
-      const tip = st ? `abgehakt bei ${at}${st.auto ? ' · am Gerät erkannt' : ''}` : how;
+      const tip = st ? `abgehakt bei ${at}${st.auto ? ' · am Monitor erkannt' : ''}` : how;
       if (c.el.title !== tip) c.el.title = tip;
     }
     setText(live.count, live.checks.length ? `${done}/${live.checks.length}` : '');

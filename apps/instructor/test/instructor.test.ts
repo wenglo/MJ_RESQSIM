@@ -269,7 +269,7 @@ describe('Entwurf: gleiche Regeln wie das Gerät (medizinisch widerspruchsfrei)'
     expect(dr.val('hr')).toBe(50);
     sendAndCompare(dr);
   });
-  it('Sinusrhythmus heißt je nach Frequenz Sinusbradykardie/-tachykardie (wie am Gerät)', () => {
+  it('Sinusrhythmus heißt je nach Frequenz Sinusbradykardie/-tachykardie (wie am Monitor)', () => {
     const dr = new Draft();
     dr.set('hr', 44);
     expect(dr.val('rhythm')).toBe('SB');

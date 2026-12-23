@@ -72,7 +72,7 @@ export default async ({ page, sleep }) => {
   ok(last.vis && last.send && /^Zuletzt gesendetvor \d+:\d\d · .*SpO₂ 97/.test(last.last), `ohne Entwurf: Übergang, Verwerfen, Senden (gesperrt) und „Zuletzt gesendet“ sichtbar: ${last.last}`);
   await I(`I.setDraft('hr', 90)`); await sleep(300);
   const withDraft = await ins.eval(bar);
-  ok(withDraft.vis && !withDraft.send && withDraft.pos === last.pos, `mit Entwurf: Senden frei, nichts verschiebt sich (${withDraft.pos})`);
+  ok(withDraft.vis && !withDraft.send && withDraft.pos === last.pos, `mit Entwurf: Senden frei, nichts verschiebt sich (${last.pos} → ${withDraft.pos})`);
   await ins.tap('#discard'); await sleep(300);
 
   console.log('Debriefing ohne Szenario: erst mit Szenariozeit, Dauer läuft mit');
@@ -113,7 +113,7 @@ export default async ({ page, sleep }) => {
   await dev.s('Page.navigate', { url: 'about:blank' }); await sleep(4500);
   const lost = await st();
   const [r2, g2] = await rgb();
-  ok(lost.startsWith('st lost | aus') && lost.includes('alarmBox lost') && r2 > g2 && await ins.eval(`return document.querySelector('#devBox small').textContent`) === 'Monitor · getrennt', `Monitor weg: „aus“ rot (${lost})`);
+  ok(lost.startsWith('st lost | aus') && lost.includes('alarmBox lost') && r2 > g2 && await ins.eval(`return document.querySelector('#devBox small').textContent`) === 'Monitor\ngetrennt', `Monitor weg: „aus“ rot (${lost})`);
   console.log(`Usability-E2E: ${passes} ok, ${fails} fehlgeschlagen`);
   if (fails) throw new Error(`${fails} Prüfungen fehlgeschlagen`);
 };

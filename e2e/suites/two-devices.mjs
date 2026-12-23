@@ -15,7 +15,7 @@ export default async ({ page, sleep }) => {
   const vals = await ins.eval(`return __vals`);
   ok(vals.length === 0, `kein Hin- und Herspringen zwischen den Geräten: ${JSON.stringify(vals)}`);
   ok(await ins.eval(`return document.querySelector('.tile.hf .val').textContent`) === '72', 'Instruktor zeigt Gerät 1 (72)');
-  ok((await ins.eval(`return document.querySelector('#toast')?.textContent || ''`)).includes('Weitere Geräteseite'), 'Hinweis auf weiteres Gerät');
+  ok((await ins.eval(`return document.querySelector('#toast')?.textContent || ''`)).includes('Weiterer Monitor'), 'Hinweis auf weiteres Gerät');
   await ins.eval(`__instr.setDraft('hr', 120)`); await ins.tap('#send'); await sleep(1200);
   ok(await d1.eval(`return __sim.device.physio.state.hr`) === 120, 'Befehl wirkt auf Gerät 1');
   ok(await d2.eval(`return __sim.device.physio.state.rhythm`) === 'VF', 'Gerät 2 unberührt');

@@ -5,7 +5,7 @@ import { buildPdf, type PdfPage } from './pdf';
 import type { FeedLevel } from './instructorModel';
 
 export interface ProtocolRow { scen: string; time: string; text: string; level: FeedLevel }
-const LEVEL: Record<FeedLevel, string> = { therapy: 'Therapie', alarm: 'Alarm', info: 'Gerät', marker: 'Marker', instr: 'Instruktor' };
+const LEVEL: Record<FeedLevel, string> = { therapy: 'Therapie', alarm: 'Alarm', info: 'Monitor', marker: 'Marker', instr: 'Instruktor' };
 
 /** Text auf Zeilen von höchstens max Zeichen umbrechen (an Leerzeichen) */
 export function wrap(s: string, max: number): string[] {

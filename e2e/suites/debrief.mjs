@@ -29,7 +29,7 @@ export default async ({ page, sleep }) => {
   await ins.tap('.startBtn'); await sleep(1500);
   ok(await I(`I.scen.stage()`) === 'run', 'Szenario läuft');
   const p = await dev.eval(`return __sim.device.physio.state`);
-  ok(p.hr === 120 && p.spo2 === 90 && p.rr === 29 && p.co2Obstruction === true, `Phase 1 am Gerät: HF ${p.hr}, SpO₂ ${p.spo2}, AF ${p.rr}`);
+  ok(p.hr === 120 && p.spo2 === 90 && p.rr === 29 && p.co2Obstruction === true, `Phase 1 am Monitor: HF ${p.hr}, SpO₂ ${p.spo2}, AF ${p.rr}`);
   await tapText('.runHead .chip', 'Infos'); await sleep(300);
   ok(await ins.eval(`return [...document.querySelectorAll('.present .infoTabs button')].some(b => b.textContent.includes('Rettungsanker'))`), 'Infos: Rettungsanker');
   await tapText('.present .infoTabs button', 'Rettungsanker'); await sleep(300);
@@ -51,6 +51,13 @@ export default async ({ page, sleep }) => {
   ok(await I(`I.tab`) === 'debrief', 'Ende des Szenarios öffnet das Debriefing');
   await sleep(500);
   ok((await txt('.dbHead .lt b')).includes('Apfelbaum'), 'Titel');
+  const view = async (v) => { await ins.tap(`.dbView [data-view=${v}]`); await sleep(200); };
+  ok(await ins.eval(`const m = document.querySelector('#main'); return m.scrollHeight <= m.clientHeight + 1`), 'Gespräch ohne Scrollen');
+  ok(!(await has('.dbPage button', 'Abschließen')), '„Abschließen“ erst im letzten Schritt');
+  ok(!(await txt('.fact')) && !(await txt('.dbTimeline')), 'iPad: eine Ansicht zur Zeit (Gespräch)');
+  await view('data');
+  ok(await ins.eval(`return [...document.querySelectorAll('.openPh')].every(p => p.querySelector('b').textContent && p.querySelectorAll('li').length)`), 'Nicht erledigt: nach Phase');
+  await ins.shot('db_data.png');
   const facts = await txt('.fact');
   ok(/Maßnahmen\s*1\/\d+/.test(facts), `Kennzahl Maßnahmen: ${facts}`);
   ok(/SpO₂ min\.\s*\d+ %/.test(facts), 'Kennzahl SpO₂ min.');
@@ -59,12 +66,15 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return document.querySelectorAll('.dbTimeline li.phase').length`) === 3, 'Zeitachse: drei Phasen');
   ok(!(await txt('.dbTimeline')).includes('Übergang'), 'Zeitachse: ohne Instruktor-Eingriffe');
   ok(await ins.eval(`return document.querySelectorAll('.dbOpen li').length`) > 3, 'offene Maßnahmen');
+  await view('time');
+  await ins.shot('db_time.png');
   await ins.tap(`$document.querySelector('.dbRight label.mini input')`); await sleep(300);
   ok((await txt('.dbTimeline li.instr')).includes('Szenario'), 'Zeitachse: Instruktor-Eingriffe zuschaltbar');
 
   console.log('3) Gesprächsstruktur, Notizen, Uhr');
+  await view('talk');
   ok(await ins.eval(`return document.querySelectorAll('.dbStepper li').length`) === 5, 'fünf Schritte');
-  ok((await txt('.dbStepHead b')).includes('Auffangen'), 'beginnt mit Auffangen');
+  ok((await txt('.dbStepper li.on')).includes('Auffangen'), 'beginnt mit Auffangen');
   ok(await ins.eval(`return document.querySelectorAll('.dbStep .dbGuide li').length === 5 && !document.querySelector('.dbStep .chk, .dbGuide button')`), 'Leitfragen als Hinweisliste, nicht abzuhaken');
   await ins.eval(`const t = document.querySelector('.dbNote textarea'); t.value = 'Team war nervös'; t.dispatchEvent(new Event('input'))`);
   await ins.tap('.dbClock'); await sleep(1200);
@@ -86,18 +96,21 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`const d = document.querySelector('.dbStep details.instrInfo'); return !!d && !d.open && d.textContent.includes('Asthma')`), 'Hauptproblem: Auflösung zugeklappt');
   await tapText('.dbStepper button', 'Analyse'); await sleep(200);
   const tps = await ins.eval(`return [...document.querySelectorAll('.dbStep .dbTopics li')].map(l => l.className + ':' + l.querySelector('b').textContent + ' / ' + l.querySelector('dd').textContent)`);
-  ok(tps.length >= 1 && tps.length <= 3 && tps.some((t) => t.startsWith('neg:')), `Analyse: Gesprächsthemen aus dem Verlauf (${tps.join(' | ')})`);
+  ok(tps.length >= 1 && tps.length <= 3 && tps.some((t) => t.startsWith('neg:')) && await ins.eval(`return ![...document.querySelectorAll('.dbStep details')].some(d => d.open)`), `Analyse: Gesprächsthemen aus dem Verlauf (${tps.join(' | ')})`);
   ok(await ins.eval(`return [...document.querySelectorAll('.dbStep .dbTopics li')].every(l => l.querySelectorAll('dt').length === 3)`), 'Analyse: Themen in 3B-Form');
   await ins.shot('db_analysis.png');
-  ok(await ins.eval(`return document.querySelector('.dbStep .dbTopics').getBoundingClientRect().bottom <= document.querySelector('.dbStep .dbGuide').getBoundingClientRect().top`), 'Analyse: Themen vor den Leitfragen');
+  ok(await ins.eval(`const m = document.querySelector('#main'); return m.scrollHeight <= m.clientHeight + 1`), 'Analyse zugeklappt ohne Scrollen');
+  ok(await ins.eval(`return document.querySelector('.dbStep .dbTopics').getBoundingClientRect().bottom <= document.querySelector('.dbStep .guideSec').getBoundingClientRect().top`), 'Analyse: Themen vor den Leitfragen');
   ok(await ins.eval(`return document.querySelectorAll('.crmChips .chip').length`) === 15, 'Analyse: 15 CRM-Leitsätze');
   ok(await ins.eval(`return [...document.querySelectorAll('.crmChips .chip.focus')].map(c => c.textContent).join('|')`) === '9. Verhindere und erkenne Fixierungsfehler.|11. Verwende Merkhilfen und schlage nach.|13. Achte auf gute Teamarbeit – andere unterstützen und sich koordinieren.', 'Analyse: CRM-Lernziele hervorgehoben');
+  await ins.tap('.crmSec summary'); await sleep(150);
   await ins.tap(`$[...document.querySelectorAll('.crmChips .chip')][8]`); await sleep(100);
   ok(await ins.eval(`return document.querySelectorAll('.obsGrid .obs textarea').length`) === 3, 'Analyse: Beobachter mit Notizfeld');
   await ins.eval(`const t = document.querySelector('.obsGrid .obs textarea'); t.value = 'Rollen klar verteilt'; t.dispatchEvent(new Event('input'))`);
 
   console.log('4) Teilnehmeransicht ohne Instruktor-Informationen');
-  await tapText('.dbHead .mbtn', 'Teilnehmern zeigen'); await sleep(300);
+  await ins.tap('.dbMore'); await sleep(200);
+  await tapText('#modal .libMenu .mbtn', 'Teilnehmern zeigen'); await sleep(300);
   const pres = await ins.eval(`return document.querySelector('.dbPresent').hidden ? '' : document.querySelector('.dbPresent').textContent`);
   ok(pres.includes('Apfelbaum') && pres.includes('Besserung'), 'Vollbild: Titel und Phasen');
   ok(!pres.includes('Auflösung') && !pres.includes('Fixierungsfehler') && !pres.includes('Szenario gestartet'), 'Vollbild: keine Auflösung, keine Instruktor-Eingriffe');
@@ -107,7 +120,8 @@ export default async ({ page, sleep }) => {
 
   console.log('5) Protokoll mit Debriefing-Notizen');
   await ins.eval(`window.__blobs = []; const o = URL.createObjectURL; URL.createObjectURL = (b) => { window.__blobs.push(b); return o.call(URL, b); }`);
-  await tapText('.dbHead .mbtn', 'Protokoll'); await sleep(1500);
+  await ins.tap('.dbMore'); await sleep(200);
+  await tapText('#modal .libMenu .mbtn', 'Protokoll'); await sleep(1500);
   const pdf = await ins.eval(`const b = window.__blobs.at(-1); return b ? await b.text() : ''`);
   ok(pdf.startsWith('%PDF'), 'PDF erzeugt');
   ok(pdf.includes('(Debriefing)') && pdf.includes('Team war n') && pdf.includes('Regie: Rollen klar verteilt') && pdf.includes('Verhindere und erkenne Fixierungsfehler.'), 'PDF: Debriefing-Notizen, Beobachter, CRM');
@@ -132,7 +146,7 @@ export default async ({ page, sleep }) => {
   ok(!(await txt('.dbHead .lt b')).includes('Apfelbaum'), 'Debriefing leer');
   ok(await ins.eval(`return document.querySelector('.dbNote textarea').value`) === '', 'Notizen leer');
   ok(!(await ins.eval(`return document.querySelector('.dbClock').classList.contains('on')`)), 'Debriefing-Uhr steht');
-  ok((await txt('.dbStepHead b')).includes('Auffangen'), 'Debriefing beginnt wieder bei Schritt 1');
+  ok((await txt('.dbStepper li.on')).includes('Auffangen'), 'Debriefing beginnt wieder bei Schritt 1');
   // freie Übung: Ereignis und Vitalverlauf im Debriefing (Abtastung alle 5 s bei eingeschaltetem Gerät)
   await I(`I.store.marker(I.tNow(), 'frei')`); await sleep(11500);
   const fr = await I(`(() => { const d = I.scen.debriefData(); return d ? { t: d.title, v: d.vitals.length } : null; })()`);

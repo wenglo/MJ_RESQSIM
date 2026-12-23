@@ -133,7 +133,7 @@ export default async ({ page, sleep }) => {
   }
 
   // Schalter im Reiter Sensoren/Gerät: nach dem Umschalten nie kurz zurück auf den alten Stand
-  await ins.eval(`__instr.setRTab('dev')`); await sleep(300);
+  await ins.eval(`__instr.setRTab('sen')`); await sleep(300);
   for (let i = 0; i < 4; i++) {
     const seq = await ins.eval(`
       const inp = [...document.querySelectorAll('#right label.sw input')].find(e => e.offsetParent && e.closest('label').textContent.includes('EKG-Kabel 4-polig'));
@@ -204,7 +204,7 @@ export default async ({ page, sleep }) => {
     const deb = async () => { await mainView(); await ins.eval(`__instr.tab !== 'debrief' && __instr.setTab('debrief')`); };
     await deb(); await idle(`${T} Debriefing`);
     // Gesprächsschritt wechseln = neuer Inhalt; im Hochformat steht der Datenbereich darunter und rutscht mit (gewollt)
-    await sweep(`${T} Debriefing`, '.dbPage', deb, null, ['.dbStepper button, .dbNav button', '.dbStep > :not(.dbStepHead), .dbRight']);
+    await sweep(`${T} Debriefing`, '.dbPage', deb, null, ['.dbStepper button, .dbNav button, .dbView button, .dbFold > summary', '.dbLeft, .dbRight']);
     await ins.eval(`__probe.ignore = null`);
     // Übung abschließen → frei steuern, für die nächste Größe
     await ins.finishExercise();

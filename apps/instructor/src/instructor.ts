@@ -6,7 +6,7 @@
  *    rechts davon der Ablauf: Szenarien (Liste bzw. Ablauf eines laufenden Szenarios) · Debriefing.
  *  - Vitalparameter (Drehregler, ±) – Änderungen sammeln sich als Entwurf (gelb) und gelten erst mit „Senden“
  *    (mit Übergangszeit). Der Entwurf folgt denselben medizinischen Regeln wie das Gerät (normalizePatient).
- *  - Rechts: Monitor (Live-Bild, Alarme), Journal (Ereignisse, Marker, Protokoll-PDF, Ausdrucke), Gerät (Sensoren, Module,
+ *  - Rechts: Monitor (Live-Bild, Alarme), Journal (Ereignisse, Marker, Protokoll-PDF, Ausdrucke), Einstellungen (Sensoren, Module,
  *    Telemetrie, webMessage).
  *  - Ausgeschaltetes Gerät: nichts wird gesendet; der Entwurf kann für das Einschalten vorgemerkt werden.
  * Layouts: „wide“ (iPad quer, Patient + Gerät nebeneinander), „tall“ (iPad hoch), „phone“ (eine Ansicht zur Zeit).
@@ -17,6 +17,7 @@ import { RHYTHMS, rhythmDef } from '@resqsim/sim-core';
 import type { RhythmId, Sensors } from '@resqsim/sim-core';
 import { Command, connect, keyEvent, Optimistic, PADS_CHOICES, padsChoice, padsCommand, Snapshot } from '@resqsim/web-shared/control';
 import { blockZoom, fullscreenOnTouch } from '@resqsim/web-shared/fullscreen';
+import { currentTheme, initTheme, setTheme, THEMES } from './theme';
 import { keepScreenAwake } from '@resqsim/web-shared/wake';
 import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
@@ -107,7 +108,7 @@ const follow = new DeviceFollower();
 const warnedOther = new Set<string>();
 function fromDevice(id: unknown, switchOk: boolean): boolean {
   if (follow.accept(id, Date.now(), switchOk)) return true;
-  if (typeof id === 'string' && !warnedOther.has(id)) { warnedOther.add(id); toast('Weitere Geräteseite verbunden – gesteuert wird weiter nur das erste Gerät'); }
+  if (typeof id === 'string' && !warnedOther.has(id)) { warnedOther.add(id); toast('Weiterer Monitor verbunden – gesteuert wird weiter nur der erste'); }
   return false;
 }
 // ───────────────────────── Steuerung: genau ein Instruktor-Gerät (Hub) ─────────────────────────
@@ -144,7 +145,7 @@ function onControl(c: CtlMsg) {
 function applyWatch() {
   const w = watching();
   document.body.classList.toggle('watch', w);
-  for (const el of [...Object.values(pages), sen, devp, noteBtn, markerBtn, clockBtn, rec.foot]) if (el) el.inert = w;
+  for (const el of [...Object.values(pages), sen, devPages.ibp, devp, devPages.web, exBox, noteBtn, markerBtn, clockBtn, rec.foot]) if (el) el.inert = w;
   // „Übung beginnen“ ist für zuschauende Geräte sinnlos
   if (w && !modal.hidden && modalBox.classList.contains('startBox')) closeModal();
 }
@@ -207,7 +208,7 @@ function onSnapshot(s: Snapshot) {
   deviceSeen = Date.now();
   if (typeof s.now === 'number' && Number.isFinite(s.now)) devOffset = s.now - deviceSeen;
   draft.setBase(s.patient, s.trend?.to ?? {}, tNow());
-  if (resetPending) { resetPending = false; send({ t: 'reset' }); draft.clear(); draft.sent(full({}), tNow()); store.clear(tNow()); toast('Gerät verbunden – auf Ausgangszustand zurückgesetzt'); }
+  if (resetPending) { resetPending = false; send({ t: 'reset' }); draft.clear(); draft.sent(full({}), tNow()); store.clear(tNow()); toast('Monitor verbunden – auf Ausgangszustand zurückgesetzt'); }
   if (store.merge(s.events ?? [])) saveSession();
   scen.onSnapshot(s);
   const p = s.display.power;
@@ -248,7 +249,7 @@ function offerUndo(before: P, sent: Partial<P>, what: string, prevActive: string
 function commit() {
   if (watching()) { watchHint(); return; }
   if (!draft.count() || !online()) return;
-  if (!powered()) { armed = !armed; toast(armed ? 'Wird gesendet, sobald das Gerät eingeschaltet wird' : 'Vormerkung aufgehoben'); refresh(); return; }
+  if (!powered()) { armed = !armed; toast(armed ? 'Wird gesendet, sobald der Monitor eingeschaltet wird' : 'Vormerkung aufgehoben'); refresh(); return; }
   const p = draft.payload();
   const before = { ...draft.base }, prevActive = active;
   send({ t: 'trend', p, durS: transitionS });
@@ -485,17 +486,17 @@ function dial(k: NumKey, wave: () => string, enabled: () => boolean = () => true
   const pt = (deg: number, r = R) => [100 + r * Math.cos((deg * Math.PI) / 180), 100 + r * Math.sin((deg * Math.PI) / 180)];
   const arc = (a: number, b: number) => { const [x1, y1] = pt(a); const [x2, y2] = pt(b); return `M${x1} ${y1} A${R} ${R} 0 ${b - a > 180 ? 1 : 0} 1 ${x2} ${y2}`; };
   const ang = (v: number) => A0 + SW * Math.max(0, Math.min(1, (v - min) / (max - min)));
-  const allowed = svgEl('path', { fill: 'none', stroke: '#d9dce0', 'stroke-width': TW });
+  const allowed = svgEl('path', { fill: 'none', style: 'stroke: var(--dialOk)', 'stroke-width': TW });
   svg.append(
-    svgEl('circle', { cx: 100, cy: 100, r: 100, fill: '#fafafa' }),
-    svgEl('path', { d: arc(A0, A0 + SW), fill: 'none', stroke: '#f0f1f3', 'stroke-width': TW }),
+    svgEl('circle', { cx: 100, cy: 100, r: 100, style: 'fill: var(--dialBg)' }),
+    svgEl('path', { d: arc(A0, A0 + SW), fill: 'none', style: 'stroke: var(--dialRing)', 'stroke-width': TW }),
     allowed,
   );
-  const fill = svgEl('path', { fill: 'none', stroke: 'rgba(1,21,42,.13)', 'stroke-width': TW });
+  const fill = svgEl('path', { fill: 'none', style: 'stroke: var(--dialFill)', 'stroke-width': TW });
   const mark = svgEl('path', { class: 'knob', fill: 'none', stroke: '#fe6e01', 'stroke-width': TW + 2 });
-  const mark2 = svgEl('path', { class: 'knob', fill: 'none', stroke: '#01152a', 'stroke-width': TW + 2 });
-  const cur = svgEl('circle', { r: 5, fill: '#6b7178' }); // aktueller Gerätewert
-  const cur2 = svgEl('circle', { r: 5, fill: '#6b7178' });
+  const mark2 = svgEl('path', { class: 'knob', fill: 'none', style: 'stroke: var(--dialLo)', 'stroke-width': TW + 2 });
+  const cur = svgEl('circle', { r: 5, style: 'fill: var(--dialNow)' }); // aktueller Gerätewert
+  const cur2 = svgEl('circle', { r: 5, style: 'fill: var(--dialNow)' });
   const IR = R - TW / 2 - 4; // Monitorfeld in der Mitte
   const clip = svgEl('clipPath', { id: `c_${k}` });
   clip.appendChild(svgEl('circle', { cx: 100, cy: 100, r: IR }));
@@ -622,14 +623,14 @@ function nowEl(keys: NumKey[], showV: (b: P) => string) {
   refreshers.push(() => {
     // Entwurf: Ziel des Geräts; ohne Entwurf, aber im Übergang: aktueller Wert auf dem Weg zum Ziel
     const ramp = online() && !!snap?.trend && keys.some((k) => k in snap!.trend!.to && draft.live[k] !== draft.base[k]);
-    setText(el, keys.some((k) => pending(k)) ? `Gerät: ${showV(draft.base)}` : ramp ? `jetzt ${showV(draft.live)}` : '');
+    setText(el, keys.some((k) => pending(k)) ? `Monitor: ${showV(draft.base)}` : ramp ? `jetzt ${showV(draft.live)}` : '');
   });
   return el;
 }
 /** Sensor am Patienten (sofort wirksam): Chip mit Zustand */
 function sensorChip(label: string, key: keyof Sensors) {
   const b = btn(label, 'chip sensor', () => {
-    if (!snap || !online()) return toast('Kein Gerät verbunden');
+    if (!snap || !online()) return toast('Kein Monitor verbunden');
     const on = !snap.sensors[key];
     act({ t: 'sensors', p: { [key]: on } as Partial<Sensors> }, `${label} ${on ? 'angeschlossen' : 'entfernt'}`);
   }, `${label} anschließen/entfernen`);
@@ -797,10 +798,20 @@ const rBody = h('div', { id: 'rightBody' });
 const rPages: Record<string, HTMLElement> = {};
 const rBtns: Record<string, HTMLButtonElement> = {};
 let rTab = 'mon';
-/** three tabs on the right: 'sen' (sensors) is the top of „Gerät“, 'pr' (printouts) the filter „Drucke“ of the journal */
+/** „Einstellungen“ in short pages instead of one long one; the chosen page stays until the app is reloaded */
+const DEV_PAGES: [string, string][] = [['sen', 'Sensoren'], ['ibp', 'IBD'], ['tech', 'Technik'], ['web', 'Leitstelle']];
+const devPages: Record<string, HTMLElement> = Object.fromEntries(DEV_PAGES.map(([id]) => [id, h('div', {})]));
+const devSeg = h('div', { class: 'seg devSeg', role: 'group', 'aria-label': 'Einstellungen' });
+function setDevPage(t: string) {
+  for (const [id] of DEV_PAGES) devPages[id].hidden = id !== t;
+  devSeg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.page === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+}
+for (const [id, label] of DEV_PAGES) { const b = btn(label, '', () => { setDevPage(id); rBody.scrollTop = 0; }); b.dataset.page = id; devSeg.appendChild(b); }
+setDevPage('sen');
+/** three tabs on the right: 'sen' (sensors) is the first page of „Einstellungen“, 'pr' (printouts) the filter „Drucke“ of the journal */
 const setRTab = (t: string) => {
   if (t === 'pr') { filter = 'docs'; t = 'ev'; } else if (t === 'ev' && filter === 'docs') filter = 'all';
-  if (t === 'sen') t = 'dev';
+  if (DEV_PAGES.some(([id]) => id === t)) { setDevPage(t); t = 'dev'; }
   rTab = t;
   for (const [k, p] of Object.entries(rPages)) p.hidden = k !== t;
   for (const [k, b] of Object.entries(rBtns)) { b.classList.toggle('on', k === t); b.setAttribute('aria-selected', String(k === t)); }
@@ -809,7 +820,7 @@ const setRTab = (t: string) => {
   rBody.scrollTop = 0;
   refresh();
 };
-for (const [id, label, short] of [['mon', 'Monitor', 'Monitor'], ['ev', 'Journal', 'Journal'], ['dev', 'Gerät', 'Gerät']] as const) {
+for (const [id, label, short] of [['mon', 'Monitor', 'Monitor'], ['ev', 'Journal', 'Journal'], ['dev', 'Einstellungen', 'Einstellungen']] as const) {
   rBtns[id] = btn(label === short ? label : h('span', { class: 'long' }, label), '', () => setRTab(id));
   if (label !== short) rBtns[id].appendChild(h('span', { class: 'short' }, short));
   rBtns[id].setAttribute('role', 'tab');
@@ -918,7 +929,7 @@ function keyedList<T>(box: HTMLElement, items: T[], key: (x: T) => string, make:
 }
 
 // Monitor: Live-Bild des Gerätebildschirms und Messwerte
-const monCanvas = h('canvas', { width: '480', height: '360', role: 'img', 'aria-label': 'Bildschirm des Geräts' }) as HTMLCanvasElement;
+const monCanvas = h('canvas', { width: '480', height: '360', role: 'img', 'aria-label': 'Bildschirm des Monitors' }) as HTMLCanvasElement;
 const monCtx = monCanvas.getContext('2d')!;
 /** Spiegelbild: dekodieren, auf das Canvas zeichnen, dann das nächste Bild anfordern (Bild für Bild, siehe main.ts).
  *  Kommen Bilder schneller als sie dekodiert sind, zählt nur das neueste. */
@@ -950,7 +961,7 @@ const monNote = h('div', { class: 'monNote' });
 const monVals = h('div', { class: 'monVals' });
 const monAlarms = h('div', { class: 'monAlarms' });
 rPages.mon = h('div', { class: 'mon' }, h('div', { class: 'screen' }, monCanvas, monNote),
-  h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Alarme am Gerät'), monAlarms));
+  h('div', { class: 'monInfo' }, monVals, h('div', { class: 'sectionTitle' }, 'Alarme am Monitor'), monAlarms));
 const mv: Record<string, HTMLElement> = {};
 for (const [k, label] of [['temp', 'Temp.'], ['defi', 'Defi · Schocks']] as const) {
   mv[k] = h('b');
@@ -971,14 +982,14 @@ refreshers.push(() => {
   const ok = online() && !!d;
   const fresh = Date.now() - screenAt < 4000;
   monCanvas.style.visibility = fresh && ok && d!.power !== 'off' ? 'visible' : 'hidden';
-  setText(monNote, !ok ? 'Kein Gerät verbunden' : d!.power === 'off' ? 'Gerät ist ausgeschaltet' : fresh ? '' : 'Bild wird geladen …');
+  setText(monNote, !ok ? 'Kein Monitor verbunden' : d!.power === 'off' ? 'Monitor ist ausgeschaltet' : fresh ? '' : 'Bild wird geladen …');
   const on = ok && d!.power === 'on';
   setText(mv.temp, on && d!.t1 !== null && d!.t1 !== undefined ? `${d!.t1.toFixed(1).replace('.', ',')} °C` : '--');
   setText(mv.defi, !on ? '--' : d!.mode === 'pacer' ? `${d!.pacer.mode} ${d!.pacer.rate}/min ${d!.pacer.ma} mA` : `${d!.energy} J · ${d!.shocks}`);
   setText(mv.defiL, on && d!.mode === 'pacer' ? 'Schrittmacher' : 'Defi · Schocks');
   const al = on ? d!.alarms ?? [] : [];
   keyedList(monAlarms, al.length ? al : [null], (a) => (a ? `${a.prio}|${a.text}|${a.active}` : 'none'), (a) => (a
-    ? h('div', { class: `al ${a.prio}${a.active ? '' : ' inactive'}`, title: a.active ? 'aktiv' : 'Ursache behoben, am Gerät noch nicht quittiert' }, h('i'), h('span', {}, a.text), a.active ? '' : h('small', {}, 'beendet · nicht quittiert'))
+    ? h('div', { class: `al ${a.prio}${a.active ? '' : ' inactive'}`, title: a.active ? 'aktiv' : 'Ursache behoben, am Monitor noch nicht quittiert' }, h('i'), h('span', {}, a.text), a.active ? '' : h('small', {}, 'beendet · nicht quittiert'))
     : h('div', { class: 'empty small' }, 'keine')), alarmCache);
 });
 
@@ -1019,7 +1030,7 @@ refreshers.push(() => {
   // quick runs of the same value change (HF 120 → 125 → 130) as one row
   const list = collapseFeed(store.list(filter).slice(0, 300));
   keyedList(feed, list.length ? list : [null as unknown as FeedItem], (e) => (e ? e.key : 'empty'), (e) => {
-    if (!e) return h('div', { class: 'empty' }, 'Noch keine Einträge. Schocks, Analysen, Alarme, Moduswechsel am Gerät sowie Ihre Eingriffe und Marker erscheinen hier mit Szenariozeit.');
+    if (!e) return h('div', { class: 'empty' }, 'Noch keine Einträge. Schocks, Analysen, Alarme, Moduswechsel am Monitor sowie Ihre Eingriffe und Marker erscheinen hier mit Szenariozeit.');
     const s = clock.at(e.at);
     // scenario entries (start, phases, end) stand out among the grey instructor entries
     return h('div', { class: `ev ${e.level}${e.type === 'marker' ? ` ${markerTone(e.text)}` : ''}${e.text.startsWith('Szenario') ? ' scen' : ''}` },
@@ -1031,7 +1042,7 @@ function exportProtocol(notes?: { title: string; lines: string[] }[]) {
   const at = new Date();
   const lines = [
     `Szenariozeit: ${hms(clock.elapsed(tNow()))}${clock.running ? ' (läuft)' : ''} · Zustand zuletzt: ${active}`,
-    snap ? `Gerät: ${snap.display.power === 'off' ? 'aus' : MODE_NAME[snap.display.mode] ?? snap.display.mode} · Schocks: ${snap.display.shocks}` : 'Gerät: nicht verbunden',
+    snap ? `Monitor: ${snap.display.power === 'off' ? 'aus' : MODE_NAME[snap.display.mode] ?? snap.display.mode} · Schocks: ${snap.display.shocks}` : 'Monitor: nicht verbunden',
   ];
   const sum = scen.summary();
   if (sum) lines.unshift(`Szenario: ${sum.title} · erwartete Maßnahmen erledigt: ${sum.score[0]}/${sum.score[1]}`);
@@ -1062,7 +1073,7 @@ const seg = (parent: HTMLElement, label: string, opts: [string, string][], get: 
   refreshers.push(() => { const cur = snap ? get(snap) : ''; for (const [v, b] of bs) { b.classList.toggle('on', v === cur); b.disabled = !online(); } });
 };
 const group = (parent: HTMLElement, title: string) => { const g = h('div', { class: 'group' }, h('div', { class: 'sectionTitle' }, title)); parent.appendChild(g); return g; };
-const sen = h('div', {});
+const sen = devPages.sen;
 const gDef = group(sen, 'Defibrillation');
 seg(gDef, '', PADS_CHOICES, padsChoice, padsCommand, (_, t) => `Therapieelektroden: ${t}`);
 sw(gDef, 'Pads am Patienten (Hautkontakt)', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }), (v) => `Pads ${v ? 'angelegt' : 'entfernt'}`);
@@ -1101,7 +1112,7 @@ sw(gOxi, 'Temperatursonde T1', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p
 sw(gOxi, 'Temperatursonde T2', (s) => s.sensors.temp2, (v) => ({ t: 'sensors', p: { temp2: v } }), (v) => `Temperatursonde T2 ${v ? 'angeschlossen' : 'entfernt'}`);
 sw(gOxi, 'CPR-Feedback-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }), (v) => `CPR-Sensor ${v ? 'angeschlossen' : 'entfernt'}`);
 // IBD: Transducer je Kanal und Höhe des Zweiwegeventils über dem Referenzpunkt (GAN S. 151)
-const gIbp = group(sen, 'IBD-Transducer (Messort · Höhe über Referenzpunkt)');
+const gIbp = group(devPages.ibp, 'Messort · Höhe des Transducers über dem Referenzpunkt');
 const IBP_SITES: [string, string][] = [['none', '–'], ['art', 'arteriell'], ['cvp', 'ZVK'], ['icp', 'ICP']];
 const HEIGHTS = [-20, -10, -5, 0, 5, 10, 20];
 for (const ch of [1, 2, 3, 4]) {
@@ -1126,7 +1137,7 @@ for (const ch of [1, 2, 3, 4]) {
 sw(gIbp, 'Nächster Nullabgleich schlägt fehl', (s) => s.sensors.ibpCalFail, (v) => ({ t: 'sensors', p: { ibpCalFail: v } }), (v) => `IBD-Nullabgleich ${v ? 'schlägt fehl' : 'normal'}`);
 
 // Gerät
-const devp = h('div', {});
+const devp = devPages.tech;
 const gMod = group(devp, 'Module');
 const links: [string, string][] = [['ir', 'gesteckt'], ['radio', 'Funk'], ['none', 'getrennt']];
 seg(gMod, 'Patientenbox', links, (s) => s.modules.pbox, (v) => ({ t: 'modules', p: { pbox: v as 'ir' } }), (_, t) => `Patientenbox ${t}`);
@@ -1158,7 +1169,7 @@ batt('Akku Defibrillator', 'defi');
 const gLic = group(devp, 'Lizenz');
 seg(gLic, 'R-EKG-Interpretation', [['glasgow', 'Glasgow Full Scale'], ['hes', 'HES Pro']], (s) => s.interp ?? 'glasgow', (v) => ({ t: 'interp', v: v as 'glasgow' }), (_, t) => `Lizenz R-EKG: ${t}`);
 // Telemetrie & Bluetooth: Umgebung (Funknetz, Reichweite) und Leitstellen-Nachrichten
-const gTel = group(devp, 'Telemetrie · Bluetooth');
+const gTel = group(devPages.web, 'Telemetrie · Bluetooth');
 sw(gTel, 'Funknetz verfügbar (Mobilfunk/WLAN)', (s) => s.comms?.network ?? true, (v) => ({ t: 'links', p: { network: v } }), (v) => `Funknetz ${v ? 'verfügbar' : 'ausgefallen'}`);
 sw(gTel, 'Bluetooth-Geräte in Reichweite', (s) => s.comms?.btRange ?? true, (v) => ({ t: 'links', p: { btRange: v } }), (v) => `Bluetooth-Geräte ${v ? 'in Reichweite' : 'außer Reichweite'}`);
 const telState = h('p', { class: 'hint keep' });
@@ -1166,9 +1177,9 @@ gTel.appendChild(telState);
 const TM: Record<string, string> = { none: 'nicht verbunden', connecting: 'Verbindungsaufbau …', connected: 'verbunden', failed: 'fehlgeschlagen', disconnected: 'vom Anwender getrennt' };
 refreshers.push(() => {
   const c = snap?.comms;
-  setText(telState, !c || !online() ? '' : `Telemetrie: ${TM[c.tm] ?? c.tm} · Bluetooth: ${c.btLinks.join(', ') || 'keine Verbindung'}${c.offline ? ' · Offline-Modus am Gerät aktiv' : ''}${c.rekgTx ? ` · R-EKG ${c.rekgTx.nr}: ${c.rekgTx.state === 'ok' ? 'übertragen' : c.rekgTx.state === 'running' ? 'wird gesendet' : 'fehlgeschlagen'}` : ''}`);
+  setText(telState, !c || !online() ? '' : `Telemetrie: ${TM[c.tm] ?? c.tm} · Bluetooth: ${c.btLinks.join(', ') || 'keine Verbindung'}${c.offline ? ' · Offline-Modus am Monitor aktiv' : ''}${c.rekgTx ? ` · R-EKG ${c.rekgTx.nr}: ${c.rekgTx.state === 'ok' ? 'übertragen' : c.rekgTx.state === 'running' ? 'wird gesendet' : 'fehlgeschlagen'}` : ''}`);
 });
-const gWeb = group(devp, 'webMessage an das Gerät (Leitstelle)');
+const gWeb = group(devPages.web, 'webMessage an den Monitor');
 const webText = h('textarea', { rows: '3', maxlength: '500', placeholder: 'Nachricht der Leitstelle …', 'aria-label': 'Nachricht der Leitstelle' }) as HTMLTextAreaElement;
 const WEB_TEMPLATES = [
   'Zielklinik: Herzkatheterlabor informiert, Aufnahme direkt im HKL.',
@@ -1177,12 +1188,12 @@ const WEB_TEMPLATES = [
   'Notarzt trifft in ca. 5 Minuten ein.',
 ];
 const tplBox = h('div', { class: 'chips wrap' });
-for (const tpl of WEB_TEMPLATES) tplBox.appendChild(btn(tpl.length > 34 ? `${tpl.slice(0, 32)}…` : tpl, 'chip tpl', () => { webText.value = tpl; refresh(); }, tpl));
+for (const tpl of WEB_TEMPLATES) tplBox.appendChild(btn(tpl, 'chip tpl', () => { webText.value = tpl; refresh(); }, tpl));
 /** Grund, warum das Gerät gerade keine webMessage empfangen kann (wie Device.receiveWebMessage), sonst '' */
 function webBlock(): string {
-  if (!online() || !snap) return 'Kein Gerät verbunden.';
-  if (snap.display.power !== 'on') return 'Das Gerät ist nicht eingeschaltet – webMessages kommen erst nach dem Einschalten an.';
-  if (snap.comms?.offline) return 'Am Gerät ist der Offline-Modus aktiv – keine Nachrichten möglich.';
+  if (!online() || !snap) return 'Kein Monitor verbunden.';
+  if (snap.display.power !== 'on') return 'Der Monitor ist nicht eingeschaltet – webMessages kommen erst nach dem Einschalten an.';
+  if (snap.comms?.offline) return 'Am Monitor ist der Offline-Modus aktiv – keine Nachrichten möglich.';
   if (snap.comms && !snap.comms.network) return 'Funknetz ausgefallen – keine Nachrichten möglich.';
   return '';
 }
@@ -1208,7 +1219,8 @@ refreshers.push(() => {
   keyedList(webList, msgs, (m) => `${m.nr}|${m.read}|${m.text}`, (m) => h('div', { class: `web ${m.read ? 'read' : ''}` },
     h('b', {}, `Nr. ${m.nr}`), h('span', {}, m.text), h('small', {}, m.read ? 'geöffnet' : 'ungelesen')), webCache);
 });
-const gEx = group(devp, 'Übung');
+const exBox = h('div', {});
+const gEx = group(exBox, 'Übung');
 /** neue Übung: Gerät (Patient, Sensoren, Module, Umgebung) zurück, Entwurf, Verlauf und Szenariouhr leer */
 function newExercise() {
   optimistic.clear();
@@ -1222,7 +1234,7 @@ function newExercise() {
 gEx.appendChild(btn('Übung abschließen …', 'mbtn danger wide', () => askFinish()));
 /** Übung abschließen: Szenario, Debriefing und alles andere in den Ausgangszustand – wie beim ersten Start */
 function askFinish() {
-  confirmDo('Übung abschließen?', `Szenario${scen.stage() === 'run' ? ' (läuft noch)' : ''}, Debriefing mit Notizen, Patient, Sensoren, Module, Szenariouhr, Journal und Ausdrucke werden zurückgesetzt – wie beim ersten Start. Das Gerät selbst (Ein/Aus, Einsätze) bleibt. Eigene Szenarien und gespeicherte Zustände bleiben erhalten. Protokoll vorher sichern (Debriefing → Protokoll).`, 'Abschließen', () => setTimeout(finishAll, 0));
+  confirmDo('Übung abschließen?', `Szenario${scen.stage() === 'run' ? ' (läuft noch)' : ''}, Debriefing mit Notizen, Patient, Sensoren, Module, Szenariouhr, Journal und Ausdrucke werden zurückgesetzt – wie beim ersten Start. Der Monitor selbst (Ein/Aus, Einsätze) bleibt. Eigene Szenarien und gespeicherte Zustände bleiben erhalten. Protokoll vorher sichern (Debriefing → Protokoll).`, 'Abschließen', () => setTimeout(finishAll, 0));
 }
 function finishAll() {
   lastSent = null;
@@ -1253,7 +1265,8 @@ function openStart() {
     h('p', { class: 'hint' }, 'Am Ende: Debriefing → „Abschließen“ setzt alles zurück und führt hierher.'),
   ], [], 'startBox');
 }
-rPages.dev = h('div', { class: 'devPage' }, sen, devp);
+devp.appendChild(exBox);
+rPages.dev = h('div', { class: 'devPage' }, devSeg, ...DEV_PAGES.map(([id]) => devPages[id]));
 
 // Ausdrucke: jeder abgerissene Ausdruck des Geräts als Dokument (ansehen, herunterladen) – im Journal, Filter „Drucke“
 const docCache = new Map<string, HTMLElement>();
@@ -1270,7 +1283,7 @@ refreshers.push(() => {
   if (key === docKey) return;
   docKey = key;
   keyedList(docList, docs.length ? docs : [null as unknown as PrintDoc], (d) => (d ? d.id : 'empty'), (d) => {
-    if (!d) return h('div', { class: 'empty' }, 'Noch keine Ausdrucke. Protokoll, Schockprotokoll, R-EKG, Echtzeitausdruck und Screenshots des Geräts erscheinen hier als Dokumente.');
+    if (!d) return h('div', { class: 'empty' }, 'Noch keine Ausdrucke. Protokoll, Schockprotokoll, R-EKG, Echtzeitausdruck und Screenshots des Monitors erscheinen hier als Dokumente.');
     const row = btn('', 'ev doc', () => openDoc(d));
     row.append(h('time', {}, new Date(d.at).toLocaleTimeString('de-AT')), h('span', {}, h('b', {}, d.title), h('img', { src: d.image, alt: '' })));
     return row;
@@ -1282,9 +1295,9 @@ right.append(rTabs, rBody);
 // ───────────────────────── Fußleiste ─────────────────────────
 const bottom = h('footer', { id: 'bottom' });
 const clockB = h('b', {}, '00:00:00');
-const clockLblAlt = altLabel(['Szenariozeit · steht', 'Szenariozeit · läuft']);
-const clockLbl = h('small', {}, clockLblAlt.el);
-const clockBtn = h('button', { class: 'clock btn', type: 'button', title: 'Szenariozeit starten/stoppen (gedrückt halten: zurücksetzen)' }, clockLbl, clockB) as HTMLButtonElement;
+const clockLbl = h('small', {}, 'Szenariozeit');
+const clockIco = icon('play');
+const clockBtn = h('button', { class: 'clock btn', type: 'button', title: 'Szenariozeit starten/stoppen (gedrückt halten: zurücksetzen)' }, h('span', { class: 'clkIn' }, clockIco, h('span', { class: 'clkTx' }, clockLbl, clockB))) as HTMLButtonElement;
 let clockHold = 0, clockHeld = false;
 clockBtn.addEventListener('pointerdown', () => {
   clockHeld = false;
@@ -1340,14 +1353,14 @@ const transLbl = h('b', {}, 'Sofort');
 const transName = (s: number) => (s ? (s < 60 ? `${s} s` : `${String(s / 60).replace('.', ',')} min`) : 'Sofort');
 transIn.addEventListener('input', () => { transitionS = STEPS[Number(transIn.value)] ?? 0; setText(transLbl, transName(transitionS)); });
 const lastLbl = h('b');
-// over the transition slider while nothing is to be sent (its space is kept): what the device got last
+// middle of the bar, display only: what the device got last
 const lastBox = h('div', { class: 'lastSent' }, h('small', {}, 'Zuletzt gesendet'), lastLbl);
-const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), transIn, transLbl, lastBox);
-refreshers.push(() => setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : 'noch nichts'));
+const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), lastBox, transIn, transLbl);
+refreshers.push(() => { setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : 'noch nichts'); lastBox.title = lastSent?.what ?? ''; });
 const discard = btn('', 'btn', () => { draft.clear(); selected = null; armed = false; refresh(); }, 'Entwurf verwerfen');
 discard.id = 'discard';
 discard.append(h('i', {}, '✕'), h('span', {}, 'Verwerfen'));
-const sendBtn = btn('', 'btn', commit, 'Entwurf an das Gerät senden');
+const sendBtn = btn('', 'btn', commit, 'Entwurf an den Monitor senden');
 sendBtn.id = 'send';
 const sendBadge = h('span', { class: 'badge' });
 const sendBar = h('div', { class: 'bar' });
@@ -1362,7 +1375,23 @@ const watchBox = h('div', { class: 'watchBox' }, watchSub, watchLbl);
 const takeBtn = btn('', 'btn', openTakeover, 'Steuerung übernehmen (PIN aus der Zentrale)');
 takeBtn.id = 'take';
 takeBtn.append(h('i', {}, icon('swap')), h('span', { class: 'long' }, 'Steuerung übernehmen'), h('span', { class: 'short' }, 'Übernehmen'));
-bottom.append(clockBtn, rec.foot, alarmBox, markerBtn, talk.el, trans, discard, sendBtn, watchBox, takeBtn);
+// filled = to tap, outlined = locked right now, plain text = display only
+// design of this app on this device (not the simulated device): each tap goes one further; stays usable while only watching
+initTheme();
+const themeLbl = altLabel(THEMES.map(([, l]) => l));
+const themeIco = icon('sun');
+const themeBtn = btn('', 'btn', () => { const i = THEMES.findIndex(([v]) => v === currentTheme()); setTheme(THEMES[(i + 1) % THEMES.length][0]); syncTheme(); }, 'Darstellung: Hell, Dunkel oder wie das System');
+themeBtn.id = 'themeBtn';
+themeBtn.append(h('i', {}, themeIco), h('span', {}, themeLbl.el));
+function syncTheme() {
+  const c = currentTheme(), l = THEMES.find(([v]) => v === c)![1];
+  themeBtn.dataset.choice = c;
+  themeBtn.setAttribute('aria-label', `Darstellung: ${l}`);
+  themeLbl.set(l);
+  themeIco.set(c === 'light' ? 'sun' : c === 'dark' ? 'moon' : 'half');
+}
+syncTheme();
+bottom.append(h('div', { class: 'barL' }, clockBtn, rec.foot, markerBtn, themeBtn, talk.el, alarmBox), h('div', { class: 'barR' }, trans, discard, sendBtn, watchBox, takeBtn));
 refreshers.push(() => {
   const b = ctl?.by;
   setText(watchLbl, !b ? 'Steuerung frei' : `Es steuert ${b.device === 'unbekannt' ? 'ein anderes Gerät' : b.device}${b.online ? '' : ' (getrennt)'}`);
@@ -1370,14 +1399,16 @@ refreshers.push(() => {
 });
 refreshers.push(() => {
   setText(clockB, hms(clock.elapsed(tNow())));
-  clockLblAlt.set(clock.running ? 'Szenariozeit · läuft' : 'Szenariozeit · steht');
+  // running or not: icon and colour, for screen readers the pressed state
+  clockBtn.setAttribute('aria-pressed', String(clock.running));
   clockBtn.classList.toggle('running', clock.running);
+  clockIco.set(clock.running ? 'pause' : 'play');
   const d = snap?.display;
   const ok0 = online();
   // monitor status like the scenario time beside it: „ein“ green, „aus“ red (switched off or not connected, reason in the label; blinking if it was lost)
   const lost = !ok0 && (!linkUp || deviceSeen > 0);
   const why = !ok0 ? (!linkUp ? 'kein Server' : deviceSeen ? 'getrennt' : 'wartet') : d!.power === 'booting' ? 'startet' : d!.power === 'off' || d!.mode === 'monitor' ? '' : MODE_NAME[d!.mode] ?? d!.mode;
-  setText(devLbl, why ? `Monitor · ${why}` : 'Monitor');
+  setText(devLbl, why ? `Monitor\n${why}` : 'Monitor');
   const up = ok0 && d!.power !== 'off';
   setText(alarmB, up ? 'ein' : 'aus');
   setCls(alarmB, `st ${lost ? 'lost' : up ? 'on' : 'off'}`);
@@ -1439,14 +1470,14 @@ function showView(v: 'main' | 'right') {
   document.body.dataset.view = v;
   for (const [k, b] of Object.entries(navBtns)) b.classList.toggle('on', k === v);
 }
-for (const [id, label] of [['main', 'Patient'], ['right', 'Gerät']] as const) {
+for (const [id, label] of [['main', 'Patient'], ['right', 'Monitor']] as const) {
   navLbl[id] = h('span', {}, label);
   navBtns[id] = btn(navLbl[id], '', () => showView(id));
   nav.appendChild(navBtns[id]);
 }
 const navBadge = h('span', { class: 'badge' });
 navBtns.main.appendChild(navBadge);
-// iPhone: Verbindung/Ein-Aus des Geräts als Punkt am Reiter „Gerät“ (die Fußleiste hat dafür keinen Platz)
+// iPhone: Verbindung/Ein-Aus des Geräts als Punkt am Reiter „Monitor“ (die Fußleiste hat dafür keinen Platz)
 const navDot = h('i', { class: 'pwr' });
 navBtns.right.prepend(navDot);
 refreshers.push(() => setCls(navDot, `pwr ${online() && snap ? snap.display.power : linkUp ? 'none' : 'bad'}`));
