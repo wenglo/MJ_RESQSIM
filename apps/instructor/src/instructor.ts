@@ -226,7 +226,7 @@ function onSnapshot(s: Snapshot) {
 
 /** sent states that can be taken back: only the latest, and only while its toast shows */
 let undoSeq = 0;
-/** last state sent to the device: shown in the bottom bar while nothing is to be sent */
+/** last state sent to the device: shown in the bottom bar below the transition */
 let lastSent: { what: string; at: number } | null = null;
 function offerUndo(before: P, sent: Partial<P>, what: string, prevActive: string) {
   const seq = ++undoSeq;
@@ -368,16 +368,16 @@ const addBtn = btn('＋ Speichern', 'addCard', () => {
   });
 });
 // the common rhythms with a pulse (pulseless ones are Sofort keys): ECG picture, tap = draft of that rhythm
-const QUICK_RHYTHMS: [RhythmId, string][] = [['SR', 'Sinusrhythmus'], ['SB', 'Sinusbrady'], ['ST', 'Sinustachy'], ['AF', 'Vorhofflimmern'], ['AFL', 'Vorhofflattern'], ['SVT', 'SVT'],
-  ['AVB1', 'AV-Block I°'], ['AVB2W', 'Wenckebach'], ['AVB2M', 'Mobitz 2:1'], ['AVB3', 'AV-Block III°'], ['IVR', 'Idioventrikulär'], ['VT', 'VT mit Puls']];
+// full names as the device knows them (no abbreviations); VT: „mit Puls“ in the picture's corner
+const QUICK_RHYTHMS: RhythmId[] = ['SR', 'SB', 'ST', 'AF', 'AFL', 'SVT', 'AVB1', 'AVB2W', 'AVB2M', 'AVB3', 'IVR', 'VT'];
 const rhythmsEl = h('div', { class: 'qRhythms' });
-for (const [id, short] of QUICK_RHYTHMS) {
+for (const id of QUICK_RHYTHMS) {
   const r = rhythmDef(id);
   const st = full({ rhythm: id, hr: r.defaultHr });
   const c = btn('', 'qRhythm', () => { setDraft('rhythm', id); if (!val('pulse')) setDraft('pulse', true); afterPick(); }, `${r.label} – als Entwurf, dann „Senden“`);
   c.dataset.rhythm = id;
   // name in full above the picture; the typical rate small in the picture's corner
-  c.append(h('b', {}, short), h('span', { class: 'w' }, h('img', { src: waveImage('ecg', st, 240, 30), alt: '' }), h('small', {}, `${r.defaultHr}/min`)));
+  c.append(h('b', {}, r.label), h('span', { class: 'w' }, h('img', { src: waveImage('ecg', st, 300, 40), alt: '' }), h('small', {}, `${id === 'VT' ? 'mit Puls · ' : ''}${r.defaultHr}/min`)));
   rhythmsEl.appendChild(c);
   // on the device (perfused) = marked like the active state; chosen in the draft = yellow border
   refreshers.push(() => {
@@ -762,7 +762,7 @@ const rPace = section(extC, 'Schrittmacher');
 slideRow(rPace, 'pacingThresholdMa');
 boolRow(rPace, 'Mechanische Capture (Puls bei Stimulation)', 'pacingMechanicalCapture');
 boolRow(rPace, 'Implantierter Schrittmacher', 'implantedPacer');
-const rShock = section(extC, 'Nächster Schock', 'wirkt sofort');
+const rShock = section(extA, 'Nächster Schock', 'wirkt sofort');
 const outSel = h('select', { 'aria-label': 'Reaktion auf Schock' }) as HTMLSelectElement;
 const OUTCOMES: [string, string][] = [['', 'unverändert'], ['SR|1', 'Sinusrhythmus mit Puls (ROSC)'], ['SR|0', 'Sinusrhythmus ohne Puls (PEA)'], ['ASY|0', 'Asystolie'], ['VF|0', 'Kammerflimmern']];
 for (const [v, t] of OUTCOMES) outSel.appendChild(h('option', { value: v }, t));
@@ -1335,7 +1335,7 @@ const lastLbl = h('b');
 // over the transition slider while nothing is to be sent (its space is kept): what the device got last
 const lastBox = h('div', { class: 'lastSent' }, h('small', {}, 'Zuletzt gesendet'), lastLbl);
 const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), transIn, transLbl, lastBox);
-refreshers.push(() => setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : ''));
+refreshers.push(() => setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : 'noch nichts'));
 const discard = btn('', 'btn', () => { draft.clear(); selected = null; armed = false; refresh(); }, 'Entwurf verwerfen');
 discard.id = 'discard';
 discard.append(h('i', {}, '✕'), h('span', {}, 'Verwerfen'));
@@ -1383,8 +1383,6 @@ refreshers.push(() => {
   sendBtn.classList.toggle('armed', armed);
   sendBtn.classList.toggle('offDev', ok && !on);
   const tr = snap?.trend;
-  // nothing to send and no transition running: transition, discard and send stay out of sight (their space is kept)
-  bottom.classList.toggle('idle', !n && !(ok && on && tr));
   sendBar.style.width = tr && on ? `${100 * (1 - tr.remainingS / Math.max(0.1, tr.durS))}%` : '0';
   sendIco.set(ok && !on ? 'power' : 'send');
   setText(sendLbl, !ok ? 'Kein Gerät' : !on ? (armed ? 'Beim Einschalten ✓' : n ? 'Beim Einschalten senden' : 'Gerät aus') : tr && !n ? `Übergang ${Math.ceil(tr.remainingS)} s` : 'Senden');
