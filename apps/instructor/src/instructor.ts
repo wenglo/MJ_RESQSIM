@@ -18,6 +18,7 @@ import type { RhythmId, Sensors } from '@resqsim/sim-core';
 import { Command, connect, keyEvent, Optimistic, PADS_CHOICES, padsChoice, padsCommand, Snapshot } from '@resqsim/web-shared/control';
 import { blockZoom, fullscreenOnTouch } from '@resqsim/web-shared/fullscreen';
 import { currentTheme, initTheme, setTheme, THEMES } from './theme';
+import { touchSliders } from '@resqsim/web-shared/slider';
 import { keepScreenAwake } from '@resqsim/web-shared/wake';
 import { protocolPdf } from './debrief';
 import { initDebrief } from './debriefUi';
@@ -1077,7 +1078,7 @@ const sen = devPages.sen;
 const gDef = group(sen, 'Defibrillation');
 seg(gDef, '', PADS_CHOICES, padsChoice, padsCommand, (_, t) => `Therapieelektroden: ${t}`);
 sw(gDef, 'Pads am Patienten (Hautkontakt)', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }), (v) => `Pads ${v ? 'angelegt' : 'entfernt'}`);
-const gEcg = group(sen, 'EKG');
+const gEcg = group(sen, 'EKG'); gEcg.classList.add('pair');
 sw(gEcg, 'EKG-Kabel 4-polig', (s) => s.sensors.ecg4, (v) => ({ t: 'sensors', p: { ecg4: v } }), (v) => `EKG-Kabel 4-pol. ${v ? 'angeschlossen' : 'entfernt'}`);
 sw(gEcg, 'EKG-Kabel 6-polig (V1–V6)', (s) => s.sensors.ecg6, (v) => ({ t: 'sensors', p: { ecg6: v } }), (v) => `EKG-Kabel 6-pol. ${v ? 'angeschlossen' : 'entfernt'}`);
 // Elektroden einzeln: Antippen wechselt gut → schlechter Hautkontakt → lose (IEC-Farben des 4-pol. Kabels)
@@ -1103,11 +1104,11 @@ for (const e of ['R', 'L', 'F', 'N', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6']) {
   });
 }
 gEcg.appendChild(elGrid);
-const gOxi = group(sen, 'SpO₂ · CO₂ · NIBD · Temperatur · CPR');
+const gOxi = group(sen, 'SpO₂ · CO₂ · NIBD · Temperatur · CPR'); gOxi.classList.add('pair');
 sw(gOxi, 'SpO₂-Sensor', (s) => s.sensors.spo2, (v) => ({ t: 'sensors', p: { spo2: v } }), (v) => `SpO₂-Sensor ${v ? 'angelegt' : 'entfernt'}`);
 sw(gOxi, 'SpO₂: starkes Umgebungslicht', (s) => s.sensors.spo2Light, (v) => ({ t: 'sensors', p: { spo2Light: v } }), (v) => `Umgebungslicht am SpO₂-Sensor ${v ? 'ein' : 'aus'}`);
 sw(gOxi, 'CO₂-Sensor', (s) => s.sensors.co2, (v) => ({ t: 'sensors', p: { co2: v } }), (v) => `CO₂-Sensor ${v ? 'angeschlossen' : 'entfernt'}`);
-sw(gOxi, 'NIBD-Manschette angelegt', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }), (v) => `NIBD-Manschette ${v ? 'angelegt' : 'entfernt'}`);
+sw(gOxi, 'NIBD-Manschette', (s) => s.sensors.nibdCuff, (v) => ({ t: 'sensors', p: { nibdCuff: v } }), (v) => `NIBD-Manschette ${v ? 'angelegt' : 'entfernt'}`);
 sw(gOxi, 'Temperatursonde T1', (s) => s.sensors.temp1, (v) => ({ t: 'sensors', p: { temp1: v } }), (v) => `Temperatursonde T1 ${v ? 'angeschlossen' : 'entfernt'}`);
 sw(gOxi, 'Temperatursonde T2', (s) => s.sensors.temp2, (v) => ({ t: 'sensors', p: { temp2: v } }), (v) => `Temperatursonde T2 ${v ? 'angeschlossen' : 'entfernt'}`);
 sw(gOxi, 'CPR-Feedback-Sensor', (s) => s.sensors.cprSensor, (v) => ({ t: 'sensors', p: { cprSensor: v } }), (v) => `CPR-Sensor ${v ? 'angeschlossen' : 'entfernt'}`);
@@ -1138,12 +1139,12 @@ sw(gIbp, 'Nächster Nullabgleich schlägt fehl', (s) => s.sensors.ibpCalFail, (v
 
 // Gerät
 const devp = devPages.tech;
-const gMod = group(devp, 'Module');
+const gMod = group(devp, 'Module'); gMod.classList.add('pair');
 const links: [string, string][] = [['ir', 'gesteckt'], ['radio', 'Funk'], ['none', 'getrennt']];
 seg(gMod, 'Patientenbox', links, (s) => s.modules.pbox, (v) => ({ t: 'modules', p: { pbox: v as 'ir' } }), (_, t) => `Patientenbox ${t}`);
 seg(gMod, 'Defibrillator', links, (s) => s.modules.defi, (v) => ({ t: 'modules', p: { defi: v as 'ir' } }), (_, t) => `Defibrillator ${t}`);
 sw(gMod, 'Netzbetrieb', (s) => s.modules.mains, (v) => ({ t: 'modules', p: { mains: v } }), (v) => `Netzbetrieb ${v ? 'ein' : 'aus'}`);
-sw(gMod, 'Druckerpapier eingelegt', (s) => s.paper, (v) => ({ t: 'paper', v }), (v) => `Druckerpapier ${v ? 'eingelegt' : 'leer'}`);
+sw(gMod, 'Druckerpapier', (s) => s.paper, (v) => ({ t: 'paper', v }), (v) => `Druckerpapier ${v ? 'eingelegt' : 'leer'}`);
 const batt = (label: string, k: 'mon' | 'pbox' | 'defi') => {
   const inp = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': label }) as HTMLInputElement;
   const out = h('output');
@@ -1348,7 +1349,7 @@ markerBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 const talk = initTalk({ state: () => rec.state, watching });
 refreshers.push(talk.refresh);
 const STEPS = [0, 5, 10, 20, 30, 60, 90, 120];
-const transIn = h('input', { type: 'range', min: '0', max: String(STEPS.length - 1), step: '1', value: '0', 'aria-label': 'Übergangszeit' }) as HTMLInputElement;
+const transIn = h('input', { type: 'range', min: '0', max: String(STEPS.length - 1), step: '1', value: '0', 'data-grab': 'all', 'aria-label': 'Übergangszeit' }) as HTMLInputElement;
 const transLbl = h('b', {}, 'Sofort');
 const transName = (s: number) => (s ? (s < 60 ? `${s} s` : `${String(s / 60).replace('.', ',')} min`) : 'Sofort');
 transIn.addEventListener('input', () => { transitionS = STEPS[Number(transIn.value)] ?? 0; setText(transLbl, transName(transitionS)); });
@@ -1514,6 +1515,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // iPadOS: Zoom-Gesten auf der Steueroberfläche unterbinden (Pinch verstellt sonst die Ansicht);
 // Vollbild beim ersten Antippen (Safari: ohne Adress- und Tableiste), ✕ und Statusleiste per body[data-fs] frei
 blockZoom();
+touchSliders();
 fullscreenOnTouch();
 
 document.body.append(nav, main, right, bottom, toastEl, modal);

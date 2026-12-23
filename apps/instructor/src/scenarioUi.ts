@@ -656,7 +656,7 @@ export function initScenarios(ctx: ScenarioCtx) {
   function reserveHeight(r: ScenarioRun) {
     const w = page.clientWidth;
     if (!w || !page.isConnected) { page.style.minHeight = ''; return; }
-    const key = `${r.sc.id}|${r.sc.phases.length}|${w}`;
+    const key = `${r.sc.id}|${r.sc.phases.length}|${w}|${page.closest('.runWrap')?.className ?? ''}`;
     if (reserved.key !== key) {
       const probe = h('div', { class: 'run', 'aria-hidden': 'true' });
       probe.style.cssText = `position:absolute;left:0;top:0;width:${w}px;visibility:hidden;pointer-events:none`;
@@ -759,6 +759,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     setText(startNote, !on ? 'Start möglich, sobald ein Monitor verbunden ist.'
       : s?.display.power === 'off' ? 'Monitor ist aus: Das Team schaltet ihn selbst ein.' : '');
   }
+  let lowLevel = { key: '', n: 0 };
   function fitAll() {
     const M = page.closest('#main') as HTMLElement | null;
     if (!M || !M.clientHeight) return;
@@ -768,7 +769,7 @@ export function initScenarios(ctx: ScenarioCtx) {
     fitKey = key;
     // left column (long dispatch texts on a low screen): tighter, before the course is fitted beside it
     const cols = prepPage.querySelector<HTMLElement>('.prepCols');
-    if (cols?.offsetParent && document.body.dataset.layout !== 'phone') fitLevels(cols, ['', 'tight', 'tight tight2'], () => overflows(M));
+    if (cols?.offsetParent && document.body.dataset.layout !== 'phone') fitLevels(cols, ['', 'tight', 'tight tight2', 'tight tight2 tight3'], () => overflows(M));
     if (ol?.offsetParent) {
       // je Szenario und Fenstergröße einmal bestimmt: ein Neuaufbau (z. B. „gezeigt“ an einer Kachel) ändert nichts
       const fk = `${prep?.sc.id}|${M.clientWidth}x${M.clientHeight}`;
@@ -776,7 +777,19 @@ export function initScenarios(ctx: ScenarioCtx) {
       if (known !== undefined) { ol.classList.remove('dense', 'dense2', 'dense3'); if (known) ol.classList.add(...known.split(' ')); }
       else { fitLevels(ol, ['', 'dense', 'dense dense2', 'dense dense2 dense3'], () => overflows(ol)); flowLevel.set(fk, Array.from(ol.classList).filter((c) => c.startsWith('dense')).join(' ')); }
     }
-    if (checksPage.offsetParent) { checksPage.classList.remove('c1', 'c2', 'c3'); if (overflows(M)) fitLevels(checksPage, ['', 'c1', 'c2', 'c3'], () => overflows(M)); }
+    if (checksPage.offsetParent) {
+      // finger-sized keys as long as they fit. The step of the left column (low1, low2) is chosen with the measures at their smallest,
+      // so it depends on the scenario only and keys keep their place from phase to phase; then the measures as large as possible
+      const wrap = checksPage.closest('.runWrap');
+      const size = (host: Element | null, all: string[], l: string) => { host?.classList.remove(...all); if (l) host?.classList.add(...l.split(' ')); if (run && !run.ended) reserveHeight(run); return !overflows(M); };
+      const C = ['c1', 'c2', 'c3'], L = ['low1', 'low2'];
+      size(checksPage, C, 'c1 c2 c3');
+      // never back to larger keys within a scenario: the size stays when a later phase would have more room
+      const LOW = ['', 'low1', 'low1 low2'], lk = `${run?.sc.id}|${M.clientWidth}x${M.clientHeight}`;
+      if (lowLevel.key !== lk) lowLevel = { key: lk, n: 0 };
+      while (!size(wrap, L, LOW[lowLevel.n]) && lowLevel.n < LOW.length - 1) lowLevel.n++;
+      for (const c of ['', 'c1', 'c1 c2', 'c1 c2 c3']) if (size(checksPage, C, c)) break;
+    }
   }
   ctx.refreshers.push(() => {
     const key = run ? `${run.sc.id}|${run.st.phase}|${run.st.path.length}|${run.ended}` : 'none';

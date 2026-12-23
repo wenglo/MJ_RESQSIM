@@ -28,8 +28,8 @@ export default async ({ page, sleep }) => {
       const plus = [...hf.querySelectorAll('.steps button')][1], minus = [...hf.querySelectorAll('.steps button')][0];
       o.dial = Math.round(R(dial).width);
       o.dialInTile = R(dial).top >= R(hf).top - 1 && R(dial).bottom <= R(hf).bottom + 1 && R(dial).left >= R(hf).left - 1 && R(dial).right <= R(hf).right + 1;
-      o.gap = Math.round(Math.min(Math.abs(R(plus).left - R(dial).right), Math.abs(R(plus).top - R(dial).bottom)));
-      o.plusAbove = R(plus).top < R(minus).top;
+      o.gap = Math.round(R(hf.querySelector('.steps')).left - R(dial).right);
+      o.plusRight = R(plus).left > R(minus).right && Math.abs(R(plus).top - R(minus).top) < 2;
       o.pair = Math.round(Math.hypot(R(plus).left - R(minus).left, R(plus).top - R(minus).top));
       o.btn = Math.round(Math.min(R(plus).width, R(plus).height));
       const bp = document.querySelector('.tile.bp');
@@ -46,10 +46,10 @@ export default async ({ page, sleep }) => {
     ok(!r.botOverlap.length, `${tag}: Fußleiste ohne Überlappung ${r.botOverlap.join(', ')}`);
     ok(r.dial >= minDial, `${tag}: HF-Regler groß genug (${r.dial} ≥ ${minDial})`);
     ok(r.dialInTile && r.bpInTile, `${tag}: Regler und Tasten in der Kachel`);
-    ok(r.btn >= 40, `${tag}: Tasten groß genug (${r.btn})`);
+    ok(r.btn >= (lay === 'phone' ? 38 : 44), `${tag}: Tasten groß genug (${r.btn})`);
     if (lay !== 'phone') {
       ok(r.gap <= 24, `${tag}: Tasten dicht am Regler (${r.gap} px)`);
-      ok(r.plusAbove && r.pair <= 90, `${tag}: + über −, dicht beieinander (${r.pair} px)`);
+      ok(r.plusRight && r.pair <= 90, `${tag}: − und + nebeneinander, dicht beieinander (${r.pair} px)`);
       ok(r.mainScroll <= 2, `${tag}: Vitalwerte ohne Scrollen (${r.mainScroll} px)`);
       ok(r.bpDial >= minDial - 45, `${tag}: Blutdruck-Regler (${r.bpDial})`);
     } else {

@@ -133,14 +133,20 @@ Stärken: **400, 600, 700** – keine anderen.
 
 - Abstände: 2–3 px in dichten Listen, **4 / 6 / 8 / 10 / 12 px** sonst; zwischen Kacheln 8 px, Innenabstand 8–12 px.
 - Schatten nur bei Reglergriff, Schalterknopf und gewähltem Feld eines Umschalters. Keine Verläufe.
-- Tippflächen: 40 px hoch, Hauptaktion 48–60 px; nur bei wenig Höhe (`data-short`) und in dichten Listen weniger.
+- **Für den Finger am iPad gebaut:** Tippflächen mindestens 44 px hoch, Tabs 48 px, Hauptaktion 48–60 px. Nur wo eine Ansicht sonst
+  scrollen müsste (`data-short`, lange Szenarien, Marker-Fenster), 40 px, in dichten Listen 38 px; die Ablauf-Ansicht verkleinert ihre
+  Tasten dafür in zwei Stufen (`low1`, `low2`), gleich für alle Phasen eines Szenarios. Das Handy hat eigene Maße. Prüfung: Suite `touch`.
+- **Ränder, die dem iPad gehören:** Im Safari-Vollbild (`body[data-fs]`) bleiben oben 26 px und links oben 92 px für das ✕ frei. Die
+  untersten rund 20 px sind die Wischzone von iPadOS: dort nie etwas zum Ziehen, sonst schiebt das iPad die App weg.
+- Schieberegler folgen dem Finger ab der ersten Berührung (`packages/web-shared/src/slider.ts`).
 
 ## 5. Bausteine
 
 | Baustein | Klasse | Aussehen |
 |---|---|---|
-| Reiterstreifen | `.tabs`, `.rtabs` | durchgehend `--strip`, 45 px (niedrig 39 px), bleibt beim Scrollen stehen |
-| Reiter | `.tabs button` | 14 px / 600, `--barTab` mit `--barInk`; gewählt: Farbe der Fläche darunter, oben 3 px Orange |
+| Reiterstreifen | `.tabs`, `.rtabs` | durchgehend `--strip`, 54 px (niedrig 50 px, im Vollbild 48 px ohne Rand oben; Handy 45 px), bleibt beim Scrollen stehen |
+| Reiter | `.tabs button` | 16 px / 600 (rechte Spalte 14 px), `--barTab` mit `--barInk`; gewählt: Farbe der Fläche darunter, oben 3 px Orange |
+| Vitalkachel | `.tile.big` | links der runde Regler über die ganze Höhe, rechts Zeilen „Name − +“ (48 px), darunter die Sensor-Pillen |
 | Trennbalken | `#right` | 6 px `--strip` zwischen großer Anzeige und rechter Spalte |
 | Seite | `.page` | `--tile`, Radius 6, Innenabstand 10–12 px |
 | Kachel | `.tile` | `--tile`; Titel 16 / 600 `--muted` links, Messwert 28 / 700 rechts, Nebenwert 20 px `--faint` |
@@ -149,19 +155,19 @@ Stärken: **400, 600, 700** – keine anderen.
 | Überschrift | `.secHead` | 16 / 700, daneben 12 px Hinweis, optional „?“ |
 | Gruppentitel | `.sectionTitle` | 13 / 600 `--muted` |
 | Taste | `.mbtn` | `--ctl`, 14 / 600, Radius 6; `.primary` Orange, `.danger` rötlich, `.finBtn` dunkelblau |
-| Kleine Taste | `.textBtn` | `--ctl2`, 14 px, 34–36 px hoch |
+| Kleine Taste | `.textBtn` | `--ctl2`, 14 px, 44 px hoch |
 | Pille | `.chip` | `--tile2`, 13 / 600, Radius 16; an = Grün, vorgemerkt = gelber Innenrand; Punkt davor = Zustand |
 | Umschalter | `.seg` | Spur `--ctl`, Innenabstand 3 px; gewählt `--raised` / 600 |
-| Schalter | `.sw` | Zeile `--tile2`, Schalter 50 × 30, an = `--green` |
-| Regler | `input[type=range]` | Spur 10 px, weißer runder Griff mit orangem Ring (36 px, in Zeilen und Leiste kleiner) |
-| Auswahlliste | `select` | `--field`, 1 px `--line`, Radius 6, 40 px hoch, 14 px, Pfeil `--arrow` rechts – überall dieselbe |
+| Schalter | `.sw` | Zeile `--tile2`, Schalter 50 × 30, an = `--green`; in den Einstellungen zwei nebeneinander (`.group.pair`) |
+| Regler | `input[type=range]` | Spur 10 px, weißer runder Griff mit orangem Ring (36 px, Leiste 40 px, EKG-Zeilen 28–32 px) |
+| Auswahlliste | `select` | `--field`, 1 px `--line`, Radius 6, 44 px hoch, 14 px, Pfeil `--arrow` rechts – überall dieselbe |
 | Rhythmuswahl | `.rhythmBtn` | wie Auswahlliste mit demselben Pfeil, öffnet ein Fenster mit Kurvenbildern |
 | Eingabefeld | `input`, `textarea` | wie Auswahlliste, Text 16 px; Beschriftung darüber (`.field`, 14 px `--muted`) |
 | Plus/Minus | `.steps button` | `--tile2`, Radius 6, Zeichen 22–26 px |
 | Maßnahme | `.chk` | Karte mit Kästchen 26 px; erledigt = grünes Kästchen mit ✓ |
 | Phasenleiste | `.track`, `.dbStepper` | runde Nummern 26 px, Linie 3 px; aktuell Orange, erledigt `--mark` |
 | Journalzeile | `.ev` | `--tile2`, links 4 px Rand in der Farbe der Art, Uhrzeit 12 px |
-| Aufklappen | `.dbFold` | `--tile2`, Zeile 42 px, ▸ / ▾ rechts |
+| Aufklappen | `.dbFold` | `--tile2`, Zeile 40 px, ▸ / ▾ rechts |
 | Status | `.dot`, Punkt vor Text | 8–10 px Punkt **und** Wort, keine gefärbte Kachel |
 | Hilfe | `.helpBtn` | rundes „?“ neben der Überschrift, öffnet ein Fenster |
 | Fenster | `#modal .box` | `--bg`, Radius 12, höchstens 520 px (breit 960 px), Titel 16 / 700, Tasten rechts unten; dunkel mit 1 px Rand |
@@ -170,7 +176,8 @@ Stärken: **400, 600, 700** – keine anderen.
 
 ### Fußleiste
 
-- `--bar`, 62 px (niedrig 54 px). Reihenfolge: Szenariozeit · Aufnahme · Marker · Hell/Dunkel/System · Durchsage ·
+- `--bar`, 86 px (niedrig 84 px), damit der Regler über der Wischzone endet; hoch 116 px (niedrig 112 px) in zwei Zeilen: oben der
+  Regler über die ganze Breite, darunter die Tasten. Reihenfolge: Szenariozeit · Aufnahme · Marker · Hell/Dunkel/System · Durchsage ·
   Monitor-Status · Übergangsregler · Verwerfen · Senden.
 - Tasten sind gefüllt (`--barKey`, Rand `--barEdge`), gesperrte nur Umriss, Anzeigen haben keinen Rahmen.
 - Der Regler reicht vom Monitor-Status bis „Verwerfen“; darüber links „Übergang“, mittig „Zuletzt gesendet“, rechts die Zeit.
@@ -179,7 +186,7 @@ Stärken: **400, 600, 700** – keine anderen.
 ### Rechte Spalte
 
 Drei Reiter: **Monitor · Journal · Einstellungen**. Einstellungen in vier Seiten (Sensoren, IBD, Technik, Leitstelle),
-auf dem iPad quer jede ohne Scrollen.
+auf dem iPad quer im Vollbild jede ohne Scrollen, hochkant in zwei Spalten.
 
 ## 6. Anordnung
 
@@ -205,5 +212,6 @@ auf dem iPad quer jede ohne Scrollen.
 - [ ] Nur Variablen aus Abschnitt 2, nur Größen und Radien aus Abschnitt 3 und 4
 - [ ] Vorhandener Baustein aus Abschnitt 5 verwendet
 - [ ] Hell und dunkel angesehen, `wide`, `tall` und `phone`
+- [ ] Am iPad mit dem Finger bedienbar: Größen aus Abschnitt 4, ✕ und Wischzone frei
 - [ ] Nichts springt (Antippen, Scrollen, laufende Werte, Statuswechsel), nichts abgeschnitten, nichts zu scrollen
 - [ ] Dieses Dokument angepasst, falls sich das Aussehen absichtlich geändert hat

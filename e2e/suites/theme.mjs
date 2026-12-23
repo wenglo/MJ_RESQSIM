@@ -87,7 +87,7 @@ export default async ({ page, sleep }) => {
   for (let i = 0; i < 40 && !(await ins.eval(`return document.querySelectorAll('.ev.alarm, .dbTimeline li.alarm').length`)); i++) await sleep(250); // first alarm
   ok(await ins.eval(`const a = [...document.querySelectorAll('.ev.alarm, .dbTimeline li.alarm')]; return a.length > 0 && a.every(e => getComputedStyle(e).borderRightWidth === '0px')`), 'Alarmzeilen ohne den roten Rahmen der Alarmkarte');
   await ins.eval(`document.querySelectorAll('.dbStepper button')[2].click()`); await sleep(200);
-  ok(await ins.eval(`const m = document.querySelector('#main'); return m.scrollHeight <= m.clientHeight + 1`), 'Analyse ohne Scrollen');
+  const more = await ins.eval(`const m = document.querySelector('#main'); return m.scrollHeight - m.clientHeight`); ok(more <= 1, `Analyse ohne Scrollen (${more} px)`);
   for (const i of [1, 2, 4]) { await ins.eval(`document.querySelectorAll('.dbStepper button')[${i}].click()`); await check(`debriefing${i + 1}`); }
   await ins.eval(`document.querySelectorAll('.dbStepper button')[2].click(); document.querySelectorAll('.dbStep .dbFold').forEach((d) => { d.open = true; })`); await check('debriefing3_offen');
   await click('.dbView [data-view=data]'); await check('daten');
