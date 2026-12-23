@@ -1,6 +1,6 @@
 // Zentrale · Mikrofone: am Laptop oder aus dem Netz (Raspberry Pi, Audio-over-IP-Encoder)
 import { describe, expect, it } from 'vitest';
-import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, sortNetMicHits } from '../src/micModel';
+import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, otherNetText, sortNetMicHits } from '../src/micModel';
 
 describe('Netz-Mikrofon', () => {
   it('erkennt Mikrofone aus dem Netz an der Stream-Adresse', () => {
@@ -41,6 +41,20 @@ describe('Netz-Mikrofon', () => {
 
   it('Beispieladresse mit IP – Namen sind ohne Internet am Router unzuverlässig', () => {
     expect(NET_MIC_EXAMPLE).toMatch(/^rtsp:\/\/\d+\.\d+\.\d+\.\d+:8554\/mic1$/);
+  });
+});
+
+// Cause: laptop on another router – the mic was silent and nothing said that it belongs to another network
+describe('set up in another network', () => {
+  const mic = { id: 'mic1', kind: 'mic' as const, name: 'Funk', host: '192.168.1.36', home: 'WLAN „RESQSIM“ (192.168.1.x)' };
+  it('names devices and their network', () => {
+    const text = otherNetText([mic, { ...mic, id: 'vog', kind: 'speaker', name: 'Lautsprecher' }]);
+    expect(text).toContain('Mikrofon „Funk“, Lautsprecher – eingerichtet: WLAN „RESQSIM“ (192.168.1.x).');
+    expect(otherNetText([{ ...mic, home: '' }])).toContain('Adresse 192.168.1.36');
+  });
+  it('nothing to say: no audio device affected', () => {
+    expect(otherNetText(undefined)).toBeNull();
+    expect(otherNetText([{ ...mic, kind: 'camera' }])).toBeNull();
   });
 });
 

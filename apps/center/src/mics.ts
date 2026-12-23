@@ -6,11 +6,11 @@
  * Live-Pegel je Mikrofon (stumm abgespielt): „Bitte einmal reinsprechen“ – schlägt der Balken aus, stimmt die Zuordnung.
  */
 import { btn, h } from '@resqsim/web-shared/dom';
-import { api, CameraInfo, HubState } from '@resqsim/web-shared/hub';
+import { api, CameraInfo, HubState, SystemInfo } from '@resqsim/web-shared/hub';
 import { LevelMeter } from '@resqsim/web-shared/sound';
 import { play, Player } from '@resqsim/web-shared/stream';
 import { buildTalkback } from './talkback';
-import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, sortNetMicHits } from './micModel';
+import { isNetMic, micHint, NET_MIC_EXAMPLE, NetMicHit, netMicHitStatus, netMicHitTitle, netMicUrlOk, otherNetText, sortNetMicHits } from './micModel';
 import { askText, confirmDo, modal, searchProgress, toast } from './ui';
 
 interface AudioDevice { name: string; device: string; used_by: string }
@@ -23,7 +23,27 @@ export function buildMics() {
   const list = h('div', { class: 'list' });
   // announcements (voice of god) belong to the room audio: same area, below the microphones
   const talk = buildTalkback();
-  const el = h('section', { id: 'mikrofone' }, h('h2', {}, h('span', {}, 'Mikrofone'), count, h('span', { class: 'sp' }), addBtn), list, talk.el);
+  const el = h('section', { id: 'mikrofone' }, h('h2', {}, h('span', {}, 'Mikrofone'), count, h('span', { class: 'sp' }), addBtn));
+
+  // Laptop in another network than the one the mics and the speaker were set up in: say so and offer the search
+  const otherText = h('span');
+  const otherBtn = btn('Im aktuellen Netz suchen', () => void relocate(), 'btn small');
+  const other = h('div', { class: 'hint bad', role: 'status', hidden: '' }, h('b', {}, 'Anderes Netz als beim Einrichten'), otherText, otherBtn);
+  const otherMsg = h('div', { class: 'otherMsg' });
+  el.append(h('div', { class: 'nethints' }, other, otherMsg), list, talk.el);
+  async function relocate() {
+    otherBtn.disabled = true;
+    const prog = searchProgress('Suche Mikrofone und Lautsprecher im Netz …', 'meist ~13 s', 13000);
+    otherMsg.replaceChildren(prog.el);
+    try {
+      const r = await api<{ moved: string[]; open: string[] }>('/api/audio/relocate', 'POST');
+      otherMsg.replaceChildren(
+        ...(r.moved.length ? [h('div', { class: 'ok' }, `Neue Adresse übernommen – ${r.moved.join(', ')}`)] : []),
+        ...(r.open.length ? [h('div', { class: 'err' }, `Nicht eindeutig gefunden: ${r.open.join(', ')}. Pi an und am selben Router? `
+          + 'Sonst einzeln suchen: „＋ Mikrofon“ → „Aus dem Netz“, Lautsprecher unten.')] : []));
+    } catch (e) { otherMsg.replaceChildren(h('div', { class: 'err' }, (e as Error).message)); }
+    finally { prog.stop(); otherBtn.disabled = false; }
+  }
 
   function openForm() {
     const fDev = h('select') as HTMLSelectElement;
@@ -182,6 +202,12 @@ export function buildMics() {
   let sig = '';
   return {
     el,
+    setSystem(s: SystemInfo) {
+      talk.setSystem(s);
+      const text = otherNetText(s.net?.foreign);
+      other.hidden = !text;
+      if (text && otherText.textContent !== text) otherText.textContent = text;
+    },
     update(st: HubState) {
       talk.update(st);
       const mics = st.cameras.filter((c) => c.kind === 'mic');

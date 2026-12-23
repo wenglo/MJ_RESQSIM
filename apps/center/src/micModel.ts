@@ -3,7 +3,7 @@
  * anderen Geräts, z. B. Raspberry Pi mit MediaMTX im Simulationsraum oder ein Audio-over-IP-Encoder (Hub: kind „mic“
  * mit rtsp_live). Reine Funktionen für Formular und Zeile.
  */
-import type { CameraInfo, NameInfo } from '@resqsim/web-shared/hub';
+import type { CameraInfo, ForeignDevice, NameInfo } from '@resqsim/web-shared/hub';
 
 /** Beispiel im Adressfeld: das Pi-Skript (scripts/pi/setup-audio.sh) bietet den Ton unter …:8554/mic1 an. Mit IP-Adresse,
  *  nicht mit Namen: „….local“ findet der Laptop am Router ohne Internet nicht immer (names.py im Hub). */
@@ -28,6 +28,15 @@ export function micHint(c: Pick<CameraInfo, 'kind' | 'rtsp_live' | 'info'>, live
   if (name?.state === 'unknown') return `„${name.name}“ nicht auffindbar – IP-Adresse statt Name eintragen`;
   if (name?.state === 'cached') return `${model} · Name nicht auffindbar, ${live ? 'läuft über' : 'versuche'} ${name.ip}`;
   return live ? model : `${model} – Gerät an und im Netz?`;
+}
+
+/** Notice above the microphones when network mics or the speaker were set up in another network; null: nothing to say */
+export function otherNetText(foreign: readonly ForeignDevice[] | undefined): string | null {
+  const audio = (foreign ?? []).filter((d) => d.kind !== 'camera');
+  if (!audio.length) return null;
+  const names = audio.map((d) => (d.kind === 'mic' ? `Mikrofon „${d.name}“` : d.name)).join(', ');
+  const homes = [...new Set(audio.map((d) => d.home || `Adresse ${d.host}`))].join(', ');
+  return `${names} – eingerichtet: ${homes}. Der Laptop ist jetzt in einem anderen Netz.`;
 }
 
 /** Hit of "Im Netz suchen" (hub: GET /api/mics/discover) – a live audio stream, e.g. from the Pi script */

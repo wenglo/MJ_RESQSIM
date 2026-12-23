@@ -108,6 +108,7 @@ async function refreshSystem() {
   sources.update(sys);
   connect.setSystem(sys);
   net.update(sys);
+  mics.setSystem(sys);
   plan.update(sys, hubUp);
   rails.setReady(plan.ready);
   renderHeader();

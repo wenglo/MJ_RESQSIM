@@ -509,6 +509,8 @@ main#main > #netzwerk > h2:first-child { margin: 0; height: auto; border-radius:
 .nethints .hint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; border-radius: 8px; padding: 7px 11px; font-size: 13.5px; background: var(--tile); }
 .nethints .hint b { font-weight: 600; }
 .nethints .hint span { color: var(--muted); }
+.nethints .hint[hidden], .nethints .otherMsg:empty { display: none; }
+#mikrofone > .nethints:has(> .hint:not([hidden])), #mikrofone > .nethints:has(> .otherMsg:not(:empty)) { margin-bottom: 10px; }
 .nethints .hint.warn { background: #fdf3d8; } .nethints .hint.warn b { color: #7a5a00; }
 .nethints .hint.bad { background: #fbe3e5; } .nethints .hint.bad b { color: #a3121f; }
 @media (max-width: 900px) {

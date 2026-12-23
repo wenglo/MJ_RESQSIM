@@ -59,6 +59,48 @@ export default async ({ page, sleep }) => {
   ok(wide.cols === 'nebeneinander', `breit: Felder nebeneinander (${wide.cols})`);
   ok(!wide.bad.length, `breit: ${wide.bad.join(', ')}`);
 
+  // Laptop in another network: notice above the microphones, one click takes over the new addresses; speaker search.
+  // Cause: mic and speaker still had addresses of the old network and nothing said so. The hub's answers are faked here.
+  const m = await page('/center.html', { w: 1400, h: 900 });
+  await sleep(1000);
+  await m.eval(`
+    window.__calls = [];
+    const foreign = [{ id: 'mic1', kind: 'mic', name: 'Funk Teamleiter', host: '192.168.1.36', home: 'WLAN „RESQSIM“ (192.168.1.x)' },
+      { id: 'vog', kind: 'speaker', name: 'Lautsprecher', host: '192.168.1.36', home: '' }];
+    const sys = { hub: { started_ms: 0, port: 8000, lan: [] }, accessKey: null, tools: { ffmpeg: true, mediamtx: true, cloudflared: true },
+      media: { available: true, running: true, restarts: 0, started_ms: 0 }, tunnel: { url: null, links: null, running: false, restarts: 0 },
+      disk: { free_gb: 500, total_gb: 1000 }, settings: { retention_days: 30 }, presence: {}, clients: [], cameras: [], streams: {}, reach: {},
+      stage: { layout: 'grid', focus: null, banner: '', audio: null }, events: [], profile: { id: null, name: null }, access: null,
+      net: { ssid: 'iPhone', link: null, hints: [], foreign } };
+    const json = (d) => new Response(JSON.stringify(d), { headers: { 'content-type': 'application/json' } });
+    const real = window.fetch;
+    window.fetch = async (url, o) => {
+      const p = String(url);
+      if (p === '/api/system') return json(sys);
+      if (p === '/api/audio/relocate') { window.__calls.push(o.method); sys.net.foreign = []; return json({ moved: ['Mikrofon „Funk Teamleiter“: 172.20.10.5'], open: ['Lautsprecher'] }); }
+      if (p === '/api/speakers/discover') return json([{ url: 'rtsp://172.20.10.5:8554/vog', host: '172.20.10.5', port: 8554, path: 'vog', current: false }]);
+      if (p === '/api/talkback') { window.__calls.push(o.body); return json({ target: 'rtsp://172.20.10.5:8554/vog', live: false }); }
+      return real(url, o);
+    };
+    document.querySelector('button.node[data-node="mics"]').click();
+  `);
+  await sleep(2600);   // the page asks for /api/system every 2 s
+  const notice = `document.querySelector('#mikrofone .nethints .hint')`;
+  ok(await m.eval(`return !!${notice}?.offsetParent && ${notice}.textContent.includes('Funk Teamleiter')`), 'Hinweis „Anderes Netz“ bei den Mikrofonen');
+  ok(await m.eval(`const s = document.querySelector('#mikrofone'); return s.scrollWidth <= s.clientWidth + 1`), 'Mikrofone: nichts ragt heraus');
+  const box = `const b = document.querySelector('#mikrofone').getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) }`;
+  await m.shot('center_anderes_netz.png', await m.eval(box));
+  await m.eval(`${notice}.querySelector('button').click()`);
+  await sleep(2600);
+  ok(await m.eval(`return window.__calls[0] === 'POST' && document.querySelector('.otherMsg').textContent.includes('172.20.10.5')`), 'neue Adresse übernommen und gemeldet');
+  ok(await m.eval(`return !${notice}.offsetParent`), 'Hinweis danach weg');
+  await m.eval(`[...document.querySelectorAll('.talk .acts button')].find((b) => b.textContent === 'Im Netz suchen').click()`);
+  await sleep(400);
+  await m.eval(`document.querySelector('.talk .found .hit').click()`);
+  await sleep(300);
+  ok(await m.eval(`return window.__calls[1] === JSON.stringify({ target: 'rtsp://172.20.10.5:8554/vog' })`), 'gefundener Lautsprecher gespeichert');
+  await m.shot('center_lautsprecher.png', await m.eval(box));
+
   console.log(`center: ${passes} ok, ${fails} Fehler`);
   if (fails) console.log('FAIL center');
 };
