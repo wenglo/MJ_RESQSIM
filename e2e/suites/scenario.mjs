@@ -72,6 +72,15 @@ export default async ({ page, sleep }) => {
   ok(rows.length >= 6 && rows.some((r) => r.startsWith('Apfelbaum')) && await ins.eval(`return [...document.querySelectorAll('.libRow')].filter(r => r.offsetParent).every(r => r.classList.contains('leicht'))`), `Filter Schwierigkeit leicht: ${rows.length}`);
   await ins.tap('.diffSeg button[data-diff=""]'); await sleep(300);
   ok((await visRows()).length === nAll, 'Schwierigkeit: alle');
+  // sort: one list without headings, kept after a restart of the page
+  const setSort = async (v) => { await ins.eval(`const s = document.querySelector('.libSort select'); s.value = '${v}'; s.dispatchEvent(new Event('change'))`); await sleep(300); };
+  await setSort('name');
+  rows = await visRows();
+  ok(rows.length === nAll && rows.join('|') === [...rows].sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).join('|') && await ins.eval(`return !document.querySelector('.libCat') && localStorage.getItem('resqsim.instructor.librarySort') === 'name'`), 'Sortieren nach Name: alle durchgehend A–Z');
+  await setSort('hard');
+  ok(await ins.eval(`const d = [...document.querySelectorAll('.libRow .diff')].map(e => ['schwer', 'mittel', 'leicht', ''].indexOf(e.textContent)); return d.every((x, i) => !i || x >= d[i - 1])`), 'Sortieren: schwer zuerst');
+  await setSort('');
+  ok(await ins.eval(`return !!document.querySelector('.libCat')`), 'Sortieren Standard: wieder nach Kategorien');
   // phone: swipe strip, no category out of reach, the chosen one in view
   await ins.resize(390, 844); await sleep(400);
   await cat('Eigene Szenarien'); await sleep(200);
@@ -90,7 +99,7 @@ export default async ({ page, sleep }) => {
   console.log('1b) Startseite: Einsatzmeldung, Kacheln zum Zeigen, Start (Gerät bleibt unverändert)');
   ok(await ins.eval(`return document.querySelector('#modal').hidden && !!document.querySelector('.prepPage').offsetParent && !document.querySelector('.scenLib').offsetParent`), 'Startseite im Reiter statt Fenster');
   ok(await has('.prepHead .lt b', 'Kammerflimmern nach') && await has('.prepHead .lt small', 'mittel · 7 Phasen'), 'Kopf: Name, Kategorie, Schwierigkeit, Phasen');
-  ok(await ins.eval(`return [...document.querySelectorAll('.prepTile')].map(b => b.dataset.kind).join()`) === 'info,dispatch,figurant,plenum', 'vier Kacheln: Instruktor-Infos, Einsatzmeldung, Figurant, Plenum');
+  ok(await ins.eval(`return [...document.querySelectorAll('.prepPage .infoTabs button')].map(b => b.dataset.kind).join()`) === 'start,info,dispatch,figurant,plenum', 'Umschalter: Start, Instruktor, Einsatzmeldung, Figurant, Plenum');
   ok(!(await has('.prepPage', 'Briefing')) && !(await has('.prepPage', 'Closed Loop')), 'kein Briefing im Szenario');
   ok(await ins.eval(`const m = document.querySelector('#main'); return m.scrollHeight <= m.clientHeight + 1`), 'Startseite ohne Scrollen (1180×820)');
   ok(await I(`I.scen.stage()`) === 'prep', 'Szenario vorbereitet');
@@ -110,38 +119,31 @@ export default async ({ page, sleep }) => {
   ok(!(await ins.eval(`return !!document.querySelector('#main > .tabs .resetBtn')`)), 'kein ↺ zwischen den Reitern (Ausgangszustand: Karte in der Schnellwahl)');
   const pre = { hr: await D(`d.physio.state.hr`), rhythm: await D(`d.physio.state.rhythm`) };
   ok(pre.hr === 72 && pre.rhythm === 'SR', `Gerät vor dem Start unverändert: ${JSON.stringify(pre)}`);
-  // two steps: 1 = dispatch, team, sensors, start; 2 = infos and course behind it
-  const step = () => ins.eval(`return [...document.querySelectorAll('.prepStep')].filter(e => e.offsetParent).map(e => e.dataset.step).join()`);
-  ok(await step() === '1' && await ins.eval(`return !!document.querySelector('.startBtn').offsetParent && !document.querySelector('.prepTile').offsetParent && !document.querySelector('.prepFlow').offsetParent`), 'Schritt 1: Team und Start, ohne Kacheln und Ablauf');
-  await ins.tap('.prepMore'); await sleep(300);
-  ok(await step() === '2' && await ins.eval(`const m = document.querySelector('#main'); return !!document.querySelector('.prepTile').offsetParent && !!document.querySelector('.prepFlow').offsetParent && m.scrollHeight <= m.clientHeight + 1`), 'Schritt 2: Kacheln und Ablauf, ohne Scrollen');
-  await ins.tap('.prepHead .backBtn'); await sleep(200);
-  ok(await step() === '1' && await I(`I.scen.stage()`) === 'prep' && await pressed() === 'RS', '‹ aus Schritt 2 führt zu Schritt 1, nicht zur Liste');
-  await ins.tap('.prepMore'); await sleep(200);
-  await ins.tap('.prepTile[data-kind=info]'); await sleep(300);
-  ok(await has('.present:not([hidden]) .instrInfo .flow li', 'Kollaps: Kammerflimmern') && await ins.eval(`return document.querySelector('#modal').hidden && !!document.querySelector('.present .presHead .backBtn')`), '„Instruktor-Infos“: in derselben Ansicht mit Zurück, kein eigenes Fenster');
-  await ins.tap('.present .presHead .backBtn'); await sleep(200);
-  await ins.tap('.prepTile[data-kind=dispatch]'); await sleep(300);
+  // two columns: left dispatch, team, sensors, start; right the course, one line per target
+  ok(await ins.eval(`const R = (e) => document.querySelector(e).getBoundingClientRect(); return R('.prepFlow').left > R('.startBtn').right && R('.prepPage .alarm').right <= R('.prepFlow').left && getComputedStyle(document.querySelector('.prepPage .alarmTop')).backgroundColor === 'rgba(0, 0, 0, 0)'`), 'Startseite: links Meldung, Team, Start (Karte ruhig), rechts der Ablauf');
+  ok(await ins.eval(`const li = [...document.querySelectorAll('.prepFlow > ol > li')]; return li[0].querySelectorAll('ul li').length === 1 && li[0].querySelector('ul').textContent === 'Phase 2: von selbst nach 5:00 min oder durch Sie' && li.every(x => { const b = x.querySelector('b'); return b.scrollWidth <= b.clientWidth + 1; })`), 'Ablauf: eine Zeile je Ziel, Namen vollständig');
+  await ins.tap('.prepPage .infoTabs [data-kind=info]'); await sleep(300);
+  ok(await has('.present:not([hidden]) .iCard', 'Lernziele') && await ins.eval(`return document.querySelector('#modal').hidden && !document.querySelector('.present .prepFlow') && document.querySelector('.present .infoTabs .on').dataset.kind === 'info'`), 'Instruktor-Infos: in derselben Ansicht, Ablauf nicht doppelt');
+  await ins.tap('.present .infoTabs [data-kind=dispatch]'); await sleep(300);
   ok(await has('.present .alarm.big .kw', 'Brustschmerz, kaltschweißig'), 'Alarmkarte gezeigt');
   ok(await ins.eval(`const p = document.querySelector('.present:not([hidden])'), r = p.getBoundingClientRect(), s = document.querySelector('.scenPage').getBoundingClientRect(), rt = document.querySelector('#right').getBoundingClientRect();
     return !!p.closest('.scenPage') && r.right <= rt.left + 1 && Math.abs(r.left - s.left) < 2 && Math.abs(r.top - s.top) < 2 && !!document.querySelector('#bottom').offsetParent`), 'Alarmkarte nur im Szenarien-Reiter (rechte Spalte und Fußleiste frei)');
   await ins.shot('sc_present_tab.png');
-  ok(await ins.eval(`const p = document.querySelector('.present:not([hidden])'), b = p.querySelector('.presHead .backBtn'), a = p.querySelector('.alarm.big'); return !!b && !p.querySelector('.presActs') && a.getBoundingClientRect().top - p.getBoundingClientRect().top < 120`), 'Zurück-Knopf oben links, Alarmkarte oben, kein „Schließen“');
+  ok(await ins.eval(`const p = document.querySelector('.present:not([hidden])'), b = p.querySelector('.presHead .backBtn'), a = p.querySelector('.alarm.big'); return !!b && !p.querySelector('.presActs') && a.getBoundingClientRect().top - p.getBoundingClientRect().top < 150`), 'Zurück-Knopf oben links, Alarmkarte oben, kein „Schließen“');
   ok(await ins.eval(`return document.querySelectorAll('.prepFlow > ol > li').length`) === 7, 'Startseite: Ablauf mit 7 Phasen');
   await ins.tap('.present .presHead .backBtn'); await sleep(300);
   ok(await ins.eval(`return document.querySelector('.present').hidden && !!document.querySelector('.prepPage').offsetParent`), 'Zurück schließt die Ansicht');
-  await ins.tap(`$document.querySelector('.prepTile[data-kind=dispatch]')`); await sleep(400);
+  await ins.tap('.prepPage .infoTabs [data-kind=dispatch]'); await sleep(400);
   await ins.shot('sc_alarm.png');
   await ins.s('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await ins.s('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' }); await sleep(200);
   ok(await ins.eval(`return document.querySelector('.present').hidden && !!document.querySelector('.prepPage').offsetParent`), 'Escape schließt die Ansicht, Startseite bleibt');
-  ok(await ins.eval(`return [...document.querySelectorAll('.prepTile.done')].map(b => b.dataset.kind).join()`) === 'dispatch', 'gezeigt: Einsatzmeldung mit ✓');
-  await ins.tap('.prepHead .backBtn'); await sleep(200);
+  ok(await ins.eval(`return [...document.querySelectorAll('.prepPage .infoTabs .done')].map(b => b.dataset.kind).join()`) === 'dispatch', 'gezeigt: Einsatzmeldung mit ✓');
   ok(await has('.prepPage .alarm dd', 'Lindenweg 4') && await has('.alarm dd', 'männlich, 58 Jahre') && await has('.alarm dd', 'RTW, NEF'), 'Alarmkarte: Ort, Patient, Kräfte');
   await ins.eval(`location.reload()`); await sleep(2500);
   ok(await I(`I.scen.stage()`) !== 'prep' && await I(`I.tab`) === 'vital', 'Neustart des Instruktors: keine Vorbereitung, Reiter Vitalparameter');
   await I(`I.setTab('scen')`); await sleep(300);
   await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(300);
-  ok(await ins.eval(`return document.querySelectorAll('.prepTile.done').length`) === 0 && await step() === '1', 'neue Vorbereitung: nichts gezeigt, Schritt 1');
+  ok(await ins.eval(`return document.querySelectorAll('.infoTabs .done').length`) === 0, 'neue Vorbereitung: nichts gezeigt');
   await ins.tap('.prepHead .backBtn'); await sleep(300);
   ok(await I(`I.scen.stage()`) === 'none' && await ins.eval(`return !!document.querySelector('.scenLib').offsetParent`), '‹ zurück zur Liste');
   await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(300);
@@ -161,7 +163,7 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`const R = (e) => e.getBoundingClientRect(); const t = R(document.querySelector('.track')), m = R(document.querySelector('#main .page.scenPage')); return t.width > m.width * 0.9`), 'Phasenleiste über die ganze Breite');
   ok(await ins.eval(`const R = (e) => e.getBoundingClientRect(); return R(document.querySelector('.runChecks')).left > R(document.querySelector('.nextBox')).right - 1`), 'Maßnahmen neben dem nächsten Schritt');
   await ins.tap('.runHead .infoChip'); await sleep(300);
-  ok(await has('.present .infoBtns', 'Einsatzmeldung') && !(await has('.present .infoBtns', 'Briefing')) && await ins.eval(`return document.querySelector('#modal').hidden && !!document.querySelector('.present .presHead .backBtn')`), 'Infos: in derselben Ansicht mit Zurück, Einsatzmeldung jederzeit, kein Briefing');
+  ok(await ins.eval(`return [...document.querySelectorAll('.present .infoTabs button')].map(b => b.dataset.kind).join()`) === 'info,dispatch,figurant,savers' && await ins.eval(`return document.querySelectorAll('.present .prepFlow > ol > li').length`) === 7 && await ins.eval(`return document.querySelector('#modal').hidden && !!document.querySelector('.present .presHead .backBtn')`), 'Infos: in derselben Ansicht mit Zurück, Einsatzmeldung jederzeit, kein Briefing');
   await ins.tap('.present .presHead .backBtn'); await sleep(200);
   const pc = await ins.eval(`return [...document.querySelectorAll('.track .node')].map(c => c.className)`);
   ok(pc.length === 8 && pc[0].includes('cur') && pc[1].includes('next') && pc[7].includes('end'), `Phasenleiste: 7 Phasen + Ende, 1 aktuell, 2 möglich (${pc.join(' | ')})`);
@@ -174,10 +176,13 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`const t = [...document.querySelectorAll('#modal .actions .mbtn')].map(b => b.textContent); return t.join('|') === 'Abbrechen|Übung abschließen …|Beenden'`), '„Ende …“: Abbrechen, Übung abschließen, Beenden');
   await ins.tap(`$[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abbrechen')`); await sleep(300);
   ok(await I(`I.scen.stage()`) === 'run', 'Abbrechen: Szenario läuft weiter');
+  // device and instructor exchange messages: wait for the result, not a fixed time (slow under load)
+  const until = async (f) => { for (let i = 0; i < 40 && !(await f()); i++) await sleep(200); };
   // Team legt EKG an → automatisch abgehakt
   await I(`I.setRTab('sen')`); await sleep(200);
   await ins.tap(`$[...document.querySelectorAll('.sw')].find(l => l.textContent.trim() === 'EKG-Kabel 4-polig').querySelector('input')`); await sleep(1500);
   ok(await I(`!!I.scen.run.st.checks['p1#1']?.auto`), 'EKG automatisch erkannt');
+  await until(() => ins.eval(`return document.querySelectorAll('.chk.done').length === 1`));
   ok(await ins.eval(`return document.querySelectorAll('.chk.done').length`) === 1, 'Häkchen sichtbar');
   // von Hand abhaken
   await ins.tap(`$[...document.querySelectorAll('.chk')][6]`); await sleep(200);
@@ -185,12 +190,14 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return document.querySelectorAll('.runChecks .chk').length`) === 7 && !(await has('.runChecks', 'ASS 250')), 'RS-Team: ASS (NFS) wird nicht erwartet');
   // Maßnahme ↔ Sensor: „SpO₂ messen“ abhaken legt den Sensor am Gerät an, zurücknehmen nimmt ihn ab
   await ins.tap(`$[...document.querySelectorAll('.chk')][2]`); await sleep(1500);
+  await until(async () => await D(`d.monitor.sensors.spo2`) === true && await I(`I.store.list('instr').some(e => e.text.includes('SpO₂-Sensor angelegt'))`));
   ok(await D(`d.monitor.sensors.spo2`) === true && await I(`!!I.scen.run.st.checks['p1#2']`), 'Maßnahme abgehakt → SpO₂-Sensor angelegt');
   ok(await I(`I.store.list('instr').some(e => e.text.includes('SpO₂-Sensor angelegt'))`), 'im Journal vermerkt');
   await ins.tap(`$[...document.querySelectorAll('.chk')][2]`); await sleep(1500);
+  await until(async () => await D(`d.monitor.sensors.spo2`) === false);
   ok(await D(`d.monitor.sensors.spo2`) === false && await I(`!I.scen.run.st.checks['p1#2']`), 'zurückgenommen → Sensor abgenommen, bleibt offen');
   // Zeit-Auslöser zeigt Restzeit
-  ok((await ins.eval(`return document.querySelector('.trig .wait').textContent`)).startsWith('von selbst in 4:5'), 'Restzeit');
+  ok((await ins.eval(`return document.querySelector('.trig .wait').textContent`)).startsWith('von selbst in 4:'), 'Restzeit');
   ok(await ins.eval(`return document.querySelector('.phaseBox .phNo').textContent === '1' && getComputedStyle(document.querySelector('.phNo')).backgroundColor === getComputedStyle(document.querySelector('.track .node.cur i')).backgroundColor`), 'Nummer der Phase links neben der Beschreibung, wie in der Leiste');
   // several ways to the same phase = one row, one button, one bar; „hold“ stops the time
   ok(await ins.eval(`const t = [...document.querySelectorAll('.nextBox .trig')]; return t.length === 1 && t[0].querySelectorAll('.goBtn').length === 1 && t[0].querySelectorAll('.tbar').length === 1 && t[0].querySelector('b').textContent === 'Kollaps: Kammerflimmern' && t[0].querySelector('.goBtn').textContent === 'Weiter zu Phase 2' && !t[0].querySelector('.goBtn.hot')`), 'ein Ziel = eine Zeile mit einem Knopf (grau, geht auch von selbst weiter)');

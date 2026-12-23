@@ -190,54 +190,67 @@
     .page.scenPage:has(> .prepPage:not([hidden])) { display: flex; flex-direction: column; }
     .prepPage { display: flex; flex-direction: column; gap: 10px; width: 100%; flex: 1 0 auto; }
     /* Inhalte in natürlicher Größe (nicht gestreckt, Schrift wie im übrigen Instruktor) – volle Breite, Start unten */
-    .prepPage .alarm .kw { font-size: 22px; padding: 10px 14px 4px; }
-    .prepPage .alarm dl { font-size: 15px; padding: 4px 14px 10px; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 4px 12px; }
-    .prepPage .alarm dl dd.w { grid-column: span 3; }
-    body[data-layout=phone] .prepPage .alarm dl { grid-template-columns: auto minmax(0, 1fr); } body[data-layout=phone] .prepPage .alarm dl dd.w { grid-column: auto; }
-    .prepPage .prepTile { min-height: 0; padding: 9px 14px; }
-    .prepPage .prepTile > span { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
-    .prepPage .prepTile > span > i { grid-row: span 2; margin: 0; }
     /* Untertitel wechselt („gezeigt · nochmal“): einzeilig, damit die Kachel nie höher wird */
-    .prepPage .prepTile > span > b, .prepPage .prepTile > span > small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .prepStep { display: flex; flex-direction: column; gap: inherit; flex: 1 0 auto; min-width: 0; }
-    .prepStep .prepStart { margin-top: auto; }
-    .prepStep > .sw { background: var(--tile2); margin: 0; min-height: 52px; }
     /* way to step 2: a quiet row like a list entry, the start stays the only main action */
-    .prepMore { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; border: 0; border-radius: 6px; background: var(--tile2); padding: 6px 14px 6px 12px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
-    .prepMore > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-    .prepMore small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .prepMore::after { content: '›'; font-size: 26px; line-height: 1; color: var(--muted); }
-    .prepMore:active { background: #eceef0; }
     /* Ablauf: eine Zeile je Phase (Name · Zustand · weiter), Zeilen in natürlicher Höhe; reicht der Platz nicht, scrollt nur die Liste */
-    .prepFlow { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
-    .prepFlow .secHead { margin: 2px 2px 0; }
-    .prepFlow > ol { min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; align-content: start; }
-    .prepFlow > ol > li { background: var(--tile2); border-radius: 6px; padding: 5px 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.2fr); gap: 4px 14px; align-items: center; font-size: 14px; }
-    .prepFlow .fh { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .prepFlow .fh i { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 12px; background: #e3e6ea; color: #4b5259; }
-    .prepFlow .fh b { font-size: 15px; line-height: 1.25; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .prepFlow .st { color: var(--muted); font-size: 13px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .prepFlow ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0; font-size: 13px; line-height: 1.3; min-width: 0; }
-    .prepFlow ul li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .prepFlow .to { font-weight: 700; color: var(--accentInk); white-space: nowrap; }
     /* dicht (viele Phasen): eine Zeile je Phase, Auslöser nur als Ziel; dense2 zusätzlich zweispaltig */
-    .prepFlow .tos { display: none; font-weight: 700; color: var(--accentInk); font-size: 13px; white-space: nowrap; text-align: right; }
-    .prepFlow > ol.dense > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; padding: 3px 10px; }
-    .prepFlow > ol.dense > li > ul { display: none; }
-    .prepFlow > ol.dense .tos { display: block; }
-    .prepFlow > ol.dense .fh i { width: 20px; height: 20px; font-size: 11px; }
-    .prepFlow > ol.dense .fh b { font-size: 14px; }
-    .prepFlow > ol.dense2 { grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 4), auto); }
-    .prepFlow > ol.dense2 > li { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) auto; gap: 0 8px; }
-    body[data-layout=phone] .prepFlow > ol > li { grid-template-columns: 1fr; }
-    body[data-layout=phone] .prepFlow .st { white-space: normal; }
     /* wenig Höhe (iPad quer, iPad hoch): Kacheln einzeilig – alles samt „Szenario starten“ ohne Scrollen */
-    @media (max-height: 900px) { body[data-layout=wide] .prepTile { min-height: 0; padding: 10px 12px; } body[data-layout=wide] .prepTile > span { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; } body[data-layout=wide] .prepTile i { grid-row: span 2; margin: 0; } body[data-layout=wide] .prepPage { gap: 10px; } body[data-layout=wide] .prepPage .secHead { margin: 2px 2px 0; } }
-    body[data-layout=tall] .prepTile { min-height: 0; padding: 10px 12px; }
-    body[data-layout=tall] .prepTile > span { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; }
-    body[data-layout=tall] .prepTile i { grid-row: span 2; margin: 0; }
+
     body[data-layout=tall] .prepPage { gap: 10px; }
     body[data-layout=tall] .prepPage .secHead { margin: 2px 2px 0; }
+    /* start page: two columns like the running scenario – left dispatch, team, start; right the course */
+    .infoTabs { flex: none; margin: 0; }
+    .infoTabs button { flex: 1 1 0; position: relative; min-height: 40px; min-width: 0; padding: 0 6px; }
+    .infoTabs button.done::after { content: '✓'; position: absolute; right: 7px; top: 50%; transform: translateY(-50%); color: var(--green); font-weight: 700; font-size: 13px; }
+    body[data-layout=phone] .infoTabs button, body[data-layout=phone] .infoTabs button.on { flex: 1 1 auto; padding: 0 4px; font-size: 12px; font-weight: 500; } /* same weight: no shift when switching */
+    body[data-layout=phone] .infoTabs button.done::after { right: 1px; top: 8px; font-size: 10px; }
+    .prepCols { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; }
+    .prepLeft { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .prepCols .secHead { margin: 2px 2px 0; min-height: 24px; align-items: center; }
+    .prepLeft .sw { background: var(--tile2); margin: 0; min-height: 48px; }
+    .prepLeft .teamPick { flex: 1 1 100%; }
+    .prepLeft .teamPick button { min-height: 42px; font-size: 15px; }
+    .prepLeft .teamNote { white-space: normal; }
+    /* dispatch on the start page: calm white card; the red one is for showing it to the team */
+    .prepLeft .alarm { border: 0; border-radius: 6px; padding: 10px 12px; background: var(--tile2); }
+    .prepLeft .alarm .alarmTop { background: none; color: var(--muted); padding: 0; text-transform: none; letter-spacing: 0; font-weight: 400; }
+    .prepLeft .alarm .alarmTop b.code { background: #e3e6ea; color: #3d4349; padding: 2px 7px; }
+    .prepLeft .alarm .kw { font-size: 18px; font-weight: 700; padding: 6px 0 4px; }
+    .prepLeft .alarm dl { padding: 0; gap: 3px 10px; font-size: 14px; line-height: 1.35; }
+    .prepLeft .alarm dt { text-transform: none; letter-spacing: 0; font-size: 13px; padding-top: 1px; }
+    .prepFlow { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+    .prepFlow > ol { flex: 1 1 0; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-content: start; }
+    .prepFlow > ol > li { display: flex; gap: 11px; background: var(--tile2); border-radius: 6px; padding: 7px 11px; }
+    .prepFlow > ol > li > i { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #c5cad0; box-sizing: border-box; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 13px; color: #4b5259; }
+    .prepFlow > ol > li > div { flex: 1; min-width: 0; }
+    .prepFlow li b { display: block; font-size: 15px; line-height: 1.25; }
+    .prepFlow .st { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.3; }
+    .prepFlow ul { margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.35; }
+    .prepFlow .to { font-weight: 600; color: var(--accentInk); }
+    .prepFlow > ol.dense { gap: 3px; } .prepFlow > ol.dense > li { padding: 3px 10px; gap: 9px; }
+    .prepFlow > ol.dense > li > i { width: 22px; height: 22px; font-size: 12px; } .prepFlow > ol.dense b { font-size: 14px; line-height: 1.2; } .prepFlow > ol.dense ul { font-size: 12.5px; line-height: 1.25; }
+    .prepFlow > ol.dense2 .st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .prepFlow > ol.dense3 .st { display: none; }
+    body[data-layout=phone] .prepCols { grid-template-columns: minmax(0, 1fr); flex: none; gap: 14px; }
+    body[data-layout=phone] .prepFlow > ol { flex: none; overflow: visible; }
+    body[data-short] .prepLeft { gap: 5px; } body[data-short] .prepLeft .sw { min-height: 42px; } body[data-short] .prepLeft .alarm { padding: 6px 12px; } body[data-short] .prepLeft .alarm .kw { font-size: 16px; padding: 3px 0 2px; }
+    body[data-short] .infoTabs button { min-height: 36px; }
+    .prepCols.tight .prepLeft { gap: 4px; } .prepCols.tight .prepLeft .sw { min-height: 40px; padding-top: 0; padding-bottom: 0; } .prepCols.tight .teamPick button { min-height: 36px; } .prepCols.tight .teamBox { gap: 3px 14px; padding-top: 5px; padding-bottom: 4px; }
+    .prepCols.tight2 .alarm dl { font-size: 13px; line-height: 1.25; gap: 1px 10px; } .prepCols.tight2 .prepStart { gap: 2px; } .prepCols.tight2 .prepStart .startBtn { min-height: 42px; }
+    /* info pages: white cards with one kind of heading; .big = shown to others */
+    .infoSheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+    .infoSheet > .full { grid-column: 1 / -1; }
+    @container main (min-width: 1100px) { .infoSheet:not(.big) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .iCard { background: var(--tile2); border-radius: 6px; padding: 10px 14px 12px; font-size: 14px; line-height: 1.45; min-width: 0; }
+    .iCard .iHead { display: block; font-size: 16px; margin-bottom: 4px; }
+    .iCard p { margin: 0 0 6px; } .iCard p:last-child { margin-bottom: 0; }
+    .iCard ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+    .iCard small { display: block; color: var(--muted); font-size: 13px; margin: 2px 0; }
+    .iCard .none { color: var(--muted); } .iCard .say { font-style: italic; margin-top: 6px; }
+    .infoSheet.big .iCard { font-size: clamp(16px, 1.8cqw, 21px); padding: 14px 18px 16px; } .infoSheet.big .iHead { font-size: 1.1em; } .infoSheet.big .iCard small { font-size: .85em; } .iCard.obs ul, .iCard.obs .say { font-size: 1em; }
+    .obsRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .infoSheet.big .obsRow .iCard { background: var(--tile2); font-size: clamp(14px, 1.5cqw, 18px); display: block; border-radius: 6px; }
+    .present .prepFlow > ol { overflow: visible; flex: none; }
+    body[data-layout=phone] .infoSheet, body[data-layout=phone] .obsRow { grid-template-columns: minmax(0, 1fr); }
     .prepHead { display: flex; align-items: center; gap: 10px; }
     .prepHead .lt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .prepHead .lt b { font-size: 21px; line-height: 1.2; }
@@ -245,19 +258,7 @@
     .backBtn { width: 44px; height: 44px; border: 0; font-size: 26px; line-height: 1; border-radius: 6px; background: var(--tile2); color: var(--ink); flex: none; cursor: pointer; }
     .editSc.ghost { visibility: hidden; }
     .backBtn:active { background: #e3e6ea; }
-        .prepTiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-    .prepTile { border: 0; border-radius: 6px; background: var(--tile2); padding: 12px 14px; min-height: 100px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
-    .prepTile > span { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-    .prepTile i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 14px; background: #e3e6ea; color: #4b5259; margin-bottom: 4px; }
-    .prepTile b { font-size: 16px; }
-    .prepTile small { color: var(--muted); font-size: 13px; }
-    .prepTile:active { background: #eceef0; }
-    .prepTile.done { box-shadow: inset 0 0 0 2px #8fcaa3; }
-    .prepTile.done i { background: var(--green); color: #fff; }
-    .prepTile.info i { background: var(--ink); color: #fff; font-family: Georgia, serif; font-style: italic; }
     .prepStart { display: flex; flex-direction: column; gap: 6px; }
-    .prepStep .teamPick { flex: 1 1 380px; }
-    .prepStep .teamPick button { min-height: 46px; font-size: 16px; }
     .teamBox { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; background: var(--tile2); border-radius: 6px; padding: 6px 10px 6px 12px; }
     .teamBox .lbl { font-weight: 600; min-width: 42px; }
     .seg.teamPick { margin: 0; flex: 0 1 300px; min-width: 220px; }
@@ -266,7 +267,6 @@
     .teamNote { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .teamNotes { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; flex: 1 1 120px; }
     .chk .txt em.lv { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: #e8eefb; color: #1a4fa0; vertical-align: 2px; }
-    dl.script.big dt { font-size: 15px; } dl.script.big dd { font-size: 20px; line-height: 1.45; }
     .prepStart .startBtn { min-height: 60px; }
     .prepStart .startBtn b { font-size: 20px; }
     /* Dreieck als Form, kein Zeichen (iOS zeigt ▶ sonst als Emoji) */
@@ -274,10 +274,6 @@
     .startNote { margin: 0; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* keeps its line when empty: a status message (no device, device off) must not move the start button */
     .startNote { min-height: 1.35em; }
-    body[data-layout=phone] .prepTiles { grid-template-columns: 1fr; }
-    body[data-layout=phone] .prepTile { min-height: 0; padding: 10px 12px; }
-    body[data-layout=phone] .prepTile > span { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; }
-    body[data-layout=phone] .prepTile i { grid-row: span 2; margin: 0; }
     .runChecks .secHead small:first-of-type { flex: none; font-weight: 700; color: var(--ink); }
     .runChecks .chk { padding: 3px 8px 3px 10px; min-height: 34px; grid-template-columns: 26px minmax(0, 1fr) 64px; grid-template-rows: auto; gap: 0 8px; }
     .runChecks .chk .box { grid-row: auto; width: 24px; height: 24px; }
@@ -746,26 +742,12 @@
     .runBtns { display: grid; gap: 6px; }
     p.briefing { font-size: 20px !important; line-height: 1.45; background: var(--tile2); border-radius: 8px; padding: 12px 14px; }
     .goals { margin: 0; padding-left: 20px; font-size: 15px; }
-    .flow { margin: 0; padding-left: 24px; display: grid; gap: 6px; }
-    .flow li b { display: block; }
-    .flow li small { display: block; color: var(--muted); font-size: 13px; }
     /* Szenario in vier Schritten: Briefing · Einsatzmeldung · Szenario · Auswertung */
     .runHead small { color: var(--muted); font-size: 13px; }
     .runEmpty { background: var(--tile2); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .runEmpty b { font-size: 17px; }
     .runEmpty p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
-    .brief { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; }
-    .brief .role { background: #eef4fb; border-left: 4px solid var(--blue); border-radius: 6px; padding: 8px 10px; }
-    .brief .role small { display: block; font-weight: 700; color: var(--blue); text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
-    .brief .role p { margin: 2px 0 0; }
-    .brief section b { display: block; margin-bottom: 2px; }
-    .brief ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
     .instrInfo { background: var(--tile2); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
-    .instrInfo .iGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 20px; }
-    .instrInfo .iGrid section p { margin: 2px 0 6px; line-height: 1.4; }
-    .instrInfo .iGrid .none { color: var(--muted); }
-    .instrInfo .iGrid .sub { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; margin-top: 4px; }
-    body[data-layout=phone] .instrInfo .iGrid { grid-template-columns: 1fr; }
     .instrInfo summary { font-weight: 600; cursor: pointer; min-height: 32px; display: flex; align-items: center; }
     .instrInfo p { margin: 6px 0; line-height: 1.45; }
     .startBtn:disabled { opacity: .5; }
@@ -788,25 +770,16 @@
     .present.inTab h1 { font-size: clamp(24px, 3cqw, 36px); }
     .present.inTab .alarm.big .kw { font-size: clamp(26px, 4cqw, 46px); }
     .present.inTab .alarm.big dl { font-size: clamp(17px, 2.2cqw, 26px); }
-    .present.inTab .brief.big, .present.inTab .presLead { font-size: clamp(16px, 1.9cqw, 21px); }
-    .present.inTab .obsGrid.big .obs { font-size: clamp(14px, 1.6cqw, 18px); }
     .present h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); }
     .present .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .present .brief.big { font-size: clamp(17px, 2.2vw, 22px); gap: 16px; max-width: 980px; }
-    .present .brief.big .role small { font-size: 13px; }
-    .present .alarm.big { max-width: 980px; width: 100%; margin: 0; }
+    .present .alarm.big { width: 100%; margin: 0; border-radius: 6px; }
     .present .presHead { flex: none; }
     /* Instruktor-Infos in derselben Ansicht: ohne Aufklapp-Zeile, Inhalt in Spalten */
-    .present .instrInfo { background: #fff; padding: 12px 16px; font-size: 15px; }
-    .present .instrInfo > summary { display: none; }
-    @container main (min-width: 1100px) { .present .instrInfo .iGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     .present .presHead .lt b { font-size: 21px; }
     .present .alarm.big .alarmTop { font-size: clamp(16px, 2vw, 20px); padding: 10px 18px; }
     .present .alarm.big .kw { font-size: clamp(30px, 4.5vw, 46px); padding: 18px 18px 8px; }
     .present .alarm.big dl { font-size: clamp(19px, 2.5vw, 26px); padding: 8px 18px 20px; gap: 12px 20px; }
     .present .alarm.big dt { font-size: clamp(13px, 1.5vw, 16px); padding-top: 6px; }
-    .present .presActs { display: flex; gap: 10px; justify-content: flex-end; margin-top: auto; flex-wrap: wrap; }
-    .present .presActs .mbtn { min-height: 52px; font-size: 18px; padding: 0 22px; }
     .issues { display: grid; gap: 4px; font-size: 14px; }
     .issues > div { border-radius: 6px; padding: 6px 10px; }
     .issues .error { background: #fbe3e5; color: #a3121f; }
@@ -857,7 +830,6 @@
     .page.dbPage { background: var(--tile); border-radius: 0 8px 8px 8px; padding: 10px 12px 14px; }
     .page.dbPage { position: relative; }
     .saverView { display: flex; flex-direction: column; gap: 10px; max-width: 820px; }
-    .present .infoBtns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dbPage [hidden] { display: none !important; }
     .dbHead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
     .dbHead .lt { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
@@ -908,10 +880,6 @@
     .obs > small { color: var(--muted); }
     .obs ul { margin: 2px 0; padding-left: 18px; font-size: 13px; }
     .obs .say { margin: 0; font-size: 13px; font-style: italic; color: #3b4248; }
-    .obsGrid.big { max-width: 1100px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-    .obsGrid.big .obs { font-size: clamp(15px, 1.8vw, 19px); padding: 14px 16px; background: #fff; }
-    .obsGrid.big .obs > b { font-size: 1.3em; }
-    .obsGrid.big .obs ul, .obsGrid.big .obs .say { font-size: 1em; }
     .dbNote textarea { min-height: 72px; }
     .dbRight > .secHead { margin-top: 4px; }
     .dbRight label.mini { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
@@ -1007,7 +975,6 @@
     .dbPresPhases { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
     .dbPresPhases li { background: #e3f1e8; border-radius: 10px; padding: 8px 14px; display: flex; gap: 10px; align-items: baseline; font-size: clamp(16px, 2vw, 20px); }
     .dbPresPhases time { color: var(--muted); font-variant-numeric: tabular-nums; }
-    .presLead { margin: 0; font-size: clamp(17px, 2.1vw, 21px); max-width: 1000px; line-height: 1.45; }
     dl.script { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 6px 0; font-size: 14px; }
     dl.script dt { color: var(--muted); font-weight: 600; }
     dl.script dd { margin: 0; }
@@ -1021,6 +988,10 @@
     .libTools .lt { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
     .libTools > button { flex: none; }
     .libTools .lt b { font-size: 20px; }
+    .libSort { flex: none; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+    .libSort select { width: 142px; height: 40px; border: 0; border-radius: 6px; background: var(--tile2); font: inherit; font-size: 14px; padding: 0 8px; color: var(--ink); }
+    /* phone: the tab already says „Szenario“ – room for count, reset and sorting */
+    body[data-layout=phone] .libSort span, body[data-layout=phone] .libTools .lt b { display: none; }
     /* phone: title on its own line – next to „Filter aufheben“ (reserved space) and the buttons it was cut to „Szenari“ */
     body[data-layout=phone] .libTools { flex-wrap: wrap; }
     body[data-layout=phone] .runTop .runHead .lt { flex-basis: 130px; }
@@ -1169,9 +1140,6 @@
     body[data-short][data-layout=tall] { grid-template-rows: minmax(0, 67fr) minmax(0, 33fr) var(--botH); }
     body[data-short] .tabs { margin-bottom: 6px; }
     body[data-short] .tabs button { padding-top: 7px; padding-bottom: 7px; }
-    body[data-short] .prepPage .alarm .kw { font-size: 19px; padding: 6px 14px 2px; }
-    body[data-short] .prepPage .alarm dl { padding: 2px 14px 6px; gap: 2px 12px; }
-    body[data-short] .prepPage .prepTile { padding: 6px 12px; }
     body[data-short] .prepStart .startBtn { min-height: 48px; }
     body[data-short][data-layout=wide] .prepPage { gap: 6px; }
     body[data-short][data-layout=wide] .prepStart .startBtn { min-height: 44px; }

@@ -71,6 +71,22 @@ export function teamText(team: readonly Level[]): string {
 /** Schwierigkeitsgrad eines Szenarios */
 export type Difficulty = 'leicht' | 'mittel' | 'schwer';
 export const DIFFICULTIES: Difficulty[] = ['leicht', 'mittel', 'schwer'];
+/** Orders of the library; '' = as delivered (recently used: newest first) */
+export const SORTS = [['', 'Standard'], ['name', 'Name A–Z'], ['easy', 'Leicht zuerst'], ['hard', 'Schwer zuerst'], ['code', 'Einsatzcode']] as const;
+export type SortKey = (typeof SORTS)[number][0];
+/** Sorted copy; same difficulty or code: by name; without difficulty or code: at the end */
+export function sortScenarios(l: readonly Scenario[], by: SortKey): Scenario[] {
+  const name = (a: Scenario, b: Scenario) => a.name.localeCompare(b.name, 'de', { numeric: true });
+  const level = (sc: Scenario, dir: 1 | -1) => (sc.difficulty ? dir * DIFFICULTIES.indexOf(sc.difficulty) : 9);
+  const code = (sc: Scenario) => sc.dispatch?.code || '~';
+  switch (by) {
+    case '': return [...l];
+    case 'name': return [...l].sort(name);
+    case 'easy': return [...l].sort((a, b) => level(a, 1) - level(b, 1) || name(a, b));
+    case 'hard': return [...l].sort((a, b) => level(a, -1) - level(b, -1) || name(a, b));
+    case 'code': return [...l].sort((a, b) => (code(a) < code(b) ? -1 : code(a) > code(b) ? 1 : name(a, b)));
+  }
+}
 
 export type TriggerKind = 'manual' | 'time' | 'shock' | 'syncShock' | 'asyncShock' | 'analysis' | 'pacer' | 'capture' | 'rekg' | 'event' | 'cpr';
 export const TRIGGER_LABEL: Record<TriggerKind, string> = {
@@ -356,6 +372,13 @@ export function nextGroups(ph: Phase): NextGroup[] {
   }
   const l = [...by.values()];
   return [...l.filter((g) => !g.autos.length), ...l.filter((g) => g.autos.length)];
+}
+/** Course on the start page, one text per target: „von selbst nach 5:00 min oder durch Sie“, „nach Schock“, „Beatmung wirksam (durch Sie)“ */
+export function nextText(g: NextGroup, target: string): string {
+  const autos = g.autos.map((t) => (t.kind === 'time' ? `von selbst ${triggerText(t)}` : triggerText(t)));
+  const labels = g.manual.map((t) => stepLabel(t, target)).filter(Boolean);
+  if (g.manual.length) autos.push(labels.length ? `${labels.join(' / ')} (durch Sie)` : 'durch Sie');
+  return autos.join(' oder ');
 }
 /** Label of a manual step worth showing beside the target („Fremdkörper gelöst“ → „Nach Lösung“), '' if it only repeats
  *  the name of the target („Kollaps auslösen“ → „Kollaps: Kammerflimmern“) */
