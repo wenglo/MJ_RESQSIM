@@ -44,30 +44,30 @@ export default async ({ page, sleep }) => {
   await sleep(6000);
 
   console.log('2) Gerät an: Entwurf, Senden mit Übergang, Schnellwahl');
-  await tapText('.card h3 span', 'ROSC'); // Karte
-  await ins.tap(`$[...document.querySelectorAll('.card')].find(c => c.querySelector('h3 span').textContent === 'ROSC')`);
-  ok(await I(`I.selected`) === 'ROSC', 'Vorlage gewählt');
-  ok(await I(`I.draft.count()`) > 3, 'Entwurf ROSC');
+  await I(`I.setTab('quick')`); await sleep(250);
+  await ins.tap(`$[...document.querySelectorAll('.qRhythm')].find(c => c.querySelector('b').textContent === 'Sinustachy')`);
+  ok(await I(`I.draft.d.rhythm`) === 'ST' && await I(`I.draft.d.pulse`) === true, 'Rhythmus-Karte: Sinustachykardie mit Puls als Entwurf');
+  ok(await I(`I.draft.count()`) >= 2, 'Entwurf Rhythmus, Frequenz, Puls');
   ok(await D(`d.physio.state.rhythm`) === 'VF', 'noch nicht gesendet');
   ok((await sendLbl()).includes('Senden') && !(await sendDis()) && !(await sendLbl()).includes('Einschalten'), `Senden bereit: ${await sendLbl()}`);
   await ins.tap('#send');
   await sleep(1200);
-  ok(await D(`d.physio.state.rhythm`) === 'ST' && (await D(`d.physio.state.pulse`)) === true, 'ROSC am Gerät');
-  ok(await I(`I.active`) === 'ROSC', 'aktiver Zustand');
-  ok(await I(`I.store.list('instr').some(e => e.text.startsWith('Instruktor: ROSC'))`), 'Eingriff im Verlauf');
+  ok(await D(`d.physio.state.rhythm`) === 'ST' && (await D(`d.physio.state.pulse`)) === true, 'Sinustachykardie mit Puls am Gerät');
+  ok(await I(`I.store.list('instr').some(e => e.text.startsWith('Instruktor: Sinustachykardie'))`), 'Eingriff im Verlauf');
   // Übergangszeit 10 s, SpO2 per Stepper
   await ins.eval(`const r = document.querySelector('.trans input'); r.value = '2'; r.dispatchEvent(new Event('input'));`);
   await ins.eval(`__instr.setTab('vital')`); await sleep(250);
+  const sp0 = await I(`I.draft.val('spo2')`);
   for (let i = 0; i < 5; i++) await ins.tap(`$[...document.querySelectorAll('.tile.sp .steps button')][0]`);
   const sp = await I(`I.draft.val('spo2')`);
-  ok(sp === 87, `SpO₂ − 5: ${sp}`);
+  ok(sp === sp0 - 5, `SpO₂ − 5: ${sp0} → ${sp}`);
   await ins.tap('#send');
   await sleep(4000);
   const mid = await D(`d.physio.state.spo2`);
-  ok(mid < 92 && mid > 87, `Übergang läuft: ${mid}`);
+  ok(mid < sp0 && mid > sp, `Übergang läuft: ${mid}`);
   ok((await sendLbl()).includes('Übergang'), `Fortschritt: ${await sendLbl()}`);
   await sleep(7000);
-  ok(await D(`d.physio.state.spo2`) === 87, 'Übergang am Ziel');
+  ok(await D(`d.physio.state.spo2`) === sp, 'Übergang am Ziel');
   await ins.eval(`const r = document.querySelector('.trans input'); r.value = '0'; r.dispatchEvent(new Event('input'));`);
   // HLW sofort
   await ins.eval(`__instr.setTab('quick')`); await sleep(250);

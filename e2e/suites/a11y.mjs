@@ -26,11 +26,11 @@ export default async ({ page, sleep }) => {
   await key('Escape');
   ok(await ins.eval(`return document.querySelector('#modal').hidden`), 'Escape schließt');
   ok(await ins.eval(`return document.activeElement?.id`) === 'markerBtn', 'Fokus zurück auf Marker');
-  // Karte per Tastatur
+  // Rhythmus-Karte per Tastatur
   await ins.eval(`__instr.setTab('quick')`); await sleep(250);
-  await ins.eval(`[...document.querySelectorAll('.card')].find(c => c.textContent.includes('Hypoxie')).focus()`);
+  await ins.eval(`[...document.querySelectorAll('.qRhythm')].find(c => c.textContent.startsWith('Sinusbrady')).focus()`);
   await key('Enter'); await sleep(300);
-  ok(await ins.eval(`return document.querySelector('.tile.sp .val').textContent`) === '82', 'Karte „Hypoxie“ per Enter geladen');
+  ok(await ins.eval(`return document.querySelector('.tile.hf .val').textContent`) === '45', 'Rhythmus „Sinusbrady“ per Enter als Entwurf (HF 45)');
   // Reiter
   const tabs = await ins.eval(`return [...document.querySelectorAll('.rtabs > button')].map(b => b.getAttribute('role') + ':' + b.getAttribute('aria-selected'))`);
   ok(tabs.every((t) => t.startsWith('tab:')) && tabs.filter((t) => t.endsWith('true')).length === 1, `Reiter: ${tabs.join(' ')}`);

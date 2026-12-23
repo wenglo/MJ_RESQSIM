@@ -36,14 +36,14 @@ export default async ({ page, sleep }) => {
   ok(await ins.eval(`return !document.querySelector('#modal').hidden && !!document.querySelector('#modal .markChip')`), 'kurz tippen danach: Dialog wie bisher');
   await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find((b) => b.textContent === 'Abbrechen').click()`); await sleep(200);
 
-  console.log('Schnellwahl ohne Scrollen');
+  console.log('Reiter EKG ohne Scrollen');
   for (const [w, hh] of [[1180, 820], [1180, 740], [820, 1180]]) {
     await ins.resize(w, hh); await sleep(600);
     // 740 px = Safari with its bars, never fullscreen (which keeps room at the top for Safari's ✕)
     await ins.eval(`document.body.toggleAttribute('data-fs', ${hh !== 740} && document.body.hasAttribute('data-fs'))`);
     await I(`I.setTab('quick')`); await sleep(300);
-    const o = await ins.eval(`const m = document.querySelector('#main'); return [m.scrollHeight, m.clientHeight, document.querySelectorAll('.quickPage .card').length]`);
-    ok(o[0] <= o[1] + 1 && o[2] >= 20, `${w}x${hh}: alle ${o[2]} Zustände ohne Scrollen (${o[0]} / ${o[1]} px)`);
+    const o = await ins.eval(`const m = document.querySelector('#main'); return [m.scrollHeight, m.clientHeight, document.querySelectorAll('.quickPage .qRhythm').length]`);
+    ok(o[0] <= o[1] + 1 && o[2] === 12, `${w}x${hh}: Reiter EKG mit ${o[2]} Rhythmen und allen Reglern ohne Scrollen (${o[0]} / ${o[1]} px)`);
   }
   await ins.resize(1180, 820); await sleep(600);
 
@@ -72,7 +72,7 @@ export default async ({ page, sleep }) => {
   ok(f1 && Math.abs(f1[0] - f1[1]) <= 1 && f2[0] > f1[0], `freie Übung: Dauer ${f1?.[0]} s = Szenariozeit ${f1?.[1]} s, dann ${f2?.[0]} s`);
 
   console.log('4/5) Ablauf als Schritte, große ±-Tasten');
-  ok(await ins.eval(`const t = (id) => document.querySelector('#main .tabs button[data-tab=' + id + '] .stepNo')?.textContent; return t('scen') === '1' && t('debrief') === '2' && !!document.querySelector('#main .tabs .stepArrow')`), 'Reiter 1 Szenarien › 2 Debriefing');
+  ok(await ins.eval(`return !document.querySelector('#main .tabs .stepNo') && !!document.querySelector('#main .tabs .stepArrow')`), 'Reiter Szenarien › Debriefing (ohne Nummern)');
   await I(`I.setTab('scen')`); await sleep(300);
   await ins.eval(`document.querySelector('.libRow').click()`); await sleep(500);
   await ins.eval(`document.querySelector('.startBtn').click()`); await sleep(1500);

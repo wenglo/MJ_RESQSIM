@@ -357,14 +357,27 @@
     .tabs button { border: 0; background: #cdd1d6; color: #4b5259; padding: 10px 16px; border-radius: 6px 6px 0 0; font-weight: 500; white-space: nowrap; }
     .tabs button.on { background: var(--tile2); color: var(--navy); font-weight: 600; box-shadow: inset 0 3px 0 var(--orange); }
     .tabs .spacer { flex: 1; }
-    .tabs .stepNo { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 7px; border-radius: 50%; background: #aab1b9; color: #fff; font-style: normal; font-size: 12px; font-weight: 700; vertical-align: 1px; }
+    .tabs .stepNo { display: none; place-items: center; width: 20px; height: 20px; margin-right: 7px; border-radius: 50%; background: #aab1b9; color: #fff; font-style: normal; font-size: 12px; font-weight: 700; vertical-align: 1px; }
     .tabs button.on .stepNo { background: var(--orange); color: var(--navy); }
     .tabs .stepArrow { align-self: center; color: #8d949b; font-size: 20px; line-height: 1; margin: 0 -1px; }
-    /* part of the shared tab EKG: segment on top of the page, same place on both pages */
-    .seg.subTabs { flex: none; margin: 0 0 6px; max-width: 520px; }
-    .seg.subTabs button { min-height: 36px; font-weight: 600; color: var(--muted); }
-    .seg.subTabs button.on { color: var(--ink); }
-    .ext > .subTabs { grid-column: 1 / -1; align-self: start; }
+    /* tab EKG: rhythm cards with their ECG picture, states as one row, controls in three columns */
+    .qRhythms { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin-bottom: 4px; }
+    .quickTop { display: flex; gap: 10px; align-items: flex-start; }
+    .quickTop .quickBtns { flex: 1 1 auto; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .quickTop .cards.states { flex: 0 1 220px; justify-content: flex-end; padding-top: 2px; }
+    .secHead .spacer { flex: 1; }
+    .qRhythm { display: grid; gap: 2px; text-align: left; border: 2px solid transparent; border-radius: 6px; background: var(--tile2); padding: 4px 8px 5px; min-width: 0; }
+    .qRhythm b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .qRhythm .w { position: relative; display: block; }
+    .qRhythm small { position: absolute; right: 4px; bottom: 1px; font-size: 10px; color: #cfd4d9; }
+    .qRhythm img { display: block; width: 100%; height: 26px; border-radius: 3px; background: #111; object-fit: cover; }
+    .qRhythm.active { background: var(--active); }
+    .qRhythm.sel { border-color: var(--amber); }
+    .secHead.states { flex-wrap: wrap; gap: 6px; }
+    .quickPage .cards.states { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 1 auto; }
+    .quickPage .cards.states .card { padding: 6px 12px; min-height: 34px; display: flex; align-items: center; }
+    .quickPage .cards.states .card h3 { margin: 0; font-size: 13.5px; }
+    .quickPage .ext { margin-top: 2px; }
     /* Start jeder Übung: Szenariotraining oder frei steuern */
     .box.startBox { max-width: 720px; }
     .startChoices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 0 10px; }
@@ -441,9 +454,13 @@
     .tabs .short, .chip .short { display: none; }
     .mini .val { font-size: 22px; }
     /* Regler (EKG · HLW · Schrittmacher) */
-    .ext { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; align-content: start; }
+    .ext { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; align-content: start; }
+    .ext .row { grid-template-columns: minmax(0, 1.25fr) minmax(56px, 1fr) 36px; gap: 6px; padding: 2px 0; font-size: 12.5px; line-height: 1.2; }
+    .ext .rows .sw { padding: 4px 0; font-size: 13px; }
+    .ext .sectionTitle { margin: 4px 2px 3px; }
+    .ext input[type=range] { height: 34px; }
     .rows { background: var(--tile); border-radius: 6px; padding: 2px 12px; margin-bottom: 4px; }
-    .page.ext .rows { background: var(--tile2); }
+    .ext .rows { background: var(--tile2); }
     .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1.1fr) 52px; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
     .row:last-child { border-bottom: 0; }
     .row.dis > span { color: #a3a9af; }
@@ -1140,7 +1157,6 @@
     body[data-layout=tall] #bottom .trans { min-width: 140px; }
     body[data-layout=tall] #send { width: 136px; font-size: 14px !important; }
     body[data-layout=tall] #right { border-top: 1px solid var(--line); }
-    body[data-layout=tall] .ext { grid-template-columns: minmax(0, 1fr); }
     body[data-layout=tall] .mon { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; align-items: start; }
     body[data-layout=tall] .mon .monVals { margin-top: 0; }
     body[data-layout=tall] .mon .sectionTitle { margin: 6px 2px 3px; }
@@ -1158,7 +1174,10 @@
     body[data-layout=phone] #main, body[data-layout=phone] #right { grid-area: content; }
     body[data-layout=phone]:not([data-view=main]) #main, body[data-layout=phone]:not([data-view=right]) #right { display: none; }
     body[data-layout=phone] .quickBtns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    body[data-layout=phone] .quickPage .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    body[data-layout=phone] .quickTop { flex-direction: column; align-items: stretch; }
+    body[data-layout=phone] .quickTop .quickBtns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    body[data-layout=phone] .quickTop .cards.states { justify-content: flex-start; flex: none; }
+    body[data-layout=phone] .qRhythms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     body[data-layout=phone] .quickPage .qvLegend { display: none; }
     body[data-layout=phone] #bottom .lastSent { display: none; }
     body[data-layout=phone] .page.quickPage, body[data-layout=phone] .page.scenPage, body[data-layout=phone] .page.ext { padding: 8px; }

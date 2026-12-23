@@ -355,7 +355,7 @@ function removePreset(pr: Preset) {
   saveUsers();
   buildCards();
 }
-const cardsEl = h('div', { class: 'cards' });
+const cardsEl = h('div', { class: 'cards states' });
 const addBtn = btn('＋ Speichern', 'addCard', () => {
   askText('Zustand speichern', 'Name', `Eigener Zustand ${users.length + 1}`, (name) => {
     if (PRESETS.some((p) => p.name === name)) { toast('Name einer Vorlage – bitte anderen Namen wählen'); return; }
@@ -367,11 +367,31 @@ const addBtn = btn('＋ Speichern', 'addCard', () => {
     toast(`„${name}“ gespeichert`);
   });
 });
+// the common rhythms with a pulse (pulseless ones are Sofort keys): ECG picture, tap = draft of that rhythm
+const QUICK_RHYTHMS: [RhythmId, string][] = [['SR', 'Sinusrhythmus'], ['SB', 'Sinusbrady'], ['ST', 'Sinustachy'], ['AF', 'Vorhofflimmern'], ['AFL', 'Vorhofflattern'], ['SVT', 'SVT'],
+  ['AVB1', 'AV-Block I°'], ['AVB2W', 'Wenckebach'], ['AVB2M', 'Mobitz 2:1'], ['AVB3', 'AV-Block III°'], ['IVR', 'Idioventrikulär'], ['VT', 'VT mit Puls']];
+const rhythmsEl = h('div', { class: 'qRhythms' });
+for (const [id, short] of QUICK_RHYTHMS) {
+  const r = rhythmDef(id);
+  const st = full({ rhythm: id, hr: r.defaultHr });
+  const c = btn('', 'qRhythm', () => { setDraft('rhythm', id); if (!val('pulse')) setDraft('pulse', true); afterPick(); }, `${r.label} – als Entwurf, dann „Senden“`);
+  c.dataset.rhythm = id;
+  // name in full above the picture; the typical rate small in the picture's corner
+  c.append(h('b', {}, short), h('span', { class: 'w' }, h('img', { src: waveImage('ecg', st, 240, 30), alt: '' }), h('small', {}, `${r.defaultHr}/min`)));
+  rhythmsEl.appendChild(c);
+  // on the device (perfused) = marked like the active state; chosen in the draft = yellow border
+  refreshers.push(() => {
+    c.classList.toggle('active', !!snap && online() && snap.patient.rhythm === id && snap.patient.pulse && !pending('rhythm'));
+    c.classList.toggle('sel', pending('rhythm') && val('rhythm') === id);
+  });
+}
 quickPage.append(
-  h('div', { class: 'secHead' }, h('b', {}, 'Sofort'), helpBtn('Sofort-Tasten wirken ohne „Senden“.')),
-  quickBtns,
-  h('div', { class: 'secHead' }, h('b', {}, 'Zustände'), h('small', { class: 'qvLegend' }, 'HF · RR · SpO₂ · CO₂'), h('small', {}, h('span', { class: 'editHint' }, 'eigenen Zustand antippen = bearbeiten')), helpBtn('Zustand antippen = Entwurf, dann unten „Senden“ (mit Übergangszeit). ＋ Speichern = aktuellen Zustand als eigenen speichern.'), addBtn, editBtn),
-  cardsEl);
+  // Sofort keys, and to the right the states (starting state, own ones) – one row
+  h('div', { class: 'secHead' }, h('b', {}, 'Sofort'), helpBtn('Sofort-Tasten wirken ohne „Senden“.'), h('span', { class: 'spacer' }),
+    h('small', {}, h('span', { class: 'editHint' }, 'eigenen antippen = bearbeiten')), h('b', {}, 'Zustände'), helpBtn('Ausgangszustand bzw. eigenen Zustand antippen = Entwurf. ＋ Speichern = aktuellen Zustand als eigenen speichern.'), addBtn, editBtn),
+  h('div', { class: 'quickTop' }, quickBtns, cardsEl),
+  h('div', { class: 'secHead' }, h('b', {}, 'Rhythmus'), helpBtn('Rhythmus antippen = Entwurf mit typischer Frequenz und tastbarem Puls, dann unten „Senden“ (mit Übergangszeit). Ohne Puls: Sofort-Tasten.')),
+  rhythmsEl);
 
 /** compact value line of a state card: HF · RR · SpO₂ · CO₂ without labels (they stand once in the heading) */
 function quickVals(st: P, note?: string) {
@@ -383,15 +403,12 @@ const cardEls: { name: string; el: HTMLElement }[] = [];
 function buildCards() {
   cardsEl.innerHTML = '';
   cardEls.length = 0;
-  let grp = '';
-  for (const pr of [...PRESETS, ...users]) {
-    if (pr.group !== grp) { grp = pr.group; cardsEl.appendChild(h('div', { class: 'groupHead' }, grp)); }
+  // clinical states are part of the scenarios; here only the starting state and the instructor's own
+  for (const pr of [...PRESETS.filter((p) => p.name === 'Ausgangszustand'), ...users]) {
     const st = full(pr.p);
-    const el = h('div', { class: `card${pr.user ? ' user' : ''}`, role: 'button', tabindex: '0' },
-      h('h3', {}, h('span', {}, pr.name)),
-      quickVals(st, pr.note),
-    );
-    el.title = `${pr.name}${pr.note ? ` (${pr.note})` : ''} – HF, RR, SpO₂, CO₂`;
+    const el = h('div', { class: `card${pr.user ? ' user' : ''}`, role: 'button', tabindex: '0' }, h('h3', {}, h('span', {}, pr.name)));
+    const v = quickVals(st, pr.note).textContent;
+    el.title = `${pr.name}: HF · RR · SpO₂ · CO₂ ${v}`;
     if (pr.user) {
       el.appendChild(btn('✕', 'del', () => confirmDo('Zustand löschen', `„${pr.name}“ löschen?`, 'Löschen', () => removePreset(pr)), 'Löschen'));
     }
@@ -421,25 +438,20 @@ const MODE_NAME: Record<string, string> = { monitor: 'Monitor', aed: 'AED', manu
 const pages: Record<string, HTMLElement> = {};
 const tabBtns: Record<string, HTMLButtonElement> = {};
 let tab = 'vital';
-/** pages shown under one top tab, switched by a segment inside: Schnellwahl and EKG · HLW · Schrittmacher */
-const TAB_OF: Record<string, string> = { ext: 'quick' };
-const subSegs: HTMLElement[] = [];
-/** last part shown under a shared tab: tapping the tab returns there */
-const lastSub: Record<string, string> = { quick: 'quick' };
+/** former page names: EKG · HLW · Schrittmacher is part of the tab „EKG“ (with the Schnellwahl) */
+const TAB_ALIAS: Record<string, string> = { ext: 'quick' };
 const setTab = (t: string) => {
+  t = TAB_ALIAS[t] ?? t;
   if (!pages[t]) t = 'vital';
   tab = t;
-  const top = TAB_OF[t] ?? t;
-  if (lastSub[top]) lastSub[top] = t;
   for (const [k, p] of Object.entries(pages)) p.hidden = k !== t;
-  for (const [k, b] of Object.entries(tabBtns)) { b.classList.toggle('on', k === top); b.setAttribute('aria-selected', String(k === top)); }
-  for (const sg of subSegs) for (const b of Array.from(sg.children) as HTMLButtonElement[]) { b.classList.toggle('on', b.dataset.sub === t); b.setAttribute('aria-selected', String(b.dataset.sub === t)); }
+  for (const [k, b] of Object.entries(tabBtns)) { b.classList.toggle('on', k === t); b.setAttribute('aria-selected', String(k === t)); }
   main.scrollTop = 0;
   if (document.body.dataset.layout === 'phone') showView('main');
 };
 tabBar.setAttribute('role', 'tablist');
 const tabBtn = (id: string, label: string, short: string) => {
-  tabBtns[id] = btn(h('span', { class: 'long' }, label), '', () => setTab(lastSub[id] ?? id)); // shared tab: the part last shown
+  tabBtns[id] = btn(h('span', { class: 'long' }, label), '', () => setTab(id));
   tabBtns[id].appendChild(h('span', { class: 'short' }, short));
   tabBtns[id].setAttribute('role', 'tab');
   tabBtns[id].dataset.tab = id;
@@ -450,9 +462,6 @@ const tabBtn = (id: string, label: string, short: string) => {
 // Schnellwahl and EKG · HLW · Schrittmacher share one tab „EKG“ (segment at the top of both pages)
 tabBar.append(tabBtn('vital', 'Vitalwerte', 'Werte'), tabBtn('quick', 'EKG', 'EKG'),
   h('div', { class: 'spacer' }), tabBtn('scen', 'Szenarien', 'Szenario'), h('span', { class: 'stepArrow', 'aria-hidden': 'true' }, '›'), tabBtn('debrief', 'Debriefing', 'Debrief'));
-// the course of a training reads as steps: 1 scenario → 2 debriefing
-tabBtns.scen.prepend(h('i', { class: 'stepNo', 'aria-hidden': 'true' }, '1'));
-tabBtns.debrief.prepend(h('i', { class: 'stepNo', 'aria-hidden': 'true' }, '2'));
 // laufendes Szenario: Punkt am Reiter
 const scenLive = h('i', { class: 'live' });
 const scenPhNo = h('small', { class: 'liveNo' });
@@ -730,31 +739,30 @@ const section = (parent: HTMLElement, title: string, note = '') => {
   parent.appendChild(r);
   return r;
 };
-const ext = h('div', { class: 'page ext' });
-const extA = h('div', { class: 'col' }), extB = h('div', { class: 'col' });
-ext.append(extA, extB);
+const ext = h('div', { class: 'ext' });
+const extA = h('div', { class: 'col' }), extB = h('div', { class: 'col' }), extC = h('div', { class: 'col' });
+ext.append(extA, extB, extC);
 const rEcg = section(extA, 'EKG');
 slideRow(rEcg, 'vfAmplitudeMv', () => val('rhythm') === 'VF');
 slideRow(rEcg, 'pvcPerMin', hasRateNow);
 slideRow(rEcg, 'stElevationMv', hasRateNow);
 slideRow(rEcg, 'muscleArtifact');
 slideRow(rEcg, 'motionArtifact');
-const rCpr = section(extA, 'Reanimation', 'CPR-Sensor misst Frequenz und Tiefe');
+const rCpr = section(extB, 'Reanimation', 'ERC: 100–120/min, 5–6 cm');
 boolRow(rCpr, 'Thoraxkompressionen laufen', 'cpr');
 slideRow(rCpr, 'cprRate');
 slideRow(rCpr, 'cprDepthCm');
-rCpr.appendChild(h('p', { class: 'hint' }, 'Leitlinie (ERC 2021): 100–120/min, 5–6 cm. Flachere Kompressionen erzeugen weniger arteriellen Druck und Pleth.'));
 const rCirc = section(extB, 'Kreislauf · Atmung');
 slideRow(rCirc, 'perfusionIndex');
 boolRow(rCirc, 'Atemwegsobstruktion (Kapnogramm ohne Plateau)', 'co2Obstruction');
-const rIbp = section(extB, 'Invasive Drücke', 'arteriell = Blutdruck sys/dia');
+const rIbp = section(extC, 'Invasive Drücke'); // arterial = blood pressure sys/dia on the tab Vitalwerte
 slideRow(rIbp, 'cvp');
 slideRow(rIbp, 'icp');
-const rPace = section(extB, 'Schrittmacher');
+const rPace = section(extC, 'Schrittmacher');
 slideRow(rPace, 'pacingThresholdMa');
 boolRow(rPace, 'Mechanische Capture (Puls bei Stimulation)', 'pacingMechanicalCapture');
 boolRow(rPace, 'Implantierter Schrittmacher', 'implantedPacer');
-const rShock = section(extB, 'Reaktion auf den nächsten Schock', 'wirkt sofort');
+const rShock = section(extC, 'Nächster Schock', 'wirkt sofort');
 const outSel = h('select', { 'aria-label': 'Reaktion auf Schock' }) as HTMLSelectElement;
 const OUTCOMES: [string, string][] = [['', 'unverändert'], ['SR|1', 'Sinusrhythmus mit Puls (ROSC)'], ['SR|0', 'Sinusrhythmus ohne Puls (PEA)'], ['ASY|0', 'Asystolie'], ['VF|0', 'Kammerflimmern']];
 for (const [v, t] of OUTCOMES) outSel.appendChild(h('option', { value: v }, t));
@@ -767,23 +775,11 @@ refreshers.push(() => {
   outSel.disabled = !online();
   if (snap && document.activeElement !== outSel) { const v = snap.shockOutcome ? `${snap.shockOutcome.rhythm}|${snap.shockOutcome.pulse ? 1 : 0}` : ''; if (outSel.value !== v) outSel.value = v; }
 });
-pages.ext = ext;
+// one tab „EKG“: Sofort keys, rhythms, states, then EKG · HLW · Schrittmacher in three columns – all without scrolling
+quickPage.append(ext);
 pages.quick = quickPage;
-/** segment switching between the pages of the shared tab; one per page, so it sits in the page's own flow */
-const subSeg = () => {
-  const sg = h('div', { class: 'seg subTabs', role: 'tablist', 'aria-label': 'Schnellwahl oder EKG · HLW · Schrittmacher' });
-  for (const [id, label] of [['quick', 'Schnellwahl'], ['ext', 'EKG · HLW · Schrittmacher']]) {
-    const b = btn(label, '', () => setTab(id));
-    b.dataset.sub = id; b.setAttribute('role', 'tab');
-    sg.appendChild(b);
-  }
-  subSegs.push(sg);
-  return sg;
-};
-quickPage.prepend(subSeg());
-ext.prepend(subSeg());
 pages.scen = h('div', { class: 'page scenPage' });
-main.append(pages.vital, pages.quick, pages.scen, pages.ext);
+main.append(pages.vital, pages.quick, pages.scen);
 
 // ───────────────────────── Rechts ─────────────────────────
 const right = h('aside', { id: 'right' });
@@ -866,7 +862,7 @@ const rec = initRec({ toast, openModal, refresh });
 refreshers.push(() => { if (!document.body.classList.contains('watch')) rec.follow(scen.stage(), scen.summary()?.title ?? ''); });
 const debrief = initDebrief({ refreshers, tNow, data: () => scen.debriefData(), exportPdf: (notes) => exportProtocol(notes), finish: () => askFinish(), rec });
 pages.debrief = debrief.page;
-main.insertBefore(pages.debrief, pages.ext);
+main.appendChild(pages.debrief);
 const runWrap = h('div', { class: 'runWrap' }, scen.topPage, runBox, h('div', { class: 'runSide' }, scen.checksPage));
 pages.scen.append(runWrap, scen.prepPage, scen.libPage);
 refreshers.push(() => {

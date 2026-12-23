@@ -118,7 +118,7 @@ export default async ({ page, sleep }) => {
   await ins.tap(`$[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen')`); await sleep(1200);
   ok(await ins.eval(`return !!document.querySelector('#modal .startChoices')`), 'Abschließen → Start');
   await ins.tap(`$[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))`); await sleep(400);
-  ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent.trim()`)) === '1SzenarienSzenario', 'Reiter wieder ohne Stand');
+  ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent.trim()`)) === 'SzenarienSzenario', 'Reiter wieder ohne Stand');
   // iPad hoch: langer Gerätestatus darf den Übergangsregler nicht verdrängen („Sofort“ ragte je nach Status hinaus)
   await ins.resize(820, 1180); await sleep(500);
   for (const t of ['nicht erreichbar', 'Gerät aus · keine Verbindung zum Hub']) {
@@ -134,20 +134,17 @@ export default async ({ page, sleep }) => {
   ok(col.primary[0] === 'rgb(254, 110, 1)' && col.primary[1] >= 4.5, `Hauptaktion orange, lesbar (${col.primary[0]}, ${col.primary[1].toFixed(1)} : 1)`);
   ok(col.end[1] >= 4.5 && !col.end[0].startsWith('rgb(214, 40'), `„Ende …“ nicht rot, lesbar (${col.end[0]})`);
   ok(col.bar === 'rgb(1, 21, 42)', `Fußleiste im Logo-Dunkelblau (${col.bar})`);
-  // shared tab EKG: segment switches the part at the same place, the tab returns to the part last shown
+  // tab EKG: one page (no segment) with the Sofort keys, the rhythms with their ECG picture and the EKG/HLW/pacer controls
   await ins.resize(1180, 820); await sleep(500);
-  await ins.eval(`__instr.setTab('quick')`); await sleep(250);
-  const segAt = () => ins.eval(`const s = [...document.querySelectorAll('.subTabs')].find((e) => e.offsetParent); if (!s) return null; const r = s.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(',') + ' ' + [...s.children].map((b) => b.className.includes('on') ? '[' + b.textContent + ']' : b.textContent).join('|')`);
-  const q = await segAt();
-  await ins.tap('.quickPage .subTabs button[data-sub=ext]'); await sleep(300);
-  const e = await segAt();
-  ok(await ins.eval(`return !document.querySelector('.page.ext').hidden && document.querySelector('.page.quickPage').hidden && document.querySelector('#main .tabs button[data-tab=quick]').classList.contains('on')`), 'Reiter EKG: Segment zeigt EKG · HLW · Schrittmacher, Reiter bleibt aktiv');
-  ok(q && e && q.split(' ')[0] === e.split(' ')[0] && q.includes('[Schnellwahl]') && e.includes('[EKG · HLW · Schrittmacher]'), `Segment an gleicher Stelle, Auswahl wechselt (${q} → ${e})`);
-  await ins.tap('#main .tabs button[data-tab=vital]'); await sleep(200);
   await ins.tap('#main .tabs button[data-tab=quick]'); await sleep(300);
-  ok(await ins.eval(`return !document.querySelector('.page.ext').hidden`), 'Reiter EKG kehrt zum zuletzt gezeigten Teil zurück');
-  await ins.tap('.ext .subTabs button[data-sub=quick]'); await sleep(300);
-  ok(await ins.eval(`return !document.querySelector('.page.quickPage').hidden`), 'Segment zurück zur Schnellwahl');
+  const q = await ins.eval(`const p = document.querySelector('.page.quickPage'); return { seg: !!document.querySelector('.subTabs'), ext: !!p.querySelector('.ext input[type=range]'), rh: [...p.querySelectorAll('.qRhythm')].map((b) => b.querySelector('b').textContent), img: p.querySelectorAll('.qRhythm img').length, states: [...p.querySelectorAll('.cards.states .card')].map((c) => c.textContent) }`);
+  ok(!q.seg && q.ext, 'Reiter EKG: Schnellwahl und EKG · HLW · Schrittmacher auf einer Seite, ohne Umschalter');
+  ok(q.rh.includes('Wenckebach') && q.rh.includes('Mobitz 2:1') && q.rh.includes('AV-Block III°') && q.rh.length === 12 && q.img === 12, `Rhythmen mit EKG-Bild: ${q.rh.join(', ')}`);
+  ok(q.states.join('|') === 'Ausgangszustand', `keine klinischen Zustände mehr, nur Ausgangszustand (${q.states.join('|')})`);
+  await ins.tap(`$[...document.querySelectorAll('.qRhythm')].find((b) => b.textContent.startsWith('Wenckebach'))`); await sleep(300);
+  ok(await ins.eval(`return __instr.draft.d.rhythm === 'AVB2W' && document.querySelector('.qRhythm.sel b').textContent === 'Wenckebach'`), 'Rhythmus antippen: Entwurf Wenckebach (gelb umrandet)');
+  await ins.tap('#discard'); await sleep(200);
+  ok(await ins.eval(`return __instr.setTab('ext'), !document.querySelector('.page.quickPage').hidden`), 'alter Seitenname ext öffnet den Reiter EKG');
   // Monitor: display stays on the front when the page lays out anew without a window resize (fullscreen → body[data-fs]
   // keeps Safari's ✕ clear); a mouse click on a laptop does not switch to fullscreen at all
   const scrOff = () => dev.eval(`const a = document.querySelector('#screenRect').getBoundingClientRect(), b = document.querySelector('#screen').getBoundingClientRect();
