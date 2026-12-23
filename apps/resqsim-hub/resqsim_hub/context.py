@@ -11,15 +11,17 @@ import secrets
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import HTTPException, Request
 
+from . import autosetup, setup_tools, usbcam
 from . import cameras as camlib
-from . import setup_tools, usbcam
 from .access import Sessions
 from .autosetup import AutoRelocate, LoginCache, SavedLogins
 from .cameras import Camera, CameraStore
+from .device_nets import DeviceNets, NetDevice
 from .exporter import Exporter
 from .ingest import WsIngest
 from .media import MONITOR_PATH, MediaServer
@@ -29,7 +31,7 @@ from .recorder import Recorder
 from .relay import HubChannel, SimRelay
 from .settings import Settings
 from .setup_tools import EventLog, Profiles, Snapshots, client_events
-from .talkback import TalkbackStore
+from .talkback import VOG_PATH, TalkbackStore
 from .tasks import spawn
 from .tunnel import Tunnel, post_webhook, share_links
 
@@ -62,6 +64,8 @@ class HubContext:
         self.active_profile: dict[str, Any] = {"id": None, "name": None}
         #: Netzwerk (Router, WLAN des Laptops, Geräte im Netz) – misst laufend im Hintergrund, siehe network.py
         self.netmon = NetMonitor()
+        #: network each device was last reachable in – warns after a change of network (device_nets.py)
+        self.device_nets = DeviceNets(data_dir / "device_nets.json")
         self.recorder = Recorder(data_dir / "recordings", settings.ffmpeg, settings.rtsp_port, self.push_recording)
         self.exporter = Exporter(self.recorder, settings.ffmpeg, self.push_exports)
 
@@ -127,6 +131,97 @@ class HubContext:
         await self.media.sync_paths()
         await self.push_cameras()
         await self.push_names()
+
+    # ───────── Voice of god: target of the announcements (talkback.py) ─────────
+    async def set_talkback(self, target: str) -> None:
+        """'' = off. Raises ValueError for an invalid address."""
+        self.talkback.set(target)
+        self.media.talkback = self.talkback.target
+        await self.apply_cameras()
+        await self.hub.set_status(talkback=self.talkback.public())
+        self.events.add("info", f"Durchsage-Ziel: {self.talkback.target}" if self.talkback.target else "Durchsagen aus")
+
+    # ───────── Devices set up in another network (device_nets.py) ─────────
+    def reach_targets(self) -> list[Camera]:
+        """What the reachability loop measures: cameras, network mics and the speaker for announcements."""
+        t = self.talkback.target
+        speaker = [Camera(id=VOG_PATH, name="Lautsprecher", kind="mic", rtsp_live=self.names.url_for(t))] if t else []
+        return [*self.store.cameras, *speaker]
+
+    def net_devices(self) -> list[NetDevice]:
+        streams, reach = self.hub.status.get("streams") or {}, self.reach.summary()
+        out = []
+        for c in self.reach_targets():
+            host = c.ip or (urlsplit(c.rtsp_live).hostname if c.rtsp_live else "")
+            if not host or c.kind not in ("onvif", "rtsp", "mic"):
+                continue
+            r = reach.get(c.id)
+            alive: bool | None = True if (streams.get(c.id) or {}).get("ready") and c.id != VOG_PATH else None
+            if alive is None and r:
+                alive = r["last_ms"] is not None
+            elif alive is None and not camlib.rtsp_endpoint(c):
+                alive = False   # UDP source (srt): nothing to measure, only the stream itself tells
+            out.append(NetDevice(c.id, "speaker" if c.id == VOG_PATH else "mic" if c.is_mic else "camera", c.name, host, alive))
+        return out
+
+    def foreign_devices(self) -> list[dict[str, str]]:
+        return self.device_nets.foreign(self.net_devices(), self.netmon.current())
+
+    async def relocate_audio(self) -> dict[str, list[str]]:
+        """Center, "Im aktuellen Netz suchen": find the Pi audio (network mics, speaker) set up in another network and
+        take over the new addresses. {"moved": […], "open": […]} – texts for the center. LookupError: nothing to search."""
+        foreign = {d["id"] for d in self.foreign_devices()}
+        mics = [c for c in self.store.cameras if c.id in foreign and c.is_mic]
+        speaker = VOG_PATH in foreign
+        if not mics and not speaker:
+            return {"moved": [], "open": []}
+        hosts = autosetup.scan_hosts(await asyncio.to_thread(autosetup.lan_networks))
+        if not hosts:
+            raise LookupError("Dieses Netz wird nicht abgesucht (nur private Netze bis 254 Adressen) – Adresse von Hand eintragen.")
+        mic_hits, speaker_hits = await autosetup.scan_pi_audio(hosts)
+
+        def parts(url: str) -> tuple[str, str]:
+            u = urlsplit(url)   # other ports (audio-over-IP encoder): not covered by the search, no path matches ""
+            return u.hostname or "", u.path.strip("/") if u.scheme == "rtsp" and u.port in autosetup.NET_MIC_PORTS else ""
+
+        wanted: dict[str, set[str]] = {}
+        for url in [*(c.rtsp_live for c in mics), *([self.talkback.target] if speaker else [])]:
+            host, path = parts(url)
+            wanted.setdefault(host, set()).add(path)
+        taken = {parts(c.rtsp_live)[0] for c in self.store.cameras if c.is_mic and c.rtsp_live and c not in mics}
+        hits = [*mic_hits, *speaker_hits]
+        # first the whole Pi (all its paths at one address); otherwise mic and speaker on their own, e.g. receiver unplugged
+        whole = autosetup.new_hosts(wanted, hits, taken)
+
+        def find(url: str) -> str | None:
+            host, path = parts(url)
+            return whole.get(host) or autosetup.new_hosts({h: {path} for h, ps in wanted.items() if path in ps}, hits,
+                                                          () if path == VOG_PATH else taken).get(host)
+
+        moved, open_ = [], []
+        changed = False
+        for c in mics:
+            ip = find(c.rtsp_live)
+            if ip and self.store.get(c.id) is c:
+                c.rtsp_live = setup_tools.with_host(c.rtsp_live, ip)
+                c.info = {**c.info, "model": f"Netz · {ip}"}
+                changed = True
+                moved.append(f"Mikrofon „{c.name}“: {ip}")
+            else:
+                open_.append(f"Mikrofon „{c.name}“")
+        if changed:
+            self.store.save()
+        ip = find(self.talkback.target) if speaker else None
+        if ip:
+            await self.set_talkback(setup_tools.with_host(self.talkback.target, ip))
+            moved.append(f"Lautsprecher: {ip}")
+        elif speaker:
+            open_.append("Lautsprecher")
+        if changed and not ip:
+            await self.apply_cameras()
+        for text in moved:
+            self.events.add("ok", f"Im aktuellen Netz gefunden – {text}")
+        return {"moved": moved, "open": open_}
 
     # ───────── Namen der Netz-Mikrofone (names.py) ─────────
     def net_hosts(self) -> list[str]:
@@ -224,7 +319,7 @@ class HubContext:
             "stage": self.hub.stage,
             "events": self.events.list(),
             "profile": self.active_profile,
-            "net": self.netmon.snapshot(self.store.cameras, clients),
+            "net": self.netmon.snapshot(self.store.cameras, clients, self.foreign_devices()),
             "access": self.sessions.public() if with_access else None,  # PIN und Schlüssel nie ins Diagnosepaket
             # USB-Kamera ohne Bild: welche Programme laut Windows gerade eine Kamera verwenden (Teams, Zoom …)
             "camera_users": usbcam.camera_users() if any(c.kind == "usb" for c in self.store.cameras) else [],
@@ -279,7 +374,10 @@ class HubContext:
         dead: set[str] = set()
         while True:
             with contextlib.suppress(Exception):
-                await self.reach.run_once(self.store.cameras)
+                net = self.netmon.current()
+                await self.reach.run_once(self.reach_targets())
+                if net == self.netmon.current():  # not while the network changes: the answer may be from the old one
+                    self.device_nets.learn(self.net_devices(), net)
                 summ = self.reach.summary()
                 self.autoloc.forget(summ)
                 for cid, r in summ.items():

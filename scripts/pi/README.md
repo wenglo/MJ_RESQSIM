@@ -70,6 +70,10 @@ Erneut aufrufen ist ungefährlich (z. B. um auf `--split` umzustellen).
    wenn jemand ins Mikrofon spricht.
 4. Hören am Beamer: in der Zentrale **Publikum** antippen → **Ton am Beamer** → das Mikrofon einschalten.
 
+**Anderes Netz:** Hängen Laptop und Pi an einem anderen Router als beim Einrichten, hat der Pi eine neue Adresse. Die
+Zentrale meldet dann „Anderes Netz als beim Einrichten“; **Im aktuellen Netz suchen** (unter Mikrofone) übernimmt die
+neuen Adressen von Mikrofon und Lautsprecher.
+
 **IP-Adresse statt Name:** Am Router ohne Internet fand der Laptop den Pi unter `resqsim-pi.local` nicht (mDNS), mit
 Internet schon. Der Hub merkt sich zwar die zuletzt gefundene Adresse eines Namens (`data/names.json`) und zeigt in der
 Zentrale „Name nicht auffindbar“ – verlässlich ist aber nur die reservierte IP-Adresse in der Stream-Adresse.
@@ -85,7 +89,7 @@ Netzen (Trainings-Router), und nur auf diesen Pfad.
 - keine Durchsagen über den Pi: `--no-speaker`
 - Lautstärke am Pi: `amixer -c Headphones sset PCM 100%` (Standard 0 dB); laut genug meist über den Regler am Lautsprecher
 - Lautsprecher nicht neben die Personen mit Funkmikrofon stellen – sonst nehmen die Mikrofone die Durchsage auf (während der Durchsage schaltet die Publikumsansicht den Raumton ohnehin stumm, aber die Aufnahme hört mit)
-- im RESQSIM: Zentrale → Mikrofone → **Durchsage**: Adresse `rtsp://<Pi>:8554/vog` speichern (wird vorgeschlagen), „Probe-Gong“ – dann im Instruktor die Taste **Durchsage** gedrückt halten und sprechen
+- im RESQSIM: Zentrale → Mikrofone → **Durchsage**: „Im Netz suchen“ und den gefundenen Lautsprecher antippen (oder die Adresse `rtsp://<Pi>:8554/vog` eintragen und speichern), „Probe-Gong“ – dann im Instruktor die Taste **Durchsage** gedrückt halten und sprechen
 
 ## Wenn etwas nicht geht
 

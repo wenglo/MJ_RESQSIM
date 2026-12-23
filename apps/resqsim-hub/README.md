@@ -118,7 +118,9 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
   funktioniert mit jedem Router, ohne dessen Zugangsdaten – `resqsim_hub/network.py`). Drei Felder: **Router** mit Antwortzeit
   (Ping alle 5 s) und Link zur Router-Oberfläche, **Laptop** per Kabel (Verbindungstempo) oder WLAN (Name, Band, Kanal, Signal),
   **Geräte im Netz** als Anzahl. Darunter höchstens zwei **Hinweise mit Abhilfe** (Router antwortet nicht/langsam, Laptop im
-  2,4-GHz-Band, schwaches Signal, Kamera in einem anderen Netz als der Laptop). **Details** öffnet alle Werte, Tipps und die
+  2,4-GHz-Band, schwaches Signal, **anderes Netz als beim Einrichten**: Kameras, Netz-Mikrofone oder Lautsprecher antworten nicht
+  und gehören zu einem anderen Netz – erkannt an der IP-Adresse oder am Router, hinter dem sie zuletzt geantwortet haben,
+  `resqsim_hub/device_nets.py`, gemerkt in `data/device_nets.json`). **Details** öffnet alle Werte, Tipps und die
   Geräteliste (ARP-Tabelle, zugeordnet zu Kameras und verbundenen Ansichten über die IP-Adresse; Handys/Tablets mit privater
   WLAN-Adresse als solche erkannt). Im Betrieb zusätzlich eine Kachel „Netzwerk“ in der Startklar-Leiste.
 - **Profil** (Kopfzeile): den eingerichteten Aufbau (Kameras mit Zugangsdaten, Mikrofone) unter einem Namen speichern, z. B.
@@ -137,7 +139,7 @@ im Herz endet; der Lichtimpuls darauf wird grün, sobald alle Schritte erledigt 
 
 Schnittstellen der Zentrale: `GET /api/system` (inkl. `events`, `profile`, `net`), `GET /api/system/netcheck`,
 `GET /api/system/diagnostics.zip`, `POST /api/system/access-key/renew`, `POST /api/identify` (`{role: monitor|audience}`),
-`GET /api/cameras/discover?login=1` (Suche mit Anmeldung, Antwort mit `login`: ok/login/error), `GET /api/mics/discover` (Netz-Mikrofone: laufende Ton-Streams `rtsp://<ip>:8554/mic1|mic2` im lokalen Netz, mit `used_by`), `GET/PUT /api/talkback` (Durchsage-Ziel `{target: "rtsp://<pi>:8554/vog"}`, leer = aus), `POST /api/talkback/test` (Gong direkt an den Pi), `PUT /api/talkback/live` (`{live}`: Instruktor spricht – Seiten schalten den Raumton stumm; Stufe Instruktor, nur das steuernde Gerät; gilt 5 s ohne Wiederholung, nach dem Loslassen noch 1 s), `POST /api/cameras` und `/api/cameras/probe` mit `auto: true` (Zugangsdaten aus der Suche), `GET /api/cameras/<id>/snapshot.jpg`, `POST /api/cameras/<id>/relocate`, `POST /api/cameras/<id>/address` (`{ip, port}`),
+`GET /api/cameras/discover?login=1` (Suche mit Anmeldung, Antwort mit `login`: ok/login/error), `GET /api/mics/discover` (Netz-Mikrofone: laufende Ton-Streams `rtsp://<ip>:8554/mic1|mic2` im lokalen Netz, mit `used_by`), `GET /api/speakers/discover` (Pis mit Lautsprecher für Durchsagen, lautlos gesucht, mit `current`), `POST /api/audio/relocate` (nach Netzwechsel: Netz-Mikrofone und Lautsprecher im aktuellen Netz suchen und Adressen übernehmen, Antwort `{moved, open}`), `GET/PUT /api/talkback` (Durchsage-Ziel `{target: "rtsp://<pi>:8554/vog"}`, leer = aus), `POST /api/talkback/test` (Gong direkt an den Pi), `PUT /api/talkback/live` (`{live}`: Instruktor spricht – Seiten schalten den Raumton stumm; Stufe Instruktor, nur das steuernde Gerät; gilt 5 s ohne Wiederholung, nach dem Loslassen noch 1 s), `POST /api/cameras` und `/api/cameras/probe` mit `auto: true` (Zugangsdaten aus der Suche), `GET /api/cameras/<id>/snapshot.jpg`, `POST /api/cameras/<id>/relocate`, `POST /api/cameras/<id>/address` (`{ip, port}`),
 `GET`/`POST /api/profiles`, `POST /api/profiles/<id>/load`, `DELETE /api/profiles/<id>`.
 
 ## Schnittstellen für Aufnahme und Publikum

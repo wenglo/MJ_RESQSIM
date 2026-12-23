@@ -91,13 +91,9 @@ def router(ctx: HubContext) -> APIRouter:
     async def put_talkback(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         """{target: "rtsp://<pi>:8554/vog"} – "" switches announcements off."""
         try:
-            ctx.talkback.set(str(body.get("target") or ""))
+            await ctx.set_talkback(str(body.get("target") or ""))
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
-        ctx.media.talkback = ctx.talkback.target
-        await ctx.apply_cameras()
-        await hub.set_status(talkback=ctx.talkback.public())
-        events.add("info", f"Durchsage-Ziel: {ctx.talkback.target}" if ctx.talkback.target else "Durchsagen aus")
         return ctx.talkback.public()
 
     async def _unmute_later() -> None:
@@ -132,6 +128,24 @@ def router(ctx: HubContext) -> APIRouter:
         if not ok:
             raise HTTPException(502, msg)
         return {"ok": True, "message": msg}
+
+    @r.get("/api/speakers/discover")
+    async def discover_speakers() -> list[dict[str, Any]]:
+        """Find Pis with a speaker for announcements on the local network (silent); current: already the target."""
+        target = ctx.names.url_for(ctx.talkback.target).rstrip("/")
+        known = [h for c in store.cameras if c.is_mic and c.rtsp_live and (h := urlsplit(ctx.names.url_for(c.rtsp_live)).hostname)]
+        if target:
+            known.append(str(urlsplit(target).hostname))
+        hosts = autosetup.scan_hosts(await run_in_threadpool(autosetup.lan_networks))
+        return [{**d, "current": d["url"] == target} for d in await autosetup.scan_speakers(hosts, known=known)]
+
+    @r.post("/api/audio/relocate")
+    async def relocate_audio() -> dict[str, list[str]]:
+        """After a change of network: find network mics and speaker in the current one and take over their new addresses."""
+        try:
+            return await ctx.relocate_audio()
+        except LookupError as e:
+            raise HTTPException(409, str(e)) from None
 
     @r.get("/api/mics/discover")
     async def discover_mics() -> list[dict[str, Any]]:

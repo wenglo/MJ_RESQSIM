@@ -106,14 +106,15 @@ class TestNetHints(unittest.TestCase):
         link = {"type": "wlan", "ip": "192.168.0.23", "prefix": 24}
         wlan = {"band": "2.4", "signal": 20}
         gw = {"samples": 5, "avg_ms": 45.0, "loss_pct": 0, "jitter_ms": 3}
-        out = hints(link, wlan, gw, True, [("Kamera Bett", "192.168.1.80")])
+        out = hints(link, wlan, gw, True, [{"id": "cam1", "kind": "camera", "name": "Kamera Bett",
+                                               "host": "192.168.1.80", "home": ""}])
         levels = {h["text"].split(" (")[0]: h["level"] for h in out}
         self.assertEqual(levels["Router antwortet langsam"], "warn")
-        self.assertEqual(levels["Kamera „Kamera Bett“ ist in einem anderen Netz"], "bad")
+        self.assertEqual(levels["Anderes Netz als beim Einrichten: Kamera „Kamera Bett“"], "bad")
         self.assertEqual(levels["Laptop im 2,4-GHz-Band"], "warn")
         self.assertEqual(levels["Schwaches WLAN-Signal"], "bad")          # unter 25 %
         self.assertEqual(levels["Laptop per WLAN verbunden"], "info")
-        self.assertIn("192.168.0.x", next(h["fix"] for h in out if "anderen Netz" in h["text"]))
+        self.assertIn("192.168.0.x", next(h["fix"] for h in out if "Anderes Netz" in h["text"]))
         # Kabel, Router schnell: keine Hinweise
         self.assertEqual(hints({"type": "lan", "ip": "192.168.0.23", "prefix": 24}, None,
                                {"samples": 5, "avg_ms": 2.0, "loss_pct": 0, "jitter_ms": 1}, True), [])
