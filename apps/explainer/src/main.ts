@@ -3,6 +3,8 @@ import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildFurniture, buildParts, type Pose } from './parts';
+import { frontPicture, loadDeviceFonts } from './device';
+import { loadInstructorPages } from './screens';
 import { createStage } from './stage';
 import { Narrator, SCRIPT, sentenceAt, track, wordsBegun } from './narration';
 import { ease } from './screens';
@@ -11,13 +13,14 @@ import { mat } from './materials';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+await Promise.all([loadDeviceFonts(), loadInstructorPages()]);
 await Promise.race([document.fonts.load('600 40px "Instrument Sans Variable"'), new Promise((r) => setTimeout(r, 1500))]);
 
 const canvas = $<HTMLCanvasElement>('stage');
 let stage: ReturnType<typeof createStage>;
 try { stage = createStage(canvas); } catch (e) { $('loading').textContent = 'Diese Ansicht braucht WebGL. Bitte einen aktuellen Browser mit Grafikbeschleunigung verwenden.'; throw e; }
 const { scene, camera, renderer, composer } = stage;
-const { parts, patient, setStill } = buildParts();
+const { parts, patient, setStill } = buildParts(await frontPicture());
 const furniture = buildFurniture();
 scene.add(furniture, ...parts.map((p) => p.root));
 const nar = new Narrator();
@@ -61,7 +64,7 @@ function drawLinks(t: number, a: number) {
   for (const { id, line, dots, i } of links) {
     line.visible = a > 0.01; for (const d of dots) d.visible = line.visible;
     if (!line.visible) continue;
-    curve.v0.copy(from.position).y += 0.4; curve.v2.copy(byId(id).part.root.position); if (id === 'camera') curve.v2.y += 5.4; if (id === 'audio') curve.v2.y += 0.6;
+    curve.v0.copy(from.position).y += 0.4; curve.v2.copy(byId(id).part.root.position); if (id === 'camera') curve.v2.y += 5.2; if (id === 'audio') curve.v2.y += 0.6;
     curve.v1.lerpVectors(curve.v0, curve.v2, 0.5); curve.v1.y -= 1.2; curve.v1.z -= 2.2;
     const at = line.geometry.attributes.position as THREE.BufferAttribute, p = new THREE.Vector3();
     for (let k = 0; k <= 48; k++) { curve.getPoint(k / 48, p); at.setXYZ(k, p.x, p.y, p.z); } at.needsUpdate = true;

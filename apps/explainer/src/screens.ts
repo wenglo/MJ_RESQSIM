@@ -1,6 +1,7 @@
 // Everything shown on displays and floating read-outs, drawn on canvases. The curves come from the real simulation core.
+import spots from './instructor/spots.json';
 import * as THREE from 'three';
-import { Physiology } from '../../../packages/sim-core/src/physio';
+import type { Patient } from './device';
 
 export type G = CanvasRenderingContext2D;
 const FONT = '"Instrument Sans Variable", "Segoe UI", system-ui, sans-serif';
@@ -16,7 +17,7 @@ export class Screen {
     this.g = c.getContext('2d', { willReadFrequently: true })!; // drawn in main memory: the upload to the texture is what costs time
     this.texture = new THREE.CanvasTexture(c);
     this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.texture.anisotropy = 8;
+    this.texture.anisotropy = 16;
     this.texture.generateMipmaps = true;
     this.texture.minFilter = THREE.LinearMipmapLinearFilter;
   }
@@ -38,18 +39,6 @@ export function plate(g: G, x: number, y: number, w: number, h: number, r: numbe
 }
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const ease = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t); };
-
-/** One patient for all displays, on its own clock */
-export class Patient {
-  readonly phys = new Physiology();
-  t = 6;
-  constructor() { this.phys.advance(this.t); }
-  step(dt: number) { this.t += dt; this.phys.advance(this.t); }
-  value(kind: 'ecg' | 'pleth' | 'co2', t: number) {
-    return kind === 'ecg' ? this.phys.ecg('II', t) / 1.3 : kind === 'pleth' ? this.phys.pleth(t) / 1.2 : this.phys.co2(t) / 50;
-  }
-  get hr() { return this.phys.state.rhythm === 'ASY' ? 0 : this.phys.detectedRate(this.t); }
-}
 
 /** Sweeping curve: new samples overwrite old ones behind a small gap, as on a real monitor */
 export class Sweep {
@@ -77,98 +66,35 @@ export class Sweep {
   }
 }
 
-// ───────────── patient monitor ─────────────
-export interface MonitorView { banner: string; press: number; dial: number; mark: number }
-export function monitorScreen(p: Patient, view: MonitorView) {
-  const ecg = new Sweep(p, 'ecg'), pleth = new Sweep(p, 'pleth'), co2 = new Sweep(p, 'co2', 420, 11.2);
-  return new Screen(1280, 900, (g) => {
-    g.fillStyle = '#1a1c1f'; g.fillRect(0, 0, 1280, 900);
-    // display
-    plate(g, 36, 36, 916, 690, 14, '#020303', '#33363b', 3);
-    g.save(); g.beginPath(); g.roundRect(38, 38, 912, 686, 12); g.clip();
-    text(g, 'Erwachsen', 60, 80, 26, C.dim); text(g, 'Übung', 906, 80, 26, C.dim, 500, 'right');
-    const beat = p.phys.lastQrs(p.t), on = beat && p.t - beat.t < 0.14, perf = p.phys.perfusing();
-    text(g, 'II', 60, 138, 26, C.ecg, 600); ecg.draw(g, 60, 150, 840, 130, C.ecg, 4);
-    text(g, 'SpO₂', 60, 330, 26, C.spo2, 600); pleth.draw(g, 60, 340, 840, 92, C.spo2, 4);
-    text(g, 'CO₂', 60, 470, 26, C.co2, 600); co2.draw(g, 60, 482, 840, 62, C.co2, 4);
-    const vf = p.phys.state.rhythm === 'VF', hr = p.hr;
-    const cell = (x: number, label: string, v: string, unit: string, color: string) => { text(g, label, x, 612, 24, color, 600); text(g, unit, x + 8, 706, 22, C.dim); text(g, v, x, 682, 72, color, 600); };
-    cell(60, on ? 'HF ♥' : 'HF', vf ? '– –' : hr === null ? '– –' : String(hr), '/min', C.ecg);
-    cell(262, 'SpO₂', perf ? String(p.phys.state.spo2) : '– –', '%', C.spo2);
-    cell(446, 'CO₂', String(Math.round(p.phys.etco2())), 'mmHg', C.co2);
-    cell(622, 'NIBD', '128/82', 'mmHg', C.nibd);
-    const box = [[50, 104, 860, 186], [50, 296, 860, 146], [606, 580, 300, 136]][view.mark];
-    if (box) { g.beginPath(); g.roundRect(box[0], box[1], box[2], box[3], 14); g.strokeStyle = C.accent; g.lineWidth = 5; g.stroke(); }
-    if (view.banner) { plate(g, 60, 98, 840, 58, 10, vf ? '#b3261e' : '#2b4b7c'); text(g, view.banner, 480, 138, 32, '#fff', 600, 'center'); }
-    g.restore();
-    // keys below and on the right, drawn on the touch surface
-    const key = (x: number, y: number, w: number, h: number, label: string, color: string, hot: boolean) => {
-      const grd = g.createLinearGradient(0, y, 0, y + h); grd.addColorStop(0, hot ? '#ffb587' : '#4a4e55'); grd.addColorStop(1, hot ? '#ff8a47' : '#2c2f34');
-      plate(g, x, y, w, h, 14, '#0c0d0f'); g.beginPath(); g.roundRect(x + 4, y + 4, w - 8, h - 8, 11); g.fillStyle = grd; g.fill();
-      text(g, label, x + w / 2, y + h / 2 + 9, 25, hot ? '#1a0d05' : color, 600, 'center');
-    };
-    ['Ansicht', 'Alarm', 'Druck', 'Ereignis', 'Patient'].forEach((l, i) => key(36 + i * 186, 754, 172, 110, l, C.ink, Math.floor(view.press) === i));
-    key(988, 36, 256, 104, 'Analyse', '#ffd27a', view.press === 10); key(988, 152, 256, 104, 'Laden', '#ffd27a', view.press === 11); key(988, 268, 256, 104, 'Schock', '#ff8178', view.press === 12);
-    // dial
-    const cx = 1116, cy = 640, r = 128;
-    let d = g.createRadialGradient(cx - 40, cy - 50, 20, cx, cy, r + 24); d.addColorStop(0, '#5a5e66'); d.addColorStop(1, '#17191c');
-    g.beginPath(); g.arc(cx, cy, r + 20, 0, 7); g.fillStyle = '#0b0c0d'; g.fill();
-    g.beginPath(); g.arc(cx, cy, r + 14, 0, 7); g.strokeStyle = vf ? C.bad : C.ok; g.lineWidth = 7; g.stroke();
-    g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = d; g.fill();
-    for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2 + view.dial; g.beginPath(); g.moveTo(cx + Math.cos(a) * (r - 14), cy + Math.sin(a) * (r - 14)); g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.strokeStyle = '#0d0e10'; g.lineWidth = 6; g.stroke(); }
-    d = g.createRadialGradient(cx + 20, cy + 26, 10, cx, cy, 88); d.addColorStop(0, '#4b4f56'); d.addColorStop(1, '#2a2d32');
-    g.beginPath(); g.arc(cx, cy, 86, 0, 7); g.fillStyle = d; g.fill();
-    g.beginPath(); g.arc(cx + Math.cos(view.dial) * 58, cy + Math.sin(view.dial) * 58, 9, 0, 7); g.fillStyle = '#d9dbde'; g.fill();
-  });
-}
-
 // ───────────── tablet of the instructor ─────────────
 export interface InstructorView { stage: number; u: number }
-export function instructorScreen(v: InstructorView) {
-  return new Screen(1280, 900, (g) => {
-    const { stage, u } = v;
-    g.fillStyle = '#e9e7e2'; g.fillRect(0, 0, 1280, 900);
-    g.fillStyle = '#22354f'; g.fillRect(0, 0, 1280, 92);
-    ['Vitalwerte', 'Szenario', 'Nachbesprechung'].forEach((s, i) => {
-      const on = (stage === 3 ? 1 : stage === 4 ? 2 : 0) === i, x = 48 + [0, 220, 410][i];
-      text(g, s, x, 58, 32, on ? '#fff' : '#b6c2d3', on ? 650 : 500);
-      if (on) { g.fillStyle = C.accent; g.fillRect(x, 80, g.measureText(s).width, 6); }
-    });
-    if (stage === 3) {
-      ['Eintreffen', 'Untersuchung', 'Behandlung', 'Übergabe'].forEach((s, i) => {
-        const at = ease(u * 0.8 - i * 0.9), y = 130 + i * 178, done = u * 0.8 > i + 1.2;
-        plate(g, 48, y, 1184, 156, 20, '#fbfaf7', at > 0.5 && !done ? '#ec7430' : '#d6d3cc', 4);
-        g.beginPath(); g.arc(124, y + 78, 34, 0, 7); g.fillStyle = done ? '#22354f' : at > 0.5 ? '#ec7430' : '#d6d3cc'; g.fill();
-        text(g, done ? '✓' : String(i + 1), 124, y + 91, 36, '#fff', 700, 'center');
-        text(g, s, 196, y + 91, 40, '#25282c', 600);
-        plate(g, 800, y + 70, 380, 16, 8, '#dedbd4'); plate(g, 800, y + 70, Math.max(16, 380 * (done ? 1 : clamp(u * 0.8 - i - 0.2))), 16, 8, '#22354f');
-      });
-      return;
+/** real screens of the instructor app, taken by tools/make-screens.mjs */
+const files = import.meta.glob<string>('./instructor/*.webp', { eager: true, query: '?url', import: 'default' });
+const pages: Record<string, HTMLImageElement> = {};
+export async function loadInstructorPages() {
+  await Promise.all(Object.entries(files).map(async ([path, url]) => { const i = new Image(); i.src = url; await i.decode(); pages[path.replace(/^.*\/|\.webp$/g, '')] = i; }));
+}
+const tileOf = (name: string) => spots.tiles.find((t) => t.name.split(' ').includes(name))!.at;
+/** which page of the app belongs to the sentence, and since when */
+function instructorPage({ stage, u }: InstructorView): string {
+  const after = (steps: [number, string][]) => steps.reduce((page, [at, name]) => (u >= at ? name : page), steps[0][1]);
+  if (stage === 1) return after([[0, 'vital'], [3.3, 'rhythm']]);
+  if (stage === 2) return after([[0, 'vital'], [0.4, 'draft1'], [0.7, 'draft2'], [1.0, 'draft3'], [1.3, 'draft4'], [SENT_AT, 'sent']]);
+  if (stage === 3) return after([[0, 'library'], [0.9, 'prepare'], [1.67, 'run1'], [2.4, 'run2'], [2.95, 'run3']]);
+  if (stage === 4) return after([[0, 'debrief1'], [0.8, 'debrief2'], [1.5, 'debrief3']]);
+  return 'vital';
+}
+/** seconds into the third sentence at which the changed value is sent */
+export const SENT_AT = 2.75;
+export function instructorScreen(v: InstructorView, p: Patient) {
+  return new Screen(1475, 1025, (g, w, h) => {
+    g.drawImage(pages[instructorPage(v)], 0, 0, w, h);
+    // the mirrored monitor is live as in the app; scenario and debriefing show their own recorded patient
+    if (v.stage < 3) { const [x, y, mw, mh] = spots.mirror; g.drawImage(p.canvas, x * w, y * h, mw * w, mh * h); }
+    if (v.stage === 1 && v.u > 1.3 && v.u < 3.3) { // the values in the order in which they are named
+      const [x, y, tw, th] = tileOf(v.u < 2.05 ? 'bp' : v.u < 2.7 ? 'hf' : 'co2');
+      g.beginPath(); g.roundRect(x * w, y * h, tw * w, th * h, 12); g.strokeStyle = C.accent; g.lineWidth = 7; g.stroke();
     }
-    if (stage === 4) {
-      text(g, 'Verlauf der Übung', 48, 160, 38, '#25282c', 650);
-      plate(g, 48, 190, 1184, 330, 20, '#fbfaf7');
-      const line = (color: string, f: (x: number) => number) => { g.beginPath(); for (let i = 0; i <= 200 * ease(u / 2.4); i++) { const x = i / 200; g[i ? 'lineTo' : 'moveTo'](80 + x * 1120, 480 - f(x) * 250); } g.strokeStyle = color; g.lineWidth = 7; g.lineJoin = 'round'; g.stroke(); };
-      line('#c43c2e', (x) => 0.35 + 0.45 * Math.exp(-((x - 0.4) ** 2) / 0.02) + 0.03 * Math.sin(x * 40));
-      line('#2a7fa8', (x) => 0.85 - 0.4 * Math.exp(-((x - 0.45) ** 2) / 0.03));
-      ['Was ist gut gelungen?', 'Was war schwierig?', 'Was nehmen wir mit?'].forEach((s, i) => { g.globalAlpha = ease(u - 0.8 - i * 0.6); plate(g, 48, 548 + i * 112, 1184, 96, 18, '#fbfaf7'); text(g, s, 88, 608 + i * 112, 36, '#25282c', 550); });
-      return;
-    }
-    const drift = stage === 2 ? ease(u / 1.6) : 0, sent = stage === 2 && u > 3.0;
-    const vals: [string, number, string, number][] = [['Puls', 72 + Math.round(38 * drift), '/min', 0.4 + 0.2 * drift], ['Blutdruck', 128, '/ 82 mmHg', 0.55], ['Atmung', 14, '/min', 0.35], ['Sauerstoff', 97, '%', 0.95]];
-    vals.forEach(([l, val, unit, f], i) => {
-      const x = 48 + (i % 2) * 604, y = 122 + (i >> 1) * 318, hot = stage === 1 && Math.floor(u * 1.1) % 4 === i, draft = i === 0 && stage === 2 && !sent;
-      plate(g, x, y, 580, 296, 24, draft ? '#fff0c2' : '#fbfaf7', hot ? '#ec7430' : draft ? '#d9a514' : '#d6d3cc', hot || draft ? 6 : 3);
-      text(g, l, x + 36, y + 62, 34, '#565b62', 600); text(g, String(val), x + 36, y + 180, 108, '#1f2226', 650);
-      text(g, unit, x + 40, y + 240, 32, '#565b62');
-      const cx = x + 448, cy = y + 150, wob = hot ? 0.06 * Math.sin(u * 5) : 0;
-      g.lineCap = 'round'; g.lineWidth = 20; g.beginPath(); g.arc(cx, cy, 84, 2.36, 7.07); g.strokeStyle = '#dedbd4'; g.stroke();
-      g.beginPath(); g.arc(cx, cy, 84, 2.36, 2.36 + 4.71 * clamp(f + wob)); g.strokeStyle = '#ec7430'; g.stroke();
-      const a = 2.36 + 4.71 * clamp(f + wob); g.beginPath(); g.arc(cx + Math.cos(a) * 84, cy + Math.sin(a) * 84, 20, 0, 7); g.fillStyle = '#22354f'; g.fill();
-    });
-    const active = stage === 2 && !sent;
-    text(g, stage === 2 ? (sent ? 'Gesendet' : 'Entwurf: Puls 72 → 110') : 'Alles übernommen', 48, 832, 34, '#25282c', 600);
-    plate(g, 932, 772, 300, 96, 22, active ? '#ec7430' : '#cfccc5'); text(g, 'Senden', 1082, 833, 38, active ? '#fff' : '#6b6a66', 650, 'center');
   });
 }
 
@@ -219,7 +145,6 @@ export function laptopScreen(v: LaptopView, p: Patient) {
 // ───────────── screen for the audience ─────────────
 export interface AudienceView { stage: number; u: number; still: HTMLCanvasElement | null }
 export function audienceScreen(v: AudienceView, p: Patient) {
-  const ecg = new Sweep(p, 'ecg', 420, 5), pleth = new Sweep(p, 'pleth', 420, 5);
   return new Screen(1280, 720, (g) => {
     const w = 1600, h = 900; g.scale(0.8, 0.8);
     const { stage, u, still } = v;
@@ -229,10 +154,8 @@ export function audienceScreen(v: AudienceView, p: Patient) {
       if (still) { const sw = still.width / zoom, sh = (sw * ph) / pw; g.drawImage(still, (still.width - sw) * sx, (still.height - sh) * sy, sw, sh, x, y, pw, ph); }
       g.restore();
     };
-    const mon = (x: number, y: number, pw: number, ph: number) => {
-      plate(g, x, y, pw, ph, 16, '#000', '#24272b', 3);
-      const k = pw / 760; ecg.draw(g, x + 26 * k, y + ph * 0.1, pw - 52 * k, ph * 0.26, C.ecg, 5 * k); pleth.draw(g, x + 26 * k, y + ph * 0.45, pw - 52 * k, ph * 0.18, C.spo2, 5 * k);
-      text(g, String(p.hr ?? '–'), x + 34 * k, y + ph * 0.92, 104 * k, C.ecg, 600); text(g, String(p.phys.state.spo2), x + 264 * k, y + ph * 0.92, 104 * k, C.spo2, 600); text(g, '128/82', x + 450 * k, y + ph * 0.92, 80 * k, C.nibd, 600);
+    const mon = (x: number, y: number, pw: number, ph: number) => { // the mirrored display of the device, 4:3
+      plate(g, x, y, pw, ph, 16, '#000'); const dw = Math.min(pw, (ph * 4) / 3) - 12, dh = dw * 0.75; g.drawImage(p.canvas, x + (pw - dw) / 2, y + (ph - dh) / 2, dw, dh);
     };
     if (stage === 4) {
       pic(28, 28, 1544, 700, 1.25 + 0.05 * u, 0.5, 0.6);

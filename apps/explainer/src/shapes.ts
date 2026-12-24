@@ -26,6 +26,23 @@ export function slab(w: number, h: number, d: number, r: number, bevel = 0.03, h
   return g;
 }
 
+/** Free outline [x, y, corner radius], extruded with a bevel; the front face lies at z = 0 */
+export function poly(pts: [number, number, number][], d: number, bevel = 0.02, holes: [number, number, number][][] = [], curve = 10) {
+  const trace = (p: [number, number, number][], path: THREE.Path) => {
+    p.forEach(([x, y, r], i) => {
+      const a = p[(i + p.length - 1) % p.length], b = p[(i + 1) % p.length], la = Math.hypot(a[0] - x, a[1] - y), lb = Math.hypot(b[0] - x, b[1] - y), q = Math.min(r, la * 0.49, lb * 0.49);
+      const sx = x + ((a[0] - x) / la) * q, sy = y + ((a[1] - y) / la) * q;
+      if (i) path.lineTo(sx, sy); else path.moveTo(sx, sy);
+      if (q > 0) path.quadraticCurveTo(x, y, x + ((b[0] - x) / lb) * q, y + ((b[1] - y) / lb) * q);
+    });
+    path.closePath(); return path;
+  };
+  const s = trace(pts, new THREE.Shape()) as THREE.Shape; for (const h of holes) s.holes.push(trace(h, new THREE.Path()));
+  const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, d - bevel * 2), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: bevel < 0.015 ? 1 : 3, curveSegments: curve });
+  g.translate(0, 0, bevel - d);
+  return g;
+}
+
 export function mesh(g: THREE.BufferGeometry, m: THREE.Material, at?: THREE.Vector3, rot?: [number, number, number]) {
   const o = new THREE.Mesh(g, m);
   o.castShadow = o.receiveShadow = true;

@@ -1,0 +1,96 @@
+{
+ "tiles": [
+  {
+   "name": "tile big hf",
+   "text": "HF/minSinusrhythmus72−HF+kein PulsPuls t",
+   "at": [
+    0.0085,
+    0.0976,
+    0.3288,
+    0.3231
+   ]
+  },
+  {
+   "name": "tile big bp two",
+   "text": "BlutdruckmmHg12882−sys+−dia+Manschette",
+   "at": [
+    0.3441,
+    0.0976,
+    0.3288,
+    0.3231
+   ]
+  },
+  {
+   "name": "tile big sp",
+   "text": "SpO₂%97−SpO₂+SpO₂-Sensor",
+   "at": [
+    0.0085,
+    0.4304,
+    0.3288,
+    0.3231
+   ]
+  },
+  {
+   "name": "tile big co2 two",
+   "text": "etCO₂ · AFmmHg · /min3814−etCO₂+−AF+CO₂-",
+   "at": [
+    0.3441,
+    0.4304,
+    0.3288,
+    0.3231
+   ]
+  },
+  {
+   "name": "tile mini",
+   "text": "Temperatur°C36,8−+",
+   "at": [
+    0.0085,
+    0.7633,
+    0.161,
+    0.1269
+   ]
+  },
+  {
+   "name": "tile mini",
+   "text": "Perfusion%3,5−+",
+   "at": [
+    0.1763,
+    0.7633,
+    0.161,
+    0.1269
+   ]
+  },
+  {
+   "name": "tile mini",
+   "text": "VES/min0−+",
+   "at": [
+    0.3441,
+    0.7633,
+    0.161,
+    0.1269
+   ]
+  },
+  {
+   "name": "tile mini",
+   "text": "ST-HebungmV0,00−+",
+   "at": [
+    0.5119,
+    0.7633,
+    0.161,
+    0.1269
+   ]
+  }
+ ],
+ "send": [
+  0.8449,
+  0.9024,
+  0.1492,
+  0.0927
+ ],
+ "mirror": [
+  0.6864,
+  0.0902,
+  0.3136,
+  0.3384
+ ]
+}
