@@ -18,10 +18,10 @@ function cap(x: number, y: number, z: number, a: number[], b: number[], r1: numb
 
 export const WAIST = 3.05;
 function torso(x: number, y: number, z: number) {
-  let d = ell(x, y, z, 0.15, 1.0, 0, 2.35, 1.08, 1.72);
+  let d = ell(x, y, z, 0.15, 1.0, 0, 2.35, 1.08, 1.66);
   d = smin(d, ell(x, y, z, 2.3, 0.92, 0, 2.3, 0.88, 1.5), 0.9);
-  d = smin(d, cap(x, y, z, [-1.2, 0.98, 0], [-1.12, 0.92, 1.55], 0.62, 0.6), 0.7); // shoulders
-  d = smin(d, ell(x, y, z, -0.95, 0.88, 1.92, 0.72, 0.68, 0.52), 0.35);
+  d = smin(d, cap(x, y, z, [-1.2, 0.98, 0], [-1.12, 0.92, 1.3], 0.62, 0.58), 0.7); // shoulders
+  d = smin(d, ell(x, y, z, -0.95, 0.88, 1.56, 0.68, 0.66, 0.44), 0.35);
   d = smin(d, cap(x, y, z, [-2.35, 0.92, 0.1], [-1.35, 1.02, 0.85], 0.4, 0.45), 0.5); // trapezius
   d = smin(d, ell(x, y, z, -0.38, 1.66, 0.78, 0.88, 0.44, 0.82), 0.32); // chest muscle
   d = smin(d, cap(x, y, z, [-1.22, 1.72, 0.16], [-1.34, 1.5, 1.35], 0.1, 0.09), 0.26); // collar bone
@@ -48,10 +48,12 @@ function head(x: number, y: number, z: number) {
   ear = smax(ear, -ell(x, y, z, -3.55, 1.05, 0.93, 0.15, 0.08, 0.09), 0.06);
   return smin(d, ear, 0.08);
 }
+/** beyond these only the head or only the torso counts */
+const HEAD = -2.5, CHEST = -1.7;
 /** Distance to the body; symmetric about z = 0 */
 export function body(x: number, y: number, zz: number) {
   const z = abs(zz);
-  let d = x > -1.7 ? torso(x, y, z) : x < -2.5 ? head(x, y, z) : min(torso(x, y, z), head(x, y, z));
+  let d = x > CHEST ? torso(x, y, z) : x < HEAD ? head(x, y, z) : min(torso(x, y, z), head(x, y, z));
   if (x > -4 && x < -0.5) {
     let n = cap(x, y, z, [-3.1, 0.9, 0], [-1.3, 0.95, 0], 0.46, 0.56); // neck
     n = smin(n, cap(x, y, z, [-3.2, 1.0, 0.55], [-1.35, 1.52, 0.12], 0.12, 0.1), 0.2);
@@ -65,20 +67,29 @@ export function topY(x: number, z: number) {
   for (let i = 0; i < 60; i++) { const d = body(x, y, z); if (d < 0.004) break; y -= d * 0.8; if (y < 0) return 0; }
   return y;
 }
-function normalAt(x: number, y: number, z: number, out: THREE.Vector3) {
-  const e = 0.012;
-  return out.set(body(x + e, y, z) - body(x - e, y, z), body(x, y + e, z) - body(x, y - e, z), body(x, y, z + e) - body(x, y, z - e)).normalize();
+type Field = (x: number, y: number, z: number) => number;
+function normalAt(x: number, y: number, z: number, out: THREE.Vector3, body: Field = skin) {
+  const e = 0.012; // four samples at the corners of a tetrahedron
+  const a = body(x + e, y - e, z - e), b = body(x - e, y - e, z + e), c = body(x - e, y + e, z - e), d = body(x + e, y + e, z + e);
+  return out.set(a - b - c + d, c + d - a - b, b + d - a - c).normalize();
 }
 
-export function bodyGeometry(step = 0.055) {
+const skin: Field = (x, y, z) => body(x, y, z);
+export function bodyGeometry(step = 0.055, body: Field = skin) {
   const x0 = -4.95, y0 = -0.08, z0 = -2.75;
   const nx = Math.ceil(8.2 / step), ny = Math.ceil(2.6 / step), nz = Math.ceil(5.5 / step);
   const f = new Float32Array(nx * ny * nz), id = (i: number, j: number, k: number) => i + nx * (j + ny * k);
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) f[id(i, j, k)] = body(x0 + i * step, y0 + j * step, z0 + k * step);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx;) {
+    const d = body(x0 + i * step, y0 + j * step, z0 + k * step), side = d < 0 ? -1 : 1;
+    const seam = x0 + i * step <= HEAD ? HEAD : x0 + i * step <= CHEST ? CHEST : 9; // the field jumps there
+    // far from the surface the next samples cannot reach it: fill in the least possible distance instead of evaluating
+    for (let q = 0, free = max(1, Math.floor((abs(d) * 0.4) / step)); q < free && i < nx && (!q || x0 + i * step <= seam); q++, i++) f[id(i, j, k)] = d - side * q * step;
+  }
   const vert = new Int32Array(nx * ny * nz).fill(-1), pos: number[] = [], idx: number[] = [];
   const C = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]];
   const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    if (min(abs(f[id(i, j, k)]), abs(f[id(i + 1, j, k)]), abs(f[id(i, j, k + 1)])) > step * 3.5) continue; // no surface in this cell
     const v = C.map(([a, b, c]) => f[id(i + a, j + b, k + c)]);
     const inside = v.filter((q) => q < 0).length;
     if (!inside || inside === 8) continue;
@@ -100,8 +111,8 @@ export function bodyGeometry(step = 0.055) {
   // pull the vertices onto the exact surface and take the normals from the field: smooth even with a coarse grid
   const nor = new Float32Array(pos.length), uv = new Float32Array((pos.length / 3) * 2), n = new THREE.Vector3();
   for (let i = 0; i < pos.length; i += 3) {
-    for (let r = 0; r < 2; r++) { normalAt(pos[i], pos[i + 1], pos[i + 2], n); const d = body(pos[i], pos[i + 1], pos[i + 2]) * 0.8; pos[i] -= n.x * d; pos[i + 1] -= n.y * d; pos[i + 2] -= n.z * d; }
-    normalAt(pos[i], pos[i + 1], pos[i + 2], n); n.toArray(nor, i);
+    for (let r = 0; r < 2; r++) { normalAt(pos[i], pos[i + 1], pos[i + 2], n, body); const d = body(pos[i], pos[i + 1], pos[i + 2]) * 0.8; pos[i] -= n.x * d; pos[i + 1] -= n.y * d; pos[i + 2] -= n.z * d; }
+    normalAt(pos[i], pos[i + 1], pos[i + 2], n, body); n.toArray(nor, i);
     uv[(i / 3) * 2] = pos[i] * 1.5; uv[(i / 3) * 2 + 1] = pos[i + 2] * 1.5;
   }
   const g = new THREE.BufferGeometry();
@@ -111,6 +122,14 @@ export function bodyGeometry(step = 0.055) {
   g.setIndex(idx);
   return g;
 }
+
+/** Moulded hair: a cap on the head behind the hair line, with soft strands */
+export const hair: Field = (x, y, z) => x > -2.9 ? 1 : max(body(x, y, z) - 0.045 - 0.012 * Math.sin(z * 24 + x * 7), (y - 1.72 + 1.32 * (x + 4.15)) * 0.6);
+/** Training jacket, zipped open: covers the sides and the back, the chest is free for the pads. Patient's left is -z. */
+const hem = (z: number) => (z < 0 ? 0.75 : 1.22);
+export const jacket: Field = (x, y, z) => max(body(x, y, z) - 0.07, y - hem(z), -1.72 - x, 0.01 - y);
+/** the coloured edge along the zip */
+export const trim: Field = (x, y, z) => max(body(x, y, z) - 0.095, abs(y - hem(z)) - 0.05, -1.74 - x);
 
 /** A patch with rounded corners that follows the skin (electrodes, pads) */
 export function drape(cx: number, cz: number, w: number, h: number, angle: number, lift: number, round = 0.25, tilt = 0) {

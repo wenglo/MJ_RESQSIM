@@ -55,6 +55,15 @@ const phys = (p: P) => () => new THREE.MeshPhysicalMaterial(p);
 /** Each call returns a new material: every part fades on its own. */
 export const mat = {
   shell: phys({ color: 0xa3a099, roughness: 0.62, bumpMap: layers, bumpScale: 0.35 }),
+  /** picture on a printed housing */
+  print: (map: THREE.Texture) => new THREE.MeshPhysicalMaterial({ color: 0xc9c9c9, map, roughness: 0.5, bumpMap: layers, bumpScale: 0.08 }),
+  offwhite: phys({ color: 0xb0b0ad, roughness: 0.52, bumpMap: layers, bumpScale: 0.3 }),
+  bumper: phys({ color: 0x35373b, roughness: 0.72, bumpMap: layers, bumpScale: 0.3 }),
+  gloss: phys({ color: 0x08090a, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04 }),
+  satin: phys({ color: 0x292b2e, roughness: 0.4, bumpMap: grain, bumpScale: 0.1 }),
+  copper: phys({ color: 0xd29a72, metalness: 1, roughness: 0.3 }),
+  hair: phys({ color: 0xb08a55, roughness: 0.6 }),
+  cloth: phys({ color: 0x9aa0a6, roughness: 0.95, bumpMap: weave, bumpScale: 0.35, sheen: 0.3, sheenColor: 0xcfd6dd, side: THREE.DoubleSide }),
   graphite: phys({ color: 0x24262a, roughness: 0.5, bumpMap: grain, bumpScale: 0.25 }),
   black: phys({ color: 0x0c0d0f, roughness: 0.42, bumpMap: grain, bumpScale: 0.12 }),
   rubber: phys({ color: 0x101113, roughness: 0.88 }),
@@ -65,7 +74,7 @@ export const mat = {
   steel: phys({ color: 0xd2d5d9, metalness: 1, roughness: 0.2 }),
   pcb: phys({ color: 0x0f3a2a, roughness: 0.45, clearcoat: 0.6, clearcoatRoughness: 0.25 }),
   chip: phys({ color: 0x141518, roughness: 0.55 }),
-  skin: phys({ color: 0xb98768, roughness: 0.56, bumpMap: grain, bumpScale: 0.12, sheen: 0.35, sheenRoughness: 0.5, sheenColor: 0xffc9ad, clearcoat: 0.12, clearcoatRoughness: 0.5 }),
+  skin: phys({ color: 0xc29474, roughness: 0.56, bumpMap: grain, bumpScale: 0.12, sheen: 0.35, sheenRoughness: 0.5, sheenColor: 0xffc9ad, clearcoat: 0.12, clearcoatRoughness: 0.5 }),
   fabric: phys({ color: 0x23303f, roughness: 0.95, bumpMap: weave, bumpScale: 0.8, sheen: 0.4, sheenColor: 0x6d87a5 }),
   wood: phys({ color: 0xffffff, map: wood, roughness: 0.48, clearcoat: 0.3, clearcoatRoughness: 0.35 }),
   lens: phys({ color: 0x05060a, roughness: 0.04, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 420 }),
