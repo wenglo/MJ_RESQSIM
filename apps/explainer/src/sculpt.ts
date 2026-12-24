@@ -3,14 +3,14 @@
 import * as THREE from 'three';
 
 const { hypot, min, max, abs } = Math;
-const smin = (a: number, b: number, k: number) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
-const smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
-function ell(x: number, y: number, z: number, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number) {
+export const smin = (a: number, b: number, k: number) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
+export const smax = (a: number, b: number, k: number) => -smin(-a, -b, k);
+export function ell(x: number, y: number, z: number, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number) {
   const px = x - cx, py = y - cy, pz = z - cz;
   const a = hypot(px / rx, py / ry, pz / rz), b = hypot(px / (rx * rx), py / (ry * ry), pz / (rz * rz));
   return b < 1e-6 ? -min(rx, ry, rz) : (a * (a - 1)) / b;
 }
-function cap(x: number, y: number, z: number, a: number[], b: number[], r1: number, r2 = r1) {
+export function cap(x: number, y: number, z: number, a: number[], b: number[], r1: number, r2 = r1) {
   const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], px = x - a[0], py = y - a[1], pz = z - a[2];
   const h = min(1, max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz)));
   return hypot(px - bx * h, py - by * h, pz - bz * h) - (r1 + (r2 - r1) * h);
@@ -67,7 +67,7 @@ export function topY(x: number, z: number) {
   for (let i = 0; i < 60; i++) { const d = body(x, y, z); if (d < 0.004) break; y -= d * 0.8; if (y < 0) return 0; }
   return y;
 }
-type Field = (x: number, y: number, z: number) => number;
+export type Field = (x: number, y: number, z: number) => number;
 function normalAt(x: number, y: number, z: number, out: THREE.Vector3, body: Field = skin) {
   const e = 0.012; // four samples at the corners of a tetrahedron
   const a = body(x + e, y - e, z - e), b = body(x - e, y - e, z + e), c = body(x - e, y + e, z - e), d = body(x + e, y + e, z + e);
@@ -75,13 +75,14 @@ function normalAt(x: number, y: number, z: number, out: THREE.Vector3, body: Fie
 }
 
 const skin: Field = (x, y, z) => body(x, y, z);
-export function bodyGeometry(step = 0.055, body: Field = skin) {
-  const x0 = -4.95, y0 = -0.08, z0 = -2.75;
-  const nx = Math.ceil(8.2 / step), ny = Math.ceil(2.6 / step), nz = Math.ceil(5.5 / step);
+export const bodyGeometry = (step = 0.055, body: Field = skin) => surface(body, step, [-4.95, -0.08, -2.75], [8.2, 2.6, 5.5], [HEAD, CHEST]);
+/** Smooth closed mesh of a field inside a box (corner and size); seams = x at which the field may jump */
+export function surface(body: Field, step: number, [x0, y0, z0]: number[], size: number[], seams: number[] = []) {
+  const [nx, ny, nz] = size.map((q) => Math.ceil(q / step));
   const f = new Float32Array(nx * ny * nz), id = (i: number, j: number, k: number) => i + nx * (j + ny * k);
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx;) {
     const d = body(x0 + i * step, y0 + j * step, z0 + k * step), side = d < 0 ? -1 : 1;
-    const seam = x0 + i * step <= HEAD ? HEAD : x0 + i * step <= CHEST ? CHEST : 9; // the field jumps there
+    const seam = seams.find((q) => x0 + i * step <= q) ?? Infinity; // the field jumps there
     // far from the surface the next samples cannot reach it: fill in the least possible distance instead of evaluating
     for (let q = 0, free = max(1, Math.floor((abs(d) * 0.4) / step)); q < free && i < nx && (!q || x0 + i * step <= seam); q++, i++) f[id(i, j, k)] = d - side * q * step;
   }

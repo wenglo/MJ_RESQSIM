@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Hinzugefügt
+- 3D-Erklärseite: **Jakob und Markus als Figuren** in der neuen Uniform (gelbe Jacke, rote Hose) links und rechts neben dem Aufbau; Antippen führt nah heran, sie blinzeln und bewegen sich leicht (`src/people.ts`, mit Unit-Test und Prüfung im Browser)
+- 3D-Erklärseite: das **erste Öffnen eines Teils stockt nicht mehr** (Bild stand rund eine Sekunde still, Shader fürs Ausblenden werden jetzt beim Start vorbereitet; Prüfung im Browser)
 - **3D-Erklärseite** (`apps/explainer`, `npm run build:explainer`): der ganze Aufbau als zerlegbares Modell in neun Teilen, jedes mit Animation, Sprecherstimme und mitlaufendem Text; eine Offline-Datei. Unit-Test hält Aufnahme und Text gleich, `npm run check:explainer` prüft jedes Teil im Browser
 - 3D-Erklärseite: **die tatsächlich verwendeten Geräte** statt neutraler Formen – corpuls3-Gehäuse mit iPad (echter Simulator am Display, Tasten und Drehrad bedienen ihn), Resusci Anne, Archer AX53 mit PoE-Switch, ThinkPad P16v, Annke C300, Raspberry Pi 4, Pebble V2 und Funk-Ansteckmikrofone. Das Instruktor-Tablet zeigt echte Bildschirme der App (`tools/make-screens.mjs`), der gespiegelte Monitor läuft mit
 - 3D-Erklärseite: **der kleine Monitor läuft überall mit** – auf dem Tablet der Übungsleitung und auf der Leinwand stand er still, sobald der große Monitor ausgeblendet war; bei Szenario und Debriefing war er nur ein Foto. Jetzt zeigt er passend zur Seite abgesteckte Kabel, Kammerflimmern bzw. ROSC (`mirroredState()`, mit Unit-Test und Prüfung im Browser). Eröffnung auf langsamen Rechnern nicht mehr in Zeitlupe

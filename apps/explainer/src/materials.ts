@@ -12,7 +12,7 @@ export function seeded(seed: number) {
   };
 }
 
-function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, srgb = false) {
+export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, srgb = false) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   draw(c.getContext('2d')!);
@@ -32,7 +32,7 @@ const grain = canvasTexture(256, 256, (g) => {
 const layers = canvasTexture(8, 512, (g) => {
   for (let y = 0; y < 512; y++) { const v = 120 + 70 * Math.abs(Math.sin((y / 512) * Math.PI * 32)); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, y, 8, 1); }
 });
-const weave = canvasTexture(64, 64, (g) => {
+export const weave = canvasTexture(64, 64, (g) => {
   g.fillStyle = '#777'; g.fillRect(0, 0, 64, 64);
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#aaa' : '#555'; g.fillRect(x * 8 + 1, y * 8 + 1, 6, 6); }
 });
