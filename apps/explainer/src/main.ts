@@ -202,7 +202,8 @@ function step(dt: number) {
   const talk = state.focus ? nar.stage : { stage: 0, u: 0 }, held = state.focus !== null && !nar.playing && !nar.ended, adt = held ? 0 : dt;
   nar.tick(dt); time += adt; patient.step(adt);
   // the slider leads directly; its two buttons and the opening move glide
-  const v = (state.want - state.explode) * (state.intro ? 1.15 : 5); state.explode = Math.abs(state.want - state.explode) < 0.0005 ? state.want : state.explode + v * Math.min(dt, 0.05);
+  // same speed at every frame rate: slow computers used to see the opening in slow motion
+  state.explode = Math.abs(state.want - state.explode) < 0.0005 ? state.want : damp(state.explode, state.want, 1 - Math.exp(-dt * (state.intro ? 1.15 : 5)));
   if (document.activeElement !== slider || state.intro) slider.value = String(Math.round(state.explode * 100));
   slider.style.setProperty('--v', `${state.explode * 100}%`);
   const e = state.explode, any = state.focus !== null;
@@ -255,4 +256,10 @@ function loop(ms: number) {
 requestAnimationFrame(loop);
 
 // for the browser test
-Object.assign(window, { __explainer: { state, nar, focus, back, pick, parts: SCRIPT.map((s) => s.id), track, camera, orbit, get frames() { return frames; }, get level() { return stage.level; }, info: renderer.info, alpha: () => Object.fromEntries(items.map((i) => [i.part.id, i.a])), hold: (m: boolean) => { manual = m; last = performance.now(); } } });
+/** the canvas behind the display of a part */
+function display(id: string) {
+  let c: HTMLCanvasElement | undefined;
+  byId(id).part.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | undefined; if (m?.emissiveMap?.image instanceof HTMLCanvasElement) c ??= m.emissiveMap.image; });
+  return c;
+}
+Object.assign(window, { __explainer: { state, nar, focus, back, pick, parts: SCRIPT.map((s) => s.id), track, camera, orbit, get frames() { return frames; }, get level() { return stage.level; }, info: renderer.info, display, alpha: () => Object.fromEntries(items.map((i) => [i.part.id, i.a])), hold: (m: boolean) => { manual = m; last = performance.now(); } } });

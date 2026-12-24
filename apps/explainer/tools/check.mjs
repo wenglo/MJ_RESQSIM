@@ -88,6 +88,14 @@ for (const id of ids) {
       const near=tr.flatMap(q=>q.words).filter(q=>q[1]<=now+0.02 && q[2]>=now-0.12).map(q=>q[0]); return {line, stage:X.nar.stage.stage, word, near}`);
     ok(r.line === i && r.stage === i && r.near.includes(r.word), `${id}: sentence ${i + 1} in step (${JSON.stringify(r)})`);
   }
+  // the small monitor on the tablet and on the screen for the audience keeps running (it stood still while the real one was hidden)
+  const mirror = { instructor: [0.6864, 0.0902, 0.3136, 0.3384], audience: [0.012, 0.012, 0.48, 0.48] }[id];
+  for (let i = 0; mirror && i < (id === 'audience' ? 4 : text.length); i++) { // audience, last sentence: replay of a camera, no monitor
+    const changed = await ev(`const c=X.display('${id}'), g=c.getContext('2d'), [x,y,w,h]=${JSON.stringify(mirror)}, shot=()=>g.getImageData(x*c.width,(y+0.03)*c.height,w*c.width,h*0.5*c.height).data;
+      X.nar.seek(X.track('${id}').sentences[${i}].words.at(-1)[1]); X.nar.play(); await new Promise(r=>setTimeout(r,400)); const a=shot(); await new Promise(r=>setTimeout(r,400)); const b=shot();
+      let n=0; for (let k=0;k<a.length;k+=4) if (Math.abs(a[k]-b[k])>40) n++; return n`);
+    ok(changed > 60, `${id}: small monitor runs in sentence ${i + 1} (${changed} pixels changed)`);
+  }
   // 3. controls
   await clickEl('#play'); ok(await until('!X.nar.playing', 1000), `${id}: pause`); const at = await ev('return X.nar.time'); await sleep(250); ok(await ev('return X.nar.time') === at, `${id}: pause holds`);
   await clickEl('#play'); ok(await until(`X.nar.playing && X.nar.time > ${at}`, 2000), `${id}: goes on`);

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contain, TILES } from '../src/screens';
+import { contain, instructorPage, mirroredState, TILES } from '../src/screens';
 import spots from '../src/instructor/spots.json';
 
 const SRC = join(import.meta.dirname, '../src');
@@ -17,6 +17,16 @@ describe('instructor pages', () => {
     for (const n of ['hf', 'bp', 'co2']) expect(spots.tiles.some((t) => t.name.split(' ').includes(n))).toBe(true);
     for (const r of [spots.send, spots.mirror]) expect(r[0] + r[2] <= 1.001 && r[1] + r[3] <= 1.001 && r[2] > 0).toBe(true);
     expect((spots.mirror[2] * 1180) / (spots.mirror[3] * 820)).toBeCloseTo(4 / 3, 1); // display of the device: 4 : 3
+  });
+});
+
+describe('mirrored monitor', () => {
+  it('shows the same patient as the page around it', () => {
+    const at = (stage: number, u: number) => mirroredState(instructorPage({ stage, u }));
+    expect([at(0, 0), at(1, 9), at(2, 9), at(3, 0)]).toEqual(['normal', 'normal', 'normal', 'normal']);
+    expect(at(3, 2.5)).toBe('nothing attached');
+    expect(at(3, 9)).toBe('VF');
+    expect([at(4, 0), at(4, 9)]).toEqual(['ROSC', 'ROSC']);
   });
 });
 
