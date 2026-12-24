@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { contain, TILES } from '../src/screens';
 import spots from '../src/instructor/spots.json';
 
 const SRC = join(import.meta.dirname, '../src');
@@ -16,5 +17,16 @@ describe('instructor pages', () => {
     for (const n of ['hf', 'bp', 'co2']) expect(spots.tiles.some((t) => t.name.split(' ').includes(n))).toBe(true);
     for (const r of [spots.send, spots.mirror]) expect(r[0] + r[2] <= 1.001 && r[1] + r[3] <= 1.001 && r[2] > 0).toBe(true);
     expect((spots.mirror[2] * 1180) / (spots.mirror[3] * 820)).toBeCloseTo(4 / 3, 1); // display of the device: 4 : 3
+  });
+});
+
+describe('screen for the audience', () => {
+  it('shows every camera picture whole: the tiles have the shape of the cameras', () => {
+    for (const [x, y, w, h] of TILES) {
+      expect(x >= 0 && y >= 0 && x + w <= 1600 && y + h <= 900).toBe(true);
+      const [dx, dy, dw, dh] = contain(960, 540, x, y, w, h);
+      expect(dw / dh).toBeCloseTo(16 / 9, 5); expect(dw * dh).toBeGreaterThan(w * h * 0.99); // neither cropped nor with wide borders
+      expect(dx >= x - 1e-6 && dy >= y - 1e-6 && dx + dw <= x + w + 1e-6 && dy + dh <= y + h + 1e-6).toBe(true);
+    }
   });
 });

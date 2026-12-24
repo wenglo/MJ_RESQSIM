@@ -18,7 +18,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   box-shadow: 0 24px 60px rgba(0, 0, 0, .38);
 }
 header { position: fixed; left: 40px; top: 32px; pointer-events: none; }
-h1 { margin: 0; font-size: 30px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; }
+h1 { margin: 0; line-height: 0; }
+h1 img { width: 261px; height: auto; }
 #hint { max-width: 15em; margin: 8px 0 0; color: var(--dim); font-size: 15px; transition: opacity .4s; }
 #hint.gone, .focus #hint { opacity: 0; }
 
@@ -73,16 +74,17 @@ h2 { margin: 6px 0 0; font-size: 30px; line-height: 1.12; font-weight: 600; lett
 [data-icon=sound] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9.5v5h4l5 4v-13l-5 4z'/%3E%3Cpath fill='none' d='M16 9a4.5 4.5 0 0 1 0 6M18.8 6a9 9 0 0 1 0 12'/%3E%3C/svg%3E"); }
 [data-icon=muted] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9.5v5h4l5 4v-13l-5 4z'/%3E%3Cpath d='M16.5 9.5l5 5M21.5 9.5l-5 5'/%3E%3C/svg%3E"); }
 
+footer span { display: none; }
 footer { max-width: 13em; line-height: 1.35; position: fixed; left: 40px; bottom: 28px; font-size: 13px; color: var(--dim); }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 32px; text-align: center; background: var(--bg); color: var(--dim); transition: opacity 1s, visibility 1s; }
 .ready #loading { opacity: 0; visibility: hidden; pointer-events: none; }
 
 @media (max-width: 899px) {
-  header { left: 20px; top: 18px; } h1 { font-size: 24px; } #hint { font-size: 14px; margin-top: 4px; }
+  header { left: 20px; top: 18px; } h1 img { width: 199px; } #hint { font-size: 14px; margin-top: 10px; }
   #parts { top: auto; bottom: 108px; left: 0; right: 0; transform: none; flex-direction: row; overflow-x: auto; padding: 0 12px; scrollbar-width: none; }
   #parts button { flex: none; }
   #mixer { bottom: 44px; width: calc(100% - 32px); gap: 6px; padding: 4px 8px; } #mixer input { flex: 1; width: auto; } #mixer button { width: 88px; padding: 0 4px; }
-  footer { max-width: none; left: 0; right: 0; bottom: 14px; text-align: center; }
+  footer { max-width: none; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 11px; white-space: nowrap; } footer span { display: inline; } footer br { display: none; }
   .focus footer { opacity: 0; }
   #panel { left: 12px; right: 12px; top: auto; bottom: 64px; width: auto; max-height: 46vh; padding: 6px 20px 14px; border-radius: 24px; transform: translateY(24px); }
   .focus #panel { transform: none; } .focus #parts { bottom: 10px; }

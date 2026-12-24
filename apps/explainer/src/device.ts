@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Simulator, type ControlId } from '../../../packages/sim-core/src';
 import { ScreenRenderer } from '../../monitor/src/render';
-import { buildFront } from '../../monitor/src/front';
+import { buildFront, setLights, WHEEL, WIDE } from '../../monitor/src/front';
 import { FONTS } from '../../monitor/src/assets/fonts';
 
 /** One patient and one device for all displays, on their own clock */
@@ -49,16 +49,23 @@ export async function loadDeviceFonts() {
   await Promise.all(FONTS.map(async (f) => { const face = new FontFace(f.family, Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)), { weight: f.weight }); (document.fonts as unknown as { add(f: FontFace): void }).add(await face.load()); }));
 }
 
-/** Part of the front drawing that becomes the texture, in the units of front.ts */
-export const FACE = { x: -110, y: -90, w: 1360, h: 1290 };
-/** The measured front as a picture, without logos and without the wheel (that one is modelled) */
+/** What the iPad of the device shows, in the units of front.ts: the wide layout of apps/monitor on 2360 × 1640 pixels */
+export const FACE = { x: WIDE.view.x + WIDE.view.w / 2 - (WIDE.view.h * 59) / 82, y: WIDE.view.y, w: (WIDE.view.h * 59) / 41, h: WIDE.view.h };
+/** The whole front as the app draws it, without logos; the dimple of the wheel is a picture of its own because it turns */
 export async function frontPicture() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  buildFront(svg, { displayOnly: false, face: true, labels: 'de' });
-  svg.querySelectorAll('image, #wheel').forEach((e) => e.remove());
+  buildFront(svg, { displayOnly: false, face: true, labels: 'de', wide: true });
+  setLights(svg, { mains: null, state: 'green', wheel: null });
+  svg.querySelectorAll('image').forEach((e) => e.remove());
   svg.querySelectorAll('text').forEach((t) => { if (t.textContent === '3') t.remove(); });
-  svg.setAttribute('viewBox', `${FACE.x} ${FACE.y} ${FACE.w} ${FACE.h}`); svg.setAttribute('width', '2048'); svg.setAttribute('height', String(Math.round((2048 * FACE.h) / FACE.w)));
-  const img = new Image(); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`; await img.decode();
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-  return c;
+  const paint = async (x: number, y: number, w: number, h: number, px: number) => {
+    svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`); svg.setAttribute('width', String(px)); svg.setAttribute('height', String(Math.round((px * h) / w)));
+    const img = new Image(); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  };
+  const { cx, cy, dimple: d } = WHEEL, dimple = await paint(cx + d.dx - d.r, cy + d.dy - d.r, d.r * 2, d.r * 2, 128);
+  svg.querySelector('#wheelDot')!.remove();
+  return { front: await paint(FACE.x, FACE.y, FACE.w, FACE.h, 2048), dimple };
 }
+export type FrontPicture = Awaited<ReturnType<typeof frontPicture>>;

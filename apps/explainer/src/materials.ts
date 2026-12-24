@@ -55,17 +55,17 @@ const phys = (p: P) => () => new THREE.MeshPhysicalMaterial(p);
 /** Each call returns a new material: every part fades on its own. */
 export const mat = {
   shell: phys({ color: 0xa3a099, roughness: 0.62, bumpMap: layers, bumpScale: 0.35 }),
-  /** picture on a printed housing */
-  print: (map: THREE.Texture) => new THREE.MeshPhysicalMaterial({ color: 0xc9c9c9, map, roughness: 0.5, bumpMap: layers, bumpScale: 0.08 }),
   offwhite: phys({ color: 0xb0b0ad, roughness: 0.52, bumpMap: layers, bumpScale: 0.3 }),
   bumper: phys({ color: 0x35373b, roughness: 0.72, bumpMap: layers, bumpScale: 0.3 }),
   gloss: phys({ color: 0x08090a, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04 }),
   satin: phys({ color: 0x292b2e, roughness: 0.4, bumpMap: grain, bumpScale: 0.1 }),
   copper: phys({ color: 0xd29a72, metalness: 1, roughness: 0.3 }),
   hair: phys({ color: 0xb08a55, roughness: 0.6 }),
-  cloth: phys({ color: 0x9aa0a6, roughness: 0.95, bumpMap: weave, bumpScale: 0.35, sheen: 0.3, sheenColor: 0xcfd6dd, side: THREE.DoubleSide }),
+  cloth: (hex: number) => phys({ color: hex, roughness: 0.95, bumpMap: weave, bumpScale: 0.35, sheen: 0.3, sheenColor: hex, side: THREE.DoubleSide })(),
   graphite: phys({ color: 0x24262a, roughness: 0.5, bumpMap: grain, bumpScale: 0.25 }),
   black: phys({ color: 0x0c0d0f, roughness: 0.42, bumpMap: grain, bumpScale: 0.12 }),
+  tarp: phys({ color: 0x141518, roughness: 0.42, bumpMap: weave, bumpScale: 0.12, clearcoat: 0.35, clearcoatRoughness: 0.45 }),
+  reflex: phys({ color: 0xc4c7ca, roughness: 0.45, bumpMap: weave, bumpScale: 0.1 }),
   rubber: phys({ color: 0x101113, roughness: 0.88 }),
   white: phys({ color: 0xb4b3af, roughness: 0.38, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
   aluminium: phys({ color: 0xb4b7bb, metalness: 1, roughness: 0.34, bumpMap: grain, bumpScale: 0.12 }),

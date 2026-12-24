@@ -8,7 +8,7 @@ die anderen Apps brauchen die Seite nicht.
 ## Geräte und woher ihre Form kommt
 | Teil | Vorbild | Grundlage |
 |---|---|---|
-| Patientenmonitor | corpuls3-Gehäuse (295 × 305 × 120 mm) mit iPad 10,9"/11" | Front, Tasten und Drehrad aus `apps/monitor/src/front.ts`, Display = echter Simulator; Rückseite `ANNAHME` |
+| Patientenmonitor | iPad 10,9"/11" im gedruckten corpuls3-Gehäuse (295 × 305 × 120 mm), Zubehörtaschen links und rechts | Die ganze Front mit Tasten und Drehrad ist Bild auf dem iPad: breite Anordnung aus `apps/monitor/src/front.ts`, Display = echter Simulator. Taschen nach GAN S. 8 und 16 und Foto im Schulungsdokument; Maße der Taschen und Rückseite `ANNAHME` |
 | Patient | Laerdal Resusci Anne (75 × 38 × 21 cm) | Herstellermaße und -bilder |
 | Übungsleitung | iPad (248,6 × 179,5 × 7 mm) | echte Bildschirme der Instruktor-App, gespiegelter Monitor live |
 | Netzwerk | TP-Link Archer AX53 (260 × 135 × 42 mm); PoE-Switch | Herstellermaße und -bilder; Switch neutral, `ANNAHME` |
@@ -49,11 +49,14 @@ Nach jeder Änderung an `src/script.json` neu aufnehmen, sonst schlägt `test/vo
 pip install piper-tts faster-whisper
 python tools/make-voice.py de_DE-thorsten-high.onnx [teil …]
 ```
-Läuft lokal. Stimme: Piper „Thorsten“ (Datensatz CC0, https://huggingface.co/rhasspy/piper-voices). Das Skript lässt jede
+Das spricht Piper „Thorsten“ (Datensatz CC0, https://huggingface.co/rhasspy/piper-voices), ganz lokal. Das Skript lässt jede
 fertige MP3 von Whisper zurückschreiben, vergleicht mit dem Text und legt daraus die Wortzeiten ab.
 
-Aufnahmen aus einer anderen Quelle (z. B. ElevenLabs): als `voice/<teil>.wav` ablegen, dann
-`python tools/make-voice.py --align [teil …]`. Danach neu bauen.
+**Aktuelle Stimme:** ElevenLabs „KonradKlar“ (`NlRO8ABjJNJNYaRaLiPJ`), Modell `eleven_v4`, über das ElevenCreative-MCP. Vor jedem
+Text steht `[calm] [deep voice] [slowly]`, zwischen den Sätzen `[pause]`. Aufgenommen im Gratis-Tarif: keine
+kommerzielle Nutzung, Nennung nötig (steht in der Fußzeile); Bedingungen vor einer Veröffentlichung prüfen. Neue Aufnahmen als `<teil>.mp3` in einen Ordner legen, dann
+`python tools/make-voice.py --align <ordner> [teil …]` und neu bauen. Die Animationen richten sich nach den gesprochenen
+Wörtern (`said()` in `src/narration.ts`).
 
 ## Prüfen
 `npm run check:explainer` baut die Seite und prüft im Browser je Teil: Klick auf das 3D-Objekt, auf die Beschriftung und in

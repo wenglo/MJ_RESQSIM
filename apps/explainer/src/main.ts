@@ -20,7 +20,7 @@ const canvas = $<HTMLCanvasElement>('stage');
 let stage: ReturnType<typeof createStage>;
 try { stage = createStage(canvas); } catch (e) { $('loading').textContent = 'Diese Ansicht braucht WebGL. Bitte einen aktuellen Browser mit Grafikbeschleunigung verwenden.'; throw e; }
 const { scene, camera, renderer, composer } = stage;
-const { parts, patient, setStill } = buildParts(await frontPicture());
+const { parts, patient, setStills } = buildParts(await frontPicture());
 const furniture = buildFurniture();
 scene.add(furniture, ...parts.map((p) => p.root));
 const nar = new Narrator();
@@ -244,7 +244,7 @@ stage.resize(); addEventListener('resize', () => stage.resize());
 wish(); camera.position.copy(goal.p).multiplyScalar(1.12); orbit.target.copy(goal.t); step(0.001);
 renderer.compile(scene, camera);
 byId('camera').part.root.visible = false;
-setStill(stage.photo(V(7.4, 6.6, 6.6), V(-0.4, 2.0, 0.6)));
+setStills([stage.photo(V(7.4, 6.6, 6.6), V(-0.4, 2.0, 0.6)), stage.photo(V(-5.2, 8.0, 9.4), V(-0.4, 1.9, 0.9)), stage.photo(V(-1.4, 5.0, 4.6), V(0, 3.6, -1.2))]);
 let last = performance.now(), frames = 0, manual = false;
 function loop(ms: number) {
   requestAnimationFrame(loop);

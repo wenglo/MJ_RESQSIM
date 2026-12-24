@@ -2,6 +2,7 @@
 import spots from './instructor/spots.json';
 import * as THREE from 'three';
 import type { Patient } from './device';
+import { said } from './narration';
 
 export type G = CanvasRenderingContext2D;
 const FONT = '"Instrument Sans Variable", "Segoe UI", system-ui, sans-serif';
@@ -75,31 +76,33 @@ export async function loadInstructorPages() {
   await Promise.all(Object.entries(files).map(async ([path, url]) => { const i = new Image(); i.src = url; await i.decode(); pages[path.replace(/^.*\/|\.webp$/g, '')] = i; }));
 }
 const tileOf = (name: string) => spots.tiles.find((t) => t.name.split(' ').includes(name))!.at;
+/** when the values are named in the second sentence */
+const NAMED = { bp: said('instructor', 1, 'Blutdruck'), hf: said('instructor', 1, 'Puls'), co2: said('instructor', 1, 'Atmung'), rhythm: said('instructor', 1, 'Herzrhythmus') };
 /** which page of the app belongs to the sentence, and since when */
 function instructorPage({ stage, u }: InstructorView): string {
   const after = (steps: [number, string][]) => steps.reduce((page, [at, name]) => (u >= at ? name : page), steps[0][1]);
-  if (stage === 1) return after([[0, 'vital'], [3.3, 'rhythm']]);
+  if (stage === 1) return after([[0, 'vital'], [NAMED.rhythm, 'rhythm']]);
   if (stage === 2) return after([[0, 'vital'], [0.4, 'draft1'], [0.7, 'draft2'], [1.0, 'draft3'], [1.3, 'draft4'], [SENT_AT, 'sent']]);
-  if (stage === 3) return after([[0, 'library'], [0.9, 'prepare'], [1.67, 'run1'], [2.4, 'run2'], [2.95, 'run3']]);
+  if (stage === 3) return after([[0, 'library'], [0.9, 'prepare'], [said('instructor', 3, 'Schritt'), 'run1'], [2.4, 'run2'], [2.95, 'run3']]);
   if (stage === 4) return after([[0, 'debrief1'], [0.8, 'debrief2'], [1.5, 'debrief3']]);
   return 'vital';
 }
 /** seconds into the third sentence at which the changed value is sent */
-export const SENT_AT = 2.75;
+export const SENT_AT = said('instructor', 2, 'gesendet') + 0.2;
 export function instructorScreen(v: InstructorView, p: Patient) {
   return new Screen(1475, 1025, (g, w, h) => {
     g.drawImage(pages[instructorPage(v)], 0, 0, w, h);
     // the mirrored monitor is live as in the app; scenario and debriefing show their own recorded patient
     if (v.stage < 3) { const [x, y, mw, mh] = spots.mirror; g.drawImage(p.canvas, x * w, y * h, mw * w, mh * h); }
-    if (v.stage === 1 && v.u > 1.3 && v.u < 3.3) { // the values in the order in which they are named
-      const [x, y, tw, th] = tileOf(v.u < 2.05 ? 'bp' : v.u < 2.7 ? 'hf' : 'co2');
+    if (v.stage === 1 && v.u > NAMED.bp && v.u < NAMED.rhythm) { // the values in the order in which they are named
+      const [x, y, tw, th] = tileOf(v.u < NAMED.hf ? 'bp' : v.u < NAMED.co2 ? 'hf' : 'co2');
       g.beginPath(); g.roundRect(x * w, y * h, tw * w, th * h, 12); g.strokeStyle = C.accent; g.lineWidth = 7; g.stroke();
     }
   });
 }
 
 // ───────────── laptop ─────────────
-export interface LaptopView { stage: number; u: number; still: HTMLCanvasElement | null }
+export interface LaptopView { stage: number; u: number; stills: HTMLCanvasElement[] }
 export function laptopScreen(v: LaptopView, p: Patient) {
   const ecg = new Sweep(p, 'ecg', 260, 4);
   return new Screen(1280, 800, (g, w, h) => {
@@ -125,7 +128,7 @@ export function laptopScreen(v: LaptopView, p: Patient) {
         plate(g, 60, y, 1160, 108, 14, '#1f2226'); text(g, s, 88, y + 65, 32, C.ink, 550);
         g.save(); g.beginPath(); g.roundRect(330, y + 12, 870 * clamp(0.25 + u * 0.07), 84, 10); g.clip(); g.fillStyle = ['#17392a', '#273449', '#273449', '#46321f', '#46321f'][i]; g.fillRect(330, y, 870, 108);
         if (i === 0) for (let k = 0; k < 9; k++) { g.beginPath(); g.moveTo(330 + k * 100, y + 60); g.lineTo(372 + k * 100, y + 60); g.lineTo(382 + k * 100, y + 24); g.lineTo(392 + k * 100, y + 82); g.lineTo(402 + k * 100, y + 60); g.lineTo(430 + k * 100, y + 60); g.strokeStyle = C.ecg; g.lineWidth = 4; g.stroke(); }
-        else if (i < 3) for (let k = 0; k < 6; k++) { if (v.still) g.drawImage(v.still, 336 + k * 148, y + 14, 142, 80); }
+        else if (i < 3) for (let k = 0; k < 6; k++) { if (v.stills[i - 1]) g.drawImage(v.stills[i - 1], 336 + k * 148, y + 14, 142, 80); }
         else for (let k = 0; k < 120; k++) { const a = Math.abs(Math.sin(k * 1.7 + i) * Math.sin(k * 0.21 + i * 2)) * 34 + 3; g.fillStyle = C.accent; g.fillRect(334 + k * 7.2, y + 54 - a, 4, a * 2); }
         g.restore(); g.globalAlpha = 1;
       });
@@ -143,30 +146,35 @@ export function laptopScreen(v: LaptopView, p: Patient) {
 }
 
 // ───────────── screen for the audience ─────────────
-export interface AudienceView { stage: number; u: number; still: HTMLCanvasElement | null }
+export interface AudienceView { stage: number; u: number; stills: HTMLCanvasElement[] }
 export function audienceScreen(v: AudienceView, p: Patient) {
   return new Screen(1280, 720, (g) => {
     const w = 1600, h = 900; g.scale(0.8, 0.8);
-    const { stage, u, still } = v;
+    const { stage, u, stills } = v;
     g.fillStyle = '#08090a'; g.fillRect(0, 0, w, h);
-    const pic = (x: number, y: number, pw: number, ph: number, zoom: number, sx = 0.5, sy = 0.5) => {
-      g.save(); g.beginPath(); g.roundRect(x, y, pw, ph, 16); g.clip(); g.fillStyle = '#26282b'; g.fillRect(x, y, pw, ph);
-      if (still) { const sw = still.width / zoom, sh = (sw * ph) / pw; g.drawImage(still, (still.width - sw) * sx, (still.height - sh) * sy, sw, sh, x, y, pw, ph); }
-      g.restore();
-    };
-    const mon = (x: number, y: number, pw: number, ph: number) => { // the mirrored display of the device, 4:3
-      plate(g, x, y, pw, ph, 16, '#000'); const dw = Math.min(pw, (ph * 4) / 3) - 12, dh = dw * 0.75; g.drawImage(p.canvas, x + (pw - dw) / 2, y + (ph - dh) / 2, dw, dh);
+    // every tile shows its whole picture, as in apps/audience (object-fit: contain)
+    const tile = (src: HTMLCanvasElement | undefined, x: number, y: number, pw: number, ph: number) => {
+      const [dx, dy, dw, dh] = src ? contain(src.width, src.height, x, y, pw, ph) : [x, y, pw, ph];
+      g.save(); g.beginPath(); g.roundRect(x, y, pw, ph, 14); g.clip(); g.fillStyle = '#000'; g.fillRect(x, y, pw, ph); if (src) g.drawImage(src, dx, dy, dw, dh); g.restore();
     };
     if (stage === 4) {
-      pic(28, 28, 1544, 700, 1.25 + 0.05 * u, 0.5, 0.6);
+      tile(stills[1], 180, 20, 1240, 698);
       plate(g, 28, 752, 1544, 120, 18, '#1a1c20');
       const q = (u * 0.11) % 1; plate(g, 60, 806, 1480, 12, 6, '#3a3e45'); plate(g, 60, 806, Math.max(12, 1480 * q), 12, 6, C.accent);
       [0.18, 0.42, 0.71].forEach((m) => { g.beginPath(); g.arc(60 + 1480 * m, 812, Math.abs(q - m) < 0.05 ? 20 : 13, 0, 7); g.fillStyle = '#fff'; g.fill(); });
-      plate(g, 60, 60, 330, 72, 36, 'rgba(12,13,15,.78)'); text(g, '↺  Wiederholung', 225, 107, 34, '#fff', 600, 'center');
+      plate(g, 210, 50, 330, 72, 36, 'rgba(12,13,15,.78)'); text(g, '↺  Wiederholung', 375, 97, 34, '#fff', 600, 'center');
       return;
     }
-    mon(28, 28, 760, 844 * 0.62); pic(812, 28, 760, 844 * 0.62, 1.15, 0.5, 0.7);
-    pic(28, 576, 760, 296, 2.1, 0.78, 0.55); pic(812, 576, 760, 296, 2.4, 0.25, 0.4);
-    if (stage === 1) { const b = p.phys.lastQrs(p.t), a = b ? Math.max(0, 1 - (p.t - b.t) * 3) : 0; g.globalAlpha = a; for (const x of [28, 812]) { g.beginPath(); g.roundRect(x, 28, 760, 523, 16); g.strokeStyle = C.accent; g.lineWidth = 10; g.stroke(); } g.globalAlpha = 1; }
+    const b = stage === 1 ? p.phys.lastQrs(p.t) : null, beat = b ? Math.max(0, 1 - (p.t - b.t) * 3) : 0;
+    TILES.forEach(([x, y, tw, th], i) => {
+      tile(i ? stills[i - 1] : p.canvas, x, y, tw, th);
+      if (beat) { g.globalAlpha = beat; g.beginPath(); g.roundRect(x, y, tw, th, 14); g.strokeStyle = C.accent; g.lineWidth = 8; g.stroke(); g.globalAlpha = 1; }
+    });
   });
+}
+/** Monitor and three cameras in two rows, all 16:9, on a screen of 1600 × 900 */
+export const TILES = [0, 1, 2, 3].map((i): [number, number, number, number] => [16 + (i % 2) * 792, 9 + (i >> 1) * 445.5, 776, 436.5]);
+/** largest rectangle with the shape of the source inside a tile */
+export function contain(sw: number, sh: number, x: number, y: number, w: number, h: number): [number, number, number, number] {
+  const k = Math.min(w / sw, h / sh); return [x + (w - sw * k) / 2, y + (h - sh * k) / 2, sw * k, sh * k];
 }

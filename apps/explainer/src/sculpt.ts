@@ -125,11 +125,39 @@ export function bodyGeometry(step = 0.055, body: Field = skin) {
 
 /** Moulded hair: a cap on the head behind the hair line, with soft strands */
 export const hair: Field = (x, y, z) => x > -2.9 ? 1 : max(body(x, y, z) - 0.045 - 0.012 * Math.sin(z * 24 + x * 7), (y - 1.72 + 1.32 * (x + 4.15)) * 0.6);
-/** Training jacket, zipped open: covers the sides and the back, the chest is free for the pads. Patient's left is -z. */
-const hem = (z: number) => (z < 0 ? 0.75 : 1.22);
-export const jacket: Field = (x, y, z) => max(body(x, y, z) - 0.07, y - hem(z), -1.72 - x, 0.01 - y);
-/** the coloured edge along the zip */
-export const trim: Field = (x, y, z) => max(body(x, y, z) - 0.095, abs(y - hem(z)) - 0.05, -1.74 - x);
+// Training jacket after the manufacturer's photo: grey with a magenta collar and zip, dark blue panels at the flanks.
+// Zipped open down to the belly, so that the pads stick to the skin. Patient's left is -z.
+/** half of the opening as an angle around the long axis of the body, at each x; negative = closed */
+const OPEN = { right: [[-2.3, 0.6], [-1.75, 0.82], [-1.2, 1.18], [0.05, 1.18], [0.55, 0.66], [1.8, 0.6], [2.3, -0.2]], left: [[-2.3, 0.6], [-1.75, 0.82], [-1.2, 0.95], [-0.1, 0.9], [0.42, 1.62], [1.66, 1.62], [1.95, 0.62], [2.3, -0.2]] };
+function opening(x: number, z: number) {
+  const k = z < 0 ? OPEN.left : OPEN.right;
+  if (x <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) if (x < k[i][0]) { const t = (x - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * t * t * (3 - 2 * t); }
+  return k[k.length - 1][1];
+}
+/** how far a point is inside the opening (> 0) or under the cloth (< 0) */
+const gap = (x: number, y: number, z: number) => (opening(x, z) - Math.atan2(abs(z), y - 1)) * hypot(z, y - 1) * 0.6;
+const NECK = -2.25;
+/** thickness of the cloth: folds, and a collar that stands away from the neck */
+const cloth = (x: number, z: number) => 0.085 + 0.2 * min(1, max(0, (-1.6 - x) / 0.5)) + 0.02 * Math.sin(x * 4.6 + z * 2.1 + Math.sin(z * 2.7 + x)) + 0.008 * Math.sin(x * 9 - z * 5);
+export const jacket: Field = (x, y, z) => max(body(x, y, z) - cloth(x, z), gap(x, y, z), NECK - x, x - WAIST - 0.07, 0.01 - y);
+/** magenta lining of the collar */
+export const lining: Field = (x, y, z) => max(body(x, y, z) - cloth(x, z) + 0.05, gap(x, y, z) - 0.03, x + 1.7, NECK - 0.07 - x, 0.01 - y);
+/** Course of the zip on the jacket: along both edges of the opening, and closed over the belly */
+export function zipLines(): THREE.Vector3[][] {
+  const at = (x: number, a: number, z: number) => { // from outside towards the long axis of the body
+    let r = 2.4; const s = Math.sign(z) * Math.sin(a), c = Math.cos(a);
+    for (let i = 0; i < 80; i++) { const d = body(x, 1 + c * r, s * r) - cloth(x, s * r) - 0.01; if (d < 0.003) break; r -= d * 0.7; }
+    return new THREE.Vector3(x, 1 + c * r, s * r);
+  };
+  const edge = (z: number) => { const p: THREE.Vector3[] = []; for (let x = NECK; x < 2.6; x += 0.03) { const a = opening(x, z); if (a < 0.03) break; p.push(at(x, a, z)); } return p; };
+  const belly: THREE.Vector3[] = []; for (let x = 2.22; x <= WAIST + 0.05; x += 0.1) belly.push(at(x, 0, 1));
+  return [[...edge(1), belly[0]], [...edge(-1), belly[0]], belly];
+}
+/** dark blue panels at the flanks */
+export const panel: Field = (x, y, z) => max(body(x, y, z) - cloth(x, z) - 0.012, gap(x, y, z), (0.92 - Math.atan2(abs(z), y - 1)) * 0.6, (0.75 + 0.35 * (y - 1) - x) * 0.8, x - WAIST - 0.082, 0.01 - y);
+/** Height of the surface seen from above, on the jacket where it covers the skin */
+export function clothY(x: number, z: number) { const y = topY(x, z); return x > NECK && x < WAIST && gap(x, y, z) < 0.08 ? y + cloth(x, z) + 0.04 : y; }
 
 /** A patch with rounded corners that follows the skin (electrodes, pads) */
 export function drape(cx: number, cz: number, w: number, h: number, angle: number, lift: number, round = 0.25, tilt = 0) {

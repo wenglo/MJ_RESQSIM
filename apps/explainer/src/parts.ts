@@ -3,13 +3,14 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { ALARM_LED, type ControlId } from '../../../packages/sim-core/src';
-import { KEYS, LEDS, MM_PER_U, PRINTER, SCREEN, SHOCK, WHEEL } from '../../monitor/src/front';
+import { frontLayout, MM_PER_U, SCREEN, SHOCK, WHEEL } from '../../monitor/src/front';
 import { airy, box, cyl, fuse, group, lathe, mesh, poly, slab, tube, V } from './shapes';
-import { FACE, Patient } from './device';
+import { FACE, Patient, type FrontPicture } from './device';
 import spots from './instructor/spots.json';
 import { C, ease, instructorScreen, SENT_AT, laptopScreen, audienceScreen, plate, Screen, text, type AudienceView, type LaptopView } from './screens';
 import { mat, seeded } from './materials';
-import { bodyGeometry, drape, hair, jacket, topY, trim, WAIST } from './sculpt';
+import { said } from './narration';
+import { bodyGeometry, clothY, drape, hair, jacket, lining, panel, topY, WAIST, zipLines } from './sculpt';
 
 export interface Pose { p: THREE.Vector3; ry?: number; rx?: number; s?: number }
 export interface Frame { t: number; dt: number; stage: number; u: number; focus: number; explode: number }
@@ -45,9 +46,7 @@ function patient(): Part {
   const LIE = 0.16, mattress = mesh(slab(9.2, 5.0, 0.16, 0.7, 0.05), mat.color(0x6d7277, 0.85), V(-0.7, 0.08, 0), [-HALF, 0, 0]);
   const lying = mesh(bodyGeometry(), mat.skin());
   const cut = mesh(new THREE.CylinderGeometry(1, 1, 0.12, 64), mat.graphite(), V(WAIST + 0.02, 0.9, 0), [0, 0, HALF]); cut.scale.set(0.8, 1, 1.42);
-  const magenta = mat.color(0x9c1f5c, 0.8);
-  // the open jacket with its coloured zip edge, and the moulded hair
-  const worn = group(mesh(bodyGeometry(0.075, jacket), mat.cloth()), mesh(bodyGeometry(0.075, trim), magenta), mesh(bodyGeometry(0.06, hair), mat.hair()));
+  const worn = group(mesh(bodyGeometry(0.075, jacket), mat.cloth(0x9fa6ab)), mesh(bodyGeometry(0.06, lining), mat.cloth(0x9c1f5c)), ...zipLines().map((l) => tube(l, 0.042, mat.cloth(0x9c1f5c))), mesh(bodyGeometry(0.075, panel), mat.cloth(0x1b2436)), mesh(bodyGeometry(0.06, hair), mat.hair()));
   const torso = group(lying, cut, worn); torso.position.y = LIE;
   const pads = group(), dots = group(), wires = group();
   const padAt: [number, number, number, number][] = [[-0.55, 0.95, 0.35, 0], [1.05, -1.2, -0.12, -1.0]];
@@ -55,13 +54,13 @@ function patient(): Part {
   const end = (z: number) => V(3.3, 0.12, z);
   const lead = (x: number, z: number, m: THREE.Material, r: number, e: THREE.Vector3) => {
     const y = topY(x, z), side = Math.sign(z) * 0.25;
-    const over = (px: number, pz: number) => V(px, topY(px, pz) + 0.07 + r, pz), low = z * 0.6;
+    const over = (px: number, pz: number) => V(px, clothY(px, pz) + 0.07 + r, pz), low = z * 0.6;
     const path = [V(x, y + 0.09, z), ...(x < 1.8 ? [over(x + 0.4, z + side * 0.4), over(x + 1.0, z + side * (Math.abs(z) > 1.4 ? -1 : 0.6))] : [over(2.6, z * 0.9)])];
     if (x < 1.5) path.push(over(2.45, low * 1.1));
     return tube([...path, over(2.86, low), V(3.3, 1.45, low * 0.8), V(3.42, 0.7, e.z + (low - e.z) * 0.3), V(3.42, 0.16, e.z)], r, m);
   };
   // chest electrodes in the IEC colours: right arm red, left arm yellow, left leg green, right leg black
-  const el: [number, number, number][] = [[-1.0, 1.36, 0xc22d26], [-1.0, -1.36, 0xe0b92c], [2.35, -0.95, 0x2f8f4e], [2.35, 0.95, 0x17181a]];
+  const el: [number, number, number][] = [[-1.42, 0.5, 0xc22d26], [-1.42, -0.5, 0xe0b92c], [1.72, -0.34, 0x2f8f4e], [1.72, 0.34, 0x17181a]];
   el.forEach(([x, z, c], i) => {
     const y = topY(x, z);
     dots.add(mesh(drape(x, z, 0.44, 0.44, 0, 0.02, 0.7), mat.white()), cyl(0.09, 0.11, 0.1, mat.color(c, 0.4), V(x, y + 0.06, z)));
@@ -89,7 +88,7 @@ function patient(): Part {
       m.userData.a = f.focus * (f.stage === 3 ? Math.sin(q * Math.PI) * 0.85 : 0);
       if (m.userData.a > 0.01) { // a line of light that follows the skin
         const at = waveG.attributes.position as THREE.BufferAttribute, x = -4.3 + q * 7.2;
-        for (let i = 0; i <= M; i++) { const z = (i / M - 0.5) * 4.6, y = topY(x, z) + (LIE + 0.55 * 0.5) + 0.07; at.setXYZ(i * 2, x - 0.025, y, z); at.setXYZ(i * 2 + 1, x + 0.025, y, z); }
+        for (let i = 0; i <= M; i++) { const z = (i / M - 0.5) * 4.6, y = clothY(x, z) + (LIE + 0.55 * 0.5) + 0.07; at.setXYZ(i * 2, x - 0.025, y, z); at.setXYZ(i * 2 + 1, x + 0.025, y, z); }
         at.needsUpdate = true;
       }
       pads.children.forEach((p, i) => { p.position.y = f.focus * (f.stage === 4 ? 0.7 * (1 - ease(f.u * 0.7 - 1.2 - (i >> 1) * 0.5)) : 0); });
@@ -97,39 +96,49 @@ function patient(): Part {
   };
 }
 
-// ───────────── patient monitor: tablet in a printed housing with the measured front of the device ─────────────
+// ───────────── patient monitor: an iPad shows the whole front, the printed housing only goes around it ─────────────
 const MM = MM_PER_U / 100; // units of front.ts → 10 cm
-const U = (x: number, y: number): [number, number] => [(x - 566) * MM, (585.4 - y) * MM];
-const outline = (p: [number, number, number][]) => p.map(([x, y, r]): [number, number, number] => [...U(x, y), r * MM]);
-/** lays the picture of the front over a geometry, straight from the front */
-function onFront(g: THREE.BufferGeometry, dx = 0, dy = 0) {
-  const at = g.attributes.position, uv = new Float32Array(at.count * 2);
-  for (let i = 0; i < at.count; i++) { uv[i * 2] = ((at.getX(i) + dx) / MM + 566 - FACE.x) / FACE.w; uv[i * 2 + 1] = 1 - (585.4 - (at.getY(i) + dy) / MM - FACE.y) / FACE.h; }
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
+const outline = (p: [number, number, number][]) => p.map(([x, y, r]): [number, number, number] => [(x - 566) * MM, (585.4 - y) * MM, r * MM]);
+/** lit area of the iPad, 227 × 158 mm, and a point of the drawn front on it */
+const LIT = { w: 2.27, h: 1.578 }, PX = LIT.h / FACE.h;
+const on = (x: number, y: number, z: number) => V((x - FACE.x - FACE.w / 2) * PX, (FACE.y + FACE.h / 2 - y) * PX, z);
+/** One side of the accessory bag: black tarpaulin in three sections with two zips around it and a reflective band; side = 1 right, -1 left */
+function bag(side: number) {
+  const D = 1.12, H = 2.1, o = group(), at = (x: number, w: number, dd: number, dh: number, m: THREE.Material, r = 0.2, y = 0, bevel = 0.03) => o.add(mesh(slab(D + dd, H + dh, w, r, bevel), m, V(side * x, y, 0), [0, HALF, 0]));
+  at(0.13, 0.26, -0.06, -0.06, mat.tarp()); at(0.365, 0.19, 0, 0, mat.tarp()); at(0.62, 0.3, -0.02, -0.03, mat.tarp(), 0.24, 0, 0.08);
+  for (const x of [0.265, 0.465]) { at(x, 0.03, 0.03, 0.03, mat.graphite(), 0.21, 0, 0.008); at(x - 0.022, 0.014, 0.05, 0.05, mat.rubber(), 0.22, 0, 0.005); at(x + 0.022, 0.014, 0.05, 0.05, mat.rubber(), 0.22, 0, 0.005); }
+  at(0.365, 0.15, 0.012, 0.42 - H, mat.reflex(), 0.02, -0.16, 0.004); at(0.6, 0.2, -0.006, 0.42 - H, mat.reflex(), 0.02, -0.16, 0.004); // the band goes around the front
+  o.add(box(0.012, 0.42, D - 0.22, 0.004, mat.reflex(), V(side * 0.772, -0.16, 0)));
+  // sliders with their cords at the front
+  [[0.265, -0.2], [0.465, -0.05]].forEach(([x, y]) => o.add(box(0.05, 0.08, 0.04, 0.01, mat.darkMetal(), V(side * x, y, D / 2 + 0.035)), box(0.045, 0.2, 0.03, 0.014, mat.rubber(), V(side * x, y - 0.14, D / 2 + 0.05), [0.1, 0, side * 0.06])));
+  // flap that holds the bag at the housing
+  o.add(box(0.3, 1.3, 0.05, 0.02, mat.tarp(), V(side * -0.02, 0, -0.42)));
+  return fuse(o);
 }
-function monitor(p: Patient, picture: HTMLCanvasElement): Part {
-  const root = group();
-  const map = new THREE.CanvasTexture(picture); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 16;
-  const face = mat.print(map), key = mat.print(map); key.bumpMap = null; key.roughness = 0.4;
-  // white front plate with an opening for the display
-  const s = SCREEN, front = group(mesh(onFront(poly(outline([[-98, 1130, 40], [-98, 45, 40], [-36, 0, 40], [214, -72, 20], [240, 76, 20], [892, 76, 20], [918, -72, 20], [1168, 0, 40], [1230, 45, 40], [1230, 1130, 40], [900, 1184, 20], [232, 1184, 20]]), 0.14, 0.02,
-    [outline([[s.x, s.y, 4], [s.x + s.w, s.y, 4], [s.x + s.w, s.y + s.h, 4], [s.x, s.y + s.h, 4]])])), face));
-  const keys = new Map<string, THREE.Object3D>();
-  for (const k of KEYS) { const [x, y] = U(k.x + k.w / 2, k.y + k.h / 2), o = mesh(onFront(new RoundedBoxGeometry(k.w * MM, k.h * MM, 0.05, 2, 0.008), x, y), key, V(x, y, 0.012)); keys.set(k.id, o); front.add(o); }
-  { const [x, y] = U(SHOCK.cx, SHOCK.cy), r = SHOCK.r * MM, g = new THREE.LatheGeometry([[0, 0.045], [r * 0.8, 0.042], [r * 0.96, 0.03], [r, 0], [r, -0.03]].reverse().map(([a, b]) => new THREE.Vector2(a, b)), 48); g.rotateX(HALF); const o = mesh(onFront(g, x, y), key, V(x, y, 0)); keys.set('SHOCK', o); front.add(o); }
-  // turn-and-press wheel, lights up in the colour of the alarm
-  const wheel = group(), [wx, wy] = U(WHEEL.cx, WHEEL.cy), R = WHEEL.knob * MM, glow = mat.color(0xc4c4c2, 0.35); glow.emissive.set(0x000000);
-  const knob = group(lathe([[R, 0], [R, 0.075], [R * 0.95, 0.1], [R * 0.75, 0.118], [0, 0.126]], glow, V(), [HALF, 0, 0]), mesh(new THREE.SphereGeometry(WHEEL.dimple.r * MM, 32, 16, 0, 6.2832, 0, 1.0), mat.color(0x8d8d8b, 0.5), V(WHEEL.dimple.dx * MM, -WHEEL.dimple.dy * MM, 0.09), [HALF, 0, 0]));
-  wheel.add(lathe([[R * 1.01, 0], [R * 1.01, 0.035], [WHEEL.bezel * MM, 0.03], [WHEEL.bezel * MM * 1.03, 0]], mat.offwhite(), V(), [HALF, 0, 0]), knob); wheel.position.set(wx, wy, 0); front.add(wheel); keys.set('ENC', wheel);
-  const led = mat.light(0xb6e86a, 1.6); { const [x, y] = U(LEDS.state.cx, LEDS.state.cy); front.add(mesh(new THREE.SphereGeometry(LEDS.state.r * MM, 16, 10), led, V(x, y, 0))); }
-  // printer: serrated tear-off bar and a little paper
-  const [px, py] = U(PRINTER.x + PRINTER.w / 2, PRINTER.y + 8); front.add(box(PRINTER.w * MM, 0.024, 0.05, 0.006, mat.aluminium(), V(px, py, 0.01)), box(PRINTER.paperW * MM, 0.05, 0.006, 0.002, mat.white(), V(px, py - 0.04, 0.012), [0.25, 0, 0]));
+function monitor(p: Patient, picture: FrontPicture): Part {
+  const root = group(), s = SCREEN;
+  // printed frame around the iPad
+  const hole = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]): [number, number, number] => [x * (LIT.w / 2 + 0.012), y * (LIT.h / 2 + 0.012), 0.05]);
+  const front = group(mesh(poly(outline([[-98, 1130, 40], [-98, 45, 40], [-36, 0, 40], [214, -72, 20], [240, 76, 20], [892, 76, 20], [918, -72, 20], [1168, 0, 40], [1230, 45, 40], [1230, 1130, 40], [900, 1184, 20], [232, 1184, 20]]), 0.1, 0.02, [hole]), mat.offwhite()));
   // latches of the handle
-  for (const x of [452, 680]) front.add(box(0.4, 0.13, 0.16, 0.02, mat.offwhite(), V(...U(x, 60), -0.1)));
-  // tablet, 248.6 × 179.5 × 7 mm; only the display area of the device is lit
-  const dx = U(s.x + s.w / 2, 0)[0], shown = mat.screen(p.texture); shown.emissiveIntensity = 0.72;
-  const tablet = group(mesh(slab(2.486, 1.795, 0.07, 0.17, 0.02), mat.aluminium()), mesh(slab(2.44, 1.75, 0.012, 0.15, 0.004), mat.gloss(), V(0, 0, 0.034)), mesh(new THREE.PlaneGeometry(s.w * MM, s.h * MM), shown, V(dx, 0, 0.042)), cyl(0.012, 0.012, 0.004, mat.lens(), V(0, 0.845, 0.041), [HALF, 0, 0], 16));
-  tablet.position.z = -0.19;
+  for (const x of [452, 680]) front.add(box(0.4, 0.13, 0.16, 0.02, mat.offwhite(), V((x - 566) * MM, (585.4 - 60) * MM, -0.1)));
+  fuse(front);
+  // iPad, 248.6 × 179.5 × 7 mm: keys, wheel and display are all picture
+  const still = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
+  const lit = (t: THREE.Texture) => { const m = mat.screen(t); m.emissiveIntensity = 0.6; return m; };
+  const flat = (o: THREE.Mesh) => { o.castShadow = false; return o; };
+  const Z = 0.0415, tablet = group(mesh(slab(2.486, 1.795, 0.07, 0.17, 0.02), mat.aluminium()), mesh(slab(2.44, 1.75, 0.012, 0.15, 0.004), mat.gloss(), V(0, 0, 0.034)),
+    flat(mesh(new THREE.PlaneGeometry(LIT.w, LIT.h), lit(still(picture.front)), V(0, 0, Z))), flat(mesh(new THREE.PlaneGeometry(s.w * PX, s.h * PX), lit(p.texture), on(s.x + s.w / 2, s.y + s.h / 2, Z + 0.002))));
+  const knob = group(flat(mesh(new THREE.CircleGeometry(WHEEL.dimple.r * PX, 32), lit(still(picture.dimple)), V(WHEEL.dimple.dx * PX, -WHEEL.dimple.dy * PX, 0)))); knob.position.copy(on(WHEEL.cx, WHEEL.cy, Z + 0.002)); tablet.add(knob);
+  // the light of the wheel in the colour of the alarm, the shade of a pressed key and the mark of the finger
+  const film = (g: THREE.BufferGeometry, color: number) => { const o = airy(new THREE.Mesh(g, mat.air({ color, toneMapped: false }))); o.material.userData.a = 0; tablet.add(o); return o; };
+  const glow = film(new THREE.CircleGeometry(WHEEL.bezel * PX, 48), 0xffffff), shade = film(new THREE.PlaneGeometry(1, 1), 0x000000), ring = film(new THREE.RingGeometry(0.1, 0.118, 40), 0xff7a2c);
+  glow.position.copy(on(WHEEL.cx, WHEEL.cy, Z + 0.003));
+  const keyAt = (id: ControlId): [THREE.Vector3, number, number] => {
+    if (id === 'ENC') return [on(WHEEL.cx, WHEEL.cy, 0), 0, 0]; if (id === 'SHOCK') return [on(SHOCK.cx, SHOCK.cy, 0), 0, 0];
+    const k = frontLayout(true).keys.find((q) => q.id === id)!; return [on(k.x + k.w / 2, k.y + k.h / 2, 0), k.w * PX, k.h * PX];
+  };
+  tablet.position.z = -0.12;
   // dark bumper with handle and feet, white shell behind; ANNAHME: shape of the back (only the front is measured)
   const back = group(mesh(poly(outline([[-196, 1128, 30], [-202, -20, 130], [150, -205, 420], [566, -240, 420], [982, -205, 420], [1334, -20, 130], [1328, 1128, 30], [1248, 1136, 10], [1240, 1245, 24], [896, 1245, 24], [884, 1190, 10], [248, 1190, 10], [236, 1245, 24], [-108, 1245, 24], [-116, 1136, 10]]), 0.58, 0.05,
     [outline([[222, 62, 20], [228, -58, 40], [566, -112, 420], [904, -58, 40], [910, 62, 20]]), outline([[-84, 130, 60], [1216, 130, 60], [1216, 1050, 60], [-84, 1050, 60]])], 16), mat.bumper(), V(0, 0, -0.06)));
@@ -137,39 +146,40 @@ function monitor(p: Patient, picture: HTMLCanvasElement): Part {
   const base = group(box(2.5, 0.6, 0.5, 0.05, mat.offwhite(), V(0, -0.82, -0.94)), box(0.62, 0.62, 0.52, 0.06, mat.bumper(), V(-0.98, -0.99, -0.93)), box(0.62, 0.62, 0.52, 0.06, mat.bumper(), V(0.98, -0.99, -0.93)), box(0.9, 0.12, 0.02, 0.01, mat.darkMetal(), V(0, -0.8, -1.195)));
   for (let i = 0; i < 6; i++) base.add(box(0.05, 0.05, 0.012, 0.005, mat.gold(), V(-0.3 + i * 0.12, -0.8, -1.206)));
   fuse(back); fuse(base);
-  const ring = airy(mesh(new THREE.RingGeometry(0.1, 0.122, 40), mat.air({ color: 0xff7a2c, toneMapped: false }), V(0, 0, 0.16))); front.add(ring);
+  const bags = [-1, 1].map((q) => { const o = bag(q); o.position.set(q * 1.53, -0.16, -0.62); return o; });
   const note = readout(1.5, 0.3, (g, w, h) => { glassPlate(g, w, h); text(g, 'Simuliert: kein Strom', w / 2, h / 2 + 10, 25, C.ink, 600, 'center'); }); note.o.position.set(0, 1.86, 0.1); root.add(note.o);
-  root.add(front, tablet, back, base);
+  root.add(front, tablet, back, base, ...bags);
   let last = -1, todo: [number, () => void][] = [], held: ControlId | null = null, from = 0, angle = 0, want = 0, seen = 0;
   const down = (id: ControlId) => { held = id; p.down(id); }, up = () => { if (held) p.up(held); held = null; }, turn = (n: number) => { p.turn(n); want -= (n * Math.PI) / 8; };
   const tap = (at: number, id: ControlId): [number, () => void][] => [[at, () => down(id)], [at + 0.3, up]];
   const calm = () => { up(); p.sim.device.s.overlay = null; if (p.sim.device.s.mode !== 'monitor') p.press('MONITOR'); p.phys.set({ rhythm: 'SR', hr: 72, pulse: true, sys: 128, dia: 82, spo2: 97, rr: 14, etco2: 38 }, p.t); };
-  const demo = (): [number, () => void][] => [...tap(0.2, 'ENC'), [1.0, () => turn(1)], [1.4, () => turn(1)], [1.8, () => turn(1)], [2.3, () => turn(-1)], ...tap(3.0, 'BACK')];
+  const turned = said('monitor', 3, 'Drehrad'), spo2 = said('monitor', 2, 'Sauerstoffsättigung'), nibd = said('monitor', 2, 'Blutdruck');
+  const demo = (): [number, () => void][] => [...tap(0.2, 'ENC'), ...[[0.2, 1], [0.6, 1], [1.0, 1], [1.5, -1]].map(([at, n]): [number, () => void] => [turned + at, () => turn(n)]), ...tap(turned + 2.3, 'BACK')];
   return {
     id: 'monitor', root, label: V(0, 1.75, 0),
-    home: { p: V(0, 3.73, -1.2) }, far: { p: V(0.1, 5.2, 0.6), ry: -0.5, s: 1.15 }, near: { p: V(0, 2.65, 0), ry: -0.3, s: 1.72 },
+    home: { p: V(0, 3.73, -1.2) }, far: { p: V(0.1, 5.2, 0.6), ry: -0.5, s: 1.15 }, near: { p: V(0, 2.65, 0), ry: -0.3, s: 1.36 },
     view: { dir: V(0.05, 0.16, 1), dist: 10.5 },
-    pieces: [piece(front, 0, 0, 0.95), piece(tablet, 0, 0, 0.35), piece(back, 0, 0, -0.65), piece(base, 0, 0, -1.25)],
+    pieces: [piece(front, 0, 0, 0.95), piece(tablet, 0, 0, 0.35), piece(back, 0, 0, -0.65), piece(base, 0, 0, -1.25), piece(bags[0], -0.22, 0, -0.5), piece(bags[1], 0.22, 0, -0.5)],
     apart: [0, 1, 0, 0, 0],
     update(f) {
       const live = f.focus > 0.5, stage = live ? f.stage : -1;
       if (stage !== last || f.u < seen - 0.3) { // a new sentence, or the same one again
         if (last >= 3) calm(); last = stage; from = 0;
-        todo = stage === 3 ? demo() : stage === 4 ? [...tap(1.1, 'SHOCK')] : [];
+        todo = stage === 3 ? demo() : stage === 4 ? [...tap(said('monitor', 4, 'simuliert'), 'SHOCK')] : [];
         if (stage === 4) { p.phys.set({ rhythm: 'VF', pulse: false }, p.t); p.sim.device.shockOutcome = { rhythm: 'SR', pulse: true }; p.run(1); p.press('MANUAL'); p.run(1.5); p.press('CHARGE'); p.run(7); }
       }
       seen = f.u;
       if (stage === 3 && f.u - from > 4.4) { from += 4.4; todo = demo(); }
       while (todo.length && f.u - from >= todo[0][0]) todo.shift()![1]();
-      for (const [id, o] of keys) { const base = id === 'ENC' || id === 'SHOCK' ? 0 : 0.012; o.position.z += ((held === id ? base - 0.022 : base) - o.position.z) * Math.min(1, f.dt * 30); }
       angle += (want - angle) * Math.min(1, f.dt * 14); knob.rotation.z = angle;
-      const touched = held ?? (Math.abs(want - angle) > 0.02 ? 'ENC' : null), at = touched && keys.get(touched)!.position;
-      ring.material.userData.a = at ? f.focus : 0; if (at) { ring.position.set(at.x, at.y, 0.16); ring.scale.setScalar(touched === 'ENC' ? 2.3 : 1.1); }
+      const touched = held ?? (Math.abs(want - angle) > 0.02 ? 'ENC' : null), key = touched && keyAt(touched);
+      ring.material.userData.a = key ? f.focus : 0; shade.material.userData.a = held && key && key[1] ? 0.4 : 0;
+      if (key) { ring.position.copy(key[0]).setZ(Z + 0.006); ring.scale.setScalar(touched === 'ENC' ? 2.15 : 1); if (key[1]) { shade.position.copy(key[0]).setZ(Z + 0.004); shade.scale.set(key[1], key[2], 1); } }
       // light in the wheel exactly as on the device
-      const top = p.sim.device.alarms.topActive(), l = top && ALARM_LED[top.priority], on = l && (p.t * 1000) % l.periodMs < l.onMs;
-      glow.emissive.set(on ? l.color : 0x000000); glow.emissiveIntensity = 0.55;
+      const top = p.sim.device.alarms.topActive(), l = top && ALARM_LED[top.priority], lamp = l && (p.t * 1000) % l.periodMs < l.onMs;
+      if (lamp) glow.material.color.set(l.color); glow.material.userData.a = lamp ? 0.5 : 0;
       note.screen.draw(0, 1); note.show(f.focus * (f.stage === 4 ? ease(f.u * 1.5 - 1.6) : 0));
-      const mark = stage === 2 ? [[3, 28, 634, 128], [162, 295, 157, 164], [482, 295, 155, 164]][f.u < 1.9 ? 0 : f.u < 3.1 ? 1 : 2] : undefined;
+      const mark = stage === 2 ? [[3, 28, 634, 128], [162, 295, 157, 164], [482, 295, 155, 164]][f.u < spo2 ? 0 : f.u < nibd ? 1 : 2] : undefined;
       p.draw(f.focus > 0 ? 30 : 15, mark);
     },
   };
@@ -531,11 +541,11 @@ function audience(p: Patient, v: AudienceView): Part {
   };
 }
 
-export function buildParts(front: HTMLCanvasElement) {
+export function buildParts(front: FrontPicture) {
   const p = new Patient();
-  const still: { stage: number; u: number; still: HTMLCanvasElement | null } = { stage: 0, u: 0, still: null }, still2 = { ...still };
-  const parts = [patient(), monitor(p, front), core(p), instructor(p), router(), laptop(p, still), camera(p), audio(), audience(p, still2)];
-  return { parts, patient: p, setStill: (c: HTMLCanvasElement) => { still.still = c; still2.still = c; } };
+  const film: LaptopView = { stage: 0, u: 0, stills: [] }, film2: AudienceView = { stage: 0, u: 0, stills: film.stills };
+  const parts = [patient(), monitor(p, front), core(p), instructor(p), router(), laptop(p, film), camera(p), audio(), audience(p, film2)];
+  return { parts, patient: p, setStills: (c: HTMLCanvasElement[]) => { film.stills.push(...c); } };
 }
 
 /** The furniture: floor plate and bench. Not a part of the system, fades away when the room comes apart. */

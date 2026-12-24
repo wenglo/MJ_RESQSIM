@@ -10,6 +10,13 @@ const sound = import.meta.glob<string>('../voice/*.mp3', { eager: true, query: '
 const timing = import.meta.glob<Track>('../voice/*.json', { eager: true, import: 'default' });
 export const track = (id: string) => timing[`../voice/${id}.json`];
 
+/** Seconds into a sentence at which a word is spoken: animations follow the recording, whoever speaks it */
+export function said(id: string, sentence: number, word: string) {
+  const s = track(id).sentences[sentence], w = s.words.find(([q]) => q.replace(/[.,:]$/, '') === word);
+  if (!w) throw new Error(`"${word}" is not in sentence ${sentence} of ${id}`);
+  return w[1] - s.start;
+}
+
 /** Index of the sentence spoken at t; pauses count to the sentence before */
 export function sentenceAt(s: Sentence[], t: number) {
   let i = 0;

@@ -5,8 +5,8 @@
 Needs: pip install piper-tts faster-whisper; ffmpeg on the PATH. Runs locally, no text leaves the computer.
 Writes voice/<id>.mp3 and voice/<id>.json ({hash, duration, sentences: [{start, end, words: [[text, start, end], ...]}]}).
 
-Other voices: drop in voice/<id>.wav recorded elsewhere (e.g. ElevenLabs) and pass --align instead of a Piper voice;
-then only the check, the timings and the MP3 are made.
+Other voices: put <id>.mp3 or <id>.wav recorded elsewhere (e.g. ElevenLabs) into a folder and pass --align <folder>
+instead of a Piper voice; then only the check, the timings and the mastered MP3 are made.
 """
 import hashlib
 import json
@@ -68,12 +68,36 @@ def align(model, audio16k, sentences):
     return words, m.ratio(), " ".join(h[0] for h in heard)
 
 
+def borders(audio, sentences):
+    """Exact start and end of each sentence: the longest quiet stretch between two sentences divides them."""
+    hop = 160
+    level = np.array([np.sqrt(np.mean(audio[i:i + hop] ** 2)) for i in range(0, len(audio) - hop, hop)])
+    quiet = level < 0.012
+    at = lambda t: int(t * 16000 / hop)
+    first = np.flatnonzero(~quiet)
+    spans, start = [], first[0] * hop / 16000
+    for ws, following in zip(sentences, sentences[1:]):
+        lo, hi = at((ws[-1][1] + ws[-1][2]) / 2), at((following[0][1] + following[0][2]) / 2)
+        best, run = (0, 0), None
+        for i in range(lo, hi + 1):
+            if i < hi and quiet[i]:
+                run = i if run is None else run
+            elif run is not None:
+                best, run = max(best, (i - run, run)), None
+        if not best[0]:
+            raise SystemExit(f"no pause after: {ws[-1][0]}")
+        spans.append((start, best[1] * hop / 16000))
+        start = (best[1] + best[0]) * hop / 16000
+    return [*spans, (start, (first[-1] + 1) * hop / 16000)]
+
+
 def main():
     args = sys.argv[1:]
-    only_align = "--align" in args
-    args = [a for a in args if a != "--align"]
-    voice = None
-    if not only_align:
+    voice = folder = None
+    if "--align" in args:
+        folder = Path(args.pop(args.index("--align") + 1))
+        args.remove("--align")
+    else:
         from piper import PiperVoice
         voice = PiperVoice.load(args.pop(0))
     from faster_whisper import WhisperModel
@@ -83,6 +107,7 @@ def main():
         if args and part["id"] not in args:
             continue
         wav, mp3 = APP / f"voice/{part['id']}.wav", APP / f"voice/{part['id']}.mp3"
+        source = wav if voice else next(f for f in (folder / f"{part['id']}.wav", folder / f"{part['id']}.mp3") if f.exists())
         spans = None
         if voice:
             pcm, spans = synthesize(voice, part["text"])
@@ -90,8 +115,8 @@ def main():
                 f.setparams((1, 2, RATE, 0, "NONE", ""))
                 f.writeframes((np.clip(pcm, -1, 1) * 32767).astype("<i2").tobytes())
         # gentle mastering: rumble out, a little warmth, even loudness
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(wav), "-af",
-                        "highpass=f=70,equalizer=f=180:t=q:w=1:g=1.5,acompressor=threshold=-20dB:ratio=2.2:attack=12:release=160,"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(source), "-af",
+                        ("" if voice else "adelay=150:all=1,apad=pad_dur=0.45,") + "highpass=f=70,equalizer=f=180:t=q:w=1:g=1.5,acompressor=threshold=-20dB:ratio=2.2:attack=12:release=160,"
                         "loudnorm=I=-17:TP=-1.5:LRA=8", "-ar", "44100", "-ac", "1", "-b:a", "80k", str(mp3)], check=True)
         # check the file that is delivered, not the raw take
         raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(mp3), "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
@@ -99,10 +124,16 @@ def main():
         audio = np.frombuffer(raw, np.float32)
         words, ratio, heard = align(model, audio, part["text"])
         sentences, i = [], 0
+        if spans is None:
+            grouped, k = [], 0
+            for s in part["text"]:
+                grouped.append(words[k:k + len(s.split())])
+                k += len(s.split())
+            spans = borders(audio, grouped)
         for n, s in enumerate(part["text"]):
             ws = words[i:i + len(s.split())]
             i += len(ws)
-            lo, hi = spans[n] if spans else (ws[0][1], ws[-1][2])
+            lo, hi = spans[n]
             t = lo
             for w in ws:  # keep inside the exact sentence borders, always moving forward
                 w[1] = round(min(max(w[1], t), hi), 3)
