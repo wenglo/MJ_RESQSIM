@@ -1,25 +1,27 @@
 # PROJECT_STATE – Projektstand MJ_RESQSIM
 
-**Stand:** 2026-12-16 (Version 0.1.0) · **Phase:** M1–M7 in erster Ausbaustufe implementiert, Validierung am Original (M8) offen
+**Stand:** 2026-12-24 (Version 0.1.0) · **Phase:** M1–M7 in erster Ausbaustufe implementiert, Validierung am Original (M8) offen
 
 ## Zusammenfassung
 - Referenzunterlagen analysiert: GAN V4.3 (385 S.), Produkttraining SW 3.1 (137 Folien), Kurzanleitung Mattsee
-- Ergebnis: DEVICE_REFERENCE, MENU_TREE (Ebene 1–2 vollständig), ALARM_CATALOG (146 Meldungen), VALIDATION_MATRIX (102 Anforderungen: 64 analysiert, 16 spezifiziert, 22 nicht analysiert), ARCHITECTURE (Empfehlung), OPEN_QUESTIONS, TEST_PLAN
+- Ergebnis: DEVICE_REFERENCE, MENU_TREE (Ebene 1–2 vollständig), ALARM_CATALOG (146 Meldungen), VALIDATION_MATRIX (102 Anforderungen, Stand 2026-12-24: 57 getestet, 31 implementiert, 6 in Entwicklung, keine am Original validiert), ARCHITECTURE (Empfehlung), OPEN_QUESTIONS, TEST_PLAN
 - **Wichtigster Befund:** Das Original hat 640 × 480 Pixel und kann Screenshots auf die CF-Karte speichern (Drucken lang). Damit sind pixelgenaue Referenzen und automatische Pixelvergleiche möglich. Zusätzlich gibt es einen eingebauten Demo-Modus für Referenzaufnahmen.
-- **Blocker für Phase 1.2:** Referenzgerät nicht identifiziert (SW-Version, Variante, Optionen, Betreiberkonfiguration) → OPEN_QUESTIONS A
+- **Offen für M8:** Referenzgerät nur teilweise beschrieben. Fotos, Videos und Tonaufnahmen des Geräts Mattsee (Dezember 2026) sind eingearbeitet; Softwareversion, Variante, Optionen und vollständige Betreiberkonfiguration fehlen → OPEN_QUESTIONS A
 
-## Implementierungsstand (`main`, 2026-12-16)
-- **Referenzbasis:** 26 native 640×480-Screenshots und 37 weitere Bildschirmabbildungen aus der GAN, lokal in `reference/` (nicht im Git). Die Gerätesoftware nutzt DejaVu Sans; die Schrift ist eingebettet.
+## Implementierungsstand (`main`, 2026-12-24)
+- **Referenzbasis:** Fotos, Videos und Tonaufnahmen des Geräts Mattsee (Dezember 2026); 26 native 640×480-Screenshots und 37 weitere Bildschirmabbildungen aus der GAN (nicht im Git; auf diesem Rechner fehlt `reference/gan-screenshots/`, dort liegen nur Tonaufnahmen, Frontbild und Herstellerunterlagen). Die Gerätesoftware nutzt DejaVu Sans; die Schrift ist eingebettet.
 - **sim-core:** `physio.ts` (14 Rhythmen, 12 Ableitungen + DE, PEA, VES, ST, Artefakte, CPR, Pacing/Capture), `monitor.ts` (Sensoren, HF/PP, SpO₂-Mittelung, NIBD-Ablauf, Trends), `alarms.ts` (Tab. A-6/A-12, Kap. 11.1), `config.ts` (17 Konfigurationsdialoge als Daten), `device.ts` mit Teilsystemen in `device/` (Menüs, Kontextmenüs, Dialoge, Anwenderebenen, AED nach Anhang H, Manuell/Sync, Pacer, Metronom, CPR-Timer, Module, Drucker, Einsatz, Demo).
 - **monitor** (`apps/monitor`): Renderer nach vermessenen Screenshots, Audio Engine (Alarmtöne nach Tab. A-12, Sprachansagen aus Geräteaufnahmen), Testoberfläche mit Referenz-Overlay, Ausdrucke (Drucker, R-EKG).
-- **Instruktor-App:** Patientensteuerung, Szenariotraining (Bibliothek in `scenarios.ts`, Startseite, Ablauf mit Phasen und Auslösern nach Gerätezeit, erwartete Maßnahmen nach Team RS/NFS/NKA/NKV, Medikamentenwirkung nach AML I/II), Debriefing mit Protokoll (PDF).
-- **resqsim-hub:** Python/FastAPI-Server für den Einsatz: Relay, Zentrale, Publikumsansicht, IP-Kameras und Mikrofone, Aufnahme, Export, Cloudflare-Tunnel, Zugangsstufen.
+- **Instruktor-App:** Patientensteuerung, Szenariotraining (Bibliothek in `scenarios.ts` mit 56 Bibliotheksszenarien, alle mit Verlauf am Gerät, dazu Kern-, Einstiegs- und Kinderszenarien; Ablauf mit Phasen und Auslösern nach Gerätezeit, erwartete Maßnahmen nach Team RS/NFS/NKA/NKV, Medikamentenwirkung nach AML I/II), Debriefing mit Protokoll (PDF), Durchsage, helles und dunkles Design. Aussehen verbindlich nach [UI_INSTRUKTOR.md](UI_INSTRUKTOR.md).
+- **iPad:** drei Testrunden am Gerät eingearbeitet (Vollbild, breite Monitor-Anordnung, Safari-Ränder, Zoomsperre); danach Instruktor für Fingerbedienung überarbeitet (2026-12-23).
+- **resqsim-hub:** Python/FastAPI-Server für den Einsatz: Relay, Zentrale, Publikumsansicht, IP-Kameras und Mikrofone, Durchsage über Lautsprecher am Raspberry Pi, Aufnahme, Export, Cloudflare-Tunnel, Zugangsstufen.
+- **Erklärseite** (`apps/explainer`): 3D-Modell des ganzen Aufbaus mit Sprecherstimme, eine Offline-Datei.
 - **Qualität:** `npm run check` (Typen, ESLint, Ruff, Unit-Tests) lokal und als GitHub Action bei jedem Push.
-- **Tests:** Stand 2026-12-17: 682 Vitest-Tests (sim-core 345, instructor 312, web-shared 20, monitor 5), 71 Hub-Tests, 23 Browser-Suites in `e2e/` (darunter `screens`: Bildvergleich mit Sollbildern); alles zusammen mit `npm run check` und `npm run e2e`.
-- **Bekannte Lücken / Annahmen:** Startbildschirm, Tonklang außer Alarmtönen, Sprachaufnahmen, Originalsymbole, Rastung des Drehrads, Softkey-Positionen im Pacer-Modusmenü, Auto-Grenzen-Algorithmus, NIBD-Messdauer, Layouts nicht abgebildeter Dialoge (Oximetrie, CO2, Defi, System, Patient). Alle im Code als ANNAHME markiert.
-- **Nächste Schritte:** M8 – Abgleich am Originalgerät nach [CHECKLISTE_GERAETETERMIN.md](CHECKLISTE_GERAETETERMIN.md) (Verhalten, Timing, Töne, Screenshots für die Bildvergleichs-Suite `screens`), fachliche Abnahme der Rhythmen, iPad-Hardwaretest.
+- **Tests:** Stand 2026-12-24: 849 Vitest-Tests (instructor 350, sim-core 347, center 55, explainer 46, web-shared 44, monitor 7) und 178 Hub-Tests, `npm run check` grün; 28 Browser-Suites in `e2e/` (`npm run e2e`, bei dieser Aktualisierung nicht ausgeführt), darunter `screens`: 33 Gerätebilder gegen Sollbilder des Simulators. Der Abgleich mit Original-Screenshots fehlt noch.
+- **Bekannte Lücken / Annahmen:** Hochfahr- und Ausschaltdauer, Metronomklang, ein Teil der Sprachansagen, Originalsymbole, Beschleunigung des Drehrads, Auto-Grenzen-Algorithmus, NIBD-Ablassgeschwindigkeit, Layouts nicht abgebildeter Dialoge (Oximetrie, CO2, Defi, System, Patient). Im Code als ANNAHME markiert, vollständig in der [Checkliste](CHECKLISTE_GERAETETERMIN.md).
+- **Nächste Schritte:** siehe unten.
 
-## Ursprüngliche Begründung für den späten Code-Start
+## Ursprüngliche Begründung für den späten Code-Start (historisch)
 Masterprompt §31 verlangt vor jeder Oberfläche die Referenzanalyse. Die erste belastbare Programmierarbeit (M1 unten) hängt nicht vom Referenzgerät ab und kann sofort nach Freigabe der Architektur (Q-030) beginnen.
 
 ## Entwicklungsplan mit Meilensteinen
@@ -39,7 +41,8 @@ Masterprompt §31 verlangt vor jeder Oberfläche die Referenzanalyse. Die erste 
 Parallel und unabhängig davon möglich: Gehäusekonstruktion (braucht R-06 + iPad-Wahl), Hardware-Prototyp Encoder + Taster an ESP32 (braucht Q-013).
 
 ## Nächste konkrete Schritte
-1. **Markus & Jakob:** Termin am Mattseer corpuls3 mit BETREIBER-Zugang: System ► Info fotografieren, Typenschilder, Front, dann systematisch Screenshots (Drucken lang) nach Liste R-01, Videos R-02
-2. **Dienststelle:** Umfang der Herstellerfreigabe schriftlich (Q-031) und Anfrage an GS nach Font, Symbolen, Audio-/Sprachdateien, Maßzeichnung (R-03…R-06)
-3. **Entscheidung:** Architektur freigeben (Q-030), iPad-Modell (ARCHITECTURE §5)
-4. Danach: M1 starten
+1. **Repo-Sichtbarkeit (Markus):** Das GitHub-Repo ist öffentlich und enthält Geräteansagen, corpuls-Logo und Fachunterlagen → privat stellen oder Rechte klären (Q-031, Q-032)
+2. **Generalprobe:** alle Browser-Suites, danach ein ganzes Training mit iPads, Kameras, Mikrofonen und Leinwand vom Aufbau bis zum Debriefing; dabei WLAN-Ausfall und Langzeitlauf prüfen (TEST_PLAN Abschnitt 2)
+3. **Gerätetermin (Markus & Jakob):** Abgleich am Mattseer corpuls3 mit BETREIBER-Zugang nach [CHECKLISTE_GERAETETERMIN.md](CHECKLISTE_GERAETETERMIN.md), zuerst System ► Info
+4. **Fachliche Abnahme:** Rhythmen, R-EKG-Befundtexte und Szenarien durch Ausbildungsleitung bzw. Arzt/Ärztin
+5. **Dienststelle:** Herstellerfreigabe schriftlich ablegen, Umfang für Audio und GAN-Inhalte klären (Q-031); Symbole und Maßzeichnung anfragen (R-05, R-06)
