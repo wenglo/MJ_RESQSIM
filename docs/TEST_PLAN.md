@@ -1,23 +1,27 @@
 # TEST_PLAN – Teststrategie corpuls3-Simulation
 
-Stand: 2026-12-08 · Status: Entwurf
+Stand: 2026-12-24 · Status: Abschnitt 0 aktuell, Abschnitte 1–3 Entwurf mit offenen Punkten
 
 > Abschnitte 1–3 sind der Entwurf vom 2026-12-08. Was tatsächlich läuft, steht in **Abschnitt 0**.
 
-## 0. Ist-Stand (2026-12-17)
+## 0. Ist-Stand (2026-12-24)
 
 | Ebene | Werkzeug | Umfang | Aufruf |
 |---|---|---|---|
-| Unit sim-core | Vitest | Gerät, Menüs, Dialoge, Alarme, Physiologie, Messwerte, R-EKG, Ausdrucke, Journal (337 Tests) | `npm test` |
-| Unit web-shared, monitor, instructor | Vitest | Steuerprotokoll, Relay, Instruktor-Modell, Szenarien (Ablauf, Auslöser, **Altersgrenzen und Indikationen der AML**, keine doppelte Gabe, Gerätekopplung), Debriefing, Medikamentenwirkung, PDF, Audio (330 Tests) | `npm test` |
-| Unit Hub | unittest | Zugang und Rollen, Steuerung, Medienserver, Sender, Abgleich, USB-Kameras, Netzwerk-Auswertung, Kameraliste, Aufnahmen, Szenen, Export und Eingabeprüfung der API, Relay-Robustheit (71 Tests) | `npm run test:py` |
+| Unit sim-core | Vitest | Gerät, Menüs, Dialoge, Alarme, Physiologie, Messwerte, R-EKG, Ausdrucke, Journal, Datenmanagement, Eingabeprüfung (347 Tests) | `npm test` |
+| Unit web-shared, monitor, instructor | Vitest | Steuerprotokoll, Relay, Vollbild, Schieberegler, Instruktor-Modell, UI-Referenz, Szenarien (Ablauf, Auslöser, **Altersgrenzen und Indikationen der AML**, keine doppelte Gabe, Gerätekopplung), Debriefing, Medikamentenwirkung, PDF, Audio, Front (44 + 7 + 350 Tests) | `npm test` |
+| Unit center, explainer | Vitest | Zentrale: Lageplan, Suche, Netz-Mikrofone, Raspberry Pi, Durchsage (55 Tests); Erklärseite: Bildschirme, gespiegelter Monitor, Puppe, Text = Aufnahme (46 Tests) | `npm test` |
+| Unit Hub | unittest | Zugang und Rollen, Steuerung, Medienserver, Sender, Abgleich, USB-Kameras, Netzwerk-Auswertung, Kameraliste, Aufnahmen, Szenen, Export und Eingabeprüfung der API, Relay-Robustheit, Tunnel, Netz-Mikrofone, Raspberry Pi, Durchsage, Start und Aufräumen (178 Tests) | `npm run test:py` |
 | Statisch | TypeScript strict (+ `noUnused*`), ESLint, Ruff | ganzes Repo | `npm run check` |
-| Browser | eigener Treiber über Chrome DevTools Protocol (`e2e/`), headless Chrome | 23 Suites, gut 30 min | `npm run e2e`, einzeln `npm run e2e -- scenario fit` |
+| Browser | eigener Treiber über Chrome DevTools Protocol (`e2e/`), headless Chrome | 28 Suites, deutlich über 30 min (`fit` und `stable` allein bis 25 bzw. 15 min) | `npm run e2e`, einzeln `npm run e2e -- scenario fit` |
+| Erklärseite | Chrome über CDP, braucht Grafikkarte | jedes Teil: Anklicken, Ton, Text, Animation, laufender kleiner Monitor auf Tablet und Leinwand | `npm run check:explainer` |
 | CI | GitHub Action „Prüfung“ (Windows) | `npm run check` bei jedem Push; Browser-Tests von Hand (workflow_dispatch) | `.github/workflows/check.yml` |
 
-**Browser-Suites:** `dial` (Drehregler: Anfassen ändert nichts) · `mirror` (Live-Bild im Instruktor) · `keys` (gehaltene Tasten bei Fensterwechsel) · `rekg` (R-EKG-Vorschau ruhig, R-Zacken) · `pacer` (Schrittmacher-Spikes) · `a11y` (Tastaturbedienung der Regler) · `markers` (Marker-Dialog, Chips) · `jump` (Entwurf springt nicht zurück) · `restart` (Neuladen, Abschließen ohne Gerät) · `two-devices` (zwei Geräte, kein Hin- und Herspringen) · `printouts` (Ausdrucke beim Instruktor) · `retarget` (neues Ziel während eines Übergangs) · `transitions` (Übergänge ohne EKG-Lücke) · `control` (Instruktor steuert das Gerät) · `screens` (Bildvergleich von 32 Zuständen des Gerätebildschirms mit Sollbildern in `e2e/screens/`, neu schreiben mit `E2E_UPDATE=1`; liegen Original-Screenshots in `reference/gan-screenshots/<name>.png`, wird die Abweichung zum Original zusätzlich gemessen) · `scenario` (Szenariotraining komplett) · `debrief` (Debriefing, Teilnehmeransicht, PDF) · `video` (Video-Debriefing gegen einen echten Hub, nur mit `BASE`: Aufnahme mit dem Szenario, Szenen, Wiedergabe am Beamer) · `layout` (keine Kopfleiste, Fußleiste ohne Überlappung) · `stable` (ein Tipp verschiebt nichts) · `fit` (alle Szenarien ohne Scrollen, quer und hoch) · `perf` (Bildrate, Speicher) · `monkey` (Zufallsbedienung) · `built` (Offline-Einzeldatei).
+**Browser-Suites:** `dial` (Drehregler: Anfassen ändert nichts) · `mirror` (Live-Bild im Instruktor) · `keys` (gehaltene Tasten bei Fensterwechsel) · `rekg` (R-EKG-Vorschau ruhig, R-Zacken) · `pacer` (Schrittmacher-Spikes) · `a11y` (Tastaturbedienung der Regler) · `markers` (Marker-Dialog, Chips) · `jump` (Entwurf springt nicht zurück) · `restart` (Neuladen, Abschließen ohne Gerät) · `two-devices` (zwei Geräte, kein Hin- und Herspringen) · `printouts` (Ausdrucke beim Instruktor) · `retarget` (neues Ziel während eines Übergangs) · `transitions` (Übergänge ohne EKG-Lücke) · `control` (Instruktor steuert das Gerät) · `screens` (Bildvergleich von 33 Zuständen des Gerätebildschirms mit Sollbildern in `e2e/screens/`, neu schreiben mit `E2E_UPDATE=1`; liegen Original-Screenshots in `reference/gan-screenshots/<name>.png`, wird die Abweichung zum Original zusätzlich gemessen) · `scenario` (Szenariotraining komplett) · `debrief` (Debriefing, Teilnehmeransicht, PDF) · `video` (Video-Debriefing gegen einen echten Hub, nur mit `BASE`: Aufnahme mit dem Szenario, Szenen, Wiedergabe am Beamer) · `layout` (keine Kopfleiste, Fußleiste ohne Überlappung) · `stable` (ein Tipp verschiebt nichts) · `fit` (alle Szenarien ohne Scrollen, quer und hoch) · `perf` (Bildrate, Speicher) · `monkey` (Zufallsbedienung) · `built` (Offline-Einzeldatei) · `usability` (Rückgängig, Gerätestatus, Zeitmarke, „Zuletzt gesendet“) · `theme` (helles und dunkles Design, Kontrast, Schriftgrößen) · `touch` (Tippflächen und Regler am iPad) · `center` (Netzwerk-Band der Zentrale ohne Überlappung).
 
-Noch offen aus dem Entwurf: WebKit/Safari automatisiert, visuelle Regression gegen Soll-Bilder, akustischer und zeitlicher Originalvergleich, Hardwaretests (Abschnitt 2).
+Noch offen aus dem Entwurf: WebKit/Safari automatisiert, Bildvergleich mit Original-Screenshots (die Sollbilder stammen vom Simulator), zeitlicher und vollständiger akustischer Originalvergleich, 4-h-Langzeitlauf, Teile der Hardwaretests (Abschnitt 2).
+
+Getestet wird mit eigenem Treiber statt Playwright; wo Abschnitt 1 Playwright, pixelmatch oder librosa nennt, ist das der ursprüngliche Vorschlag.
 
 ## 1. Testebenen
 
@@ -38,14 +42,14 @@ Noch offen aus dem Entwurf: WebKit/Safari automatisiert, visuelle Regression geg
 
 ## 2. Hardwaretests (Pflicht vor Abnahme)
 
-| ID | Test | Gerät |
-|---|---|---|
-| B-01 | PWA installieren, Start im Vollbild, keine Browserleisten | iPad-Zielmodell |
-| B-02 | Audio nach dem Einschalt-Tap ohne Verzögerung; Alarmton bei gesperrtem Bildschirm? | iPad |
-| B-03 | HTTPS mit lokaler CA, Service Worker aktiv, offline startbar | iPad, Windows |
-| B-04 | Kalibrierung: Lineal-Testbild 100 mm horizontal/vertikal ± 0,5 mm | iPad im Gehäuse |
-| P-01 | 60 fps bei 6 Kurven + 13 Parametern + Menü offen | iPad |
-| P-02 | Eingabelatenz Touch und Netzwerk-Encoder | iPad + ESP32 |
+| ID | Test | Gerät | Stand 2026-12-24 |
+|---|---|---|---|
+| B-01 | Start im Vollbild, keine Browserleisten | iPad-Zielmodell | in drei Testrunden geprüft (bis 2026-12-18); nach dem Umbau vom 2026-12-23 wiederholen |
+| B-02 | Audio nach dem Einschalt-Tap ohne Verzögerung; Alarmton bei gesperrtem Bildschirm? | iPad | kein Ergebnis dokumentiert |
+| B-03 | Sicherer Zugang (HTTPS) für Mikrofon und Kamera | iPad, Windows | über Cloudflare-Tunnel statt eigener CA; kein Service Worker |
+| B-04 | Kalibrierung: Lineal-Testbild 100 mm horizontal/vertikal ± 0,5 mm | iPad im Gehäuse | offen, Testbild fehlt (Q-012) |
+| P-01 | 60 fps bei 6 Kurven + 13 Parametern + Menü offen | iPad | offen; Suite `perf` misst nur am Desktop (mind. 30 fps) |
+| P-02 | Eingabelatenz Touch und Netzwerk-Encoder | iPad + ESP32 | offen, keine Hardware-Bedienelemente |
 
 ## 3. Abnahme einer Funktion
 1. Implementiert und Unit-/Zustandstests grün

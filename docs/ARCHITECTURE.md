@@ -1,11 +1,11 @@
 # ARCHITECTURE – MJ_RESQSIM / Modul A: corpuls3-Simulation
 
-Stand: 2026-12-08 · Status: **Empfehlung, Entscheidung durch Markus & Jakob ausstehend** (siehe OPEN_QUESTIONS Q-030)
+Stand: 2026-12-24 · Status: **umgesetzt**, maßgeblich ist Abschnitt 0; förmliche Bestätigung durch Markus & Jakob offen (OPEN_QUESTIONS Q-030)
 
 > Abschnitte 1–7 sind die ursprüngliche Empfehlung vom 2026-12-08. Was tatsächlich gebaut wurde und wo es im Code
 > liegt, steht in **Abschnitt 0** (Ist-Stand); Abweichungen von der Empfehlung sind dort genannt.
 
-## 0. Ist-Stand der Umsetzung (2026-12-17)
+## 0. Ist-Stand der Umsetzung (2026-12-24)
 
 ### Bausteine und Dateien
 
@@ -17,12 +17,13 @@ Stand: 2026-12-08 · Status: **Empfehlung, Entscheidung durch Markus & Jakob aus
 | F Alarm Engine | `alarms.ts` |
 | H Event Engine | `events.ts`, `journal.ts` |
 | K Konfiguration | `config.ts` (Konfigurationsdialoge), `profile.ts` (belegte Gerätedaten mit Quelle), `comms.ts` (Telemetrie, Bluetooth) |
-| A Device UI | `apps/monitor/src/`: `main.ts` (Seite, Bildtakt), `render.ts` (`ScreenRenderer`: Grundfunktionen und Bildaufbau) mit den Display-Bereichen in `screen/` (`status`, `params`, `curves`, `panels`, `overlays`, `style`), `front.ts` (Frontplatte), `panel.ts` (Testoberfläche `?dev=1`), `printout.ts` (Drucker und Ausdrucke) |
+| A Device UI | `apps/monitor/src/`: `main.ts` (Seite, Bildtakt), `render.ts` (`ScreenRenderer`: Grundfunktionen und Bildaufbau) mit den Display-Bereichen in `screen/` (`status`, `params`, `curves`, `panels`, `overlays`, `style`), `front.ts` (Frontplatte), `panel.ts` (Testoberfläche `?dev=1`), `printout.ts` und `print/` (Drucker und Ausdrucke) |
 | G Audio Engine | `apps/monitor/src/audio.ts` (Synthese nach Aufnahmen, Sprachansagen aus `apps/monitor/public/voice`) |
 | I Communication Layer | `packages/web-shared/src/control.ts` (Befehle, Zustandsmeldungen, Verbindung mit Wiederaufbau); Relay `/sim` im Hub (`relay.py`) bzw. in der Entwicklung in Vite (`packages/web-shared/src/relay.ts`) |
-| J Scenario Engine | in der Instruktor-App: `apps/instructor/src/` – `scenarioModel.ts` (Ablauf, Auslöser), `scenarios.ts` (alle mitgelieferten Szenarien), `scenarioUi.ts` (Bibliothek, Start, Ablauf), `scenarioEditor.ts` (Editor), `drugModel.ts` (Medikamentenwirkung), Debriefing (`debrief*.ts`), `instructor.ts` (Seite) |
-| Server | `apps/resqsim-hub` (Python/FastAPI): `app.py` (Aufbau), `context.py` (Dienste), `guard.py` (Zugangsprüfung), `routes/` (live, system, recordings, cameras), Kameras/Aufnahme/Export, Cloudflare-Tunnel |
-| Zentrale, Publikum, Kameras | `apps/center/src/` (Zentrale), `apps/audience/src/` (Publikum, Bühne, Wiedergabe, Kamera-Seite), `apps/monitor/src/mirror.ts` und `flash.ts` (Spiegelung, Abgleich), `packages/web-shared/src/` (Hub-Verbindung `hub.ts`, Streams `stream.ts`, Abgleich `syncCalc.ts`, Ton `sound.ts`) |
+| J Scenario Engine | in der Instruktor-App: `apps/instructor/src/` – `scenarioModel.ts` (Ablauf, Auslöser), `scenarios.ts` (alle mitgelieferten Szenarien), `scenarioUi.ts` (Bibliothek, Start, Ablauf), `scenarioEditor.ts` (Editor), `drugModel.ts` (Medikamentenwirkung), Debriefing (`debrief*.ts`, Video `videoUi.ts`, Szenen `sceneModel.ts`), Durchsage (`talk*.ts`), Design hell/dunkel (`theme.ts`), `instructor.ts` (Seite); Aussehen verbindlich nach [UI_INSTRUKTOR.md](UI_INSTRUKTOR.md) |
+| Server | `apps/resqsim-hub` (Python/FastAPI): `app.py` (Aufbau), `context.py` (Dienste), `guard.py` (Zugangsprüfung), `routes/` (live, system, recordings, cameras), Kameras/Aufnahme/Export, Netz-Mikrofone und Raspberry Pi (`pi_status.py`, `scripts/pi`), Durchsage (`talkback.py`), Cloudflare-Tunnel (`tunnel.py`) |
+| Zentrale, Publikum, Kameras | `apps/center/src/` (Zentrale), `apps/audience/src/` (Publikum, Bühne, Wiedergabe, Kamera-Seite), `apps/monitor/src/mirror.ts` und `flash.ts` (Spiegelung, Abgleich), `packages/web-shared/src/` (Hub-Verbindung `hub.ts`, Streams `stream.ts`, Abgleich `syncCalc.ts`, Ton `sound.ts`, Vollbild `fullscreen.ts`, Wachhalten `wake.ts`, Schieberegler `slider.ts`) |
+| Erklärseite | `apps/explainer` (Three.js): 3D-Modell des Aufbaus mit echtem `sim-core` und `ScreenRenderer` des Monitors; eigener Build → `dist/explainer/index.html`, läuft ohne Hub |
 | Seiten und Build | eine `vite.config.ts` im Repo-Ordner baut alle Apps; feste Adressen `/` (Monitor), `/instructor.html`, `/center.html`, `/audience.html`, `/camera.html`; `npm run build` → `dist/monitor` (Offline-Einzeldatei), `npm run build:web` → `dist/web` (Hub) |
 
 ### Abweichungen von der Empfehlung
@@ -31,8 +32,10 @@ Stand: 2026-12-08 · Status: **Empfehlung, Entscheidung durch Markus & Jakob aus
 - **Kein SQLite:** Gerätezustand und Journal leben in der Geräteseite, Szenariostand und eigene Szenarien in der Instruktor-App (localStorage); der Hub legt Sitzung, Profile, Aufnahmen und Exporte als Dateien unter `apps/resqsim-hub/data/` ab.
 - **npm-Workspaces statt pnpm**, ein Paket `sim-core` statt getrennter Pakete `physio`, `waveform`, `c3-profile`, `protocol`.
 - **Instruktor-UI ohne Framework** (kleine DOM-Helfer in `apps/instructor/src/dom.ts`).
-- **Eine App je Bestandteil** (`apps/monitor`, `instructor`, `center`, `audience`) mit gemeinsamem Browser-Code in `packages/web-shared`; Apps importieren sich nicht gegenseitig.
-- **Tests:** Vitest für sim-core, web-shared, monitor und instructor, `unittest` für den Hub, Browser-Tests über Chrome DevTools Protocol (`e2e/`, eigener Treiber statt Playwright). `npm run check` prüft Typen, Lint (ESLint, Ruff) und alle Unit-Tests, auch in der GitHub Action „Prüfung“.
+- **Eine App je Bestandteil** (`apps/monitor`, `instructor`, `center`, `audience`) mit gemeinsamem Browser-Code in `packages/web-shared`; Apps importieren sich nicht gegenseitig. Ausnahme: `apps/explainer` nutzt Displayzeichnung und Front aus `apps/monitor`.
+- **Kein Service Worker, keine eigene CA:** Vollbild über die Fullscreen-API. Sicherer Zugang (für Mikrofon und Kamera nötig) über den Cloudflare-Tunnel; der braucht Internet, das Training selbst läuft im lokalen Netz weiter.
+- **Gerät am iPad:** Display und Bedienfront sind gemeinsam auf dem iPad (breite Anordnung `WIDE` in `front.ts`), nicht Variante 2 mit Display im Maßstab 1:1. Kalibrierung und Bedienelemente aus Abschnitt 6 sind nicht gebaut; vorbereitet ist nur die `source`-Angabe der Eingaben.
+- **Tests:** Vitest für sim-core und alle Apps mit Unit-Tests (außer `audience`), `unittest` für den Hub, Browser-Tests über Chrome DevTools Protocol (`e2e/`, eigener Treiber statt Playwright). `npm run check` prüft Typen, Lint (ESLint, Ruff) und alle Unit-Tests, auch in der GitHub Action „Prüfung“.
 
 ## 1. Leitentscheidungen
 
@@ -167,4 +170,4 @@ MJ_RESQSIM/
 └── notebooks/                   ← Experimente (ONVIF usw.)
 ```
 
-**Rechtliches:** Herstellerunterlagen, Original-Screenshots, Fonts und Audiodateien gehören **nicht** in ein öffentliches Repository. Sie liegen lokal im ignorierten `reference/`-Ordner, bis der Umfang der Herstellerfreigabe schriftlich geklärt ist (Q-031). Ausnahme: corpuls-Logo und Wortmarke „corpuls³“ sind vom Hersteller freigegeben (2026-12-10) und liegen in `apps/c3-device/src/assets/`.
+**Rechtliches:** Herstellerunterlagen, Original-Screenshots, Fonts und Audiodateien gehören **nicht** in ein öffentliches Repository. Sie liegen lokal im ignorierten `reference/`-Ordner, bis der Umfang der Herstellerfreigabe schriftlich geklärt ist (Q-031). Ausnahme: corpuls-Logo und Wortmarke „corpuls³“ sind vom Hersteller freigegeben (2026-12-10) und liegen in `apps/monitor/src/assets/`. **Achtung:** Das Repo ist öffentlich und enthält auch Geräteansagen (`apps/monitor/public/voice`), deren Freigabe offen ist (Q-032).
