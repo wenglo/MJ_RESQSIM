@@ -1,182 +1,85 @@
-// Oberfläche nach Umbau: keine Kopfleiste, Fußleiste ohne Überlappung, Regler groß, Tasten am Regler, Ablauf sichtbar
+// Aufbau des Instruktors: Kopf, Inhalt und Fußleiste je Seite in allen Größen, eine Hauptaktion je Ansicht, Monitorbild so groß
+// wie möglich, Farben des Logos; Frontplatte des Monitors bleibt beim Umbau der Seite deckungsgleich
 let fails = 0, passes = 0;
 const ok = (c, msg) => { if (c) passes++; else { fails++; console.log('  ✗', msg); } };
 export default async ({ page, sleep }) => {
   const dev = await page('/monitor', { w: 900, h: 700 });
   await dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);
-  const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
-  await ins.eval(`localStorage.clear(); location.reload()`); await sleep(4000);
-  const sizes = [[1180, 820, 'wide', 130], [1180, 740, 'wide', 120], [820, 1180, 'tall', 130], [1440, 900, 'wide', 140], [390, 844, 'phone', 90]];
-  for (const [w, hgt, lay, minDial] of sizes) {
-    await ins.resize(w, hgt); await sleep(700);
-    const tag = `${w}x${hgt}`;
-    if (lay === 'phone') await ins.eval(`[...document.querySelectorAll('#nav button')][0].click()`);
-    await sleep(200);
-    const r = await ins.eval(`
-      const R = (e) => e.getBoundingClientRect();
-      const o = { layout: document.body.dataset.layout, top: !!document.querySelector('#top, .brand, #libBtn, #scenarioPill') };
-      // Fußleiste: sichtbare Elemente überlappen nicht und bleiben im Bild
-      const kids = [...document.querySelectorAll('#bottom > :not(.barL, .barR), .barL > *, .barR > *')].filter((e) => e.offsetParent);
-      o.botOut = kids.filter((e) => R(e).right > innerWidth + 1 || R(e).left < -1).map((e) => e.id || e.className);
-      o.botOverlap = [];
-      // je zwei Elemente überlappen sich nicht (auch bei zweizeiliger Fußleiste am Handy)
-      const hit = (x, y) => { const a = R(x), b = R(y); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; };
-      for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (hit(kids[i], kids[j])) o.botOverlap.push((kids[i].id || kids[i].className) + '/' + (kids[j].id || kids[j].className));
-      // Inhalte in der Fußleiste abgeschnitten/überlappend?
-      for (const k of kids) for (const c of k.querySelectorAll('*')) { if (!c.offsetParent || !c.textContent.trim() || c.children.length) continue; const a = R(c), b = R(k); if (a.right > b.right + 2 && getComputedStyle(c).textOverflow !== 'ellipsis' && getComputedStyle(c.parentElement).textOverflow !== 'ellipsis') o.botOverlap.push('Text ragt: ' + c.textContent.trim().slice(0, 20)); }
-      const hf = document.querySelector('.tile.hf'); const dial = hf.querySelector('.dial');
-      const plus = [...hf.querySelectorAll('.steps button')][1], minus = [...hf.querySelectorAll('.steps button')][0];
-      o.dial = Math.round(R(dial).width);
-      o.dialInTile = R(dial).top >= R(hf).top - 1 && R(dial).bottom <= R(hf).bottom + 1 && R(dial).left >= R(hf).left - 1 && R(dial).right <= R(hf).right + 1;
-      o.gap = Math.round(R(hf.querySelector('.steps')).left - R(dial).right);
-      o.plusRight = R(plus).left > R(minus).right && Math.abs(R(plus).top - R(minus).top) < 2;
-      o.pair = Math.round(Math.hypot(R(plus).left - R(minus).left, R(plus).top - R(minus).top));
-      o.btn = Math.round(Math.min(R(plus).width, R(plus).height));
-      const bp = document.querySelector('.tile.bp');
-      o.bpDial = Math.round(R(bp.querySelector('.dial')).width);
-      o.bpInTile = [...bp.querySelectorAll('.steps button, .dial')].every((e) => R(e).right <= R(bp).right + 1 && R(e).bottom <= R(bp).bottom + 1);
-      const m = document.querySelector('#main'); o.mainScroll = m.scrollHeight - m.clientHeight;
-      o.leftEdge = Math.round(R(m).left); o.noSide = !document.querySelector('#left, #quick, #drawerBtn');
-      const tb = document.querySelector('#main > .tabs'); o.tabsFit = tb.scrollWidth <= tb.clientWidth + 1;
-      o.navDot = !!document.querySelector('#nav .pwr'); o.navTxt = [...document.querySelectorAll('#nav button')].map((b) => b.textContent.trim()).join('|');
-      return o;`);
-    ok(r.layout === lay, `${tag}: Layout ${r.layout}`);
-    ok(!r.top, `${tag}: keine Kopfleiste`);
-    ok(!r.botOut.length, `${tag}: Fußleiste im Bild ${r.botOut}`);
-    ok(!r.botOverlap.length, `${tag}: Fußleiste ohne Überlappung ${r.botOverlap.join(', ')}`);
-    ok(r.dial >= minDial, `${tag}: HF-Regler groß genug (${r.dial} ≥ ${minDial})`);
-    ok(r.dialInTile && r.bpInTile, `${tag}: Regler und Tasten in der Kachel`);
-    ok(r.btn >= (lay === 'phone' ? 38 : 44), `${tag}: Tasten groß genug (${r.btn})`);
-    if (lay !== 'phone') {
-      ok(r.gap <= 24, `${tag}: Tasten dicht am Regler (${r.gap} px)`);
-      ok(r.plusRight && r.pair <= 90, `${tag}: − und + nebeneinander, dicht beieinander (${r.pair} px)`);
-      ok(r.mainScroll <= 2, `${tag}: Vitalwerte ohne Scrollen (${r.mainScroll} px)`);
-      ok(r.bpDial >= minDial - 45, `${tag}: Blutdruck-Regler (${r.bpDial})`);
-    } else {
-      ok(r.pair <= 160, `${tag}: − und + nicht weit auseinander (${r.pair} px)`);
-      ok(r.navDot && r.navTxt.startsWith('Patient|'), `${tag}: Navigation ${r.navTxt}`);
+  const ins = await page('/instructor.html', { w: 1180, h: 820, touch: true });
+  await ins.eval(`localStorage.clear(); location.reload()`); await sleep(6000);
+  await ins.eval(`window.__check = () => { const out = [], R = (e) => e.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    const vis = (e) => e.offsetParent && getComputedStyle(e).visibility === 'visible';
+    // parts beside each other do not overlap and stay in the picture
+    const groups = [document.querySelector('#head'), ...document.querySelectorAll('.foot, .foot .ways, .strip, .body, .side, .freeWork, .v')].filter(Boolean);
+    for (const g of groups) { const k = [...g.children].filter((e) => vis(e) && R(e).width > 1);
+      for (const e of k) if (R(e).right > W + 1 || R(e).left < -1) out.push('außerhalb: ' + (e.className || e.id));
+      for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) { const a = R(k[i]), b = R(k[j]); if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push('überdeckt: ' + (k[i].className || k[i].tagName) + ' / ' + (k[j].className || k[j].tagName)); } }
+    // words cut off (phone: only the long name of a case in the head)
+    for (const e of document.querySelectorAll('#head *, #main *')) { if (!vis(e) || !e.textContent.trim() || e.closest('select, .sr' + (W < 600 ? ', .name b' : '')) || e.querySelector('.alt')) continue; const s = getComputedStyle(e); if ((s.overflowX === 'hidden' || s.textOverflow === 'ellipsis') && e.scrollWidth > e.clientWidth + 1) out.push('gekürzt: ' + e.textContent.trim().slice(0, 30)); }
+    // one main action at most on the page (orange), and it says what it does
+    const main = [...document.querySelectorAll('#head button, #main button')].filter((b) => vis(b) && !b.disabled && getComputedStyle(b).backgroundColor === 'rgb(254, 110, 1)');
+    if (main.length > 1) out.push('mehrere Hauptaktionen: ' + main.map((b) => b.textContent).join(' / '));
+    return [...new Set(out)].slice(0, 5).join(', '); }`);
+  const head = () => ins.eval(`return [...document.querySelectorAll('#head > *')].filter(e => e.offsetParent && e.getBoundingClientRect().width > 1).map(e => e.className.split(' ')[0]).join('|')`);
+  const sizes = [[1180, 820, 'wide'], [1180, 690, 'wide'], [820, 1180, 'tall'], [1440, 900, 'wide'], [390, 844, 'phone']];
+  const everywhere = async (what, more) => {
+    for (const [w, h, lay] of sizes) {
+      await ins.resize(w, h); await sleep(350);
+      const tag = `${what} ${w}x${h}`;
+      ok(await ins.eval(`return document.body.dataset.layout`) === lay, `${tag}: Layout ${lay}`);
+      const o = await ins.eval(`return __check()`);
+      ok(!o, `${tag}: ${o}`);
+      const hh = await ins.eval(`return Math.round(document.querySelector('#head').getBoundingClientRect().height)`);
+      ok(hh <= 74, `${tag}: Kopf bleibt schmal (${hh} px)`);
+      if (more) await more(tag, w, h, lay);
+      await ins.shot(`L_${what}_${w}x${h}.png`);
     }
-    ok(r.leftEdge === 0 && r.noSide, `${tag}: Hauptbereich bis zum linken Rand (${r.leftEdge})`);
-    ok(r.tabsFit, `${tag}: Reiter passen in eine Zeile`);
-    await ins.shot(`L_${tag}.png`);
-  }
-  // mirrored device screen: whole width of the column (landscape) or whole height (portrait), never cut off, alarms visible
-  for (const [w, hgt] of [[1180, 820], [1180, 690], [820, 1180], [820, 1049]]) {
-    await ins.resize(w, hgt); await sleep(500);
-    await ins.eval(`__instr.setRTab('mon')`); await sleep(300);
-    const g = await ins.eval(`const R = (e) => e.getBoundingClientRect(); const s = R(document.querySelector('.mon .screen')), b = document.querySelector('#rightBody'), r = R(b), al = R(document.querySelector('.monAlarms'));
-      return { w: Math.round(s.width), ratio: s.width / s.height, wide: Math.abs(s.width - r.width) < 2, high: Math.abs(s.height - r.height) < 3, inside: s.bottom <= r.bottom + 1 && s.right <= r.right + 1 && al.top < r.bottom - 20, scroll: b.scrollHeight - b.clientHeight }`);
-    ok((w > hgt ? g.wide && g.w >= 370 : g.high) && Math.abs(g.ratio - 4 / 3) < 0.02 && g.inside && g.scroll <= 1, `${w}x${hgt}: Gerätebild so groß wie möglich und ganz sichtbar ${JSON.stringify(g)}`);
-  }
-  // Szenario starten: Reiter „Szenarien“ zeigt Ablauf; nächster Schritt ohne Scrollen sichtbar
-  await ins.resize(1180, 740); await sleep(600);
-  await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);
-  await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(300);
-  await ins.tap(`$[...document.querySelectorAll('.startBtn')].find(b => b.offsetParent)`); await sleep(1500);
-  const sb = await ins.eval(`const b = document.querySelector('#main .tabs button[data-tab=scen]'); return b.textContent + ' | ' + b.title`);
-  ok(sb.includes('1/7') && sb.includes('Phase 1'), `Reiter zeigt Phase: ${sb}`);
-  const vis = () => ins.eval(`
-    const R = (e) => e.getBoundingClientRect();
-    const m = document.querySelector('#main'), nb = document.querySelector('.nextBox'), n = document.querySelector('.phName');
-    return { tab: __instr.tab, next: R(nb).top >= R(m).top - 1 && R(nb).top < R(m).bottom - 60, name: R(n).top >= R(m).top - 1 && R(n).bottom <= R(nb).top + 1,
-      fits: [...document.querySelectorAll('.runWrap *')].every((e) => !e.offsetParent || R(e).right <= innerWidth + 1) };`);
-  let v = await vis();
-  ok(v.tab === 'scen' && v.next && v.name && v.fits, `1180x740: Phase und nächster Schritt sichtbar ${JSON.stringify(v)}`);
-  await ins.shot('L_run.png');
-  // Vitalwerte ansehen, Fußleiste antippen → zurück zum Ablauf
-  await ins.eval(`__instr.setTab('vital')`); await sleep(200);
-  await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);
-  ok(await ins.eval(`return __instr.tab === 'scen' && !!document.querySelector('.runWrap').offsetParent`), 'Reiter zeigt Ablauf');
-  await ins.tap(`$[...document.querySelectorAll('.trig.man')].find(r => r.textContent.includes('Kollaps')).querySelector('.goBtn')`); await sleep(1200);
-  ok(await ins.eval(`return document.querySelector('.track .node.cur i').textContent === '2' && document.querySelector('.track .node i').textContent === '✓'`), 'Phasenleiste: Phase 2 aktuell, 1 erledigt');
-  ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent`)).includes('2/7'), 'Reiter: Phase 2');
-  for (const [w, hgt] of [[820, 1180], [390, 844]]) {
-    await ins.resize(w, hgt); await sleep(600);
-    if (hgt === 844) { await ins.eval(`[...document.querySelectorAll('#nav button')][0].click()`); await sleep(200); await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(400); }
-    v = await vis();
-    ok(v.next && v.name && v.fits, `${w}x${hgt}: Phase und nächster Schritt sichtbar ${JSON.stringify(v)}`);
-    const fb = await ins.eval(`
-      const R = (e) => e.getBoundingClientRect();
-      const kids = [...document.querySelectorAll('#bottom > :not(.barL, .barR), .barL > *, .barR > *')].filter((e) => e.offsetParent);
-      const bad = [];
-      const hit = (x, y) => { const a = R(x), b = R(y); return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; };
-      for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (hit(kids[i], kids[j])) bad.push(kids[j].id || kids[j].className);
-      for (const k of kids) for (const c of k.querySelectorAll('*')) { if (!c.offsetParent || !c.textContent.trim() || c.children.length) continue; if (R(c).right > R(k).right + 2 && getComputedStyle(c.parentElement).textOverflow !== 'ellipsis' && getComputedStyle(c).textOverflow !== 'ellipsis') bad.push('Text ragt: ' + c.textContent.trim()); }
-      return [bad, document.querySelector('#main .tabs').innerText.trim()];`);
-    ok(!fb[0].length, `${w}x${hgt}: Fußleiste im Szenario ohne Überlappung ${fb[0]} (${fb[1]})`);
-    if (hgt === 844) ok(fb[1].includes('2/7'), `iPhone: Fußleiste zeigt 2/7 (${fb[1]})`);
-    await ins.shot(`L_run_${w}x${hgt}.png`);
-    if (w === 820) {
-      await ins.eval(`__instr.setTab('vital')`); await sleep(300);
-      const ms = await ins.eval(`const m = document.querySelector('#main'); const d = document.querySelector('.tile.hf .dial').getBoundingClientRect().width; return [m.scrollHeight - m.clientHeight, Math.round(d)]`);
-      ok(ms[0] <= 2 && ms[1] >= 120, `820x1180 im Szenario: Vitalwerte ohne Scrollen, Regler ${ms[1]} (${ms[0]})`);
-      await ins.eval(`__instr.setTab('scen')`); await sleep(300);
-    }
-  }
-  // Abbruch in Phase 2: Schockreaktion des Szenarios (VF bleibt) gilt danach nicht weiter
-  await ins.resize(1180, 820); await sleep(500);
-  ok(await dev.eval(`return JSON.stringify(__sim.device.shockOutcome)`) !== 'null', 'Szenario setzt Schockreaktion');
-  await ins.tap(`$[...document.querySelectorAll('.endBtn')].find(b => b.offsetParent)`); await sleep(300);
-  await ins.tap(`$[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Beenden')`); await sleep(1200);
-  ok(await dev.eval(`return __sim.device.shockOutcome`) === null, 'nach Abbruch: Schockreaktion zurückgesetzt');
-  ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent`)).includes('✓'), 'Reiter: beendet ✓');
-  ok(await ins.eval(`return __instr.tab`) === 'debrief', 'nach dem Ende: Reiter Debriefing');
-  await ins.eval(`__instr.setTab('scen')`); await sleep(300);
-  await ins.tap(`$[...document.querySelectorAll('.runHead .chip')].find(b => b.textContent.startsWith('Abschließen') && b.offsetParent)`); await sleep(300);
-  await ins.tap(`$[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen')`); await sleep(1200);
-  ok(await ins.eval(`return !!document.querySelector('#modal .startChoices')`), 'Abschließen → Start');
-  await ins.tap(`$[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes('Frei steuern'))`); await sleep(400);
-  ok((await ins.eval(`return document.querySelector('#main .tabs button[data-tab=scen]').textContent.trim()`)) === 'SzenarienSzenario', 'Reiter wieder ohne Stand');
-  // iPad hoch: langer Gerätestatus darf den Übergangsregler nicht verdrängen („Sofort“ ragte je nach Status hinaus)
-  await ins.resize(820, 1180); await sleep(500);
-  for (const t of ['nicht erreichbar', 'Gerät aus · keine Verbindung zum Hub']) {
-    const r = await ins.eval(`document.querySelector('#devBox small span').textContent = ${JSON.stringify(t)}; document.querySelector('#devBox b').textContent = 'Asystolie · Alarm hoch · Akku schwach'; await new Promise((r) => requestAnimationFrame(r));
-      const R = (e) => e.getBoundingClientRect(); const tr = document.querySelector('#bottom .trans'); return [R(tr.querySelector(':scope > b')).right, R(tr).right]`);
-    ok(r[0] <= r[1] + 2, `820x1180: „Sofort“ bleibt im Regler bei Status „${t}“ (${Math.round(r[0])} > ${Math.round(r[1])})`);
-  }
-  // logo colours: navy bars, orange main actions with readable (navy) text – contrast at least 4.5 : 1
-  const col = await ins.eval(`const L = (c) => { const v = c.match(/[\\d.]+/g).slice(0, 3).map((x) => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
-    const cr = (a, b) => { const [x, y] = [L(a), L(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
-    const out = {}; for (const [k, cls] of [['primary', 'mbtn primary'], ['end', 'chip endBtn']]) { const b = document.createElement('button'); b.className = cls; b.textContent = 'x'; document.body.appendChild(b); const st = getComputedStyle(b); out[k] = [st.backgroundColor, cr(st.backgroundColor, st.color)]; b.remove(); }
-    out.bar = getComputedStyle(document.querySelector('#bottom')).backgroundColor; return out;`);
-  ok(col.primary[0] === 'rgb(254, 110, 1)' && col.primary[1] >= 4.5, `Hauptaktion orange, lesbar (${col.primary[0]}, ${col.primary[1].toFixed(1)} : 1)`);
-  ok(col.end[1] >= 4.5 && !col.end[0].startsWith('rgb(214, 40'), `„Ende …“ nicht rot, lesbar (${col.end[0]})`);
-  ok(col.bar === 'rgb(1, 21, 42)', `Fußleiste im Logo-Dunkelblau (${col.bar})`);
-  // bottom bar: keys are filled or outlined, display is plain text; the slider fills the space between monitor and „Verwerfen“, the last send stands centred above it
-  await ins.resize(1180, 820); await sleep(300);
-  const keys = await ins.eval(`const st = (q) => { const c = getComputedStyle(document.querySelector(q)); return [c.backgroundColor !== 'rgba(0, 0, 0, 0)', c.boxShadow !== 'none']; };
-    const R = (q) => document.querySelector(q).getBoundingClientRect(), L = R('.lastSent'), S = R('.trans input'); return { gapL: S.left - R('#devBox').right, gapR: R('#discard').left - S.right, above: L.bottom <= S.top + 1, clock: st('#bottom .clock'), marker: st('#markerBtn'), dev: st('#devBox'), last: st('.lastSent'), send: st('#send'), mid: Math.abs((L.left + L.right) / 2 - (S.left + S.right) / 2) }`);
-  ok(keys.clock[0] && keys.clock[1] && keys.marker[0] && keys.marker[1], 'Fußleiste: Szenariozeit und Marker als Knöpfe erkennbar');
-  ok(!keys.dev[0] && !keys.dev[1] && !keys.last[0] && !keys.last[1], 'Fußleiste: Monitor-Status und „Zuletzt gesendet“ ohne Knopfrahmen');
-  ok(!keys.send[0] && keys.send[1], 'Fußleiste: gesperrtes „Senden“ nur als Umriss');
-  ok(keys.mid <= 2 && keys.above, `„Zuletzt gesendet“ mittig über dem Regler (${keys.mid} px daneben)`);
-  ok(keys.gapL >= 0 && keys.gapL <= 24 && keys.gapR >= 0 && keys.gapR <= 24, `Regler reicht von Monitor bis Verwerfen (${keys.gapL} / ${keys.gapR} px)`);
-  // both tab rows on one strip (same height and colour), the right column set apart by a divider in the same colour
-  const strip = await ins.eval(`const L = document.querySelector('#main > .tabs'), R = document.querySelector('.rtabs'), l = L.getBoundingClientRect(), r = R.getBoundingClientRect(), c = getComputedStyle(document.querySelector('#right')); return { y: [l.top, l.bottom, r.top, r.bottom], col: [getComputedStyle(L).backgroundColor, getComputedStyle(R).backgroundColor, c.borderLeftColor], w: parseFloat(c.borderLeftWidth) }`);
-  ok(strip.y[0] === strip.y[2] && strip.y[1] === strip.y[3] && new Set(strip.col).size === 1 && strip.w >= 4, `Reiterstreifen durchgehend, rechte Spalte abgetrennt (${JSON.stringify(strip)})`);
-  // through the hub the bar also has recording and announcement: everything still fits, the slider stays usable
-  await ins.eval(`const st = document.createElement('style'); st.id = 'hubKeys'; st.textContent = '#bottom #recBtn, #bottom #talkBtn { display: flex !important; }'; document.head.appendChild(st)`);
+    await ins.resize(1180, 820); await sleep(300);
+  };
+  await everywhere('Liste');
+  await ins.prepare('Kammerflimmern nach'); await everywhere('Vorbereitung');
+  await ins.press('.prep .seg button', 'NKV', 200);
+  await ins.press('#startScenario', '', 1500);
+  ok(await head() === 'name|clock|hd', `Kopf im Szenario: Fall mit Fortschritt, Uhr, Mehr (${await head()})`);
+  await everywhere('Szenario', async (tag, w, h, lay) => {
+    const v = await ins.eval(`const R = (e) => e.getBoundingClientRect(), s = R(document.querySelector('.say h2')), g = R(document.querySelector('.ways .go')); return { say: s.top >= 0 && s.bottom < innerHeight, ways: g.top > 0 && g.bottom <= innerHeight }`);
+    ok(v.say && v.ways, `${tag}: Phase und Weg ohne Scrollen sichtbar`);
+    if (lay !== 'phone') ok(await ins.eval(`return [...document.querySelectorAll('#main, .body, .work, .list')].every(e => e.scrollHeight <= e.clientHeight + 1)`), `${tag}: ohne Scrollen`);
+  });
+  await ins.press('.ways .go', 'Kollaps', 1200);
+  ok(await ins.eval(`const i = [...document.querySelectorAll('.prog i')]; return i.length === 7 && i[0].className === 'd' && i[1].className === 'c'`), 'Fortschritt: Phase 1 erledigt, 2 aktuell, 7 insgesamt');
+  ok(await dev.eval(`return JSON.stringify(__sim.device.shockOutcome)`) !== 'null', 'Szenario setzt die Reaktion auf den Schock');
+  // monitor drawer: picture as large as the drawer allows, 4 : 3
   for (const [w, h] of [[1180, 820], [820, 1180], [390, 844]]) {
-    await ins.resize(w, h); await sleep(300); await ins.shot(`bar_hub_${w}.png`);
-    const b = await ins.eval(`const e0 = [...document.querySelectorAll('.barL > *, .barR > *')].filter(e => e.offsetParent), k = e0.map(e => e.getBoundingClientRect()), row = e0.filter(e => !e.matches('.trans')).map(e => e.getBoundingClientRect().top); const t = document.querySelector('.trans input').getBoundingClientRect(); return { hub: ['#recBtn', '#talkBtn'].every(q => document.querySelector(q).offsetParent), right: Math.max(...k.map(r => r.right)), bottom: Math.max(...k.map(r => r.bottom)), rows: Math.max(...row) - Math.min(...row), cut: [...document.querySelectorAll('.barL > button, .barR > button')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.id || e.className), over: k.some((a, i) => k.some((c, j) => j > i && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1)), slider: t.width }`);
-    ok(b.hub && b.right <= w + 1 && b.bottom <= h + 1 && !b.over && !b.cut.length && b.rows < 40 && b.slider >= 56, `${w}x${h}: Fußleiste mit Aufnahme und Durchsage passt (${JSON.stringify(b)})`);
+    await ins.resize(w, h); await sleep(300); await ins.press('.mon', '', 700);
+    const g = await ins.eval(`const s = document.querySelector('.live .screen').getBoundingClientRect(), b = document.querySelector('#sheet .shBody'), c = b.clientWidth - parseFloat(getComputedStyle(b).paddingLeft) * 2; return { w: Math.round(s.width), ratio: s.width / s.height, full: Math.abs(s.width - c) < 3, inside: s.right <= innerWidth && s.bottom <= innerHeight }`);
+    ok(g.full && g.inside && Math.abs(g.ratio - 4 / 3) < 0.02, `${w}x${h}: Monitorbild so breit wie die Schublade (${JSON.stringify(g)})`);
+    await ins.closeDrawer();
   }
-  await ins.eval(`document.querySelector('#hubKeys').remove()`);
-  // the counting seconds must not move the centred „Zuletzt gesendet“
-  const wob = await ins.eval(`const b = document.querySelector('.lastSent b'), t0 = b.textContent; const w = ['0:00', '0:01', '0:07', '0:11'].map(t => { b.textContent = 'vor ' + t; return b.getBoundingClientRect().width; }); b.textContent = t0; return Math.max(...w) - Math.min(...w)`);
-  ok(wob < 0.05, `„Zuletzt gesendet“ steht still, während die Zeit läuft (${wob} px)`);
-  // tab EKG: one page (no segment) with the Sofort keys, the rhythms with their ECG picture and the EKG/HLW/pacer controls
-  await ins.resize(1180, 820); await sleep(500);
-  await ins.tap('#main .tabs button[data-tab=quick]'); await sleep(300);
-  const q = await ins.eval(`const p = document.querySelector('.page.quickPage'); return { seg: !!document.querySelector('.subTabs'), ext: !!p.querySelector('.ext input[type=range]'), rh: [...p.querySelectorAll('.qRhythm')].map((b) => b.querySelector('b').textContent), img: p.querySelectorAll('.qRhythm img').length, states: [...p.querySelectorAll('.cards.states .card')].map((c) => c.textContent) }`);
-  ok(!q.seg && q.ext, 'Reiter EKG: Schnellwahl und EKG · HLW · Schrittmacher auf einer Seite, ohne Umschalter');
-  ok(q.rh.includes('AV-Block II° Wenckebach') && q.rh.includes('AV-Block II° Mobitz (2:1)') && q.rh.includes('Supraventrikuläre Tachykardie') && q.rh.includes('Sinusbradykardie') && q.rh.length === 12 && q.img === 12, `Rhythmen mit vollem Namen und EKG-Bild: ${q.rh.join(', ')}`);
-  ok(await ins.eval(`return [...document.querySelectorAll('.qRhythm')].every((c) => { const b = c.querySelector('b'), w = c.querySelector('.w').getBoundingClientRect(), s = c.querySelector('small').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && s.bottom <= w.bottom + 1 && s.top >= w.top; })`), 'Namen nicht abgeschnitten, Frequenz im EKG-Bild');
-  ok(q.states.join('|') === 'Ausgangszustand', `keine klinischen Zustände mehr, nur Ausgangszustand (${q.states.join('|')})`);
-  await ins.tap(`$[...document.querySelectorAll('.qRhythm')].find((b) => b.textContent.includes('Wenckebach'))`); await sleep(300);
-  ok(await ins.eval(`return __instr.draft.d.rhythm === 'AVB2W' && document.querySelector('.qRhythm.sel b').textContent === 'AV-Block II° Wenckebach'`), 'Rhythmus antippen: Entwurf Wenckebach (gelb umrandet)');
-  await ins.tap('#discard'); await sleep(200);
-  ok(await ins.eval(`return __instr.setTab('ext'), !document.querySelector('.page.quickPage').hidden`), 'alter Seitenname ext öffnet den Reiter EKG');
+  await ins.resize(1180, 820);
+  await ins.drawer('Szenario beenden'); await sleep(900);
+  ok(await dev.eval(`return __sim.device.shockOutcome`) === null, 'nach dem Ende: Reaktion auf den Schock zurückgesetzt');
+  await everywhere('Abgleich');
+  await ins.press('.foot .go', 'Zur Nachbesprechung'); await everywhere('Nachbesprechung');
+  await ins.finishExercise(); await everywhere('Frei');
+  ok(await head() === 'name|clock|hd', `Kopf der freien Übung (${await head()})`);
+  // through the hub the drawer also has recording and announcement, the head the recording sign: everything still fits
+  await ins.eval(`document.querySelector('.recOn').style.cssText = 'display: block; visibility: visible'; document.querySelector('.linkSt').textContent = 'Monitor antwortet nicht'`);
+  for (const [w, h] of sizes) { await ins.resize(w, h); await sleep(200); const o = await ins.eval(`const k = [...document.querySelectorAll('#head > *')].filter(e => e.offsetParent && e.getBoundingClientRect().width > 1).map(e => e.getBoundingClientRect()); return k.every(r => r.right <= innerWidth + 1) && k.every((a, i) => k.slice(i + 1).every(b => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1))`); ok(o, `${w}x${h}: Kopf mit Aufnahme und Hinweis passt`); }
+  await ins.resize(1180, 820); await ins.eval(`document.querySelector('.recOn').style.cssText = ''`);
+  // colours: orange main action with navy text, readable; seconds do not move the clock
+  await ins.eval(`__instr.setDraft('hr', 90)`); await sleep(200);
+  const col = await ins.eval(`const L = (c) => { const v = c.match(/[\\d.]+/g).slice(0, 3).map((x) => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+    const s = getComputedStyle(document.querySelector('.go.send')), [x, y] = [L(s.backgroundColor), L(s.color)].sort((p, q) => q - p); return [s.backgroundColor, (x + .05) / (y + .05)]`);
+  ok(col[0] === 'rgb(254, 110, 1)' && col[1] >= 4.5, `Hauptaktion orange, lesbar (${col[0]}, ${col[1].toFixed(1)} : 1)`);
+  const wob = await ins.eval(`const b = document.querySelector('#head .clock'), t0 = b.textContent; const w = ['0:00', '0:01', '0:07', '0:11'].map(t => { b.textContent = t; return b.getBoundingClientRect().left; }); b.textContent = t0; return Math.max(...w) - Math.min(...w)`);
+  ok(wob < 0.05, `Uhr steht still, während die Zeit läuft (${wob} px)`);
+  await ins.eval(`document.querySelector('.go.discard').click()`);
+  // rhythms with full name and their ECG picture
+  await ins.press('.freeWork .key', 'Rhythmus');
+  const q = await ins.eval(`const b = [...document.querySelectorAll('#sheet .rk')]; return { names: b.map(x => x.querySelector('b').textContent), img: b.every(x => x.querySelector('img').naturalWidth > 0), cut: b.filter(x => x.querySelector('b').scrollWidth > x.querySelector('b').clientWidth + 1).length }`);
+  ok(q.names.includes('AV-Block II° Wenckebach') && q.names.includes('Supraventrikuläre Tachykardie') && q.names.includes('Kammerflimmern') && q.names.includes('Ausgangszustand') && new Set(q.names).size === q.names.length && q.img && !q.cut, `Rhythmen mit vollem Namen und EKG-Bild: ${q.names.join(', ')}`);
+  await ins.closeDrawer();
   // Monitor: display stays on the front when the page lays out anew without a window resize (fullscreen → body[data-fs]
   // keeps Safari's ✕ clear); a mouse click on a laptop does not switch to fullscreen at all
   const scrOff = () => dev.eval(`const a = document.querySelector('#screenRect').getBoundingClientRect(), b = document.querySelector('#screen').getBoundingClientRect();

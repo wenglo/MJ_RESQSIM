@@ -7,7 +7,7 @@ import type { Command, Snapshot } from '@resqsim/web-shared/control';
 import { vitalDue } from './cprTiming';
 import { fromExercise, fromRun, type DebriefData, type VitalSample } from './debriefModel';
 import { Doses, type Dose } from './doseModel';
-import { bzOf, doseOf, drugOf, DRUG_LABEL, onlyOnce } from './drugModel';
+import { briefNote, bzOf, doseOf, drugOf, DRUG_LABEL, onlyOnce } from './drugModel';
 import { full, type Draft, type EventStore, type FeedItem, type P } from './instructorModel';
 import {
   drugOfMarker, normTeam, obsFrom, phaseShockOutcome, sanitizeScenario, ScenarioRun, teamText, triggerText,
@@ -111,7 +111,7 @@ export function initRun(ctx: RunCtx) {
       // first look (page reloaded during the exercise): nothing to catch up; no effect after the end
       if (!looked || !drug || run?.ended || (run && e.at < run.st.startedAt)) continue;
       const d = doses.give(drug, e.at);
-      if (d) { doseBy.set(e.key, d); ctx.say(`${DRUG_LABEL[d.drug]}: ${d.note}`); }
+      if (d) { doseBy.set(e.key, d); ctx.say(`${DRUG_LABEL[d.drug]}: ${briefNote(d.note)}`); }
     }
     looked = true;
   }
@@ -241,7 +241,7 @@ export function initRun(ctx: RunCtx) {
     const d = drug ? doses.give(drug, at, onlyOnce(x.c.text)) : null;
     if (d) {
       doseBy.set(key, d);
-      ctx.say(`${DRUG_LABEL[d.drug]}: ${d.note}`, () => { set(false); ctx.say(`${DRUG_LABEL[d.drug]} zurückgenommen`); });
+      ctx.say(`${DRUG_LABEL[d.drug]}: ${briefNote(d.note)}`, () => { set(false); ctx.say(`${DRUG_LABEL[d.drug]} zurückgenommen`); });
     }
     evaluate();
   }

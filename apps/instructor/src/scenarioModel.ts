@@ -849,3 +849,14 @@ export function stateLine(st: P): string {
   if (st.stElevationMv) parts.push(`ST ${fmt('stElevationMv', st.stElevationMv)} mV`);
   return parts.join(' · ');
 }
+
+// ───────── list: search and filters ─────────
+export const OWN = 'Eigene Szenarien', RECENT = '@recent';
+export const catOf = (sc: Scenario) => (sc.builtin ? sc.category : OWN);
+/** everything a scenario is found by */
+const haystack = (sc: Scenario) => [sc.name, catOf(sc), sc.briefing, sc.difficulty, sc.dispatch?.keyword, sc.dispatch?.patient, sc.dispatch?.code, dispatchCode(sc.dispatch?.code), isChildScenario(sc) ? 'Kind Kinder' : ''].join(' ').toLowerCase();
+export function findScenarios(list: readonly Scenario[], f: { q: string; cat: string; diff: string }, recent: readonly string[] = []): Scenario[] {
+  const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const l = f.cat === RECENT ? recent.map((id) => list.find((s) => s.id === id)).filter((s): s is Scenario => !!s) : list.filter((s) => !f.cat || catOf(s) === f.cat);
+  return l.filter((s) => { if (f.diff && s.difficulty !== f.diff) return false; const t = haystack(s); return words.every((w) => t.includes(w)); });
+}

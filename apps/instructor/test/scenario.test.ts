@@ -9,7 +9,7 @@ import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructo
 import { protocolPages } from '../src/debrief';
 import {
   autoDone, BUILTIN, markerFits, MARKER_LINKS, normTeam, teamText, regular as isRegular, checkScenario, checkSensors, regular, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
-  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, nextText, stepLabel, sortScenarios, type Check, type Level, type Obs, type Scenario,
+  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, nextText, stepLabel, sortScenarios, type Check, type Level, type Obs, type Scenario, findScenarios, OWN, RECENT,
 } from '../src/scenarioModel';
 
 let T = 0;
@@ -879,5 +879,24 @@ describe('Bibliothek sortieren', () => {
     expect(names('hard')).toBe('Übelkeit,Zebra,Atemnot,Ohne');
     expect(names('code')).toBe('Übelkeit,Atemnot,Zebra,Ohne');
     expect(l[0].name).toBe('Zebra');
+  });
+});
+
+describe('List of the scenarios', () => {
+  const names = (f: Partial<{ q: string; cat: string; diff: string }>, list = BUILTIN, recent: string[] = []) => findScenarios(list, { q: '', cat: '', diff: '', ...f }, recent).map((s) => s.name);
+  it('finds every word in name, message, code, field and difficulty', () => {
+    expect(names({ q: 'wespe' })).toEqual(['Wespenstich beim Kaffee']);
+    expect(names({ q: '  WESPE  kaffee ' })).toEqual(['Wespenstich beim Kaffee']);
+    expect(names({ q: 'gibtesnicht' })).toEqual([]);
+    expect(names({ q: '' })).toHaveLength(BUILTIN.length);
+    for (const n of names({ q: 'schwer' })) expect(n).toBeTruthy();
+  });
+  it('filters by field and difficulty together', () => {
+    for (const s of findScenarios(BUILTIN, { q: '', cat: 'Pädiatrisch', diff: 'leicht' })) expect([s.category, s.difficulty]).toEqual(['Pädiatrisch', 'leicht']);
+  });
+  it('keeps own scenarios in a field of their own and the last ones in their order', () => {
+    const own = copyScenario(BUILTIN[0]);
+    expect(findScenarios([...BUILTIN, own], { q: '', cat: OWN, diff: '' })).toEqual([own]);
+    expect(names({ cat: RECENT }, BUILTIN, [BUILTIN[3].id, 'deleted', BUILTIN[1].id])).toEqual([BUILTIN[3].name, BUILTIN[1].name]);
   });
 });

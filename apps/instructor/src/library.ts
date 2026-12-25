@@ -8,22 +8,13 @@ import { confirmDo, toast } from './modal';
 import { caseBody } from './runView';
 import { openScenarioEditor, type EditorEnv } from './scenarioEditor';
 import {
-  BUILTIN, CATEGORIES, checkScenario, copyScenario, DIFFICULTIES, dispatchCode, emptyScenario, expected, exportScenarios, importScenarios, isChildScenario,
+  BUILTIN, CATEGORIES, catOf, findScenarios, OWN, RECENT, checkScenario, copyScenario, DIFFICULTIES, dispatchCode, emptyScenario, expected, exportScenarios, importScenarios,
   LEVELS, loadScenarios, newId, nextGroups, nextText, normTeam, saveScenarios, SCENARIO_KEY, stateLine, type Level, type Scenario,
 } from './scenarioModel';
 import type { Run } from './scenarioRun';
 import { choice, closeSheet, item, openSheet } from './sheet';
 
 export interface LibraryCtx { scen: Run; startFree(): void; observers(): string | null }
-const OWN = 'Eigene Szenarien', RECENT = '@recent';
-const catOf = (sc: Scenario) => (sc.builtin ? sc.category : OWN);
-/** everything a scenario is found by */
-const haystack = (sc: Scenario) => [sc.name, catOf(sc), sc.briefing, sc.difficulty, sc.dispatch?.keyword, sc.dispatch?.patient, sc.dispatch?.code, dispatchCode(sc.dispatch?.code), isChildScenario(sc) ? 'Kind Kinder' : ''].join(' ').toLowerCase();
-export function findScenarios(list: readonly Scenario[], f: { q: string; cat: string; diff: string }, recent: readonly string[] = []): Scenario[] {
-  const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const l = f.cat === RECENT ? recent.map((id) => list.find((s) => s.id === id)).filter((s): s is Scenario => !!s) : list.filter((s) => !f.cat || catOf(s) === f.cat);
-  return l.filter((s) => { if (f.diff && s.difficulty !== f.diff) return false; const t = haystack(s); return words.every((w) => t.includes(w)); });
-}
 const phasesText = (n: number) => `${n} Phase${n === 1 ? '' : 'n'}`;
 const ul = (l: readonly string[]) => h('ul', {}, ...l.map((x) => h('li', {}, x)));
 

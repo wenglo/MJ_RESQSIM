@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PATIENT, type PatientState as P } from '@resqsim/sim-core';
-import { bzOf, drugOf, drugResponse } from '../src/drugModel';
+import { briefNote, bzOf, DRUG_LABEL, drugOf, drugResponse, type Drug } from '../src/drugModel';
 import { MARKER_SUGGESTIONS } from '../src/instructorModel';
 
 const pt = (p: Partial<P>): P => ({ ...DEFAULT_PATIENT, ...p });
@@ -119,5 +119,18 @@ describe('Glukose: Wirkung nur bei Hypoglykämie (BZ aus der Phase)', () => {
     expect(drugResponse('glukose', hypo, { bz: 455 }).steps).toEqual([]);
     expect(drugResponse('glukose', hypo).steps).toEqual([]);
     expect(drugResponse('glukose', { ...hypo, pulse: false }, { bz: 30 }).steps).toEqual([]);
+  });
+});
+
+describe('Message in the foot', () => {
+  it('is the first statement and short enough for every drug and patient, so that the foot keeps its height', () => {
+    expect(briefNote('i.m.: nach 3–5 min Blutdruck steigt, Atemnot bessert sich; nach 5 min einmal wiederholen (AML II).')).toBe('i.m.: nach 3–5 min Blutdruck steigt, Atemnot bessert sich');
+    expect(briefNote('Kreislaufstillstand: keine sichtbare Änderung (unterstützt die Defibrillation).')).toBe('Kreislaufstillstand: keine sichtbare Änderung');
+    const patients = [pt({}), pt({ rhythm: 'VF', pulse: false }), pt({ rhythm: 'AVB3', hr: 34 }), pt({ rr: 6, spo2: 84 }), pt({ sys: 210, temp1: 39.4 }), pt({ co2Obstruction: true, spo2: 86, hr: 130 })];
+    for (const d of Object.keys(DRUG_LABEL) as Drug[]) for (const p of patients) for (const bz of [null, 38]) {
+      const line = briefNote(drugResponse(d, p, { bz }).note);
+      expect(line.length, `${d}: ${line}`).toBeGreaterThan(10);
+      expect(line.length, `${d}: ${line}`).toBeLessThanOrEqual(110);
+    }
   });
 });

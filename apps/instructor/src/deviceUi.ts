@@ -140,7 +140,8 @@ refreshers.push(() => {
   feedVer = store.version;
   // quick runs of the same value change (HF 120 → 125 → 130) as one row
   const list = collapseFeed(store.list(filter).slice(0, 300));
-  keyedList(feed, list.length ? list : [null as unknown as FeedItem], (e) => (e ? e.key : 'empty'), (e) => {
+  keyedList(feed, list.length ? list : [null as unknown as FeedItem], // a mark gets its meaning later: the text belongs to the key
+    (e) => (e ? `${e.key}|${e.text}` : 'empty'), (e) => {
     if (!e) return h('div', { class: 'empty' }, 'Noch keine Einträge. Schocks, Analysen, Alarme, Moduswechsel am Monitor sowie Ihre Eingriffe und Marker erscheinen hier mit Szenariozeit.');
     const s = clock.at(e.at);
     // scenario entries (start, phases, end) stand out among the grey instructor entries

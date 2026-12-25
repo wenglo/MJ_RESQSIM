@@ -5,7 +5,7 @@ import { act, commit, current, draft, loadPreset, now, online, pending, powered,
 import { altLabel, btn, h, setText } from './dom';
 import { clampKey, cprToggle, fmt, full, hasRate, hrRange, perfused, preset, PRESETS, presetFrom, QUICK, SPEC, type NumKey, type P, type Preset } from './instructorModel';
 import { askText, closeModal, confirmDo, openModal, toast } from './modal';
-import { choice, item, openSheet, redrawSheet } from './sheet';
+import { choice, closeSheet, item, openSheet, redrawSheet } from './sheet';
 import { waveImage } from './waveImage';
 
 const hasRateNow = () => hasRate(current());
@@ -117,7 +117,7 @@ export function rhythmBody(): Node[] {
   ];
 }
 const push = () => h('div', { class: 'push' }, sheetTrans, h('div', { class: 'two' }, sheetDiscard, sheetSend));
-const sheetTrans = transitionSeg(), sheetSend = sendKey('key send'), sheetDiscard = discardKey('key');
+const sheetTrans = transitionSeg(), sheetSend = sendKey('key send', closeSheet), sheetDiscard = discardKey('key');
 export const sendBox = push;
 export function openRhythm() { openSheet({ id: 'rhythm', title: 'Rhythmus', body: () => [...rhythmBody(), sendBox()] }); }
 function saveState() {

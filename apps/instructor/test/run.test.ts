@@ -103,3 +103,26 @@ describe('End and review', () => {
     expect(s.draft.base).toMatchObject({ ...full({}), spo2: 84 });
   });
 });
+
+describe('End taken back', () => {
+  it('goes on in the last phase with ticks, clock and patient as they were', () => {
+    const e = setup(oxygen);
+    e.run.advance('p2', 'x');
+    e.run.tick(e.item('Übergabe'));
+    const before = e.trends().length;
+    e.run.advance('end', 'x');
+    expect([e.run.stage(), e.clock.on]).toEqual(['check', false]);
+    e.pass(5);
+    e.run.resume();
+    expect([e.run.stage(), e.run.run!.phase.id, e.run.run!.ended, e.clock.on]).toEqual(['run', 'p2', false, true]);
+    expect(e.run.run!.isDone(e.item('Übergabe'))).toBe(true);
+    expect(e.trends()).toHaveLength(before);
+    e.run.advance('end', 'x');
+    expect(e.run.run!.st.path.filter((p) => p.phase === 'end')).toHaveLength(1);
+  });
+  it('does nothing while the exercise runs', () => {
+    const e = setup(oxygen);
+    e.run.resume();
+    expect(e.store.list('instr').some((x) => x.text.includes('zurückgenommen'))).toBe(false);
+  });
+});

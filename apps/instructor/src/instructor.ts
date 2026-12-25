@@ -79,10 +79,10 @@ refreshers.push(() => {
 refreshers.push(() => { const st = scen.stage(); observers.follow(st === 'check' ? 'ended' : st, scen.run?.sc ?? scen.prep?.sc ?? null, scen.debriefStart()); });
 
 // ───────── free exercise ─────────
-const FREE_KEY = 'resqsim.instructor.free';
 type Free = '' | 'run' | 'debrief';
-let free: Free = ((v) => (v === 'run' || v === 'debrief' ? v : ''))(localStorage.getItem(FREE_KEY));
-function setFree(v: Free) { free = v; try { localStorage.setItem(FREE_KEY, v); } catch { /* private mode */ } refresh(); }
+/** not kept: every start of the page begins with the list (see app.ts) */
+let free: Free = '';
+function setFree(v: Free) { free = v; refresh(); }
 function startFree() {
   scen.forgetLast();
   if (!clock.running) { clock.reset(); clock.start(tNow()); }

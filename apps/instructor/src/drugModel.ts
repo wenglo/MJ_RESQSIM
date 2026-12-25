@@ -80,6 +80,9 @@ export function bzOf(text: string | undefined): number | null {
 /** Umstände der Gabe, die der Patientenzustand nicht enthält (Blutzucker der aktuellen Phase) */
 export interface DrugContext { bz?: number | null }
 
+/** first statement of a note, for the one line of the foot; the whole note is in the journal */
+export const briefNote = (note: string): string => note.replace(/ \([^)]*\)/g, '').split(/; |\. (?=[A-ZÄÖÜ])| – /)[0].replace(/\.$/, '');
+
 export function drugResponse(drug: Drug, s: P, ctx: DrugContext = {}): DrugResponse {
   const arrest = !s.pulse || s.rhythm === 'VF' || s.rhythm === 'ASY';
   const none = (note: string): DrugResponse => ({ drug, steps: [], note });
