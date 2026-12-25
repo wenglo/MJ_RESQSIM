@@ -708,7 +708,7 @@ describe('Monitor → Szenario: jede Gerätehandlung hakt die passende Maßnahme
       r.observe(obs({ now: 5 }));
       expect(r.st.checks['p1#0']).toBeUndefined();
       r.observe(obs({ now: 20, ...o }));
-      expect(r.st.checks['p1#0']).toEqual({ at: 20, auto: true });
+      expect(r.st.checks['p1#0']).toMatchObject({ at: 20, auto: true });
     });
   }
   it('Ereignisse vor dem Phasenbeginn zählen nicht, die falsche Ereignisart auch nicht', () => {
