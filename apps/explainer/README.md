@@ -49,7 +49,7 @@ antippbar und springt an diese Stelle.
 ## Aufbau
 | Datei | Inhalt |
 |---|---|
-| `src/script.json` | Sprechertext je Teil, einzige Quelle für Anzeige und Aufnahme; `by` = wer erklärt, `scene` = welche Szene der Animation zu jedem Satz gehört, `more` = weitere Fakten nur zum Lesen |
+| `src/script.json` | Sprechertext je Teil, einzige Quelle für Anzeige und Aufnahme; `by` = wer erklärt, `scene` = welche Szene der Animation zu jedem Satz gehört |
 | `voice/` | Aufnahmen (MP3), Wortzeiten und Lautstärke (`loud`, 25 Werte je Sekunde, für den Mund) |
 | `src/parts.ts` | die neun Teile: Form, Lage (zusammen, zerlegt, im Fokus), Animation je Satz |
 | `src/device.ts` | corpuls3 mit echtem Simulator und echter Displayzeichnung (`sim-core`, `apps/monitor`) |

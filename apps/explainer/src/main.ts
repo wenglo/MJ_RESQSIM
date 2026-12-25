@@ -184,7 +184,6 @@ function focus(id: string) {
     for (const [w] of tr.sentences[i].words) { const e = document.createElement('span'); e.textContent = w; p.append(e, ' '); words.push(e); }
     box.append(p); lines.push(p);
   });
-  if (s.more) { const ul = document.createElement('ul'); for (const m of s.more) { const li = document.createElement('li'); li.textContent = m; ul.append(li); } box.append(ul); }
   box.scrollTop = 0;
   for (const [k, b] of tabs) { if (k === id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
   tabs.get(id)!.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' });
