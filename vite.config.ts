@@ -18,6 +18,7 @@ const PAGES: Record<string, string> = {
   'center.html': 'apps/center/index.html',
   'audience.html': 'apps/audience/index.html',
   'camera.html': 'apps/audience/camera.html',
+  'observer.html': 'apps/audience/observer.html',
 };
 /** Statische Dateien je App (ohne Verarbeitung, unter / ausgeliefert): Sprachansagen, Home-Bildschirm-Symbole (MJ-Logo mit Band „MONITOR“/„INSTRUKTOR“) */
 const PUBLIC = ['apps/monitor/public'];
@@ -71,7 +72,9 @@ const input = (urls: string[]) => Object.fromEntries(urls.map((u) => [u.replace(
 
 /** Im Dev-Modus Medien/API/Bühne an einen laufenden Hub weiterreichen (python -m resqsim_hub) */
 const HUB = process.env.RESQSIM_HUB ?? 'http://localhost:8000';
-const hubProxy = { '/media': HUB, '/api': HUB, '/hub': { target: HUB.replace(/^http/, 'ws'), ws: true } };
+const wsHub = { target: HUB.replace(/^http/, 'ws'), ws: true };
+// „/observe“ als Muster: als einfacher Anfang würde er auch die Seite /observer.html umleiten
+const hubProxy = { '/media': HUB, '/api': HUB, '/hub': wsHub, '^/observe(\\?|$)': wsHub };
 
 // Bisheriges Ziel aus Vite 5 beibehalten, damit die Offline-Datei auch auf älteren iPads (Safari 14) läuft
 const TARGET = ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'];
