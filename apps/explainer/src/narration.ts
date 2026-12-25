@@ -4,8 +4,8 @@ import script from './script.json';
 export interface Sentence { start: number; end: number; words: [string, number, number][] }
 /** loud = one digit (0 … 9) per 40 ms */
 export interface Track { hash: string; match: number; duration: number; loud: string; sentences: Sentence[] }
-/** by = who explains the part; scene = which scene of the animation belongs to each sentence; more = further facts, only to read */
-export interface PartText { id: string; name: string; claim: string; by: 'jakob' | 'markus'; scene: number[]; text: string[]; more?: string[] }
+/** by = who explains the part; scene = which scene of the animation belongs to each sentence */
+export interface PartText { id: string; name: string; claim: string; by: 'jakob' | 'markus'; scene: number[]; text: string[] }
 export const SCRIPT = script as PartText[];
 
 const sound = import.meta.glob<string>('../voice/*.mp3', { eager: true, query: '?inline', import: 'default' });

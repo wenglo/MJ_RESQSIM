@@ -3,7 +3,7 @@
 ## [Unreleased]
 ### Hinzugefügt
 - 3D-Erklärseite: **Jakob und Markus erklären die Teile.** Wer spricht, steht daneben, zeigt darauf und bewegt den Mund zur Aufnahme; das Textfeld nennt den Namen. Beide Figuren neu und lebensnah: Körper und Gesicht nach den Fotos, einzelne Haare, Uniform als gefallener Stoff (`tools/figures`, Grundlage MakeHuman, CC0)
-- 3D-Erklärseite: **längere, genauere Texte** für sieben Teile mit zwei Stimmen neu aufgenommen; Simulationskern und Publikum mit weiteren Fakten zum Lesen. Verlässt ein Wert seine Grenzen, alarmiert der Monitor im Bild wirklich
+- 3D-Erklärseite: **längere, genauere Texte** für alle neun Teile, mit zwei Stimmen neu aufgenommen. Verlässt ein Wert seine Grenzen, alarmiert der Monitor im Bild wirklich
 - 3D-Erklärseite: das erste Öffnen eines Teils läuft wieder flüssig (längstes Bild ≈ 0,1 s), Prüfung misst das jetzt allein
 - 3D-Erklärseite: **Jakob und Markus als Figuren** in der neuen Uniform (gelbe Jacke, rote Hose) links und rechts neben dem Aufbau; Antippen führt nah heran, sie blinzeln und bewegen sich leicht (`src/people.ts`, mit Unit-Test und Prüfung im Browser)
 - 3D-Erklärseite: das **erste Öffnen eines Teils stockt nicht mehr** (Bild stand rund eine Sekunde still, Shader fürs Ausblenden werden jetzt beim Start vorbereitet; Prüfung im Browser)

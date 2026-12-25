@@ -50,7 +50,6 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 
 .focus #panel { opacity: 1; visibility: visible; transform: translate(0, -50%); }
 h2 { margin: 6px 0 0; font-size: 30px; line-height: 1.12; font-weight: 600; letter-spacing: -.02em; }
 #by { margin: 6px 0 0; font-size: 15px; color: var(--accent); }
-#script ul { margin: 16px 0 6px; padding: 12px 0 0 18px; border-top: 1px solid rgb(255 255 255 / .14); color: #bdbbb6; font-size: 16px; } #script li { margin: 0 0 6px; }
 #claim { margin: 6px 0 16px; color: var(--dim); }
 #script { overflow-y: auto; font-size: 18px; line-height: 1.5; margin: 0 -8px; padding: 0 8px; scrollbar-width: thin; }
 #script p { margin: 0 0 11px; cursor: pointer; }
