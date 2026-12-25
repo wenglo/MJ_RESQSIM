@@ -6,6 +6,8 @@ const ok = (c, msg) => { if (c) { passes++; console.log('  ✓', msg); } else { 
 const SECRET = 'geheim-42';
 export default async ({ page, sleep }) => {
   if (!process.env.BASE || !(await fetch(`${process.env.BASE}/api/info`).then((r) => r.ok).catch(() => false))) { console.log('übersprungen: nur gegen einen Hub (BASE=…)'); return; }
+  // the instructor of a run just before still holds the control for 30 s
+  await fetch(`${process.env.BASE}/api/control/release`, { method: 'POST' });
   const dev = await page('/monitor', { w: 1180, h: 820 });
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await ins.eval(`Object.keys(localStorage).filter(k => k.startsWith('resqsim.instructor')).forEach(k => localStorage.removeItem(k)); location.reload()`); await sleep(2500);
@@ -113,6 +115,7 @@ export default async ({ page, sleep }) => {
   ok(!(await ins.eval(`return JSON.stringify(localStorage)`)).includes(SECRET), 'beim Instruktor gelöscht');
 
   console.log('6) Instruktor lädt die Seite neu');
+  await ins.eval(`document.querySelector('#modal .close').click()`); // „Übung beginnen“
   await I(`I.setTab('scen')`); await sleep(300);
   await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(1000);
   await tapText('.startBtn', 'Szenario starten'); await sleep(2000);

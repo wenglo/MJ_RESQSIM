@@ -94,6 +94,7 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Instruktor, Ablauf: der Zähler der Maßnahmen verschiebt beim Abhaken nichts mehr (Suite `stable`)
 - Instruktor im Safari-Tab (1180 × 690): „Kollaps in der Kirche“ (Ablauf) und „Bellender Husten in der Nacht“ (Startseite) und der Reiter EKG passen ohne Scrollen – neue engste Stufe `low3`, die engste Stufe der Startseite wirkt wieder (Suiten `fit`, `usability`)
 - Instruktor, Fußleiste: unter „Zuletzt gesendet“ schaute bei langen Texten der Rand einer abgeschnittenen dritten Zeile hervor (Prüfung in der Suite `layout`). Am iPhone rutschte „Senden“ über den Hub in eine zweite Zeile
 - Szenariostart ohne Sensoren: „SpO₂ gemessen“, „Kapnografie“ u. a. konnten sofort fälschlich als erledigt gelten, wenn noch ein Gerätestand von vor dem Start unterwegs war
