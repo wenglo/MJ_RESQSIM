@@ -159,7 +159,7 @@
     .vals { display: grid; grid-template-columns: .8fr .8fr 1.3fr .8fr; } .vals > div { padding: 5px 8px; min-width: 0; border-left: 1px solid var(--line); } .vals > div:first-child { border-left: 0; }
     .vals small { display: block; font-size: 13px; color: var(--muted); } .vals b { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; } .vals .off b { color: var(--faint); font-weight: 400; }
     .mon p { font-size: 14px; padding: 2px 8px 6px; color: var(--muted); }
-    .side.noHlw .hlw { visibility: hidden; }
+    .side.noHlw .hlw, .side.noHlw .hlw * { visibility: hidden; }
     .vs { display: grid; gap: 7px; } .work .vs { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
     .v { display: grid; grid-template-columns: minmax(0, 1fr) 62px 54px 54px; gap: 6px; align-items: center; font-weight: 600; font-size: 16px; background: var(--tile2); border-radius: 6px; padding: 4px 4px 4px 12px; }
     .v small { font-weight: 400; color: var(--muted); margin-inline-start: 6px; } .v b { font-size: 22px; text-align: end; font-variant-numeric: tabular-nums; border-radius: 4px; padding-inline: 2px 4px; }
@@ -277,7 +277,7 @@
     #modal .box.edBox { width: min(1180px, 100%); height: min(860px, calc(100dvh - 24px)); max-height: none; overflow: hidden; }
     .edPage { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; } .edPage[data-step=case] .grow { flex: 1; }
     .field.grow { grid-template-rows: auto minmax(64px, 1fr); } .field.grow textarea { height: 100%; }
-    .edGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 12px; } .edGrid.two { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); } .edGrid.nums { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .edGrid .segRow { margin: 0; } .edGrid .segRow > span { flex-basis: 140px; }
+    .edGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px 12px; } .edGrid.two { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); } .edGrid.nums { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .edGrid .segRow { margin: 0; } .edGrid .segRow > span { flex-basis: 140px; }
     .catPick { display: grid; gap: 6px; }
     .edCols { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; } .edCols.trial { grid-template-columns: minmax(0, 1fr) 300px; }
     .edList, .edMain { min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: auto; } .edMain { gap: 10px; } .edMain > *, .edList > * { flex: none; } .edMain > .edRows { flex: 0 1 auto; }
@@ -306,7 +306,7 @@
     body[data-layout=phone] .lib { grid-template-rows: minmax(0, 1fr) auto; grid-auto-rows: auto; align-content: stretch; overflow: hidden; } body[data-layout=phone] .lib .work { min-height: 0; } body[data-layout=phone] .lib .side { max-height: 40dvh; } body[data-layout=phone] .lib :is(h3, .sideText ul) { display: none; } body[data-layout=phone] .pre { padding: 10px; } body[data-layout=phone] .pre h2 { font-size: 18px; } body[data-layout=phone] .key.big { margin-top: 0; }
     body[data-layout=phone] .filter > * { flex: 1 1 30%; } body[data-layout=phone] .filter input { flex-basis: 100%; } body[data-layout=phone] .filter .key { padding: 0 8px; font-size: 15px; } body[data-layout=phone] .briefs { grid-template-columns: minmax(0, 1fr); } body[data-layout=phone] .grid2.roles { grid-template-columns: minmax(0, 1fr); }
     body[data-layout=phone] .ab { flex-wrap: wrap; padding: 6px; } body[data-layout=phone] .ab > span { flex: 1 1 100%; padding: 2px 6px; } body[data-layout=phone] .ab .pill { flex: 1; } body[data-layout=phone] .dbStep .dbNote { flex: none; } body[data-layout=phone] .dbHost { overflow: visible; }
-    body[data-layout=phone] :is(.edCols, .edCols.trial) { grid-template: none / minmax(0, 1fr); } body[data-layout=phone] :is(.edList, .edMain) { overflow: visible; } body[data-layout=phone] .edRow { flex-wrap: wrap; background: var(--tile2); border-radius: 6px; padding: 6px; } body[data-layout=phone] .edRow > :is(input, select), body[data-layout=phone] .edRow.ck > input { flex: 1 1 100%; } body[data-layout=phone] .seg button { font-size: 14px; }
+    body[data-layout=phone] :is(.edCols, .edCols.trial) { flex: none; display: flex; flex-direction: column; } body[data-layout=phone] .edCols > * { flex: none; min-height: auto; } body[data-layout=phone] .edMain > .edRows { flex: none; overflow: visible; } body[data-layout=phone] :is(.edList, .edMain) { overflow: visible; } body[data-layout=phone] .edRow { flex-wrap: wrap; background: var(--tile2); border-radius: 6px; padding: 6px; } body[data-layout=phone] .edRow > :is(input, select), body[data-layout=phone] .edRow.ck > input { flex: 1 1 100%; } body[data-layout=phone] .seg button { font-size: 13px; padding: 0 2px; } body[data-layout=phone] #toast { width: max-content; } body[data-layout=phone] .edSteps button { font-size: 12px; } body[data-layout=phone] .edStatus { font-size: 13px; }
     body[data-layout=phone] #modal { padding: 6px; } body[data-layout=phone] #modal .box.edBox { height: calc(100dvh - 12px); }
 
     /* ── video of the recording ── */

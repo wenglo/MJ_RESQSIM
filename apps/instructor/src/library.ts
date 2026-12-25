@@ -51,10 +51,10 @@ export function initLibrary(ctx: LibraryCtx) {
   let picked: Scenario | null = null;
   const select = (label: string, on: (v: string) => void) => { const s = h('select', { 'aria-label': label }); s.addEventListener('change', () => on(s.value)); return s; };
   const options = (s: HTMLSelectElement, l: [string, string][], cur: string) => s.replaceChildren(...l.map(([v, t]) => { const o = h('option', { value: v }, t); o.selected = v === cur; return o; }));
-  const q = h('input', { type: 'search', placeholder: 'Suchen: Titel, Stichwort, Patient', 'aria-label': 'Szenarien suchen', id: 'libSearch' });
+  const q = h('input', { type: 'search', placeholder: 'Suchen', 'aria-label': 'Szenarien suchen', id: 'libSearch' });
   q.addEventListener('input', () => { f.q = q.value; list(); });
   const cat = select('Fachgebiet', (v) => { f.cat = v; list(); }), diff = select('Schwierigkeit', (v) => { f.diff = v; list(); });
-  options(diff, [['', 'Jede Schwierigkeit'], ...DIFFICULTIES.map((d): [string, string] => [d, d])], '');
+  options(diff, [['', 'Jede Stufe'], ...DIFFICULTIES.map((d): [string, string] => [d, d])], '');
   const rows = h('div', { class: 'libRows' });
   const work = h('div', { class: 'work' }, h('div', { class: 'filter' }, q, cat, diff, btn('Verwalten', 'key', manage, 'Szenarien anlegen, bearbeiten, importieren, exportieren')), rows);
   const side = h('div', { class: 'side pre' });

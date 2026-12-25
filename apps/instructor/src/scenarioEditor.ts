@@ -81,7 +81,7 @@ export function openScenarioEditor(env: EditorEnv, src: Scenario, isNew: boolean
   function validate(): Issue[] {
     issues = checkScenario(w);
     const bad = issues.filter((i) => i.level === 'error').length, warn = issues.length - bad;
-    setText(status, bad ? `${bad === 1 ? 'Ein Fehler' : `${bad} Fehler`}, siehe Probelauf` : warn ? `${warn === 1 ? 'Ein Hinweis' : `${warn} Hinweise`}, siehe Probelauf` : 'Keine Fehler, keine medizinischen Hinweise');
+    setText(status, bad ? `${bad === 1 ? 'Ein Fehler' : `${bad} Fehler`}, siehe Probelauf` : warn ? `${warn === 1 ? 'Ein Hinweis' : `${warn} Hinweise`}, siehe Probelauf` : 'Keine Fehler oder Hinweise');
     status.className = `edStatus ${bad ? 'error' : warn ? 'warn' : 'ok'}`;
     if (saveBtn) saveBtn.disabled = bad > 0;
     page.querySelectorAll<HTMLElement>('.edPhase').forEach((b) => b.classList.toggle('warn', issues.some((i) => i.phase === b.dataset.id)));

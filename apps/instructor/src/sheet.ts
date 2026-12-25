@@ -6,7 +6,7 @@ import { modal } from './modal';
 type Kids = (Node | string)[];
 export interface Sheet { id: string; title: string; body: () => Kids; /** 'wide': over the whole page in large type, for showing to others */ cls?: string; /** drawer this one was opened from */ back?: () => void; onClose?: () => void }
 const titleEl = h('h2', { id: 'sheetTitle' });
-const backBtn = btn(icon('back'), 'shBack', () => { const b = cur?.back; if (b) b(); }, 'Zurück');
+const backBtn = btn(icon('left'), 'shBack', () => { const b = cur?.back; if (b) b(); }, 'Zurück');
 const body = h('div', { class: 'shBody' });
 const box = h('div', { class: 'shBox', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sheetTitle', tabindex: '-1' },
   h('div', { class: 'shHead' }, backBtn, titleEl, btn(icon('close'), 'shClose', () => closeSheet(), 'Schließen')), body);

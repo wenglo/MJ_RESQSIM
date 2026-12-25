@@ -94,7 +94,7 @@ export function initRunView(ctx: RunViewCtx) {
   const freeRhythm = btn('', 'key', openRhythm);
   refreshers.push(() => { setText(freeRhythm, `Rhythmus: ${rhythmDef(val('rhythm')).label}`); freeRhythm.classList.toggle('pend', draft.pending('rhythm') || draft.pending('pulse')); });
   const freeWork = h('div', { class: 'work freeWork' },
-    h('div', { class: 'say' }, h('h2', {}, 'Freie Übung'), h('p', {}, 'Werte wählen, dann unten rechts senden.')),
+    h('div', { class: 'say' }, h('h2', {}, 'Patient'), h('p', {}, 'Werte wählen, dann unten rechts senden.')),
     valueRows(), h('div', { class: 'two' }, freeRhythm, btn('Selten gebraucht', 'key', () => openRare())), transitionSeg());
   const openRare = () => openSheet({ id: 'rare', title: 'Selten gebraucht', body: () => rareItems(openRare, () => ibpBox) });
 
