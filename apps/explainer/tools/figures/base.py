@@ -42,7 +42,7 @@ class Human:
         i, d = self.target(name)
         np.add.at(x, i, d * w)
 
-    def shaped(self, morphs):
+    def shaped(self, morphs, width=()):
         x = self.base.copy()
         self.morph(x, "macrodetails/caucasian-male-young", 1)
         for name, w in morphs.items():
@@ -51,6 +51,12 @@ class Human:
                 if w < 0 and len(pair) == 1:
                     continue
                 self.morph(x, pair[0] if w > 0 else pair[1], abs(w))
+        if len(width):  # sides of the head by height, where the morphs do not reach the photo
+            y, k = np.array(width).T
+            up = x[:, 1] > 6.7
+            for name in ("helper-upper-teeth", "helper-lower-teeth", "helper-tongue"):
+                up[np.unique(self.groups[name])] = False
+            x[up, 0] *= 1 + np.interp(x[up, 1], y, k) * smooth01(0.3, 0.62, np.abs(x[up, 0]))
         return x
 
 
@@ -90,11 +96,76 @@ def arc(a, b):
     return np.eye(3) + k + k @ k / (1 + c)
 
 
+#: length of each finger, thumb first; the base mesh has a long palm and a little finger that is far too short
+LONG = [1.0, 1.05, 1.0, 1.03, 1.17]
+PALM, SLIM = 0.87, [1.02, 0.97, 0.93]
+
+
+def hands(x, j, w):
+    """Hands with the proportions of a grown man, with knuckles and hollows between them. Also returns a flat map of each hand
+    for its picture: per vertex (along, across) of the hand and of the thumb, which lies turned; the joints on that map."""
+    x, j, maps = x.copy(), j.copy(), {}
+    for s in "LR":
+        b = lambda n: INDEX[n + s]
+        old = j.copy()
+        shape = {b("hand"): (unit(old[b("f31")] - old[b("hand")]), PALM, 1.0)}
+        for i in range(1, 6):
+            for k in range(1, 4):
+                d = unit(old[b(f"f{i}{min(k + 1, 3)}")] - old[b(f"f{i}{min(k, 2)}")])
+                shape[b(f"f{i}{k}")] = (d, LONG[i - 1], SLIM[k - 1])
+        grow = lambda i, v: shape[i][2] * v + (shape[i][1] - shape[i][2]) * (v @ shape[i][0])[..., None] * shape[i][0]
+        for i in shape:
+            if i != b("hand"):
+                p = INDEX[BONES[i][1]]
+                j[i] = j[p] + grow(p, old[i] - old[p])
+        rest = 1 - w[:, list(shape)].sum(1)
+        y = x * rest[:, None]
+        for i in shape:
+            y += w[:, i, None] * (j[i] + grow(i, x - old[i]))
+        m = rest < 0.999
+        x[m] = y[m]
+        # the way out of the back of a finger: against its bend
+        back = lambda i: -unit(unit(j[b(f"f{i}3")] - j[b(f"f{i}2")]) - unit(j[b(f"f{i}2")] - j[b(f"f{i}1")]))
+        wrist, along = j[b("hand")], unit(j[b("f31")] - j[b("hand")])
+        out = np.cross(along, j[b("f21")] - j[b("f51")])
+        out = unit(out * np.sign(out @ (back(2) + back(3) + back(4))))
+        across = unit(j[b("f21")] - j[b("f51")] - ((j[b("f21")] - j[b("f51")]) @ along) * along)
+        flat = lambda p: np.stack([(p - wrist) @ along, (p - wrist) @ across], -1)
+        base, tip = j[b("f11")], j[b("f13")]
+        t_along = unit(tip - j[b("f12")])
+        t_out = back(1) - (back(1) @ t_along) * t_along
+        t_out = unit(t_out)
+        t_across = np.cross(t_out, t_along)
+        thumb = lambda p: np.stack([(p - base) @ t_along, (p - base) @ t_across], -1)
+        maps[s] = {"flat": flat(x), "thumb": thumb(x), "out": out, "t_out": t_out, "own": w[:, list(shape)].sum(1), "of_thumb": w[:, [b("f12"), b("f13")]].sum(1)}
+        ends = []
+        for i in range(1, 6):
+            to = thumb if i == 1 else flat
+            last = w[:, b(f"f{i}3")] > 0.9
+            d = unit(j[b(f"f{i}3")] - j[b(f"f{i}2")])
+            far = j[b(f"f{i}3")] + d * ((x[last] - j[b(f"f{i}3")]) @ d).max()
+            ends.append([to(p).round(4).tolist() for p in (*(j[b(f"f{i}{k}")] for k in (1, 2, 3)), far)])
+        maps[s]["joints"] = ends
+        # knuckles, hollows between them
+        f, away = flat(x), np.zeros(len(x))
+        knuckle = np.array([flat(j[b(f"f{i}1")]) for i in (2, 3, 4, 5)])
+        near = lambda c, ra, rb: np.exp(-(((f[:, 0] - c[0]) / ra) ** 2) - ((f[:, 1] - c[1]) / rb) ** 2)
+        for c in knuckle:
+            away += 0.034 * near(c, 0.10, 0.085)
+        for c in (knuckle[1:] + knuckle[:-1]) / 2:
+            away -= 0.024 * near(c - [0.12, 0], 0.22, 0.05)
+        for i in range(2, 6):
+            away += 0.012 * near(flat(j[b(f"f{i}2")]), 0.05, 0.08) - 0.008 * near((flat(j[b(f"f{i}1")]) + flat(j[b(f"f{i}2")])) / 2, 0.07, 0.08)
+        height = (x - wrist) @ out
+        x += ((height > np.interp(f[:, 0], [0, 1, 2], [0.0, 0.0, -0.05])) & (maps[s]["own"] > 0.5))[:, None] * (away * maps[s]["own"])[:, None] * out
+    return x, j, maps
+
+
 class Body:
     """One person: vertices in the standing pose, bone weights, joints."""
 
-    def __init__(self, human, morphs):
-        x = human.shaped(morphs)
+    def __init__(self, human, morphs, width=()):
+        x = human.shaped(morphs, width)
         n = len(x)
         self.w = np.zeros((n, len(BONES)))
         for mh, rows in human.weights.items():
@@ -123,6 +194,7 @@ class Body:
             stem = b[:-1] if side else b
             mh = f"finger{stem[1]}-{stem[2]}" if stem[0] == "f" and stem[1].isdigit() else HEADS[stem]
             j[i] = at(mh + (f".{side}" if side else ""))
+        x, j, self.palms = hands(x, j, self.w)
         # arms hang down with bent elbows: the middle of all gestures
         turn = [np.eye(3)] * len(BONES)
         for s, q in SIDES.items():

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Hinzugefügt
+- 3D-Erklärseite: **Hände und Gesichter neu.** Hände mit richtigen Längen, Knöcheln, Nägeln und Hautfalten; die Finger bogen sich nach hinten statt in die Handfläche (Regressionstest). Jakob nach weiterem Foto: breiterer Kiefer, vollerer Bart, gekämmtes Haar, kräftigere Brille. Die Zunge geht mit dem Kiefer mit, statt die Zähne zu verdecken; kein kahler Fleck mehr über den Ohren
 - 3D-Erklärseite: **Jakob und Markus erklären die Teile.** Wer spricht, steht daneben, zeigt darauf und bewegt den Mund zur Aufnahme; das Textfeld nennt den Namen. Beide Figuren neu und lebensnah: Körper und Gesicht nach den Fotos, einzelne Haare, Uniform als gefallener Stoff (`tools/figures`, Grundlage MakeHuman, CC0)
 - 3D-Erklärseite: **längere, genauere Texte** für alle neun Teile, mit zwei Stimmen neu aufgenommen. Verlässt ein Wert seine Grenzen, alarmiert der Monitor im Bild wirklich
 - 3D-Erklärseite: das erste Öffnen eines Teils läuft wieder flüssig (längstes Bild ≈ 0,1 s), Prüfung misst das jetzt allein

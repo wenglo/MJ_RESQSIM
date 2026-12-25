@@ -3,13 +3,13 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { elbow, HANDS, loudAt, mouthAt, sounds } from '../src/acting';
+import { createActor, elbow, HANDS, loudAt, mouthAt, sounds } from '../src/acting';
 import { coarse, covered, normalsOf, readFigure, refine, siblings, skeletonOf, split, weightsFor } from '../src/figure';
 import type { Track } from '../src/narration';
 
 vi.mock('../src/materials', () => ({ mat: {}, canvasTexture: () => null, weave: null, seeded: () => () => 0 })); // no canvas in Node
 vi.mock('../src/people/jakob.bin?inline', () => ({ default: '' })); vi.mock('../src/people/markus.bin?inline', () => ({ default: '' }));
-const { shoe, SIZE } = await import('../src/people');
+const { shoe, SIZE } = await import('../src/people'), { DIFFUSE, onHand } = await import('../src/complexion');
 
 const path = (who: string) => join(import.meta.dirname, `../src/people/${who}.bin`), load = (who: string) => readFigure(new Uint8Array(readFileSync(path(who))));
 const track = (id: string) => JSON.parse(readFileSync(join(import.meta.dirname, `../voice/${id}.json`), 'utf8')) as Track;
@@ -36,6 +36,17 @@ describe.each(['jakob', 'markus'])('figure of %s', (who) => {
     for (const k of ['open', 'wide', 'round', 'press', 'part', 'smile', 'blink', 'brows', 'squint']) { const i = f.get(`face.${k}.i`); expect(i.length, k).toBeGreaterThan(20); expect(Math.max(...i)).toBeLessThan(n); expect(f.get(`face.${k}.d`).length).toBe(i.length * 3); }
     expect(Math.min(...f.get('face.open.d'))).toBeLessThan(-0.1);
   });
+  it('the tongue goes down with the jaw instead of hiding the upper teeth', () => {
+    const kind = f.get('skin.kind'), quads = f.get('skin.quads'), i = f.get('face.open.i'), d = f.get('face.open.d'), down = new Map(Array.from(i, (v, k) => [v, d[k * 3 + 1]]));
+    const mean = (k: number) => { const v = new Set<number>(); for (let q = 0; q < quads.length; q++) if (kind[q >> 2] === k) v.add(quads[q]); return [...v].reduce((s, q) => s + (down.get(q) ?? 0), 0) / v.size; };
+    expect(mean(2)).toBeLessThan(-0.08);
+  });
+  it('every finger has its place on the picture of the hand', () => {
+    const uv = f.get('hand.uv'), kind = f.get('skin.kind'), quads = f.get('skin.quads'), row = new Map(Array.from(f.get('hand.i'), (v, k) => [v, k]));
+    expect(f.meta.hand.map((q) => q.length)).toEqual([4, 4, 4, 4, 4]);
+    const box: [number, number, number, number][] = [[0, 740, 0, 1024], [740, 1480, 0, 1024], [1480, 2048, 0, 512], [1480, 2048, 512, 1024]]; // back, palm, thumb twice
+    for (let q = 0; q < quads.length; q++) { const k = kind[q >> 2]; if (k < 3) continue; const r = row.get(quads[q])!, o = k > 4 ? 2 : 0, [x, y] = onHand(k, uv[r * 4 + o], uv[r * 4 + o + 1]), [a, b, c, e] = box[k - 3]; expect(x >= a && x <= b && y >= c && y <= e, `${k}: ${x} ${y}`).toBe(true); }
+  });
   it('has hair, brows and lashes; only Jakob a moustache', () => { for (const k of ['scalp', 'brow', 'lash']) expect(f.get(`hair.${k}`).length).toBeGreaterThan(1000); expect(f.has('hair.beard')).toBe(who === 'jakob'); });
   it('trousers rest on the shoes instead of cutting into them, with an even hem', () => { // the toe stuck out of the shoe and the hem looked torn
     const pos = f.get('trousers.pos'), [ground, fx, fz] = f.meta.foot; let worst = 1, low = 0;
@@ -54,8 +65,18 @@ describe.each(['jakob', 'markus'])('figure of %s', (who) => {
     }
     expect(feet).toBeGreaterThan(500);
   });
+  it('bends its fingers into the palm and not backwards or sideways', () => { // they were stretched over the back of the hand
+    const { skeleton, by, rest } = skeletonOf(f.meta), fig = new THREE.Group(), face = {} as Parameters<typeof createActor>[0]['face']; fig.add(skeleton.bones[0]); for (const k of ['open', 'wide', 'round', 'press', 'part', 'smile', 'blink', 'brows', 'squint'] as const) face[k] = 0;
+    const actor = createActor({ by, rest, fig, eyes: [], face, smile: 0, seed: 1, blinkRest: 0 }); actor.update({ time: 0, dt: 0.1, voice: null, look: new THREE.Vector3(0, 8, 20), part: null, calm: true }); fig.updateMatrixWorld(true);
+    for (const arm of actor.arms) {
+      const at = (n: string) => by[n + arm.s].getWorldPosition(new THREE.Vector3()), palm = arm.palm.clone().applyQuaternion(by[`hand${arm.s}`].getWorldQuaternion(new THREE.Quaternion())), along = at('f31').sub(at('hand')).normalize(), aside = new THREE.Vector3().crossVectors(along, palm).normalize();
+      for (const i of [2, 3, 4, 5]) { const a = at(`f${i}2`).sub(at(`f${i}1`)).normalize(), b = at(`f${i}3`).sub(at(`f${i}2`)).normalize(); expect(b.dot(palm)).toBeGreaterThan(a.dot(palm) + 0.15); expect(Math.abs(b.dot(aside))).toBeLessThan(0.3); }
+    }
+  });
   it('stands upright with both arms on the right side', () => { const { rest } = skeletonOf(f.meta); expect(rest.head.y).toBeGreaterThan(rest.hips.y); expect(rest.handL.x).toBeGreaterThan(1); expect(rest.handR.x).toBeLessThan(-1); });
 });
+
+it('Three.js still has the line of light that skin replaces', () => expect(THREE.ShaderChunk.lights_physical_pars_fragment).toContain(DIFFUSE));
 
 describe('surfaces', () => {
   // a cube

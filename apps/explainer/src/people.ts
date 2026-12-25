@@ -3,9 +3,10 @@
 // cloth; skin, eyes and the pattern of the uniform are painted here. No photo is part of the page.
 // ANNAHME: first name on the dark chest label, black shoes, white shirt.
 import * as THREE from 'three';
-import { airy, box, group, mesh, tube, V } from './shapes';
+import { airy, box, group, mesh, V } from './shapes';
 import { canvasTexture, mat, seeded, weave } from './materials';
 import { createActor, type Act, type Face } from './acting';
+import { facePictures, faceUv, handColour, handRelief, handUv, skinMaterial, type Features } from './complexion';
 import { cap, ell, smax, smin, surface, type Field } from './sculpt';
 import { coarse, covered, fromDataUrl, normalsOf, pickRows, readFigure, refine, siblings, skeletonOf, skinned, split, weightsFor, type FigureFile } from './figure';
 
@@ -16,10 +17,10 @@ const YELLOW = '#d6dc10', RED = '#c40d12', DARK_RED = '#a30b10', SILVER = '#c3c8
 const files = import.meta.glob<string>('./people/*.bin', { eager: true, query: '?inline', import: 'default' });
 
 // ───────────── looks: colours read off the photos ─────────────
-interface Look { hair: [string, string]; brow: string; beard: string; glasses: boolean; smile: number; lids: number; skin: string; blush: string; lips: string; iris: [string, string]; stubble: number; shade: string; blushing: number }
+interface Look { hair: [string, string]; brow: string; beard: string; glasses: boolean; smile: number; lids: number; skin: string; blush: string; lips: string; iris: [string, string]; stubble: number; shade: string; blushing: number; face: Features }
 const LOOKS = {
-  jakob: { hair: ['#1a110b', '#4a3323'], brow: '#6b4d38', beard: '#8a6850', glasses: true, smile: 0.2, lids: -0.3, skin: '#d99e84', blush: '#cc6d58', lips: '#c4695c', iris: ['#4c6a69', '#1f3233'], stubble: 1, shade: '#7d5a46', blushing: 0.5 },
-  markus: { hair: ['#241c16', '#6c5a4a'], brow: '#3d2d22', beard: '#33241a', glasses: false, smile: 0.2, lids: -0.3, skin: '#dca188', blush: '#d4735f', lips: '#bd5f59', iris: ['#54361f', '#23150a'], stubble: 0.12, shade: '#7a5844', blushing: 0.62 },
+  jakob: { hair: ['#1d1512', '#4e3c31'], brow: '#6b4d38', beard: '#8d644a', glasses: true, smile: 0.34, lids: -1, skin: '#d0927c', blush: '#cc6d58', lips: '#c4695c', iris: ['#5d6e66', '#26332f'], stubble: 1, shade: '#7d5a46', blushing: 0.42, face: { lines: 1, stubble: 1, beard: '#5d4433', moles: [[0.86, 0.62, 3], [-0.98, -0.42, 2.4], [0.62, -1.42, 2.2]] } },
+  markus: { hair: ['#241c16', '#6c5a4a'], brow: '#3d2d22', beard: '#33241a', glasses: false, smile: 0.2, lids: -0.75, skin: '#d2967e', blush: '#d4735f', lips: '#bd5f59', iris: ['#54361f', '#23150a'], stubble: 0.12, shade: '#7a5844', blushing: 0.62, face: { lines: 0.05, stubble: 0, beard: '#33241a', moles: [] } },
 } satisfies Record<string, Look>;
 export type Who = keyof typeof LOOKS;
 export const FACE: readonly Face[] = ['open', 'wide', 'round', 'press', 'part', 'smile', 'blink', 'brows', 'squint'];
@@ -27,13 +28,14 @@ export const FACE: readonly Face[] = ['open', 'wide', 'round', 'press', 'part', 
 function eyeTexture([light, dark]: [string, string]) { // iris 11.7 mm on a ball of 24 mm; seen from the pole (v = 1)
   return canvasTexture(1024, 512, (g) => {
     const r = seeded(11), W = 1024, H = 512, at = (deg: number) => (deg / 180) * H, I = at(29.5), P = at(11);
-    g.fillStyle = '#d9d2cb'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#b9aea6'; g.fillRect(0, 0, W, H);
     const pink = g.createLinearGradient(0, I, 0, at(80)); pink.addColorStop(0, 'rgba(190,120,105,0)'); pink.addColorStop(1, 'rgba(190,105,90,.4)'); g.fillStyle = pink; g.fillRect(0, I, W, H);
     for (let i = 0; i < 70; i++) { let x = r() * W, y = at(85); g.strokeStyle = `rgba(170,50,40,${0.05 + r() * 0.1})`; g.lineWidth = 0.6 + r(); g.beginPath(); g.moveTo(x, y); while (y > I + 25 + r() * 40) { x += (r() - 0.5) * 14; y -= 10; g.lineTo(x, y); } g.stroke(); }
     const iris = g.createLinearGradient(0, 0, 0, I); iris.addColorStop(0, dark); iris.addColorStop(0.42, light); iris.addColorStop(0.75, light); iris.addColorStop(0.93, dark); iris.addColorStop(1, '#1d1a18'); g.fillStyle = iris; g.fillRect(0, 0, W, I);
     for (let i = 0; i < 520; i++) { const x = r() * W, a = P + r() * 14, b = I * (0.6 + r() * 0.34); g.strokeStyle = r() > 0.5 ? 'rgba(255,240,210,.16)' : 'rgba(10,8,6,.22)'; g.lineWidth = 1 + r() * 2; g.beginPath(); g.moveTo(x, a); g.lineTo(x + (r() - 0.5) * 12, b); g.stroke(); }
     const rim = g.createLinearGradient(0, I - 6, 0, I + 7); rim.addColorStop(0, 'rgba(25,20,18,.9)'); rim.addColorStop(1, 'rgba(25,20,18,0)'); g.fillStyle = rim; g.fillRect(0, I - 6, W, 13);
     g.fillStyle = '#050404'; g.fillRect(0, 0, W, P);
+    { const lid = g.createLinearGradient(0.5 * W, 0, W, 0); for (const [at2, a] of [[0, 0], [0.25, 0.3], [0.5, 0.62], [0.75, 0.3], [1, 0]]) lid.addColorStop(at2, `rgba(40,24,20,${a})`); g.fillStyle = lid; g.fillRect(0.5 * W, at(9), 0.5 * W, H); } // shadow of the upper lid
   }, true);
 }
 
@@ -127,7 +129,8 @@ function person(id: Who, name: string, seed: number): Person {
   const look = LOOKS[id], file = readFigure(fromDataUrl(files[`./people/${id}.bin`])), { meta } = file, rig = skeletonOf(meta), { skeleton, by, rest } = rig;
   const root = group(), fig = group(); fig.scale.setScalar(SIZE); fig.position.y = (-meta.foot[0] + 0.22) * SIZE; root.add(fig); fig.add(skeleton.bones[0]);
   const { skin, morphs, deltas } = skinOf(file, look); const parts: THREE.SkinnedMesh[] = [];
-  for (const [g, m] of skin) { const o = skinned(g, m, skeleton); fig.add(o); if (g.morphAttributes.position) { o.updateMorphTargets(); parts.push(o); } }
+  for (const [k, [g, m]] of skin.entries()) { const o = skinned(g, m, skeleton); fig.add(o); if (k === 1 || k === 2) o.castShadow = o.receiveShadow = false; // teeth and tongue: the shadow of the lips cut them in half
+    if (g.morphAttributes.position) { o.updateMorphTargets(); parts.push(o); } }
   // clothes
   const add = (g: THREE.BufferGeometry, m: THREE.Material) => fig.add(skinned(g, m, skeleton));
   const jacket = garment(file, 'jacket', 4), pics = [jacketPicture(name), sleevePicture(0.5, true), sleevePicture(0.5, false)];
@@ -181,12 +184,12 @@ function skinOf(file: FigureFile, look: Look) {
     if (under[i] > 0.01) c.lerp(root, 0.72 * under[i]);
     c.toArray(col, i * 3);
   }
-  const uvAt = (_: number, v: number): [number, number] => { const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2]; return y > 5 ? [Math.atan2(x, z - 0.35) / (2 * PI) + 0.5, (y - 6.3) / 3.3] : [x * 0.12, -0.5 + z * 0.1 + y * 0.07]; };
-  const mats = [0xffffff, 0xcfc8ba, 0xa8504a].map((c, i) => { const m = skinMaterial(); if (i) { m.color.set(c); m.roughness = 0.35; m.clearcoat = 0.4; } return m; });
+  const map = step.apply(spread(file.get('hand.uv'), file.get('hand.i'), 4, n), 4, false), pictures = facePictures(file.meta, look.face, pos, nor, step.faces);
+  const mats = [0xffffff, 0xa8a196, 0x6e3531, 0xffffff].map((c, i) => { const m = i === 1 || i === 2 ? mat.skin() : skinMaterial(); m.color.set(c); if (!i) { m.vertexColors = true; m.map = pictures.colour; m.bumpMap = pictures.relief; m.bumpScale = 1.1; } else if (i === 3) { m.map = handColour(file.meta.hand, look.skin, look.blush); m.bumpMap = handRelief(file.meta.hand); m.bumpScale = 1.6; } else { m.roughness = 0.4; m.clearcoat = 0.15; m.sheen = 0; m.envMapIntensity = 0.35; m.bumpMap = null; } return m; });
   const skin = mats.map((m, k): [THREE.BufferGeometry, THREE.Material] => {
-    const own: number[] = [], origin: number[] = []; for (let f = 0; f < step.faces.length / 4; f++) if (kind[f >> 2] === k && !hidden[step.faces[f * 4]]) { own.push(...step.faces.subarray(f * 4, f * 4 + 4)); origin.push(f >> 2); }
-    const { from, uv, tri, corners } = split(own, uvAt, true), g = new THREE.BufferGeometry(), put = (a: string, v: Num, d: number) => g.setAttribute(a, new THREE.BufferAttribute(pickRows(v, from, d), d));
-    put('position', pos, 3); put('normal', nor, 3); put('color', k ? col.map(() => 1) : col, 3); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(tri); g.userData.far = new THREE.Uint32BufferAttribute(coarse(corners, tri, siblings(origin)), 1);
+    const own: number[] = [], origin: number[] = []; for (let f = 0; f < step.faces.length / 4; f++) if (min(3, kind[f >> 2]) === k && !hidden[step.faces[f * 4]]) { own.push(...step.faces.subarray(f * 4, f * 4 + 4)); origin.push(f >> 2); }
+    const { from, uv, tri, corners } = split(own, (f, v) => { const q = kind[origin[f]], o = q > 4 ? 2 : 0; return k === 3 ? handUv(q, map[v * 4 + o], map[v * 4 + o + 1]) : faceUv(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); }, true), g = new THREE.BufferGeometry(), put = (a: string, v: Num, d: number) => g.setAttribute(a, new THREE.BufferAttribute(pickRows(v, from, d), d));
+    put('position', pos, 3); put('normal', nor, 3); if (!k) put('color', col, 3); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(tri); g.userData.far = new THREE.Uint32BufferAttribute(coarse(corners, tri, siblings(origin)), 1);
     g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint8Array.from(pickRows(bone, from, 4)), 4)); put('skinWeight', weight, 4);
     g.morphTargetsRelative = true; g.morphAttributes.position = deltas.map((d) => new THREE.BufferAttribute(pickRows(d, from, 3), 3)); g.morphAttributes.normal = turned.map((d) => new THREE.BufferAttribute(pickRows(d, from, 3), 3));
     return [g, m];
@@ -194,13 +197,8 @@ function skinOf(file: FigureFile, look: Look) {
   return { skin, morphs: FACE, deltas };
 }
 type Num = ArrayLike<number>;
-/** pores and fine unevenness, drawn once for both */
-const pores = (() => { let t: THREE.CanvasTexture | null = null; return () => (t ??= canvasTexture(1024, 1024, (g) => {
-  const r = seeded(21); g.fillStyle = '#909090'; g.fillRect(0, 0, 1024, 1024);
-  for (let i = 0; i < 900; i++) { const x = r() * 1024, y = r() * 1024, q = 12 + r() * 40, f = g.createRadialGradient(x, y, 0, x, y, q), c = r() > 0.5 ? '255,255,255' : '0,0,0'; f.addColorStop(0, `rgba(${c},.05)`); f.addColorStop(1, `rgba(${c},0)`); g.fillStyle = f; g.fillRect(x - q, y - q, q * 2, q * 2); }
-  for (let i = 0; i < 26000; i++) { g.fillStyle = `rgba(0,0,0,${0.08 + r() * 0.2})`; g.beginPath(); g.ellipse(r() * 1024, r() * 1024, 0.8 + r() * 1.3, 0.8 + r(), r() * 3, 0, 7); g.fill(); }
-})); })();
-function skinMaterial() { const m = mat.skin(); const t = pores().clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2); m.color.set(0xffffff); m.vertexColors = true; m.bumpMap = t; m.bumpScale = 0.55; m.roughness = 0.58; m.clearcoat = 0.08; return m; }
+/** values for some rows of a list, 0 for the others */
+function spread(v: Num, rows: Num, d: number, n: number) { const out = new Float32Array(n * d); for (let i = 0; i < rows.length; i++) for (let c = 0; c < d; c++) out[rows[i] * d + c] = v[i * d + c]; return out; }
 
 /** columns = pattern coordinates per vertex: 4 = trunk and sleeve (region per face), 2 = one region, 0 = plain cloth */
 function garment(file: FigureFile, name: string, columns: 0 | 2 | 4) {
@@ -246,15 +244,15 @@ function smoother(pts: Num, k: number) {
 }
 function hairOf(file: FigureFile, look: Look, seed: number, head: THREE.Vector3, deltas: Float32Array[]) {
   const r = seeded(seed + 90), [dark, light] = look.hair.map((h) => new THREE.Color(h)), M = file.meta.marks, centre = V(0, M.ear[1] + 0.25, 0.25), points = (n: string) => file.meta.arrays[n].k!;
-  const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.66, side: THREE.DoubleSide, envMapIntensity: 0.4, specularIntensity: 0.3 });
+  const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.66, side: THREE.DoubleSide, envMapIntensity: 0.4, specularIntensity: 0.16 });
   const geo = (g: ReturnType<typeof ribbons>) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); o.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3)); o.setAttribute('color', new THREE.BufferAttribute(g.col, 3)); o.setIndex(new THREE.BufferAttribute(g.idx, 1)); return o; };
-  const curls = points('hair.scalp') > 7, own = file.get('hair.scalp'), k0 = points('hair.scalp'), [pts, k] = curls ? [smoother(own, k0), k0 * 2 - 1] : [own, k0], scalp = mesh(geo(ribbons(pts, k, curls ? [0.0085, 0.0095, 0.005] : [0.009, 0.0115, 0.003], dark, light, r, centre, 0.45, curls ? 2 : 4)), material);
+  const curls = points('hair.scalp') > 7, own = file.get('hair.scalp'), k0 = points('hair.scalp'), [pts, k] = curls ? [smoother(own, k0), k0 * 2 - 1] : [own, k0], scalp = mesh(geo(ribbons(pts, k, curls ? [0.0085, 0.0095, 0.005] : [0.0055, 0.0065, 0.002], dark, light, r, centre, curls ? 0.45 : 0.5, curls ? 2 : 5)), material);
   const quads = file.get('cap.quads'), cp = Float32Array.from(file.get('cap.pos')), cg = new THREE.BufferGeometry(), tri: number[] = [];
   for (let f = 0; f < quads.length; f += 4) tri.push(quads[f], quads[f + 1], quads[f + 2], quads[f], quads[f + 2], quads[f + 3]);
   cg.setAttribute('position', new THREE.BufferAttribute(cp, 3)); cg.setAttribute('normal', new THREE.BufferAttribute(normalsOf(cp, quads), 3)); cg.setIndex(tri);
   const cap = mesh(cg, new THREE.MeshStandardMaterial({ color: dark.clone().multiplyScalar(0.8), roughness: 0.95 })); scalp.castShadow = false; scalp.userData.air = true; for (const o of [scalp, cap]) { o.position.copy(head).negate(); o.raycast = () => {}; }
   // everything on the face in one mesh
-  const brow = new THREE.Color(look.brow), beard = new THREE.Color(look.beard), lash = new THREE.Color('#1c130e'), kinds: [string, [number, number, number], THREE.Color, number][] = [['brow', [0.006, 0.0065, 0.002], brow, 0.4], ['lash', [0.006, 0.004, 0.0015], lash, 0.1], ['beard', [0.0075, 0.009, 0.003], beard, 0.7], ['stubble', [0.0036, 0.0036, 0.003], beard, 0.4]];
+  const brow = new THREE.Color(look.brow), beard = new THREE.Color(look.beard), lash = new THREE.Color('#1c130e'), kinds: [string, [number, number, number], THREE.Color, number][] = [['brow', [0.0045, 0.005, 0.0015], brow, 0.4], ['lash', [0.0055, 0.0035, 0.001], lash, 0.1], ['beard', [0.0055, 0.0065, 0.002], beard, 0.6], ['stubble', [0.0024, 0.0024, 0.002], beard, 0.4]];
   const all = kinds.filter(([n]) => file.has(`hair.${n}`)).map(([n, w, c, v]) => { const k = points(`hair.${n}`); return { k, root: file.get(`hair.${n}.root`), g: ribbons(file.get(`hair.${n}`), k, w, c.clone().multiplyScalar(0.75), c.clone().multiplyScalar(1.2), r, centre, v) }; });
   const count = all.reduce((a, q) => a + q.g.pos.length, 0), join = (n: 'pos' | 'nor' | 'col') => { const o = new Float32Array(count); let at = 0; for (const q of all) { o.set(q.g[n], at); at += q.g[n].length; } return o; };
   const idx: number[] = [], from: number[] = []; for (const q of all) { const at = from.length; for (const i of q.g.idx) idx.push(at + i); for (const v of q.root) for (let i = 0; i < q.k * 2; i++) from.push(v); }
@@ -265,17 +263,35 @@ function hairOf(file: FigureFile, look: Look, seed: number, head: THREE.Vector3,
   const sparse = all.slice(0, all.findIndex((q) => q.k === 2) < 0 ? undefined : -1).reduce((a, q) => a + q.g.idx.length, 0); // without the stubble
   return { head: [cap, scalp], face, material, sparse };
 }
-/** Round thin glasses; sizes from the photo in relation to the distance of the pupils */
+/** A bar with rounded edges along a closed or open line: size(i) = [half height, half depth] across the line, out = way out of the face */
+function bar(pts: THREE.Vector3[], closed: boolean, size: (i: number) => [number, number], out: (i: number) => THREE.Vector3) {
+  const n = pts.length, K = 12, pos: number[] = [], idx: number[] = [], t = V(), side = V(), o = V();
+  pts.forEach((p, i) => {
+    const a = pts[closed ? (i + n - 1) % n : max(0, i - 1)], b = pts[closed ? (i + 1) % n : min(n - 1, i + 1)], [h, d] = size(i); t.subVectors(b, a).normalize(); o.copy(out(i)); o.addScaledVector(t, -o.dot(t)).normalize(); side.crossVectors(t, o);
+    for (let k = 0; k < K; k++) { const w = (k / K) * PI * 2, c = Math.cos(w), s = Math.sin(w), f = (v: number) => Math.sign(v) * abs(v) ** 0.55; pos.push(p.x + side.x * f(c) * h + o.x * f(s) * d, p.y + side.y * f(c) * h + o.y * f(s) * d, p.z + side.z * f(c) * h + o.z * f(s) * d); }
+  });
+  for (let i = 0; i < (closed ? n : n - 1); i++) for (let k = 0; k < K; k++) { const a = i * K + k, b = i * K + ((k + 1) % K), c = ((i + 1) % n) * K + k, d = ((i + 1) % n) * K + ((k + 1) % K); idx.push(a, c, b, b, c, d); }
+  if (!closed) for (const e of [0, n - 1]) for (let k = 1; k < K - 1; k++) idx.push(e * K, e * K + (e ? k + 1 : k), e * K + (e ? k : k + 1));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+/** Black acetate glasses, rounded with a fuller top; sizes from the photos in relation to the distance of the pupils */
 function glasses(file: FigureFile, head: THREE.Vector3) {
-  const [l, r] = file.meta.eyes, d = l.at[0] - r.at[0], R = d * 0.405, cx = d * 0.565, y = l.at[1] - d * 0.10, M = file.meta.marks, z = max(l.at[2] + l.r + 0.12, M.nasion[2] + 0.02), rim = new THREE.MeshPhysicalMaterial({ color: 0x14110f, roughness: 0.32, clearcoat: 0.7 });
-  const lens = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.03, transparent: true, opacity: 0.05, clearcoat: 0.25, depthWrite: false }), g = group();
+  const [l, r] = file.meta.eyes, d = l.at[0] - r.at[0], RX = d * 0.425, RY = d * 0.372, cx = d * 0.578, y = l.at[1] - d * 0.10, M = file.meta.marks, z = max(l.at[2] + l.r + 0.13, M.nasion[2] + 0.03), pos = file.get('skin.pos'), g = group();
+  const rim = new THREE.MeshPhysicalMaterial({ color: 0x17171a, roughness: 0.5, specularIntensity: 0.35, side: THREE.DoubleSide }), lens = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.03, transparent: true, opacity: 0.045, clearcoat: 0.2, depthWrite: false });
+  /** half width of the head behind the glasses, without the ears */
+  const beside = (py: number, pz: number) => { let w = 0; for (let i = 0; i < pos.length; i += 3) if (abs(pos[i + 1] - py) < 0.09 && abs(pos[i + 2] - pz) < 0.12 && pos[i] < M.ear[0] - 0.17) w = max(w, pos[i]); return w; };
+  const N = 96, edge = (q: number) => Array.from({ length: N }, (_, i) => { const a = (i / N) * PI * 2, c = Math.cos(a), s = Math.sin(a), k = 1 + 0.05 * max(0, s) * (c * c) * 2 + (c * q > 0 && s > 0 ? 0.03 * s * abs(c) * 2 : 0); return V(c * RX * k, s * RY * k, 0); });
+  const front = V(0, 0, 1);
   for (const q of [1, -1]) {
-    const side = group(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 40 }, (_, i) => { const a = (i / 40) * PI * 2, k = R * (1 + 0.045 * max(0, Math.sin(a)) * abs(Math.cos(a)) * 2); return V(Math.cos(a) * k, Math.sin(a) * k, 0); }), true), 96, 0.0155, 10, true), rim), box(0.075, 0.05, 0.04, 0.012, rim, V(q * (R + 0.022), R * 0.24, -0.012))), glass = mesh(new THREE.SphereGeometry(R * 4, 24, 12, 0, PI * 2, 0, Math.asin(0.247)), lens, V(0, 0, -R * 3.9), [PI / 2, 0, 0]); glass.castShadow = false; side.add(glass);
+    const line = edge(q), side = group(mesh(bar(line, true, (i) => { const s = Math.sin((i / N) * PI * 2); return [0.0125 + 0.0085 * clamp(0.5 + s * 0.8), 0.02]; }, () => front), rim)), shape = new THREE.Shape(line.map((p) => new THREE.Vector2(p.x, p.y))), glass = mesh(new THREE.ShapeGeometry(shape), lens, V(0, 0, 0.002)); glass.castShadow = false; side.add(glass);
     side.position.set(q * cx, y, z); side.rotation.set(-0.06, q * 0.09, 0); g.add(side);
-    const ear = V(q * (M.ear[0] - 0.05), M.ear[1] + 0.13, M.ear[2] + 0.02), hinge = V(q * (cx + R * 0.99), y + R * 0.22, z - 0.05);
-    g.add(tube([hinge, V(q * (cx + R + 0.06), y + R * 0.24, z - 0.12), V(q * max(cx + R + 0.06, M.ear[0] - 0.05), (hinge.y + ear.y) / 2 + 0.02, (z + ear.z) / 2), ear, V(ear.x * 0.98, ear.y - 0.14, ear.z - 0.13)], 0.014, rim));
+    // lug and temple: a flat band, straight to the ear, then bent down behind it
+    const hy = y + RY * 0.56, hx = cx + RX * 0.93, hz = z - 0.05, ez = M.ear[2] + 0.12, ey = max(M.ear[1] + 0.06, hy - 0.06), at = (k: number) => { const pz = hz + (ez - hz) * k; return V(q * max(hx + 0.075 + (beside(hy, ez) + 0.03 - hx - 0.075) * k, beside(hy + (ey - hy) * k, pz) + 0.022), hy + (ey - hy) * k, pz); }, end = at(1);
+    const way = [V(q * (hx - 0.02), hy, z - 0.005), V(q * (hx + 0.045), hy, z - 0.014), V(q * (hx + 0.075), hy, z - 0.05), ...[0.15, 0.35, 0.55, 0.75].map(at), end, V(end.x, end.y - 0.05, end.z - 0.12), V(end.x - q * 0.02, end.y - 0.2, end.z - 0.2)];
+    const curve = new THREE.CatmullRomCurve3(way, false, 'centripetal').getPoints(60);
+    g.add(mesh(bar(curve, false, (i) => [i < 14 ? 0.036 : 0.028, 0.0125], (i) => (i < 8 ? V(q * 0.4, 0, 1) : V(q, 0, 0))), rim));
   }
-  const b = cx - R; g.add(tube([V(-b - 0.012, y + R * 0.30, z), V(-b * 0.55, y + R * 0.47, z + 0.025), V(b * 0.55, y + R * 0.47, z + 0.025), V(b + 0.012, y + R * 0.30, z)], 0.016, rim));
+  const b = cx - RX, by = y + RY * 0.40, bridge = new THREE.CatmullRomCurve3([V(-b - 0.03, by - 0.01, z), V(-b * 0.5, by + 0.022, z + 0.022), V(b * 0.5, by + 0.022, z + 0.022), V(b + 0.03, by - 0.01, z)]).getPoints(20); g.add(mesh(bar(bridge, false, (i) => [0.026 + 0.012 * abs(i / 10 - 1) ** 2, 0.02], () => front), rim));
   g.position.copy(head).negate(); g.traverse((o) => { o.raycast = () => {}; }); return g;
 }
 export const buildPeople = (): Person[] => [person('jakob', 'Jakob', 1), person('markus', 'Markus', 5)];

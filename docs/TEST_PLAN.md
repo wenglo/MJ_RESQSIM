@@ -10,7 +10,7 @@ Stand: 2026-12-24 · Status: Abschnitt 0 aktuell, Abschnitte 1–3 Entwurf mit o
 |---|---|---|---|
 | Unit sim-core | Vitest | Gerät, Menüs, Dialoge, Alarme, Physiologie, Messwerte, R-EKG, Ausdrucke, Journal, Datenmanagement, Eingabeprüfung (347 Tests) | `npm test` |
 | Unit web-shared, monitor, instructor | Vitest | Steuerprotokoll, Relay, Vollbild, Schieberegler, Instruktor-Modell, UI-Referenz, Szenarien (Ablauf, Auslöser, **Altersgrenzen und Indikationen der AML**, keine doppelte Gabe, Gerätekopplung), Debriefing, Medikamentenwirkung, PDF, Audio, Front (44 + 7 + 350 Tests) | `npm test` |
-| Unit center, explainer | Vitest | Zentrale: Lageplan, Suche, Netz-Mikrofone, Raspberry Pi, Durchsage (55 Tests); Erklärseite: Bildschirme, gespiegelter Monitor, Puppe, Text = Aufnahme, Figuren, Mundbewegung (99 Tests) | `npm test` |
+| Unit center, explainer | Vitest | Zentrale: Lageplan, Suche, Netz-Mikrofone, Raspberry Pi, Durchsage (55 Tests); Erklärseite: Bildschirme, gespiegelter Monitor, Puppe, Text = Aufnahme, Figuren, Mundbewegung, Fingerhaltung (106 Tests) | `npm test` |
 | Unit Hub | unittest | Zugang und Rollen, Steuerung, Medienserver, Sender, Abgleich, USB-Kameras, Netzwerk-Auswertung, Kameraliste, Aufnahmen, Szenen, Export und Eingabeprüfung der API, Relay-Robustheit, Tunnel, Netz-Mikrofone, Raspberry Pi, Durchsage, Start und Aufräumen (178 Tests) | `npm run test:py` |
 | Statisch | TypeScript strict (+ `noUnused*`), ESLint, Ruff | ganzes Repo | `npm run check` |
 | Browser | eigener Treiber über Chrome DevTools Protocol (`e2e/`), headless Chrome | 28 Suites, deutlich über 30 min (`fit` und `stable` allein bis 25 bzw. 15 min) | `npm run e2e`, einzeln `npm run e2e -- scenario fit` |
