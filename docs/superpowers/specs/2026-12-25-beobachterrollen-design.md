@@ -1,6 +1,6 @@
 # Beobachterrollen am Handy – Entwurf
 
-Stand: 2026-12-25 · Status: **zur Freigabe** · Anlass: [Issue 44](https://github.com/wenglo/MJ_RESQSIM/issues/44)
+Stand: 2026-12-25 · Status: **umgesetzt** · Anlass: [Issue 44](https://github.com/wenglo/MJ_RESQSIM/issues/44)
 
 ## 1. Ziel
 
