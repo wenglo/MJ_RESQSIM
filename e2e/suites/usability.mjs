@@ -66,13 +66,9 @@ export default async ({ page, sleep }) => {
   await I(`I.setDraft('spo2', 97)`); await ins.tap('#send'); await sleep(700);
 
   console.log('6) Zuletzt gesendet');
-  // send bar always visible: transition, discard and send also without a draft; the last send below the transition
-  const bar = `const v = (q) => { const e = document.querySelector(q); return getComputedStyle(e).visibility === 'visible' && e.getBoundingClientRect().width > 0; }; const R = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }; return { vis: ['#bottom .trans input', '#discard', '#send', '#bottom .lastSent'].every(v), last: document.querySelector('#bottom .lastSent').textContent, send: document.querySelector('#send').disabled, pos: ['#bottom .trans', '#discard', '#send', '#bottom .lastSent'].map(R).join('|') }`;
-  const last = await ins.eval(bar);
-  ok(last.vis && last.send && /^Zuletzt gesendetvor \d+:\d\d · .*SpO₂ 97/.test(last.last), `ohne Entwurf: Übergang, Verwerfen, Senden (gesperrt) und „Zuletzt gesendet“ sichtbar: ${last.last}`);
+  ok(/^Zuletzt gesendetvor \d+:\d\d$/.test(await ins.eval(`return document.querySelector('#bottom .lastSent').textContent`)) && (await ins.eval(`return document.querySelector('#bottom .lastSent').title`)).includes('SpO₂ 97'), 'Zeit in der Leiste, Inhalt im Hinweis');
+  // bar without a draft: see suite declutter
   await I(`I.setDraft('hr', 90)`); await sleep(300);
-  const withDraft = await ins.eval(bar);
-  ok(withDraft.vis && !withDraft.send && withDraft.pos === last.pos, `mit Entwurf: Senden frei, nichts verschiebt sich (${last.pos} → ${withDraft.pos})`);
   await ins.tap('#discard'); await sleep(300);
 
   console.log('Debriefing ohne Szenario: erst mit Szenariozeit, Dauer läuft mit');
@@ -89,7 +85,7 @@ export default async ({ page, sleep }) => {
   await I(`I.setTab('scen')`); await sleep(300);
   await ins.eval(`document.querySelector('.libRow').click()`); await sleep(500);
   await ins.eval(`document.querySelector('.startBtn').click()`); await sleep(1500);
-  ok((await ins.eval(`return document.querySelector('#bottom .lastSent b').textContent`)).includes('Szenario: '), 'Szenariostart: „Zuletzt gesendet“ nennt die Phase, nicht den Zustand davor');
+  ok((await ins.eval(`return document.querySelector('#bottom .lastSent').title`)).includes('Szenario: '), 'Szenariostart: „Zuletzt gesendet“ nennt im Hinweis die Phase, nicht den Zustand davor');
   await I(`I.setRTab('ev')`); await sleep(400);
   ok(await ins.eval(`return [...document.querySelectorAll('.evPage .feed:not(.docs) .ev.scen')].some((e) => e.textContent.includes('Phase 1'))`), 'Journal: Phasenwechsel hervorgehoben');
   await I(`I.setRTab('mon')`);

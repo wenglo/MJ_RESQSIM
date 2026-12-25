@@ -27,6 +27,7 @@ from .relay import OnChange, client_meta, ws_by_token, ws_level
 ROLES = ("lead", "good", "talk")
 STATES = ("prep", "run", "ended")
 ROLE_AWAY_MS = 60_000        # a phone gone longer no longer holds its role against others
+LIVE_MS = 90_000             # the instructor repeats the announcement every 20 s; silent for longer = round abandoned
 FORGET_MS = 3_600_000        # unused phones: kept this long so that they change role even after a locked screen
 EARLY_MS = 2_000             # tolerance before the start of the scenario
 MAX_AGO_MS = 6 * 3_600_000
@@ -87,6 +88,8 @@ class ObserverRounds:
         self.opened: int | None = None
         self.started: int | None = None
         self.ended: int | None = None
+        #: last announcement by the instructor; None after a restart, until the instructor is back
+        self.told: int | None = None
         self.phones: dict[str, Phone] = {}
 
     def _load(self, d: dict[str, Any]) -> None:
@@ -125,14 +128,16 @@ class ObserverRounds:
             here = [p for p in self.phones.values() if p.gone is None]
             if arrest and here:
                 next((p for p in here if p.last != "clock"), here[0]).role = "clock"
-            for p in here:
-                self._assign(p)
+        self.told = now
         if STATES.index(state) > STATES.index(self.state):
             self.state = state
             if self.started is None:
                 self.started = now
             if state == "ended":
                 self.ended = now
+        for p in self.phones.values():
+            if p.gone is None:  # also those who came while the instructor was away
+                self._assign(p)
         self._save()
 
     def close(self, rid: str) -> bool:
@@ -153,7 +158,8 @@ class ObserverRounds:
         return p.gone is None or self.clock() - p.gone <= ROLE_AWAY_MS
 
     def _assign(self, p: Phone) -> None:
-        if p.role or self.round is None:
+        # nothing (left) to observe: no new role after the end or in a round its instructor has abandoned
+        if p.role or self.round is None or self.state == "ended" or self.told is None or self.clock() - self.told > LIVE_MS:
             return
         held = [x.role for x in self.phones.values() if x.role and self._present(x)]
         if self.arrest and "clock" not in held:

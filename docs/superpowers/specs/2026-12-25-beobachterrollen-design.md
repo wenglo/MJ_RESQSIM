@@ -103,6 +103,8 @@ Eine Runde gehört zu einem Szenariodurchlauf. Der steuernde Instruktor meldet d
 Start ohne Vorbereitung eröffnet ebenfalls eine Runde. Dieselbe Kennung erzeugt keine neue Runde.
 Lädt der Instruktor seine Seite neu, beginnt er wie immer leer (ohne Szenario und Debriefing); die Runde der Handys bleibt
 trotzdem offen bis zum nächsten Szenario, höchstens 12 Stunden. Ein Abbruch der Vorbereitung schließt sie.
+Neue Handys bekommen nur eine Rolle, solange die Runde nicht beendet ist und der Instruktor sie bestätigt (alle 20 s; nach 90 s
+ohne Bestätigung oder nach einem Neustart des Hubs gilt sie als verlassen). Wer schon eine Rolle hat, behält sie.
 
 ### Zeit
 - Handys können falsch gehende Uhren haben. Sie senden daher, **wie lange der Tipp her ist**; der Hub rechnet in seine Zeit um.

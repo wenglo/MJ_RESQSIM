@@ -200,7 +200,7 @@ export default async ({ page, sleep }) => {
   ok((await ins.eval(`return document.querySelector('.trig .wait').textContent`)).startsWith('von selbst in 4:'), 'Restzeit');
   ok(await ins.eval(`return document.querySelector('.phaseBox .phNo').textContent === '1' && getComputedStyle(document.querySelector('.phNo')).backgroundColor === getComputedStyle(document.querySelector('.track .node.cur i')).backgroundColor`), 'Nummer der Phase links neben der Beschreibung, wie in der Leiste');
   // several ways to the same phase = one row, one button, one bar; „hold“ stops the time
-  ok(await ins.eval(`const t = [...document.querySelectorAll('.nextBox .trig')]; return t.length === 1 && t[0].querySelectorAll('.goBtn').length === 1 && t[0].querySelectorAll('.tbar').length === 1 && t[0].querySelector('b').textContent === 'Kollaps: Kammerflimmern' && t[0].querySelector('.goBtn').textContent === 'Weiter zu Phase 2' && !t[0].querySelector('.goBtn.hot')`), 'ein Ziel = eine Zeile mit einem Knopf (grau, geht auch von selbst weiter)');
+  ok(await ins.eval(`const t = [...document.querySelectorAll('.nextBox .trig')]; return t.length === 1 && t[0].querySelectorAll('.goBtn').length === 1 && t[0].querySelectorAll('.tbar').length === 1 && t[0].querySelector('b').textContent === 'Kollaps: Kammerflimmern' && t[0].querySelector('.goBtn').textContent === 'Weiter zu Phase 2' && !!t[0].querySelector('.goBtn.hot')`), 'ein Ziel = eine Zeile mit einem Knopf (orange: der einzige Weg)');
   await ins.tap('.holdBtn'); await sleep(700);
   const held = () => ins.eval(`return document.querySelector('.trig .wait').textContent`);
   const h1 = await held(); await sleep(2500); const h2 = await held();

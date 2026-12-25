@@ -40,6 +40,8 @@ export default async ({ page, sleep }) => {
   const full = await c.eval(strip);
   await c.eval(`document.querySelector('#startklar .fold').click()`);
   const slim = await c.eval(strip);
+  const goCol = await c.eval(`const b = document.createElement('button'); b.className = 'btn primary go'; document.querySelector('#startklar').appendChild(b); const v = getComputedStyle(b).backgroundColor; b.remove(); return v`);
+  ok(goCol === 'rgb(254, 110, 1)', `Hauptaktion orange, Rot nur für Gefahr und Fehler (${goCol})`);
   ok(full.chips.length > 4 && slim.chips.length === 1 && /^\S+\s+\S/.test(slim.chips[0]) && slim.go && slim.h <= 64 && slim.h < full.h, `Startklar-Leiste eingeklappt: nur der aktuelle Schritt (${slim.chips.join(', ')}; ${full.h} → ${slim.h} px)`);
   await c.shot('center_leiste_eingeklappt.png');
   await c.eval(`document.querySelector('#startklar .fold').click()`);

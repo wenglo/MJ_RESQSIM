@@ -19,7 +19,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from resqsim_hub import access
 from resqsim_hub import app as appmod
-from resqsim_hub.observers import ObserverRounds
+from resqsim_hub.observers import LIVE_MS, ObserverRounds
 from resqsim_hub.settings import load_settings
 
 R1, R2 = "round-0001", "round-0002"
@@ -140,6 +140,7 @@ class TestRounds(unittest.TestCase):
         self.r.leave(a)
         self.r.set_round(R2, "prep", False)
         self.now += 120_000
+        self.r.set_round(R2, "prep", False)  # repeated by the instructor
         self.assertEqual(self.r.join(a), a)
         self.assertEqual(self.role(a), "good")
 
@@ -190,6 +191,32 @@ class TestRounds(unittest.TestCase):
         self.assertEqual(self.r.join(k), k)
         self.assertEqual(self.role(k), role)
         self.assertEqual(self.texts(), ["a"])
+
+    def test_nobody_new_gets_a_role_after_the_end(self) -> None:
+        old = self.r.join(None)
+        self.r.set_round(R1, "run", False)
+        self.r.set_round(R1, "ended", False)
+        role = self.r.phone_view(old)["you"]["role"]
+        self.r.leave(old)
+        self.assertEqual(self.r.join(old), old)
+        self.assertEqual(self.r.phone_view(old)["you"]["role"], role)
+        self.assertIsNone(self.r.phone_view(self.r.join(None))["you"]["role"])
+
+    def test_nobody_new_gets_a_role_from_an_abandoned_round(self) -> None:
+        self.r.set_round(R1, "run", False)
+        self.now += LIVE_MS + 1
+        k = self.r.join(None)
+        self.assertIsNone(self.r.phone_view(k)["you"]["role"])
+        self.r.set_round(R1, "run", False)  # the instructor is back
+        self.assertIsNotNone(self.r.phone_view(k)["you"]["role"])
+
+    def test_restart_waits_for_the_instructor(self) -> None:
+        self.r.set_round(R1, "run", False)
+        again = ObserverRounds(self.r.path, lambda: self.now)
+        k = again.join(None)
+        self.assertIsNone(again.phone_view(k)["you"]["role"])
+        again.set_round(R1, "run", False)
+        self.assertIsNotNone(again.phone_view(k)["you"]["role"])
 
     def test_broken_file_starts_empty(self) -> None:
         for bad in ("{kaputt", "[]", '{"round": 5, "phones": {"a": 1}}'):
