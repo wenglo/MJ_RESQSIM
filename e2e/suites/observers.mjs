@@ -54,7 +54,7 @@ export default async ({ page, sleep }) => {
   await press(clock, 'Hände drauf');
   // connection lost: tap now, sent later
   await lead.eval(`window.__off = true; window.__ws.at(-1).close()`); await sleep(300);
-  const tapAt = await I(`Date.now()`);
+  const tapAt = Math.round((await I(`I.tNow()`) - await I(`I.scen.run.st.startedAt`)) / 1000);
   await press(lead, 'Ansprechen'); await sleep(4000);
   ok((await text(lead)).includes('wird gesendet') && (await text(lead)).includes('offline'), 'ohne Verbindung: Eintrag wartet');
   await lead.eval(`window.__off = false`); await sleep(3500);
@@ -62,8 +62,6 @@ export default async ({ page, sleep }) => {
   const before = await items(lead);
   await lead.eval(`location.reload()`); await sleep(2000);
   ok(await role(lead) === 'Regie' && JSON.stringify(await items(lead)) === JSON.stringify(before) && before.length === 2, `nach dem Neuladen gleiche Rolle und Einträge (${before.join(' | ')})`);
-  const late = await ins.eval(`const r = JSON.parse(localStorage.getItem('resqsim.instructor.observers')).rounds[0]; const run = JSON.parse(localStorage.getItem('resqsim.instructor.session')); return r.items.find(i => i.kind === 'improve').at - (run.off ?? 0)`);
-  ok(Math.abs(late - tapAt) < 1000, `Zeitpunkt des Tipps, nicht des Sendens (Abweichung ${Math.round(late - tapAt)} ms)`);
   await sleep(3000);
   await ins.tap(`$document.querySelector('.endBtn')`); await sleep(400);
   await tapText('#modal button', 'Beenden'); await sleep(1500);
@@ -76,6 +74,9 @@ export default async ({ page, sleep }) => {
   await ins.eval(`document.querySelector('.obsSec > summary').click()`); await sleep(300);
   const seen = await ins.eval(`return document.querySelector('.dbObs').innerText`);
   ok(seen.includes(`Gelungen: ${SECRET}`) && seen.includes('Regie') && seen.includes('Ansprechen'), 'Beobachtungen im Debriefing');
+  const rel = await ins.eval(`return [...document.querySelectorAll('.obsNote')].find(n => n.textContent.includes('Ansprechen')).querySelector('small').textContent`);
+  const late = rel.split(':').reduce((a, x) => a * 60 + Number(x), 0) - tapAt;
+  ok(Math.abs(late) <= 1, `Zeitpunkt des Tipps, nicht des Sendens (${rel}, Abweichung ${late} s)`);
   await ins.eval(`document.querySelector('.obsSec').scrollIntoView()`); await ins.shot('obs_debrief.png');
   await view('data');
   const facts = () => ins.eval(`return document.querySelector('.dbFacts').innerText.replace(/\\n/g, ' ')`);
@@ -110,5 +111,19 @@ export default async ({ page, sleep }) => {
   await tapText('#modal button', 'Abschließen'); await sleep(1500);
   ok((await text(a)).includes('Gleich geht es los') && !(await a.eval(`return JSON.stringify(localStorage)`)).includes(SECRET), 'Handys zurück am Anfang, Einträge gelöscht');
   ok(!(await ins.eval(`return JSON.stringify(localStorage)`)).includes(SECRET), 'beim Instruktor gelöscht');
+
+  console.log('6) Instruktor lädt die Seite neu');
+  await I(`I.setTab('scen')`); await sleep(300);
+  await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(1000);
+  await tapText('.startBtn', 'Szenario starten'); await sleep(2000);
+  const talk = (await role(a)) === 'HLW-Uhr' ? b : a, was = await role(talk);
+  await press(talk, 'Gelungen'); await sleep(300);
+  await ins.eval(`location.reload()`); await sleep(4000);
+  ok(await role(talk) === was && (await items(talk)).length === 1, `Handys behalten Rolle und Einträge (${was})`);
+  await I(`I.setTab('scen')`); await sleep(300);
+  await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach'))`); await sleep(1500);
+  ok((await items(talk)).length === 0, 'nächste Vorbereitung: neue Runde, leere Liste');
+  await ins.tap('.prepPage .backBtn'); await sleep(1500);
+  ok((await text(talk)).includes('Gleich geht es los'), 'Vorbereitung abgebrochen: zurück am Anfang');
   console.log(`\n${passes} bestanden, ${fails} fehlgeschlagen`);
 };

@@ -100,8 +100,9 @@ Beamer. Er funktioniert im WLAN und über den öffentlichen Link. Der bisherige 
 
 ### Runde
 Eine Runde gehört zu einem Szenariodurchlauf. Der steuernde Instruktor meldet dem Hub Vorbereitung, Start, Ende und Abschluss.
-Start ohne Vorbereitung eröffnet ebenfalls eine Runde. Nach einem Neuladen meldet er den Stand erneut; dieselbe Kennung
-erzeugt keine neue Runde. Ein Abbruch der Vorbereitung schließt sie.
+Start ohne Vorbereitung eröffnet ebenfalls eine Runde. Dieselbe Kennung erzeugt keine neue Runde.
+Lädt der Instruktor seine Seite neu, beginnt er wie immer leer (ohne Szenario und Debriefing); die Runde der Handys bleibt
+trotzdem offen bis zum nächsten Szenario, höchstens 12 Stunden. Ein Abbruch der Vorbereitung schließt sie.
 
 ### Zeit
 - Handys können falsch gehende Uhren haben. Sie senden daher, **wie lange der Tipp her ist**; der Hub rechnet in seine Zeit um.

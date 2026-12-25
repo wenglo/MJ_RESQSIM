@@ -12,6 +12,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -50,6 +51,45 @@ class TestRounds(unittest.TestCase):
 
     def texts(self) -> list[str]:
         return [i["text"] for i in self.r.instructor_view()["items"]]
+
+    # ── rounds that must not get lost ──
+    def test_end_of_unknown_round_opens_nothing(self) -> None:
+        # an instructor reconnects with an old debriefing while another one has prepared the next scenario
+        self.join(1)
+        self.r.set_round(R2, "prep", False)
+        self.r.set_round(R1, "ended", False)
+        self.assertEqual(self.r.instructor_view()["round"], R2)
+
+    def test_view_tells_a_round_started_afresh(self) -> None:
+        self.started()
+        opened = self.r.instructor_view()["opened"]
+        self.now += 5000
+        self.r.set_round(R1, "ended", False)
+        self.r = self.load()
+        self.assertEqual(self.r.instructor_view()["opened"], opened)
+        self.path.write_text("{", encoding="utf-8")
+        self.r = self.load()
+        self.r.set_round(R1, "run", False)
+        self.assertNotEqual(self.r.instructor_view()["opened"], opened)
+
+    def test_failed_write_keeps_the_last_file(self) -> None:
+        self.started()
+        before = self.path.read_text(encoding="utf-8")
+        real = Path.write_text
+
+        def torn(p: Path, data: str, **kw: Any) -> int:
+            real(p, data[:5], **kw)
+            raise OSError("power lost")
+
+        with mock.patch.object(Path, "write_text", torn):
+            self.r.set_round(R1, "ended", False)
+        self.assertEqual(self.path.read_text(encoding="utf-8"), before)
+
+    def test_round_of_an_earlier_day_is_forgotten(self) -> None:
+        self.started()
+        self.now += 13 * 3_600_000
+        self.assertIsNone(self.load().instructor_view()["round"])
+        self.assertFalse(self.path.exists())
 
     # ── roles ──
     def test_no_role_without_round(self) -> None:

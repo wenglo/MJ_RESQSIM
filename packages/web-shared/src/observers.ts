@@ -42,4 +42,5 @@ export interface PhoneItem { id: string; kind: ObsKind; text: string; ago: numbe
 export interface PhoneState { key: string; role: ObserverRole | null; round: string | null; state: RoundState; elapsed: number | null }
 /** Hub → instructor (always complete) */
 export interface HubItem { id: string; phone: string; role: ObserverRole; kind: ObsKind; text: string; t: number }
-export interface HubObservers { now: number; round: string | null; counts: Record<ObserverRole, number>; items: HubItem[] }
+/** `opened`: when the hub opened the round (hub time) */
+export interface HubObservers { now: number; round: string | null; opened?: number | null; counts: Record<ObserverRole, number>; items: HubItem[] }

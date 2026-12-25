@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HubItem, HubObservers } from '@resqsim/web-shared/observers';
 import { facts, timeline, topics, type DebriefData } from '../src/debriefModel';
-import { followRound, isArrestScenario, loadStore, observationsFor, takeItems, type Observation, type ObsStore, type Stage } from '../src/observerModel';
+import { followRound, isArrestScenario, observationsFor, takeItems, type Observation, type ObsStore, type Stage } from '../src/observerModel';
 import { BUILTIN } from '../src/scenarioModel';
 import { sceneSuggestions, videoMarks } from '../src/sceneModel';
 
@@ -22,10 +22,9 @@ describe('round of a scenario run', () => {
     expect(run.rounds).toEqual([{ ...prep.rounds[0], startedAt: 1000 }]);
     expect(go(run, 'ended', 'a', 1000)).toEqual({ store: run, close: null });
   });
-  it('opens a round for a start without preparation, but not again after a reload', () => {
+  it('opens one round for a start without preparation', () => {
     const run = go(none, 'run', 'a', 1000).store;
     expect(ids(run)).toEqual([['a', 1000]]);
-    expect(go(loadStore(JSON.stringify(run)), 'run', 'a', 1000).store).toEqual(run);
   });
   it('returns the same store when nothing changed', () => {
     const run = go(none, 'run', 'a', 1000).store;
@@ -53,11 +52,8 @@ describe('round of a scenario run', () => {
     const s = go(none, 'run', 'a', 1000).store;
     expect(go(s, 'none', '', null)).toEqual({ store: { rounds: [] }, close: s.rounds[0].id });
   });
-  it('never closes a round it did not open', () => {
+  it('a page just loaded closes nothing: the round of the phones stays', () => {
     expect(go(none, 'none').close).toBeNull();
-  });
-  it('starts empty from a broken store', () => {
-    for (const bad of [null, '{', '5', '{"rounds":5}', '{"rounds":[null,{"id":5}]}']) expect(loadStore(bad)).toEqual({ rounds: [] });
   });
 });
 
@@ -76,6 +72,15 @@ describe('notes from the hub', () => {
     expect(takeItems(a, hub('other', []), 9000)).toBe(a);
     expect(takeItems(a, hub(null, []), 9000)).toBe(a);
     expect(takeItems(a, hub(id, []), 9000).rounds[0].items).toEqual([]);
+  });
+  it('keeps the own copy when the hub had lost the round and started it afresh', () => {
+    const a = takeItems(store, { ...hub(id, [{ text: 'x' }]), opened: 1 }, 9000);
+    const b = takeItems(a, { ...hub(id, []), opened: 2 }, 9000);
+    expect(b.rounds[0].items.map((i) => i.text)).toEqual(['x']);
+    const c = takeItems(b, { ...hub(id, [{ id: 'p1-item2', text: 'y' }]), opened: 2 }, 9000);
+    expect(c.rounds[0].items.map((i) => i.text)).toEqual(['x', 'y']);
+    // deleting works for notes of the new start
+    expect(takeItems(c, { ...hub(id, []), opened: 2 }, 9000).rounds[0].items.map((i) => i.text)).toEqual(['x']);
   });
   it('belong to the run in the debriefing', () => {
     const a = takeItems(store, hub(id, [{}]), 9000);

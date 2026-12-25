@@ -30,6 +30,7 @@ ROLE_AWAY_MS = 60_000        # a phone gone longer no longer holds its role agai
 FORGET_MS = 3_600_000        # unused phones: kept this long so that they change role even after a locked screen
 EARLY_MS = 2_000             # tolerance before the start of the scenario
 MAX_AGO_MS = 6 * 3_600_000
+MAX_AGE_MS = 12 * 3_600_000   # a round left over from an earlier day (instructor page closed without finishing)
 MAX_TEXT = 200
 MAX_NOTES = 60
 MAX_TAPS = 200
@@ -74,11 +75,16 @@ class ObserverRounds:
                 self._load(json.loads(path.read_text(encoding="utf-8")))
             except Exception:
                 self._reset()
+            if self.round is None:
+                with contextlib.suppress(OSError):
+                    path.unlink(missing_ok=True)
 
     def _reset(self) -> None:
         self.round: str | None = None
         self.state = "idle"
         self.arrest = False
+        #: when this hub opened the round: tells the instructor that it was lost and started afresh
+        self.opened: int | None = None
         self.started: int | None = None
         self.ended: int | None = None
         self.phones: dict[str, Phone] = {}
@@ -87,25 +93,32 @@ class ObserverRounds:
         now = self.clock()
         if not ROUND_ID.fullmatch(d["round"]) or d["state"] not in STATES:
             raise ValueError("round")
+        if now - d["opened"] > MAX_AGE_MS:
+            raise ValueError("too old")
         self.phones = {k: Phone(p["id"], p["role"], p["last"], [Item(**i) for i in p["items"]], now)
                        for k, p in d["phones"].items()}
         self.round, self.state, self.arrest = d["round"], d["state"], bool(d["arrest"])
-        self.started, self.ended = d["started"], d["ended"]
+        self.opened, self.started, self.ended = d["opened"], d["started"], d["ended"]
 
     def _save(self) -> None:
         if self.round is None:
             return
-        data = {"round": self.round, "state": self.state, "arrest": self.arrest, "started": self.started, "ended": self.ended,
+        data = {"round": self.round, "state": self.state, "arrest": self.arrest, "opened": self.opened,
+                "started": self.started, "ended": self.ended,
                 "phones": {k: asdict(p) for k, p in self.phones.items()}}
         with contextlib.suppress(OSError):  # disk full: the round goes on in memory
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(data), encoding="utf-8")
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data), encoding="utf-8")
+            tmp.replace(self.path)
 
     # ── round ──
     def set_round(self, rid: str, state: str, arrest: bool) -> None:
         now = self.clock()
         if rid != self.round:
-            self.round, self.state, self.arrest, self.started, self.ended = rid, "prep", arrest, None, None
+            if state == "ended":  # old debriefing of an instructor who reconnects: nothing left to observe
+                return
+            self.round, self.state, self.arrest, self.opened, self.started, self.ended = rid, "prep", arrest, now, None, None
             self.phones = {k: p for k, p in self.phones.items() if p.gone is None or now - p.gone < FORGET_MS}
             for p in self.phones.values():
                 p.last, p.role, p.items = p.role or p.last, None, []
@@ -219,7 +232,7 @@ class ObserverRounds:
         here = [p.role for p in self.phones.values() if p.gone is None]
         items = [{"id": f"{p.id}-{i.id}", "phone": p.id, "role": p.role, "kind": i.kind, "text": i.text, "t": i.t}
                  for p in self.phones.values() for i in p.items]
-        return {"now": self.clock(), "round": self.round, "counts": {r: here.count(r) for r in (*ROLES, "clock")},
+        return {"now": self.clock(), "round": self.round, "opened": self.opened, "counts": {r: here.count(r) for r in (*ROLES, "clock")},
                 "items": sorted(items, key=lambda i: i["t"])}
 
 

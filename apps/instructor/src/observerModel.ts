@@ -11,18 +11,13 @@ export interface Observation {
   id: string; phone: string; role: ObserverRole; kind: ObsKind; text: string;
   /** device time */
   at: number;
+  /** from before the hub lost the round: only this copy is left */
+  kept?: boolean;
 }
-export interface ObsRound { id: string; scId: string; startedAt: number | null; items: Observation[] }
+export interface ObsRound { id: string; scId: string; startedAt: number | null; items: Observation[]; opened?: number | null }
 /** newest first: the current round and the one whose debriefing may still be open */
 export interface ObsStore { rounds: ObsRound[] }
 export type Stage = 'none' | 'prep' | 'run' | 'ended';
-
-export function loadStore(raw: string | null): ObsStore {
-  try {
-    const o = JSON.parse(raw ?? 'null') as ObsStore | null;
-    return { rounds: (o?.rounds ?? []).filter((r) => typeof r?.id === 'string' && (r.startedAt === null || typeof r.startedAt === 'number') && Array.isArray(r.items)).slice(0, 2) };
-  } catch { return { rounds: [] }; }
-}
 
 /** Round for the current stage. `startedAt`: run shown in the debriefing (stage none: the last one, null = nothing left).
  *  `close`: round the hub should delete. */
@@ -41,14 +36,17 @@ export function followRound(s: ObsStore, stage: Stage, scId: string, startedAt: 
   return { store: stage === 'run' ? open(startedAt) : s, close: null };
 }
 
-/** Notes of the own round from the hub (always complete: what is missing was deleted) */
+/** Notes of the own round from the hub (always complete: what is missing was deleted – unless the hub had lost the round
+ *  and started it afresh, see `opened`) */
 export function takeItems(s: ObsStore, m: HubObservers, tNow: number): ObsStore {
   const r = s.rounds.find((x) => x.id === m.round);
   if (!r) return s;
+  const lost = r.opened !== undefined && r.opened !== m.opened;
+  const kept = r.items.filter((i) => lost || i.kept).map((i): Observation => (i.kept ? i : { ...i, kept: true }));
   const old = new Map(r.items.map((i) => [i.id, i]));
-  const items = m.items.map((i): Observation => ({ id: i.id, phone: i.phone, role: i.role, kind: i.kind, text: i.text, at: old.get(i.id)?.at ?? tNow - (m.now - i.t) }));
-  if (items.length === r.items.length && items.every((i) => old.get(i.id)?.text === i.text)) return s;
-  return { rounds: s.rounds.map((x) => (x === r ? { ...r, items } : x)) };
+  const items = kept.filter((k) => !m.items.some((i) => i.id === k.id)).concat(m.items.map((i): Observation => ({ id: i.id, phone: i.phone, role: i.role, kind: i.kind, text: i.text, at: old.get(i.id)?.at ?? tNow - (m.now - i.t) })));
+  if (r.opened === m.opened && items.length === r.items.length && items.every((i) => old.get(i.id)?.text === i.text)) return s;
+  return { rounds: s.rounds.map((x) => (x === r ? { ...r, items, opened: m.opened } : x)) };
 }
 
 export const observationsFor = (s: ObsStore, d: DebriefData): Observation[] =>

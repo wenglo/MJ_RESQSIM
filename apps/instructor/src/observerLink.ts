@@ -1,19 +1,19 @@
 /**
  * Observers from the audience: announces the round of the current scenario to the hub and receives the notes (/observe,
  * resqsim_hub/observers.py). Only with a hub, and the round only from the device that has the control. The own copy of the
- * notes lives as long as the debriefing data and never goes anywhere else.
+ * notes lives as long as the debriefing data and never goes anywhere else. Like every start of the instructor it begins
+ * empty; the round of the phones stays open at the hub until the next one.
  */
 import { api } from '@resqsim/web-shared/hub';
 import { roleInfo, type HubObservers, type ObserverRole } from '@resqsim/web-shared/observers';
 import type { DebriefData } from './debriefModel';
-import { followRound, isArrestScenario, loadStore, observationsFor, takeItems, type ObsStore, type Stage } from './observerModel';
+import { followRound, isArrestScenario, observationsFor, takeItems, type ObsStore, type Stage } from './observerModel';
 import type { Scenario } from './scenarioModel';
 
-const KEY = 'resqsim.instructor.observers';
 const newId = () => `round-${Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 
 export function initObservers(ctx: { hub(): boolean; steering(): boolean; tNow(): number; refresh(): void }) {
-  let store: ObsStore = loadStore(localStorage.getItem(KEY));
+  let store: ObsStore = { rounds: [] };
   let counts: Record<ObserverRole, number> | null = null;
   let ws: WebSocket | null = null;
   /** round and stage the hub knows from us; '' = tell it again */
@@ -22,11 +22,6 @@ export function initObservers(ctx: { hub(): boolean; steering(): boolean; tNow()
   let busy = false;
   let pauseUntil = 0;
 
-  function keep(s: ObsStore) {
-    if (s === store) return;
-    store = s;
-    try { if (s.rounds.length) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY); } catch { /* full or private mode */ }
-  }
   function connect() {
     const s = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/observe`);
     ws = s;
@@ -36,7 +31,7 @@ export function initObservers(ctx: { hub(): boolean; steering(): boolean; tNow()
       try { m = JSON.parse(String(e.data)) as HubObservers; } catch { return; }
       if (!Array.isArray(m?.items)) return;
       counts = m.counts;
-      keep(takeItems(store, m, ctx.tNow()));
+      store = takeItems(store, m, ctx.tNow());
       ctx.refresh();
     };
     s.onclose = () => { counts = null; ctx.refresh(); setTimeout(connect, 3000); };
@@ -65,7 +60,7 @@ export function initObservers(ctx: { hub(): boolean; steering(): boolean; tNow()
       if (!ctx.steering()) return;
       const r = followRound(store, stage, sc?.id ?? '', startedAt, newId);
       if (r.close) closing.push(r.close);
-      keep(r.store);
+      store = r.store;
       void tell(stage, !!sc && isArrestScenario(sc));
     },
     attach: (d: DebriefData | null): DebriefData | null => (d ? { ...d, obs: observationsFor(store, d) } : null),
