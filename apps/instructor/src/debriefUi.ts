@@ -1,19 +1,19 @@
 /**
- * Reiter „Debriefing“: Gespräch (Auffangen → Hauptproblem → Analyse → offene Fragen → Take-Home-Message, mit Fragehilfen
- * und Notizen), Daten (Kennzahlen, offene Maßnahmen je Phase) und Zeitachse (mit Video). Auf dem iPad eine Ansicht zur Zeit
- * (Umschalter), auf großen Bildschirmen Gespräch links und Daten mit Zeitachse rechts. Teilnehmeransicht im Vollbild, Debriefing-Uhr, Protokoll mit Notizen (PDF).
+ * Debriefing in five steps (Auffangen, Hauptproblem, Analyse, offene Fragen, Take-Home-Message). Left the questions and the
+ * notes, right what the exercise tells about this step, the timeline with the video, or the observers. The way through is in
+ * the foot; „Übung abschließen“ stands only at the end of it. View for the participants, clock, protocol with notes (PDF).
  */
 import { keyEvent } from '@resqsim/web-shared/control';
 import { OBSERVERS, roleInfo, type ObserverRole } from '@resqsim/web-shared/observers';
 import { btn, h, icon, setCls, setText } from './dom';
 import { markerTone, mmss } from './instructorModel';
-import { closeModal, openModal } from './modal';
 import {
   CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, notesOf, obsText, openChecks, STEPS, timeline, topics, type Topic,
   type DebriefData, type DebriefNotes, type Moment,
 } from './debriefModel';
 import type { Observation } from './observerModel';
 import type { Rec } from './recUi';
+import { choice, item, openSheet } from './sheet';
 import { initVideo } from './videoUi';
 
 export interface DebriefCtx {
@@ -23,8 +23,12 @@ export interface DebriefCtx {
   data(): DebriefData | null;
   /** Protokoll (PDF) mit Debriefing-Notizen */
   exportPdf(notes: { title: string; lines: string[] }[]): void;
-  /** Übung abschließen (mit Rückfrage) */
+  /** close the exercise (asks first) */
   finish(): void;
+  /** back to the open measures, null when there were none */
+  back(): (() => void) | null;
+  /** key of the recording (drawer „Mehr“) */
+  recKey: HTMLElement;
   /** Aufnahme und Wiedergabe über den Hub */
   rec: Rec;
 }
@@ -34,13 +38,13 @@ const KIND_LABEL: Record<Moment['kind'], string> = { phase: 'Phase', check: 'Ma�
 /** Art des Eintrags; wichtige Geräteaktionen mit Symbol (Blitz = Schock) wie auf der Zeitleiste des Videos */
 const tlLabel = (m: Moment) => { const k = m.type ? keyEvent(m.type) : null; return h('i', {}, ...(k ? [icon(k), ' '] : []), KIND_LABEL[m.kind]); };
 
-type View = 'talk' | 'data' | 'time';
-const VIEWS: [View, string][] = [['talk', 'Gespräch'], ['data', 'Daten'], ['time', 'Zeitachse']];
+type View = 'step' | 'time' | 'obs';
 
 export function initDebrief(ctx: DebriefCtx) {
-  const page = h('div', { class: 'page dbPage' });
+  const page = h('div', { class: 'body deb' });
   let notes: DebriefNotes = emptyNotes('');
   let step = 0;
+  let view: View = 'step';
   let showInstr = false;
   let showObs = false;
   const persist = () => { try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch { /* voll/privat */ } };
@@ -50,9 +54,7 @@ export function initDebrief(ctx: DebriefCtx) {
   /** with the decision about the CPR clock (belongs to the notes of this run) */
   const data = (): DebriefData | null => { const d = ctx.data(); return d && { ...d, clockOff: notes.key === keyOf(d) && !!notes.ticks[CLOCK_OFF] }; };
 
-  // ── Kopf: Titel, Dauer, Debriefing-Uhr, Teilnehmeransicht, PDF ──
-  const title = h('b');
-  const sub = h('small');
+  // ── head: clock of the debriefing, more ──
   const clockT = h('b');
   const clockS = h('small');
   const clockBtn = btn(h('span', {}, clockS, clockT), 'dbClock', () => {
@@ -61,35 +63,19 @@ export function initDebrief(ctx: DebriefCtx) {
     else { notes.clockAcc += now - notes.clockAt; notes.clockAt = null; }
     persist();
     refreshClock();
-  }, 'Debriefing-Uhr starten/anhalten');
-  // rarely needed: in a dialog; „Abschließen“ only in the last step
-  const menuItem = (label: string, hint: string, fn: () => void) => btn(h('span', {}, h('b', {}, label), h('small', {}, hint)), 'mbtn wide', () => { closeModal(); fn(); });
-  const moreBtn = btn('…', 'chip dbMore', () => openModal('Debriefing', [h('div', { class: 'libMenu' },
-    menuItem('Teilnehmern zeigen', 'Ablauf und Zeitachse ohne Instruktor-Informationen', () => present()),
-    menuItem('Protokoll (PDF)', 'Übungsprotokoll mit den Notizen aus dem Debriefing', () => ctx.exportPdf(noteSections())))], []), 'Teilnehmern zeigen, Protokoll (PDF)');
-  page.appendChild(h('div', { class: 'dbHead' }, h('div', { class: 'lt' }, title, sub), clockBtn, moreBtn));
+  }, 'Uhr der Nachbesprechung starten oder anhalten');
+  const pdfKey = () => item('Protokoll (PDF)', 'Übungsprotokoll mit den Notizen', () => ctx.exportPdf(noteSections()));
+  const openMore = () => openSheet({ id: 'dbMore', title: 'Nachbesprechung', body: () => [
+    item('Teilnehmenden zeigen', 'Ablauf und Zeitachse ohne Ihre Notizen und Beobachtungen', present), pdfKey(), ctx.recKey] });
 
-  // ── Ansicht: Gespräch · Daten · Zeitachse (große Bildschirme zeigen alles nebeneinander, ohne Umschalter) ──
-  const wrap = h('div', { class: 'dbWrap' });
-  const viewSeg = h('div', { class: 'seg dbView', role: 'group', 'aria-label': 'Ansicht' });
-  function setView(v: View) {
-    wrap.dataset.view = v;
-    viewSeg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.view === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-    page.closest('#main')?.scrollTo({ top: 0 });
-  }
-  for (const [v, l] of VIEWS) { const b = btn(l, '', () => setView(v)); b.dataset.view = v; viewSeg.appendChild(b); }
-  page.appendChild(viewSeg);
-
-  // ── links: Gesprächsstruktur ──
-  const stepper = h('ol', { class: 'dbStepper' });
-  const stepBox = h('div', { class: 'dbStep' });
-  const left = h('div', { class: 'dbLeft' }, stepper, stepBox);
-  // ── rechts: Daten ──
+  // ── left: questions and notes ──
+  const stepBox = h('div', { class: 'work dbStep' });
+  // ── right: what belongs to it ──
   const factBox = h('div', { class: 'dbFacts' });
   const openBox = h('div', { class: 'dbOpen' });
   // stopped wrongly? then the instructor's CPR switch counts again (facts, topics and scenes)
   const clockTxt = h('span');
-  const clockOffBtn = btn(clockTxt, 'textBtn', () => { notes.ticks[CLOCK_OFF] = !notes.ticks[CLOCK_OFF]; persist(); refreshData(); });
+  const clockOffBtn = btn(clockTxt, 'key', () => { notes.ticks[CLOCK_OFF] = !notes.ticks[CLOCK_OFF]; persist(); refreshData(); });
   const tlBox = h('ol', { class: 'dbTimeline' });
   const instrSw = h('input', { type: 'checkbox' }) as HTMLInputElement;
   instrSw.addEventListener('change', () => { showInstr = instrSw.checked; dataKey = ''; refreshData(); });
@@ -101,17 +87,20 @@ export function initDebrief(ctx: DebriefCtx) {
     choice: (k) => { const v = notes.text[`scene:${k}`]; return v === '+' || v === '-' ? v : ''; },
     setChoice: (k, v) => { if (v) notes.text[`scene:${k}`] = v; else delete notes.text[`scene:${k}`]; persist(); },
   });
-  const empty = h('p', { class: 'dbEmpty' }, 'Noch keine Daten. Nach einem Szenario – oder einer freien Übung, sobald die Szenariozeit läuft (unten links antippen) – stehen hier Phasen, Maßnahmen, Ereignisse des Monitors und der Vitalverlauf.');
-  const right = h('div', { class: 'dbRight' },
-    h('section', { class: 'dbData' }, h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Monitor und Ablauf')), empty, factBox, clockOffBtn, openBox),
-    h('section', { class: 'dbTime' }, video.el,
-      h('div', { class: 'secHead' }, h('b', {}, 'Zeitachse'), h('small', {}),
-        h('label', { class: 'mini' }, instrSw, h('span', {}, 'Instruktor-Eingriffe')),
-        h('label', { class: 'mini' }, obsSw, h('span', {}, 'Beobachter'))),
-      tlBox));
-  wrap.append(left, right);
-  page.appendChild(wrap);
-  setView('talk');
+  const empty = h('p', { class: 'q' }, 'Noch keine Daten aus dieser Übung.');
+  const stepSide = h('div', { class: 'dbSide' });
+  const timeSide = h('div', { class: 'dbSide' }, video.el,
+    h('div', { class: 'two' }, h('label', { class: 'sw' }, h('span', {}, 'Eingriffe'), instrSw), h('label', { class: 'sw' }, h('span', {}, 'Beobachter'), obsSw)), tlBox);
+  const obsSide = h('div', { class: 'dbSide' });
+  const sideHost = h('div', { class: 'dbHost' });
+  const viewSeg = choice<View>('Rechts zeigen', [['step', 'Zum Schritt'], ['time', 'Zeitachse'], ['obs', 'Beobachter']], () => view, (v) => setView(v));
+  function setView(v: View) {
+    view = v;
+    viewSeg.sync();
+    sideHost.replaceChildren({ step: stepSide, time: timeSide, obs: obsSide }[v]);
+    sideHost.scrollTop = 0;
+  }
+  page.append(stepBox, h('div', { class: 'side' }, viewSeg, sideHost));
 
   /** expandable row; stays open when the content is built anew */
   const opened = new Set<string>();
@@ -126,11 +115,10 @@ export function initDebrief(ctx: DebriefCtx) {
   const guide = (ps: { text: string; hint?: string }[]) => h('ul', { class: 'dbGuide' }, ...ps.map((p) => h('li', {}, h('span', {}, p.text), p.hint ? h('small', {}, p.hint) : '')));
   /** Gesprächsthemen aus dem Verlauf, in 3B-Form */
   const topicCards = (tp: Topic[]) => h('div', { class: 'dbTopics' },
-    h('div', { class: 'secHead' }, h('b', {}, 'Gesprächsthemen'), h('small', {}, 'aus diesem Verlauf')),
     tp.length ? h('ol', {}, ...tp.map((t) => h('li', { class: t.tone }, fold(`topic:${t.title}`, '',
       [h('b', {}, t.title), h('small', { class: `tone ${t.tone}` }, t.tone === 'neg' ? 'verbesserbar' : 'gut gelaufen')],
       h('dl', {}, h('dt', {}, 'Beobachtung'), h('dd', {}, t.see), h('dt', {}, 'Beurteilung'), h('dd', {}, t.judge), h('dt', {}, 'Befragung'), h('dd', { class: 'ask' }, t.ask))))))
-      : h('p', { class: 'dbEmpty' }, 'Im Verlauf ist nichts Auffälliges – Marker („Gut gemacht“ / „Nachbesprechen“) während des Szenarios ergeben hier Themen.'));
+      : h('p', { class: 'q' }, 'Nichts Auffälliges im Verlauf. Marken „Gut“ und „Ansprechen“ aus der Übung stehen hier als Themen.'));
   const noteField = (id: string, label: string, placeholder: string, rows = 4) => {
     const ta = h('textarea', { rows: String(rows), placeholder, maxlength: '4000', 'aria-label': label }) as HTMLTextAreaElement;
     ta.value = notes.text[id] ?? '';
@@ -144,7 +132,7 @@ export function initDebrief(ctx: DebriefCtx) {
   function fillTopics(d: DebriefData | null) {
     const tp = d ? topics(d, ctx.tNow()) : [];
     topicHost.replaceChildren(d ? topicCards(tp) : '');
-    takeHost.replaceChildren(tp.length ? h('div', { class: 'dbBox dbTake' }, h('div', { class: 'secHead' }, h('b', {}, 'Mögliche Take-Home-Messages'), h('small', {}, 'falls das Team ins Stocken kommt')),
+    takeHost.replaceChildren(tp.length ? h('div', { class: 'dbTake' }, h('h3', {}, 'Falls das Team ins Stocken kommt'),
       h('ul', {}, ...tp.map((t) => h('li', { class: t.tone }, t.take)))) : '');
   }
   // notes of the observers (phones): only here and, on request, in the timeline – never for the participants or in the PDF
@@ -158,7 +146,7 @@ export function initDebrief(ctx: DebriefCtx) {
     const row = btn(h('span', { class: 'box' }), `chk${notes.ticks[done] ? ' done' : ''}`, () => flip(done), 'antippen = besprochen');
     row.append(h('span', { class: 'txt' }, obsText(o)), h('small', {}, rel));
     row.setAttribute('aria-pressed', String(!!notes.ticks[done]));
-    return h('div', { class: `obsNote${notes.ticks[hidden] ? ' out' : ''}` }, row, btn(notes.ticks[hidden] ? 'Einblenden' : 'Ausblenden', 'textBtn', () => flip(hidden)));
+    return h('div', { class: `obsNote${notes.ticks[hidden] ? ' out' : ''}` }, row, btn(notes.ticks[hidden] ? 'Einblenden' : 'Ausblenden', 'pill', () => flip(hidden)));
   }
   function fillObs(d: DebriefData | null) {
     const all = d ? notesOf(d.obs).slice().sort((a, b) => a.at - b.at) : [];
@@ -171,69 +159,57 @@ export function initDebrief(ctx: DebriefCtx) {
       return xs.length ? [h('div', { class: 'sectionTitle' }, roleInfo(role).role), ...xs.map((o) => obsRow(o, mmss(Math.max(0, o.at - d!.startedAt))))] : [];
     }));
   }
-  function renderStepper() {
-    stepper.innerHTML = '';
-    STEPS.forEach((s, i) => {
-      // erledigt: mit „Weiter“ abgeschlossen
-      const done = !!notes.ticks[`step:${s.id}`];
-      const b = btn(h('span', {}, h('b', {}, done ? '✓' : String(i + 1)), h('span', {}, s.title)), '', () => { step = i; renderStep(); renderStepper(); }, `${i + 1}. ${s.title}`);
-      stepper.appendChild(h('li', { class: `${i === step ? 'on' : ''}${done ? ' done' : ''}` }, b));
-    });
-  }
-
+  // ── foot ──
+  const footTx = h('span');
+  const backBtn = btn('Zurück', 'merk', () => { if (step) go(step - 1); else ctx.back()?.(); });
+  const nextL = h('b'), nextS = h('small');
+  const nextBtn = btn(h('span', {}, nextL, nextS), 'go hot', () => {
+    notes.ticks[`step:${STEPS[step].id}`] = true;
+    persist();
+    if (step < STEPS.length - 1) go(step + 1); else ctx.finish();
+  });
+  const foot = h('footer', { class: 'foot' }, backBtn, h('div', { class: 'strip' }, footTx), h('div', { class: 'ways' }, nextBtn));
   function go(i: number) {
     step = i;
     renderStep();
-    renderStepper();
-    // nur den Inhaltsbereich an den Anfang – scrollIntoView verschob auch die (nicht scrollbare) Seite samt Reiterleiste
-    const sc = page.closest('#main');
-    if (sc) sc.scrollTop = 0;
+    setView('step');
   }
+  function renderFoot() {
+    const last = step === STEPS.length - 1;
+    setText(footTx, `Schritt ${step + 1} von ${STEPS.length}: ${STEPS[step].title}`);
+    setText(nextL, last ? 'Übung abschließen' : 'Weiter');
+    setText(nextS, last ? 'zurück zur Auswahl' : STEPS[step + 1].title);
+    backBtn.disabled = !step && !ctx.back();
+  }
+  const list = (title: string, l: readonly string[]) => (l.length ? [h('h3', {}, title), h('ul', {}, ...l.map((x) => h('li', {}, x)))] : []);
   function renderStep() {
     const s = STEPS[step];
     const d = data();
-    stepBox.innerHTML = '';
-    // Zurück/Weiter oben neben der Überschrift: ohne Scrollen zum nächsten Schritt
-    const nav = h('div', { class: 'dbNav' });
-    // immer beide, feste Beschriftung und Breite (Ziel im Tooltip) – die Knöpfe bleiben beim Blättern an derselben Stelle
-    const back = btn('‹ Zurück', 'mbtn', () => go(step - 1), step > 0 ? `Zurück: ${STEPS[step - 1].title}` : 'erster Schritt');
-    back.disabled = step === 0;
-    nav.appendChild(back);
-    if (step < STEPS.length - 1) nav.appendChild(btn('Weiter ›', 'mbtn primary', () => { notes.ticks[`step:${s.id}`] = true; persist(); go(step + 1); }, `Weiter: ${STEPS[step + 1].title}`));
-    else nav.appendChild(btn('Abschließen …', 'mbtn finBtn', () => { notes.ticks[`step:${s.id}`] = true; persist(); renderStepper(); ctx.finish(); }, 'Protokoll vorher sichern – danach ist alles im Ausgangszustand'));
-    stepBox.append(h('div', { class: 'dbStepHead' }, h('b', {}, s.sub), nav));
-    // Analyse: zuerst die konkreten Themen aus dem Verlauf, darunter die Hilfen als aufklappbare Abschnitte
-    if (s.id === 'analysis') stepBox.append(topicHost, fold('guide', 'guideSec', [h('b', {}, 'Leitfragen')], guide(s.prompts)));
-    else stepBox.appendChild(guide(s.prompts));
-    if (s.id === 'home') stepBox.appendChild(takeHost);
+    stepBox.dataset.step = s.id;
+    stepBox.replaceChildren(h('h2', {}, s.sub), guide(s.prompts), ...(s.note ? [noteField(s.note.id, s.note.label, s.note.placeholder)] : []));
     fillTopics(d);
-    if (s.id === 'problem' && d && (d.problem || d.goalsMed.length)) {
-      const det = h('details', { class: 'instrInfo' }, h('summary', {}, 'Auflösung (nur Instruktor)'),
-        d.problem ? h('p', {}, d.problem) : '',
-        d.goalsMed.length ? h('div', { class: 'sectionTitle' }, 'Medizinische Lernziele') : '',
-        d.goalsMed.length ? h('ul', { class: 'goals' }, ...d.goalsMed.map((g) => h('li', {}, g))) : '');
-      stepBox.appendChild(det);
-    }
-    if (s.id === 'analysis') {
-      const goalsCrm = d?.goalsCrm ?? [];
-      const fokus = crmFocus(goalsCrm);
-      stepBox.appendChild(fold('crm', 'crmSec', [h('b', {}, 'CRM-Leitsätze'), h('small', {}, 'antippen = besprochen')],
-        goalsCrm.length ? h('p', { class: 'hint' }, `Lernziele dieses Szenarios: ${goalsCrm.join(' · ')}`) : '',
+    const goalsCrm = d?.goalsCrm ?? [], focus = crmFocus(goalsCrm);
+    const side: Record<string, () => (Node | string)[]> = {
+      problem: () => [...(d?.problem ? [h('h3', {}, 'Auflösung, nur für Sie'), h('p', { class: 'q' }, d.problem)] : []), ...list('Medizinische Lernziele', d?.goalsMed ?? [])],
+      analysis: () => [topicHost, openBox, fold('crm', 'crmSec', [h('b', {}, 'CRM-Leitsätze'), h('small', {}, 'antippen, wenn besprochen')],
+        ...(goalsCrm.length ? [h('p', { class: 'q' }, `Lernziele dieses Szenarios: ${goalsCrm.join(', ')}`)] : []),
         h('div', { class: 'crmChips' }, ...CRM.map((c, i) => {
           const id = `crm:${i}`;
-          const focus = fokus.has(i);
-          const b = btn(`${i + 1}. ${c}`, `chip${notes.ticks[id] ? ' on' : ''}${focus ? ' focus' : ''}`, () => { notes.ticks[id] = !notes.ticks[id]; b.classList.toggle('on', !!notes.ticks[id]); persist(); });
+          const b = btn(`${i + 1}. ${c}`, `key${focus.has(i) ? ' focus' : ''}`, () => { notes.ticks[id] = !notes.ticks[id]; b.setAttribute('aria-pressed', String(!!notes.ticks[id])); persist(); });
+          b.setAttribute('aria-pressed', String(!!notes.ticks[id]));
           return b;
-        }))));
-      stepBox.appendChild(fold('obs', 'obsSec', [h('b', {}, 'Beobachter aus dem Plenum'), obsCount],
-        obsHost,
-        h('div', { class: 'obsGrid' }, ...OBSERVERS.map((o) => h('div', { class: 'obs' },
-          h('b', {}, o.role), h('small', {}, o.task),
-          h('ul', {}, ...o.look.map((l) => h('li', {}, l))),
-          h('p', { class: 'say' }, o.say),
-          noteField(`obs:${o.id}`, `Rückmeldung ${o.role}`, 'Stichworte …', 2))))));
-    }
-    if (s.note) stepBox.appendChild(noteField(s.note.id, s.note.label, s.note.placeholder, s.id === 'analysis' ? 2 : 4));
+        })))],
+      open: () => [...list('Medizinische Lernziele', d?.goalsMed ?? []), ...list('Lernziele Team', goalsCrm), openBox],
+      home: () => [takeHost, ...list('Lernziele', [...(d?.goalsMed ?? []), ...goalsCrm]), pdfKey()],
+    };
+    const own = side[s.id]?.() ?? [factBox, clockOffBtn];
+    stepSide.replaceChildren(...(d ? own : [empty]));
+    if (d && !stepSide.childNodes.length) stepSide.append(factBox);
+    renderFoot();
+  }
+  function renderObs() {
+    obsSide.replaceChildren(h('p', { class: 'q' }, obsCount), obsHost, ...OBSERVERS.map((o) => fold(`role:${o.id}`, 'obs', [h('b', {}, o.role), h('small', {}, o.task)],
+      h('ul', {}, ...o.look.map((l) => h('li', {}, l))), h('p', { class: 'say' }, o.say), noteField(`obs:${o.id}`, `Rückmeldung ${o.role}`, 'Stichworte …', 2))));
   }
 
   // ── Daten ──
@@ -247,14 +223,11 @@ export function initDebrief(ctx: DebriefCtx) {
     if (k !== notes.key) {
       notes = loadNotes(localStorage.getItem(NOTES_KEY), k);
       opened.clear();
-      setView('talk');
-      renderStepper();
+      step = 0;
       renderStep();
+      renderObs();
+      setView('step');
     }
-    setText(title, d ? d.title : 'Debriefing');
-    setText(sub, d ? `${d.endedAt ? 'Dauer' : 'läuft seit'} ${mmss(durationMs(d, now))}${d.phases.length ? ` · ${d.phases.length} Phase${d.phases.length === 1 ? '' : 'n'}` : ''}` : 'noch keine Übung');
-    moreBtn.disabled = !d;
-    empty.hidden = !!d;
     fillObs(d);
     const taps = (d?.obs ?? []).filter((o) => o.kind === 'on' || o.kind === 'off');
     const tapKey = `${taps.map((o) => o.id).join()}${d?.clockOff}`;
@@ -269,7 +242,7 @@ export function initDebrief(ctx: DebriefCtx) {
     factBox.innerHTML = '';
     openBox.innerHTML = '';
     tlBox.innerHTML = '';
-    if (!d) { tlBox.appendChild(h('li', { class: 'dbEmpty' }, 'Noch keine Ereignisse.')); return; }
+    if (!d) { tlBox.appendChild(h('li', { class: 'q' }, 'Noch keine Ereignisse.')); return; }
     for (const f of facts(d, now)) {
       const b = h('b', {}, f.value);
       if (f.label === 'Dauer') durEl = b;
@@ -280,7 +253,7 @@ export function initDebrief(ctx: DebriefCtx) {
     if (open.length) {
       const byPhase = new Map<string, string[]>();
       for (const c of open) byPhase.set(c.phase, [...(byPhase.get(c.phase) ?? []), c.text]);
-      openBox.append(h('div', { class: 'secHead' }, h('b', {}, 'Nicht erledigt'), h('small', {}, `${open.length} von ${d.checks.length} Maßnahmen`)),
+      openBox.append(h('h3', {}, `Nicht gemacht: ${open.length} von ${d.checks.length} Maßnahmen`),
         h('div', { class: 'openPhases' }, ...[...byPhase].map(([ph, texts]) => h('div', { class: 'openPh' }, h('b', {}, ph), h('ul', {}, ...texts.map((t) => h('li', {}, t)))))));
     }
     // Zeile antippen: die Stelle am Beamer zeigen (wenn eine Aufnahme da ist)
@@ -289,7 +262,7 @@ export function initDebrief(ctx: DebriefCtx) {
       li.addEventListener('click', () => video.playAt(m.kind === 'obs' ? 'Beobachtung' : m.text, m.at)); // the title is shown on the beamer
       tlBox.appendChild(li);
     }
-    if (!tlBox.children.length) tlBox.appendChild(h('li', { class: 'dbEmpty' }, 'keine Ereignisse'));
+    if (!tlBox.children.length) tlBox.appendChild(h('li', { class: 'q' }, 'keine Ereignisse'));
   }
   function refreshClock() {
     const d = data();
@@ -297,18 +270,18 @@ export function initDebrief(ctx: DebriefCtx) {
     const run = notes.clockAt !== null;
     const ms = notes.clockAcc + (run ? now - notes.clockAt! : 0);
     const target = d ? debriefTargetMs(d, now) : 0;
-    setText(clockS, run ? 'Debriefing läuft · anhalten' : ms ? 'Debriefing pausiert · weiter' : 'Debriefing starten');
+    setText(clockS, run ? 'Nachbesprechung läuft' : ms ? 'Uhr angehalten' : 'Uhr starten');
     setText(clockT, `${mmss(ms)}${target ? ` / ${Math.round(target / 60_000)} min` : ''}`);
     setCls(clockBtn, `dbClock${run ? ' on' : ''}${target && ms > target ? ' over' : ''}`);
     clockBtn.title = `Richtwert: mindestens doppelte Szenariodauer${target ? ` (${Math.round(target / 60_000)} min)` : ''}`;
   }
   // nur sichtbar aktualisieren (die Daten werden aus dem ganzen Verlauf aufbereitet)
-  ctx.refreshers.push(() => { if (page.hidden && dataKey !== '') return; refreshData(); refreshClock(); video.refresh(data()); });
+  ctx.refreshers.push(() => { if (!page.isConnected) return; refreshData(); refreshClock(); renderFoot(); video.refresh(data()); });
 
   // ── Teilnehmeransicht ──
   // im Debriefing-Reiter (kein eigenes Fenster), Kopf mit Zurück-Knopf wie im Szenarien-Reiter
-  const pres = h('div', { class: 'present dbPresent inTab', hidden: '', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dbPresTitle' });
-  page.appendChild(pres);
+  const pres = h('div', { class: 'present dbPresent', hidden: '', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dbPresTitle' });
+  document.body.appendChild(pres);
   const closePresent = () => { pres.hidden = true; };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pres.hidden) { e.stopPropagation(); closePresent(); } }, true);
   function present() {
@@ -317,12 +290,11 @@ export function initDebrief(ctx: DebriefCtx) {
     const now = ctx.tNow();
     pres.innerHTML = '';
     pres.append(
-      h('div', { class: 'prepHead presHead' }, btn('‹', 'backBtn', closePresent, 'Zurück'),
-        h('div', { class: 'lt' }, h('b', { id: 'dbPresTitle' }, d.title), h('small', {}, `Für die Teilnehmer · Dauer ${mmss(durationMs(d, now))}`))),
+      h('div', { class: 'presHead' }, btn('Zurück', 'key', closePresent),
+        h('div', { class: 'lt' }, h('b', { id: 'dbPresTitle' }, d.title), h('small', {}, `Für die Teilnehmenden, Dauer ${mmss(durationMs(d, now))}`))),
       d.phases.length ? h('ol', { class: 'dbPresPhases' }, ...d.phases.map((p) => h('li', {}, h('time', {}, mmss(Math.max(0, p.at - d.startedAt))), h('b', {}, p.name)))) : '',
       h('ol', { class: 'dbTimeline big' }, ...timeline(d).filter((m) => m.kind !== 'phase').map((m) => h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), tlLabel(m), h('span', {}, m.text)))),
     );
-    page.closest('#main')?.scrollTo({ top: 0 });
     pres.hidden = false;
     pres.scrollTop = 0;
   }
@@ -343,10 +315,14 @@ export function initDebrief(ctx: DebriefCtx) {
     return out;
   }
 
-  renderStepper();
   renderStep();
+  renderObs();
+  setView('step');
   return {
     page,
+    foot,
+    clockBtn,
+    openMore,
     present,
     /** Übung abgeschlossen: Notizen, Uhr und Ansicht zurück */
     reset() {
@@ -354,7 +330,6 @@ export function initDebrief(ctx: DebriefCtx) {
       try { localStorage.removeItem(NOTES_KEY); } catch { /* privat */ }
       step = 0;
       opened.clear();
-      setView('talk');
       showInstr = false;
       instrSw.checked = false;
       showObs = false;
@@ -362,12 +337,12 @@ export function initDebrief(ctx: DebriefCtx) {
       dataKey = '';
       video.reset();
       closePresent();
-      renderStepper();
       renderStep();
-      refreshData();
-      refreshClock();
+      renderObs();
+      setView('step');
     },
-    /** für Tests */
+    /** for tests */
     get notes() { return notes; },
+    get step() { return step; },
   };
 }

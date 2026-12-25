@@ -4,7 +4,7 @@ import { btn, h, icon, setText } from './dom';
 import { modal } from './modal';
 
 type Kids = (Node | string)[];
-export interface Sheet { id: string; title: string; body: () => Kids; /** drawer this one was opened from */ back?: () => void; onClose?: () => void }
+export interface Sheet { id: string; title: string; body: () => Kids; /** 'wide': over the whole page in large type, for showing to others */ cls?: string; /** drawer this one was opened from */ back?: () => void; onClose?: () => void }
 const titleEl = h('h2', { id: 'sheetTitle' });
 const backBtn = btn(icon('back'), 'shBack', () => { const b = cur?.back; if (b) b(); }, 'Zurück');
 const body = h('div', { class: 'shBody' });
@@ -24,6 +24,7 @@ export function openSheet(s: Sheet) {
   backBtn.hidden = !s.back;
   body.replaceChildren(...s.body());
   body.scrollTop = 0;
+  box.className = `shBox ${s.cls ?? ''}`.trim();
   sheetEl.hidden = false;
   box.focus({ preventScroll: true });
 }

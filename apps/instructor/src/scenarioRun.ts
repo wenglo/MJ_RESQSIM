@@ -323,6 +323,19 @@ export function initRun(ctx: RunCtx) {
     /** markers just got a meaning: give the dose and look for a way on without waiting for the device */
     marked() { handleDrugs(ctx.store.list()); evaluate(); ctx.refresh(); },
     dropDose,
+    /** the end was too early: the last phase goes on, the patient stays as they are */
+    resume() {
+      if (!run?.ended) return;
+      const now = ctx.tNow();
+      const st = JSON.parse(run.save()) as RunState;
+      st.endedAt = null;
+      st.path = st.path.filter((p) => p.phase !== 'end');
+      run.restore(JSON.stringify(st), now);
+      reviewed = false;
+      ctx.store.instr(now, 'Szenario: Ende zurückgenommen');
+      ctx.startClock();
+      changed();
+    },
     hold(on: boolean) {
       if (!run) return;
       const at = ctx.tNow();
