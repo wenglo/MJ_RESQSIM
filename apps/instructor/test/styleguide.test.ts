@@ -8,7 +8,7 @@ const doc = read('../../../docs/UI_INSTRUKTOR.md');
 const css = html.slice(html.indexOf('<style>') + 7, html.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
 const darkAt = css.indexOf(':root[data-theme=dark] {');
 const darkEnd = css.indexOf('}', darkAt);
-const SIZES = ['stripH', 'dial', 'botH', 'arrow']; // no colours
+const SIZES = ['arrow', 'dotc', 'dot']; // no colours
 const vars = (t: string) => Object.fromEntries([...t.matchAll(/--(\w+):\s*((?:url\("[^"]*"\)|[^;])+);/g)].map((m) => [m[1], m[2].trim()]).filter(([k]) => !SIZES.includes(k)));
 const light = vars(css.slice(0, darkAt)), dark = vars(css.slice(darkAt, darkEnd));
 const rules = [...css.slice(darkEnd + 1).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim().replace(/\s+/g, ' '), m[2]] as const);

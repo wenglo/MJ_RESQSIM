@@ -49,6 +49,11 @@ export default async ({ page, sleep }) => {
   ok(mid < sp0 && mid > sp, `Übergang läuft: ${sp0} → ${mid} → ${sp}`);
   await sleep(7500);
   ok(await D(`d.physio.state.spo2`) === sp, 'Übergang am Ziel');
+  // a value the device is alarming on is red at a glance, all others stay neutral
+  const red = () => ins.eval(`return [...document.querySelectorAll('.vals .al')].map(e => e.querySelector('small').textContent).join()`);
+  await step('spo2', false, 40); await ins.press('.ways .go', 'Senden');
+  let r = ''; for (let i = 0; i < 60 && !r.includes('SpO₂'); i++) { await sleep(500); r = await red(); }
+  ok(r.includes('SpO₂') && !r.includes('etCO₂'), `Alarm am Monitor: Wert im Patientenfeld rot (${r})`);
   await trans('Sofort');
   await rhythm('AVB3'); if (!(await ins.eval(`return document.querySelector('#sheet').hidden`))) await ins.closeDrawer();
   ok(await I(`I.draft.val('rhythm')`) === 'AVB3', 'Entwurf AV-Block III°');

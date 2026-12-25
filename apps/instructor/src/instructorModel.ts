@@ -442,12 +442,6 @@ export const markerTone = (text: string): MarkerTone => markParts(text).map((x) 
 /** Notarzt-Alarmierung: als Marker „Notarzt alarmiert“ (ältere Sitzungen: eigener Eintragstyp) */
 export const isDoctorCall = (e: FeedItem) => e.type === 'notarzt' || (e.type === 'marker' && markParts(e.text).includes('Notarzt alarmiert'));
 
-/** most frequent markers: first group in the marker dialog (button „Marker“ at the bottom), then all others and own text */
-export const MARKER_QUICK: readonly string[] = [
-  'Notarzt alarmiert', 'Kreislaufstillstand erkannt', 'HLW-Beginn', 'Rhythmuskontrolle', 'Helferwechsel', 'ROSC erkannt',
-  'Adrenalin 1 mg', 'Amiodaron 300 mg', 'Sauerstoff', 'i.v.-Zugang', 'Gut gemacht', 'Nachbesprechen',
-];
-
 /** Limit alarm texts of the device (sim-core alarms.ts, GAN Tab. 11-1: „HF > 120/min“, „NIBD sys < 90 mmHg“) → patient value */
 const ALARM_PARAM: [RegExp, NumKey][] = [
   [/^(HF|PP) [<>] /, 'hr'], [/^SpO2 [<>] /, 'spo2'], [/^CO2 [<>] /, 'etco2'], [/^AF [<>] /, 'rr'],

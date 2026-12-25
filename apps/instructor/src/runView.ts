@@ -5,7 +5,7 @@ import { clock, draft, hooks, online, powered, refresh, refreshers, saveSession,
 import { ibpBox, journalBox, messageBox, modulesBox, monitorBox, radioBox, sensorsBox } from './deviceUi';
 import { altLabel, btn, h, setText, show } from './dom';
 import type { Foot } from './foot';
-import { mmss, perfused, type P } from './instructorModel';
+import { alarmParams, mmss, perfused, type P } from './instructorModel';
 import { confirmDo } from './modal';
 import { measures, phaseText, SEEN_SHORT, ways, type Way } from './runModel';
 import { AUTO_LABEL, seenByDevice, type Item, type Scenario } from './scenarioModel';
@@ -100,7 +100,7 @@ export function initRunView(ctx: RunViewCtx) {
 
   // ───────── monitor at a glance ─────────
   const wave = h('img', { class: 'wave', alt: '' });
-  const cell = (name: string) => { const b = h('b'); const el = h('div', {}, h('small', {}, name), b); return { el, set(v: string, on: boolean) { setText(b, v); el.classList.toggle('off', !on); } }; };
+  const cell = (name: string) => { const b = h('b'); const el = h('div', {}, h('small', {}, name), b); return { el, set(v: string, on: boolean, alarm: boolean) { setText(b, v); el.classList.toggle('off', !on); el.classList.toggle('al', on && alarm); } }; };
   const cells = { hr: cell('HF'), spo2: cell('SpO₂'), nibd: cell('RR'), etco2: cell('etCO₂') };
   const monLine = h('p');
   const mini = btn('', 'mon', () => openSheet({ id: 'monitor', title: 'Monitor', body: () => [monitorBox] }), 'Monitorbild und Alarme zeigen');
@@ -112,10 +112,11 @@ export function initRunView(ctx: RunViewCtx) {
     const d = snap?.display, on = powered();
     const puls = perfused(st), org = rhythmDef(st.rhythm).organized;
     const seen = { hr: on && !!snap && (snap.sensors.ecg4 || snap.sensors.ecg6 || snap.sensors.padsContact), spo2: on && !!snap?.sensors.spo2, nibd: on && !!d?.nibd, etco2: on && !!snap?.sensors.co2 };
-    cells.hr.set(org ? String(st.hr) : '--', seen.hr);
-    cells.spo2.set(puls ? String(st.spo2) : '--', seen.spo2);
-    cells.nibd.set(puls ? `${st.sys}/${st.dia}` : '--', seen.nibd);
-    cells.etco2.set(String(st.etco2), seen.etco2);
+    const al = alarmParams(on ? d?.alarms : undefined);
+    cells.hr.set(org ? String(st.hr) : '--', seen.hr, al.has('hr'));
+    cells.spo2.set(puls ? String(st.spo2) : '--', seen.spo2, al.has('spo2'));
+    cells.nibd.set(puls ? `${st.sys}/${st.dia}` : '--', seen.nibd, al.has('sys') || al.has('dia'));
+    cells.etco2.set(String(st.etco2), seen.etco2, al.has('etco2'));
     // the picture follows slow transitions in steps, it does not need every beat
     const w = { ...st, hr: Math.round(st.hr / 5) * 5, muscleArtifact: 0, motionArtifact: 0 };
     const k = [w.rhythm, w.hr, w.pulse, w.cpr, w.vfAmplitudeMv, w.pvcPerMin, w.stElevationMv, w.implantedPacer].join('|');

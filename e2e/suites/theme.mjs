@@ -98,6 +98,8 @@ export default async ({ page, sleep }) => {
   for (let i = 1; i <= 5; i++) { await check(`nachbesprechung${i}`); if (i < 5) await ins.press('.foot .go', 'Weiter'); }
   await ins.eval(`document.querySelectorAll('.deb .dbFold').forEach((d) => { d.open = true; })`); await check('nachbesprechung_offen');
   for (const t of await ins.eval(`return [...document.querySelectorAll('.deb .seg button')].filter(b => b.offsetParent).map(b => b.textContent)`)) { await ins.press('.deb .seg button', t); await check(`neben_${t}`); }
+  await ins.press('.deb .seg button', 'Zeitachse');
+  ok(await ins.eval(`const a = [...document.querySelectorAll('.dbTimeline li.alarm')]; return a.length > 0 && a.every(e => getComputedStyle(e).borderRightWidth === '0px')`), 'Alarmzeilen ohne den Rahmen der Alarmkarte');
   await ins.press('#head .hd', 'Mehr'); await check('mehr_nach'); await ins.press('#sheet .key', 'Teilnehmenden zeigen', 500); await check('teilnehmer');
   await ins.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300);
   await ins.finishExercise(); await check('frei');

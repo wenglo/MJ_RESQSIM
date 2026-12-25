@@ -41,8 +41,8 @@ export let resetPending = false;
 export let lastPower = '';
 export const USER_KEY = 'resqsim.instructor.states';
 export const SESSION_KEY = 'resqsim.instructor.session';
-/** Jeder Start des Instruktors beginnt im Ausgangszustand: keine Übung, kein Szenario, kein Debriefing, Reiter
- *  „Vitalparameter“. Erhalten bleiben nur eigene Szenarien und gespeicherte Zustände. */
+/** Jeder Start des Instruktors beginnt im Ausgangszustand: keine Übung, kein Szenario, kein Debriefing,
+ *  Liste der Szenarien. Erhalten bleiben nur eigene Szenarien und gespeicherte Zustände. */
 for (const k of ['session', 'tab', 'run', 'prep', 'vitals', 'lastRun', 'debrief']) {
   try { localStorage.removeItem(`resqsim.instructor.${k}`); } catch { /* privat */ }
 }

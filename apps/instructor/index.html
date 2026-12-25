@@ -20,43 +20,43 @@
   <style>
     :root {
       /* colours by role; the light set is the default, the dark one below overrides it (theme.ts sets data-theme on <html>) */
-      --bar: #01152a; --bar2: #10263d; --strip: #01152a; --stripH: 45px; --bg: #e4e6e9; --tile: #f4f5f6; --tile2: #ffffff; --line: #d5d8dc;
+      --bar: #01152a; --bar2: #10263d; --strip: #01152a; --bg: #e4e6e9; --tile: #f4f5f6; --tile2: #ffffff; --line: #d5d8dc;
       --ink: #23272b; --ink2: #3d444b; --muted: #535a61; --faint: #697077; --red: #d6283a; --amber: #f2c94c; --amber2: #fff3cc;
-      --active: #efe2bd; --green: #1f7f45; --blue: #2f6fd6;
+      --green: #1f7f45; --blue: #2f6fd6;
       /* controls: tab, switch/button, small button, slider track, right column, dark key, chosen segment, input, outlines */
-      --ctl: #d5d9dd; --ctl2: #e3e6ea; --track: #c9cdd2; --side: #eceef0; --key: #33383d; --raised: #fff; --field: #fff; --edge: #bcc2c8;
+      --ctl: #d5d9dd; --ctl2: #e3e6ea; --track: #c9cdd2; --side: #eceef0; --raised: #fff; --field: #fff; --edge: #bcc2c8;
       /* states: tinted surface and readable text on it */
-      --okBg: #e6f4ea; --okInk: #1f6b38; --ok: #1a7f37; --badBg: #fce8e6; --badInk: #a3121f; --bad: #c5221f;
+      --okBg: #e6f4ea; --ok: #1a7f37; --badBg: #fce8e6; --badInk: #a3121f; --bad: #c5221f;
       --warnInk: #6b5300; --infoBg: #e8eefb; --infoInk: #1f5aa8;
       /* red only for alarm and danger; selection, progress and the main actions in a calm accent */
       /* logo colours: navy (the M) for bars and dark marks, orange (the J) for selection, progress and main actions –
          text on orange is navy (white on orange is hard to read); red stays for alarms and danger only */
-      --navy: #01152a; --orange: #fe6e01; --accent: var(--orange); --accentInk: #b34d00; --accentBg: #fff0e3;
+      --navy: #01152a; --orange: #fe6e01; --accent: var(--orange); --accentInk: #b34d00;
       --mark: #01152a; --mark2: #10263d; /* dark marks with white text (done phases, „Ende …“) */
-      --dialBg: #fafafa; --dialRing: #f0f1f3; --dialOk: #d9dce0; --dialFill: rgba(1,21,42,.13); --dialLo: #01152a; --dialNow: #6b7178;
+     
       /* status dots and outlines, the same in both designs */
-      --dotOk: #3a9a5e; --dotMid: #e08a1e; --dotBad: #d23c4a; --dotWarn: #e5ab00; --dotInfo: #3aa0e0; --dotOff: #9aa1a8;
+      --dotOk: #3a9a5e; --dotBad: #d23c4a; --dotWarn: #e5ab00; --dotInfo: #3aa0e0; --dotOff: #9aa1a8;
       /* on the navy bars (strip, bottom bar, toast), the same in both designs */
-      --barInk: #dfe6ed; --barInk2: #aeb9c5; --barInk3: #8c9aa8; --barTab: rgba(255,255,255,.1);
-      --barKey: #24405f; --barKeyOn: #345677; --barEdge: #56718d; --barEdgeOff: #34495f;
-      --barOk: #7fe0a3; --barBad: #ff9a9a; --barWarn: #ffd37a; --barWarnBg: #6b5a1e;
+      --barInk: #dfe6ed; --barInk2: #aeb9c5;
+      --barKey: #24405f; --barKeyOn: #345677;
+      --barBad: #ff9a9a; --barWarn: #ffd37a; --barWarnBg: #6b5a1e;
       --screen: #111; --toast: #10263d; --scrim: rgba(1,21,42,.55);
       --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23535a61' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
-      --dial: 120px; --botH: 62px;
+     
     }
     :root[data-theme=dark] {
       color-scheme: dark;
       --strip: #22384f; --bg: #0a1420; --tile: #132030; --tile2: #1e2f42; --line: #34485d;
       --ink: #e9eef3; --ink2: #c6d1dc; --muted: #a6b4c2; --faint: #9aa9b8; --amber2: #4d4014;
-      --active: #4a4224; --green: #217d47; --blue: #6ea3f5;
-      --ctl: #2b3e53; --ctl2: #31465c; --track: #4b6179; --side: #0e1a28; --key: #30455b; --raised: #4c657f; --field: #0d1926; --edge: #5f768e;
-      --okBg: #173a2a; --okInk: #93dfae; --ok: #63d18a; --badBg: #48222b; --badInk: #ffa3a3; --bad: #ff7f78;
+      --green: #217d47; --blue: #6ea3f5;
+      --ctl: #2b3e53; --ctl2: #31465c; --track: #4b6179; --side: #0e1a28; --raised: #4c657f; --field: #0d1926; --edge: #5f768e;
+      --okBg: #173a2a; --ok: #63d18a; --badBg: #48222b; --badInk: #ffa3a3; --bad: #ff7f78;
       --warnInk: #f3d77f; --infoBg: #1d3556; --infoInk: #a5caff;
-      --accentInk: #ffa15c; --accentBg: #46301f;
+      --accentInk: #ffa15c;
       --mark: #4a637d; --mark2: #4a637d;
       --toast: #3a5068; --scrim: rgba(0,0,0,.6);
       --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23a6b4c2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
-      --dialBg: #0f1b29; --dialRing: #26384b; --dialOk: #3d5268; --dialFill: rgba(255,255,255,.2); --dialLo: #dfe7ef; --dialNow: #b6c2ce;
+     
     }
     /* dark on dark: messages and dialogs need an edge */
     :root[data-theme=dark] #modal .box { box-shadow: 0 0 0 1px var(--line); }
@@ -157,7 +157,7 @@
     .mon { display: block; width: 100%; padding: 0; background: var(--tile2); border-radius: 6px; overflow: hidden; text-align: start; flex: none; }
     .wave { display: block; width: 100%; height: 100px; object-fit: fill; background: var(--screen); } .wave.off { opacity: .4; }
     .vals { display: grid; grid-template-columns: .8fr .8fr 1.3fr .8fr; } .vals > div { padding: 5px 8px; min-width: 0; border-left: 1px solid var(--line); } .vals > div:first-child { border-left: 0; }
-    .vals small { display: block; font-size: 13px; color: var(--muted); } .vals b { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; } .vals .off b { color: var(--faint); font-weight: 400; }
+    .vals small { display: block; font-size: 13px; color: var(--muted); } .vals b { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; } .vals .off b { color: var(--faint); font-weight: 400; } .vals .al:not(.off) b { color: var(--bad); }
     .mon p { font-size: 14px; padding: 2px 8px 6px; color: var(--muted); }
     .side.noHlw .hlw, .side.noHlw .hlw * { visibility: hidden; }
     .vs { display: grid; gap: 7px; } .work .vs { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
@@ -176,7 +176,7 @@
     .push { margin-top: auto; display: grid; gap: 8px; position: sticky; bottom: -16px; padding: 10px 0 16px; background: var(--side); }
     .rk { text-align: start; padding: 5px 8px 6px; font-size: 14px; } .rk .w { display: flex; align-items: center; gap: 6px; margin-top: 4px; } .rk img { height: 24px; min-width: 0; flex: 1; width: 0; object-fit: cover; border-radius: 4px; } .rk small { margin: 0; font-size: 12px; }
     .sugg { display: grid; gap: 6px; }
-    .shBox.wide { width: 100%; } .wide .shBody { font-size: 18px; padding: 10px clamp(16px, 6vw, 72px) 24px; } .wide .shHead { padding-left: clamp(16px, 6vw, 72px); } .wide :is(h3) { font-size: 20px; } .wide p, .wide li { font-size: 18px; line-height: 1.4; max-width: 80ch; } .wide .alarm { width: 100%; padding: 20px 24px; } .wide .alarm .kw { font-size: 28px; } .wide .alarm :is(dl, dt, .alarmTop) { font-size: 18px; }
+    .shBox.wide { width: 100%; } .wide .shBody { font-size: 18px; padding: 10px clamp(16px, 6vw, 72px) 24px; } .wide .shHead { padding-left: clamp(16px, 6vw, 72px); } .wide :is(h3) { font-size: 20px; } .wide p, .wide li { font-size: 18px; line-height: 1.4; max-width: 80ch; } .wide div.alarm { width: 100%; padding: 20px 24px; } .wide div.alarm .kw { font-size: 28px; } .wide div.alarm :is(dl, dt, .alarmTop) { font-size: 18px; }
     .roles section { background: var(--tile2); border-radius: 6px; padding: 12px 14px; display: grid; gap: 6px; align-content: start; } .roles h3 { margin: 0; }
 
     /* ── list and preparation ── */
@@ -187,9 +187,9 @@
     .sideText { flex: 1 1 auto; overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; } .sideText > * { flex: none; } .sideText p, .sideText li { font-size: 16px; line-height: 1.4; } .sideText .q { font-size: 15px; } li { margin-bottom: 4px; }
     .flow li { font-size: 16px; } .flow.full li { margin-bottom: 10px; } .flow.full small { display: block; font-size: 14px; color: var(--muted); }
     .briefs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .prep .work { gap: 9px; } .prep .sw { margin-top: auto; } .prep .sw small { display: block; color: var(--muted); font-size: 14px; }
-    .alarm { border: 2px solid var(--orange); border-radius: 6px; padding: 10px 14px; background: var(--tile2); }
-    .alarm .alarmTop { color: var(--muted); font-size: 14px; } .alarm b.code { background: var(--ctl2); color: var(--ink2); border-radius: 4px; padding: 2px 7px; margin-right: 4px; }
-    .alarm .kw { font-size: 22px; font-weight: 700; padding: 5px 0 4px; line-height: 1.2; } .alarm dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 16px; line-height: 1.35; } .alarm dt { color: var(--muted); font-size: 15px; } .alarm dd { margin: 0; }
+    div.alarm { border: 2px solid var(--orange); border-radius: 6px; padding: 10px 14px; background: var(--tile2); }
+    div.alarm .alarmTop { color: var(--muted); font-size: 14px; } div.alarm b.code { background: var(--ctl2); color: var(--ink2); border-radius: 4px; padding: 2px 7px; margin-right: 4px; }
+    div.alarm .kw { font-size: 22px; font-weight: 700; padding: 5px 0 4px; line-height: 1.2; } div.alarm dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 16px; line-height: 1.35; } div.alarm dt { color: var(--muted); font-size: 15px; } div.alarm dd { margin: 0; }
     .issues { display: grid; gap: 4px; } .issues:empty { display: none; } .issues .err { background: var(--badBg); color: var(--badInk); border-radius: 6px; padding: 6px 10px; }
 
     /* ── comparing ── */

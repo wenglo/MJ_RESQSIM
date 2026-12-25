@@ -40,11 +40,6 @@ export const AUTO_LABEL: Record<Auto, string> = {
  *  wird immer erwartet. Sonst nur, wenn diese Kompetenz im Team mitspielt (Auswahl vor dem Start). */
 export type Level = 'NFS' | 'NKA' | 'NKV';
 export const LEVELS: Level[] = ['NFS', 'NKA', 'NKV'];
-export const LEVEL_LABEL: Record<Level, string> = {
-  NFS: 'Notfallsanitäter:in – Arzneimittelliste I, assistierte Beatmung',
-  NKA: 'NFS mit Notfallkompetenz Arzneimittellehre – Arzneimittelliste II ohne Venenzugang',
-  NKV: 'NFS mit Notfallkompetenz Venenzugang – Venenzugang, Infusion und alle Arzneimittel i.v.',
-};
 export const LEVEL_SHORT: Record<Level, string> = { NFS: 'NFS', NKA: 'NKA', NKV: 'NKV' };
 /** Stufe mit Obergrenze (Check.bis) für Alternativen: AML I bis NFS bzw. NKA, AML II ohne Venenzugang bis NKA */
 export const LEVEL_RANGES: [Level, Level][] = [['NFS', 'NFS'], ['NFS', 'NKA'], ['NKA', 'NKA']];
@@ -72,22 +67,6 @@ export function teamText(team: readonly Level[]): string {
 /** Schwierigkeitsgrad eines Szenarios */
 export type Difficulty = 'leicht' | 'mittel' | 'schwer';
 export const DIFFICULTIES: Difficulty[] = ['leicht', 'mittel', 'schwer'];
-/** Orders of the library; '' = as delivered (recently used: newest first) */
-export const SORTS = [['', 'Standard'], ['name', 'Name A–Z'], ['easy', 'Leicht zuerst'], ['hard', 'Schwer zuerst'], ['code', 'Einsatzcode']] as const;
-export type SortKey = (typeof SORTS)[number][0];
-/** Sorted copy; same difficulty or code: by name; without difficulty or code: at the end */
-export function sortScenarios(l: readonly Scenario[], by: SortKey): Scenario[] {
-  const name = (a: Scenario, b: Scenario) => a.name.localeCompare(b.name, 'de', { numeric: true });
-  const level = (sc: Scenario, dir: 1 | -1) => (sc.difficulty ? dir * DIFFICULTIES.indexOf(sc.difficulty) : 9);
-  const code = (sc: Scenario) => sc.dispatch?.code || '~';
-  switch (by) {
-    case '': return [...l];
-    case 'name': return [...l].sort(name);
-    case 'easy': return [...l].sort((a, b) => level(a, 1) - level(b, 1) || name(a, b));
-    case 'hard': return [...l].sort((a, b) => level(a, -1) - level(b, -1) || name(a, b));
-    case 'code': return [...l].sort((a, b) => (code(a) < code(b) ? -1 : code(a) > code(b) ? 1 : name(a, b)));
-  }
-}
 
 export type TriggerKind = 'manual' | 'time' | 'shock' | 'syncShock' | 'asyncShock' | 'analysis' | 'pacer' | 'capture' | 'rekg' | 'event' | 'cpr';
 export const TRIGGER_LABEL: Record<TriggerKind, string> = {
@@ -111,7 +90,6 @@ export interface Trigger {
   saver?: Saver;
 }
 export type Saver = 'life' | 'scenario';
-export const SAVER_LABEL: Record<Saver, string> = { life: 'Life-Saver · leichter', scenario: 'Szenario-Saver · schwerer' };
 /** regulärer Weg (ohne Rettungsanker) */
 export const regular = (t: Trigger) => !t.saver;
 export interface Phase {
@@ -371,23 +349,6 @@ export function triggerText(t: Trigger): string {
   }
 }
 
-/** What an automatic transition waits for, with its progress [a, b]: „von selbst in 4:54“, „wartet auf Schock“, „Schock 1 von 3“ */
-export function triggerWait(t: Trigger, [a, b]: [number, number], paused = false): string {
-  const many = (one: string, name: string) => (b > 1 ? `${name} ${Math.min(a, b)} von ${b}` : `wartet auf ${one}`);
-  switch (t.kind) {
-    case 'manual': return '';
-    case 'time': return paused ? `angehalten, noch ${mmss(Math.max(0, b - a))}` : `von selbst in ${mmss(Math.max(0, b - a))}`;
-    case 'shock': return many('Schock', 'Schock');
-    case 'syncShock': return many('synchronisierten Schock', 'Sync-Schock');
-    case 'asyncShock': return many('unsynchronisierten Schock', 'Schock');
-    case 'analysis': return many('Analyse', 'Analyse');
-    case 'rekg': return many('12-Kanal-EKG', '12-Kanal-EKG');
-    case 'event': return many(t.ev ? `Ereignis „${t.ev}“` : 'ein Ereignis', t.ev || 'Ereignis');
-    case 'pacer': return 'wartet auf Stimulation durch den Schrittmacher';
-    case 'capture': return 'wartet auf Capture des Schrittmachers';
-    case 'cpr': return 'wartet auf Beginn der HLW';
-  }
-}
 export interface NextGroup { to: string; manual: Trigger[]; autos: Trigger[] }
 /** Regular ways on from a phase, one entry per target: several triggers with the same target are one possibility for
  *  the instructor. Targets that wait for the instructor come first. */

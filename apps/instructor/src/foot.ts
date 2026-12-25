@@ -14,6 +14,9 @@ const SAY_MS = 8000, UNDO_MS = 45_000, MARK_MS = 60_000;
 const SOON_S = 30, FRESH_MS = 5000, LAST_S = 10;
 
 export interface FootCtx { scen: Run; rec: Rec; /** seconds until the phase goes on by itself, and where to */ soon(): { left: number; name: string } | null }
+/** a long pair of names may break after its slash, not inside a word */
+const slash = (s: string) => h('span', {}, ...s.split('/').flatMap((x, i) => (i ? ['/', h('wbr'), x] : [x])));
+
 export function initFoot(ctx: FootCtx) {
   const { scen, rec } = ctx;
   let msg: { text: string; undo?: () => void; at: number } | null = null;
@@ -59,7 +62,7 @@ export function initFoot(ctx: FootCtx) {
     id: 'drug', title: 'Was wurde gegeben?',
     body: () => [
       h('p', { class: 'q' }, `Gilt ab ${stampOf(mark?.at ?? tNow())}. Der Patient reagiert auf die Gabe wie im echten Verlauf.`),
-      h('div', { class: 'grid2' }, ...DRUGS.map((d) => { const b = btn(d, 'key', () => { classify({ ...info(), drug: d }); closeSheet(); }); b.setAttribute('aria-pressed', String(info().drug === d)); return b; })),
+      h('div', { class: 'grid2' }, ...DRUGS.map((d) => { const b = btn(slash(d), 'key', () => { classify({ ...info(), drug: d }); closeSheet(); }); b.setAttribute('aria-pressed', String(info().drug === d)); return b; })),
       ...(info().drug ? [btn('Keine Gabe', 'key', () => { classify({ ...info(), drug: undefined }); closeSheet(); })] : []),
     ],
   }), 'Medikament oder Sauerstoff gegeben');
