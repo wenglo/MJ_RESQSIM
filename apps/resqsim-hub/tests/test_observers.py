@@ -4,12 +4,22 @@ Run:  cd apps/resqsim-hub && .venv\\Scripts\\python -m unittest discover -s test
 """
 from __future__ import annotations
 
+import io
+import json
 import tempfile
 import unittest
+import zipfile
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from resqsim_hub import access
+from resqsim_hub import app as appmod
 from resqsim_hub.observers import ObserverRounds
+from resqsim_hub.settings import load_settings
 
 R1, R2 = "round-0001", "round-0002"
 
@@ -227,3 +237,149 @@ class TestRounds(unittest.TestCase):
         for iid, ago in (("kurz", 0), ("mit leer zeichen", 0), ("x" * 25, 0), ("item-0001", -1), ("item-0001", 7 * 3_600_000)):
             with self.subTest(iid=iid, ago=ago):
                 self.assertFalse(self.r.put(k, R1, iid, "good", "", ago))
+
+
+A, B = "geraet-a-1234", "geraet-b-1234"
+SECRET = "geheim-42"
+
+
+def recv(ws: Any, key: str, until: Any = None) -> Any:
+    """Next message with this key (until: the first one that fits)."""
+    for _ in range(80):
+        m = json.loads(ws.receive_text())
+        if key in m and (until is None or until(m)):
+            return m
+    raise AssertionError(f"no message {key!r}")
+
+
+class TestChannel(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        data = appmod.DATA_DIR
+        self.addCleanup(lambda: setattr(appmod, "DATA_DIR", data))
+        appmod.DATA_DIR = Path(tmp.name)
+        self.app = appmod.create_app(load_settings())
+        self.tokens = json.loads((Path(tmp.name) / "session.json").read_text())["tokens"]
+        self.n = 0
+
+    def client(self, role: str | None = None) -> TestClient:
+        self.n += 1
+        c = TestClient(self.app, client=(f"192.168.77.{50 + self.n}", 1), follow_redirects=False)
+        if role:
+            c.cookies.set(access.AUTH_COOKIE, self.tokens[role])
+        return c
+
+    def laptop(self) -> TestClient:
+        return TestClient(self.app, client=("127.0.0.1", 50000))
+
+    def open(self, c: TestClient, path: str, **hello: Any) -> Any:
+        ws = c.websocket_connect(path).__enter__()
+        self.addCleanup(lambda: ws.__exit__(None, None, None))
+        ws.send_text(json.dumps(hello))
+        return ws
+
+    def phone(self, **kw: Any) -> tuple[Any, dict[str, Any]]:
+        ws = self.open(self.client(), "/observe", hello="observer", **kw)
+        return ws, recv(ws, "you")["you"]
+
+    def round(self, state: str = "run", arrest: bool = False, rid: str = R1) -> None:
+        r = self.laptop().put("/api/observers/round", json={"id": rid, "state": state, "arrest": arrest})
+        self.assertEqual(r.status_code, 200, r.text)
+
+    @staticmethod
+    def put(ws: Any, iid: str, text: str = "", **kw: Any) -> None:
+        ws.send_text(json.dumps({"put": {"round": R1, "id": iid, "kind": "good", "text": text, "ago": 0, **kw}}))
+
+    def test_viewer_cannot_listen_as_instructor(self) -> None:
+        for role in (None, "monitor"):
+            ws = self.open(self.client(role), "/observe", hello="instructor")
+            with self.assertRaises(WebSocketDisconnect) as e:
+                ws.receive_text()
+            self.assertEqual(e.exception.code, 4403)
+
+    def test_only_the_controlling_instructor_sets_the_round(self) -> None:
+        body = {"id": R1, "state": "run", "arrest": False}
+        self.assertEqual(self.client().put("/api/observers/round", json=body).status_code, 401)
+        a, b = self.client("instructor"), self.client("instructor")
+        self.assertTrue(recv(self.open(a, "/sim", hello="instructor", id=A), "control")["control"]["mine"])
+        self.open(b, "/sim", hello="instructor", id=B)
+        self.assertEqual(b.put("/api/observers/round", json=body, headers={"X-Resqsim-Client": B}).status_code, 403)
+        self.assertEqual(a.put("/api/observers/round", json=body, headers={"X-Resqsim-Client": A}).status_code, 200)
+
+    def test_bad_round_is_refused(self) -> None:
+        for body in ({}, {"id": R1, "state": "idle"}, {"id": "x", "state": "run"}, {"id": 5, "state": "run"}, {"id": R1, "state": ["run"]}):
+            with self.subTest(body=body):
+                self.assertEqual(self.laptop().put("/api/observers/round", json=body).status_code, 400)
+
+    def test_phone_follows_the_round(self) -> None:
+        ws, you = self.phone()
+        self.assertEqual(you["state"], "idle")
+        self.round("prep")
+        self.assertEqual(recv(ws, "you")["you"]["role"], "lead")
+        self.round("run")
+        self.assertEqual(recv(ws, "you")["you"]["state"], "run")
+        self.assertEqual(self.laptop().delete(f"/api/observers/round/{R1}").status_code, 200)
+        self.assertEqual(recv(ws, "you")["you"]["state"], "idle")
+
+    def test_note_reaches_instructor_only(self) -> None:
+        self.round()
+        ins = self.open(self.client("instructor"), "/observe", hello="instructor")
+        self.assertEqual(recv(ins, "items")["items"], [])
+        p1, _ = self.phone()
+        p2, _ = self.phone()
+        self.put(p1, "item-0001", SECRET)
+        recv(p1, "ack")
+        got = recv(ins, "items", lambda m: m["items"])
+        self.assertEqual(got["items"][0]["text"], SECRET)
+        self.assertEqual(got["counts"]["lead"], 1)
+        # nothing of it anywhere else
+        self.put(p2, "item-0002", "anderes")
+        other = [p2.receive_text() for _ in range(1)]
+        self.round("ended")
+        other.append(p2.receive_text())
+        self.assertNotIn(SECRET, "".join(other))
+        lap = self.laptop()
+        self.assertNotIn(SECRET, lap.get("/api/info").text + lap.get("/api/system").text)
+        with zipfile.ZipFile(io.BytesIO(lap.get("/api/system/diagnostics.zip").content)) as z:
+            self.assertNotIn(SECRET, "".join(z.read(n).decode("utf-8", "replace") for n in z.namelist()))
+
+    def test_burst_after_reconnect_is_kept(self) -> None:
+        self.round()
+        ws, _ = self.phone()
+        for i in range(12):
+            self.put(ws, f"item-{i:04}")
+        self.assertEqual([recv(ws, "ack")["ack"] for _ in range(12)], [f"item-{i:04}" for i in range(12)])
+
+    def test_malformed_messages_are_ignored(self) -> None:
+        self.round()
+        ws, _ = self.phone()
+        for bad in ("{", "[]", '"x"', "5", '{"put":5}', '{"put":{"ago":"a"}}', '{"del":[]}', '{"hello":"instructor"}', "ping"):
+            ws.send_text(bad)
+        self.put(ws, "item-0001", ago=True)
+        self.put(ws, "item-0002")
+        self.assertEqual(recv(ws, "ack")["ack"], "item-0002")
+
+    def test_rejected_note_is_reported(self) -> None:
+        self.round("prep")
+        ws, _ = self.phone()
+        self.put(ws, "item-0001")
+        self.assertEqual(recv(ws, "reject")["reject"], "item-0001")
+
+    def test_second_tab_replaces_the_first(self) -> None:
+        self.round()
+        first, you = self.phone()
+        _, again = self.phone(key=you["key"])
+        self.assertEqual(again["key"], you["key"])
+        with self.assertRaises(WebSocketDisconnect) as e:
+            first.receive_text()
+        self.assertEqual(e.exception.code, 4409)
+        ins = self.open(self.client("instructor"), "/observe", hello="instructor")
+        self.assertEqual(recv(ins, "counts")["counts"]["lead"], 1)
+
+    def test_presence_counts_observers_without_filling_the_log(self) -> None:
+        self.phone()
+        self.phone()
+        info = self.laptop().get("/api/system").json()
+        self.assertEqual(info["presence"]["observer"], 2)
+        self.assertFalse([e for e in info["events"] if "eobacht" in e["text"] or "observer" in e["text"]])

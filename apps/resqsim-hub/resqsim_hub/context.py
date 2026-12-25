@@ -27,6 +27,7 @@ from .ingest import WsIngest
 from .media import MONITOR_PATH, MediaServer
 from .names import REFRESH_S, NameCache, name_of
 from .network import NetMonitor
+from .observers import ObserverChannel, ObserverRounds
 from .pi_status import PiMonitor, one_per_pi
 from .recorder import Recorder
 from .relay import HubChannel, SimRelay
@@ -86,6 +87,9 @@ class HubContext:
         self._seen_clients: dict[tuple, dict[str, Any]] = {}
         self.relay.on_change = self.push_presence
         self.hub.on_change = self.push_presence
+        #: observer roles on the phones of the audience (observers.py)
+        self.observers = ObserverChannel(ObserverRounds(data_dir / "observers.json"))
+        self.observers.on_change = self.push_presence
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(15, read=None))
         self.tasks: list[asyncio.Task] = []
         # Tunnel nur auf Wunsch: per Knopf in der Zentrale oder gleich beim Start (--tunnel / RESQSIM_TUNNEL=1)
@@ -110,10 +114,13 @@ class HubContext:
             self._last_ctl = self.relay.ctl_id
             self.events.add("info", f"Instruktor-Steuerung: {info['device']} · {info['ip']}" if info else "Instruktor-Steuerung frei")
 
+    def clients(self) -> list[dict[str, Any]]:
+        return [*self.relay.clients(), *self.hub.page_clients(), *self.observers.page_clients()]
+
     def presence(self) -> dict[str, int]:
         """Wer ist verbunden? (Zentrale, Kopfzeilen)"""
         counts: dict[str, int] = {}
-        for c in [*self.relay.clients(), *self.hub.page_clients()]:
+        for c in self.clients():
             if c["role"] == "viewer":  # das Publikum liest zusätzlich den Monitor-Zustand mit – nicht doppelt zählen
                 continue
             role = "monitor" if c["role"] == "device" else c["role"]
@@ -121,7 +128,7 @@ class HubContext:
         return counts
 
     async def push_presence(self) -> None:
-        self._seen_clients = client_events(self.events, self._seen_clients, [*self.relay.clients(), *self.hub.page_clients()])
+        self._seen_clients = client_events(self.events, self._seen_clients, self.clients())
         p = self.presence()
         if p != self.hub.status.get("presence"):
             await self.hub.set_status(presence=p)
@@ -320,7 +327,7 @@ class HubContext:
         return (f"Mikrofon „{c.name}“" if c.is_mic else f"Kamera „{c.name}“") if c else None
 
     def system_info(self, remote: bool, with_access: bool = True) -> dict[str, Any]:
-        clients = sorted([c for c in [*self.relay.clients(), *self.hub.page_clients()] if c["role"] != "viewer"],
+        clients = sorted([c for c in self.clients() if c["role"] != "viewer"],
                          key=lambda c: c["since"])
         return {
             "hub": {"started_ms": int(self.started_at * 1000), "port": self.settings.port, "lan": self.lan_urls()},

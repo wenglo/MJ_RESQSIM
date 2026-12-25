@@ -29,13 +29,14 @@ DNS_TRIES = 3   # so viele Adressen nacheinander, dann Fehler in der Zentrale
 
 
 def share_links(base: str, key: str | None, tokens: dict[str, str]) -> dict[str, str]:
-    """Links je Ansicht. Publikum: Zugangsschlüssel (nur über den Tunnel nötig, key=None im lokalen Netz);
+    """Links je Ansicht. Publikum und Beobachter: Zugangsschlüssel (nur über den Tunnel nötig, key=None im lokalen Netz);
     Monitor, Instruktor, Zentrale: der Sitzungs-Schlüssel ihrer Stufe (access.py) – er gilt auch über den Tunnel."""
     return {
         "audience": f"{base}/audience.html" + (f"?key={key}" if key else ""),
         "center": f"{base}/?t={tokens['admin']}",
         "instructor": f"{base}/instructor.html?t={tokens['instructor']}",
         "monitor": f"{base}/monitor?t={tokens['monitor']}",
+        "observer": f"{base}/observer.html" + (f"?key={key}" if key else ""),
     }
 
 

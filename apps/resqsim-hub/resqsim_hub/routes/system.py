@@ -62,7 +62,7 @@ def router(ctx: HubContext) -> APIRouter:
     async def access_renew() -> dict[str, Any]:
         """„Neue Sitzung“: neue PIN und Schlüssel – alle Geräte außer dem Laptop müssen sich neu anmelden."""
         sessions.renew()
-        n = await relay.kick() + await hub.kick()
+        n = await relay.kick() + await hub.kick() + await ctx.observers.kick()
         # Sende-Links der Kameras anderer Geräte gelten ebenfalls nicht mehr
         for c in ctx.store.cameras:
             if c.kind == "browser":

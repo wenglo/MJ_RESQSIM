@@ -6,15 +6,22 @@ into recordings or into the diagnostics. Phones may have a wrong clock – they 
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import re
 import secrets
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+
+from fastapi import WebSocket, WebSocketDisconnect
+
+from .access import INSTRUCTOR
+from .relay import OnChange, client_meta, ws_by_token, ws_level
 
 #: assigned evenly, in this order; the CPR clock ("clock") comes first and only with cardiac arrest
 ROLES = ("lead", "good", "talk")
@@ -28,6 +35,7 @@ MAX_NOTES = 60
 MAX_TAPS = 200
 MAX_PHONES = 60
 MAX_KNOWN = 300
+RATE = 5                     # messages per second and phone; more are answered later, never lost
 ITEM_ID = re.compile(r"[A-Za-z0-9_-]{8,24}")
 ROUND_ID = re.compile(r"[A-Za-z0-9_-]{8,40}")
 
@@ -213,3 +221,123 @@ class ObserverRounds:
                  for p in self.phones.values() for i in p.items]
         return {"now": self.clock(), "round": self.round, "counts": {r: here.count(r) for r in (*ROLES, "clock")},
                 "items": sorted(items, key=lambda i: i["t"])}
+
+
+class ObserverChannel:
+    """WebSocket /observe: phones of the observers and the instructor. Separate from /sim (controls the device) and /hub
+    (its state goes to the whole audience)."""
+
+    def __init__(self, rounds: ObserverRounds) -> None:
+        self.rounds = rounds
+        self.phones: dict[str, WebSocket] = {}
+        self.instructors: set[WebSocket] = set()
+        self.meta: dict[WebSocket, dict[str, Any]] = {}
+        self.on_change: OnChange = None
+
+    def page_clients(self) -> list[dict[str, Any]]:
+        return list(self.meta.values())
+
+    @staticmethod
+    async def _send(ws: WebSocket, msg: Any) -> None:
+        with contextlib.suppress(Exception):  # gone: its own handler cleans up
+            await ws.send_text(json.dumps(msg))
+
+    async def push(self) -> None:
+        """Everything noted so far → instructor"""
+        view = self.rounds.instructor_view()
+        for ws in list(self.instructors):
+            await self._send(ws, view)
+
+    async def set_round(self, rid: str, state: str, arrest: bool) -> None:
+        self.rounds.set_round(rid, state, arrest)
+        await self._push_all()
+
+    async def close_round(self, rid: str) -> bool:
+        done = self.rounds.close(rid)
+        if done:
+            await self._push_all()
+        return done
+
+    async def _push_all(self) -> None:
+        for key, ws in list(self.phones.items()):
+            await self._send(ws, self.rounds.phone_view(key))
+        await self.push()
+
+    async def kick(self) -> int:
+        """New session: disconnect pages signed in with a session key."""
+        n = 0
+        for ws in [*self.phones.values(), *self.instructors]:
+            if ws_by_token(ws):
+                n += 1
+                with contextlib.suppress(Exception):
+                    await ws.close(code=4401)
+        return n
+
+    async def handle(self, ws: WebSocket) -> None:
+        await ws.accept()
+        key: str | None = None
+        recent: deque[float] = deque(maxlen=RATE)
+        try:
+            while True:
+                raw = await ws.receive_text()
+                if len(recent) == RATE and (wait := recent[0] + 1 - time.monotonic()) > 0:
+                    await asyncio.sleep(wait)
+                recent.append(time.monotonic())
+                try:
+                    m = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(m, dict):
+                    continue
+                if key is not None:
+                    await self._phone_message(ws, key, m)
+                elif ws in self.instructors:
+                    continue
+                elif m.get("hello") == "instructor":
+                    if ws_level(ws) < INSTRUCTOR:
+                        await ws.close(code=4403)
+                        return
+                    self.instructors.add(ws)
+                    await self._send(ws, self.rounds.instructor_view())
+                elif m.get("hello") == "observer":
+                    key = self.rounds.join(m["key"] if isinstance(m.get("key"), str) else None)
+                    if key is None:
+                        await self._send(ws, {"full": True})
+                        await ws.close(code=4429)
+                        return
+                    old, self.phones[key] = self.phones.get(key), ws
+                    if old:  # same phone in another tab
+                        with contextlib.suppress(Exception):
+                            await old.close(code=4409)
+                    self.meta[ws] = client_meta(ws, "observer")
+                    await self._send(ws, self.rounds.phone_view(key))
+                    await self._changed()
+        except WebSocketDisconnect:
+            pass
+        finally:
+            self.instructors.discard(ws)
+            if key is not None and self.phones.get(key) is ws:
+                del self.phones[key]
+                self.rounds.leave(key)
+            if self.meta.pop(ws, None):
+                await self._changed()
+
+    async def _phone_message(self, ws: WebSocket, key: str, m: dict[str, Any]) -> None:
+        put, rem = m.get("put"), m.get("del")
+        b = put if isinstance(put, dict) else rem
+        if not isinstance(b, dict) or not isinstance(b.get("round"), str) or not isinstance(b.get("id"), str):
+            return
+        if b is put:
+            if type(b.get("ago")) is not int or not isinstance(b.get("text"), str) or not isinstance(b.get("kind"), str):
+                return
+            done = self.rounds.put(key, b["round"], b["id"], b["kind"], b["text"], b["ago"])
+        else:
+            done = self.rounds.delete(key, b["round"], b["id"])
+        await self._send(ws, {"ack" if done else "reject": b["id"]})
+        if done:
+            await self.push()
+
+    async def _changed(self) -> None:
+        await self.push()
+        if self.on_change:
+            await self.on_change()

@@ -36,6 +36,7 @@ class TestPolicy(unittest.TestCase):
         self.assertEqual(required_level("GET", "/"), MONITOR)
         self.assertEqual(required_level("GET", "/index.html"), MONITOR)
         self.assertEqual(required_level("GET", "/audience.html"), VIEWER)
+        self.assertEqual(required_level("GET", "/observer.html"), VIEWER)
         self.assertEqual(required_level("GET", "/assets/center-abc.js"), VIEWER)
 
     def test_api(self) -> None:
@@ -47,6 +48,8 @@ class TestPolicy(unittest.TestCase):
         self.assertEqual(required_level("GET", "/api/recordings"), INSTRUCTOR)
         self.assertEqual(required_level("GET", "/api/recordings/r1/exports"), INSTRUCTOR)
         self.assertEqual(required_level("POST", "/api/stage"), INSTRUCTOR)
+        self.assertEqual(required_level("PUT", "/api/observers/round"), INSTRUCTOR)
+        self.assertEqual(required_level("DELETE", "/api/observers/round/round-0001"), INSTRUCTOR)
         self.assertEqual(required_level("POST", "/api/recording/start"), INSTRUCTOR)
         self.assertEqual(required_level("PATCH", "/api/settings"), INSTRUCTOR)
         for p in ("/api/system", "/api/cameras", "/api/qr/instructor.svg", "/api/profiles", "/api/identify",
