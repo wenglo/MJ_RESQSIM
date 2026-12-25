@@ -6,19 +6,19 @@ export default async ({ page, sleep }) => {
   for (const k of ['down', 'up']) { await dev.eval(`__sim.feed({kind:'${k}',control:'POWER',t:performance.now(),source:'mouse'})`); await sleep(150); }
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   const theme = () => ins.eval(`return document.documentElement.dataset.theme ?? 'light'`);
-  const pick = async (t) => { await ins.eval(`const b = document.querySelector('#themeBtn'); for (let i = 0; i < 3 && b.dataset.choice !== '${t}'; i++) b.click();`); await sleep(150); };
+  const pick = async (t) => { await ins.eval(`document.querySelector('.themeSeg [data-theme-choice=${t}]').click()`); await sleep(150); };
   const system = (v) => ins.s('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] });
 
   console.log('1) Auswahl');
   await system('dark'); await sleep(200);
   ok(await theme() === 'light', 'Standard hell, auch wenn das System dunkel ist');
-  const label = () => ins.eval(`return document.querySelector('#themeBtn .alt .on').textContent`);
+  const label = () => ins.eval(`return document.querySelector('.themeSeg .on').textContent`);
   ok(await label() === 'Hell', '„Hell“ vorausgewählt');
-  // key in the bottom bar: one tap = next, no menu, nothing in the bar moves
-  const seen = [], pos = [];
-  for (let i = 0; i < 4; i++) { seen.push(await label()); pos.push(await ins.eval(`return [...document.querySelectorAll('.barL > *, .barR > *')].map(e => Math.round(e.getBoundingClientRect().x)).join()`)); await ins.tap('#themeBtn'); await sleep(150); }
-  ok(seen.join('|') === 'Hell|Dunkel|System|Hell' && await ins.eval(`return document.querySelector('#modal').hidden`), `Durchschalten ohne Fenster (${seen.join('|')})`);
-  ok(new Set(pos).size === 1, `Leiste bleibt beim Umschalten stehen (${pos.join(' / ')})`);
+  // segment in „Einstellungen → Technik“: every choice at one tap
+  await ins.eval(`__instr.setRTab('tech')`); await sleep(200);
+  const seen = [];
+  for (const t of ['dark', 'system', 'light']) { await ins.tap(`$document.querySelector('.themeSeg [data-theme-choice=${t}]')`); await sleep(150); seen.push(await label()); }
+  ok(seen.join('|') === 'Dunkel|System|Hell', `alle drei zur Wahl (${seen.join('|')})`);
   await pick('system');
   ok(await theme() === 'dark', 'Systemeinstellungen: dunkel wie das System');
   await system('light'); await sleep(200);

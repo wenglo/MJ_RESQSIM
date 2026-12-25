@@ -23,7 +23,7 @@ export default async ({ page, sleep }) => {
     ok(await ins.eval(`return [...document.querySelectorAll('.tabs button')].filter(e => e.offsetParent).every(e => e.getBoundingClientRect().height >= 47)`), `${tag}: Tabs mindestens 47 px hoch`);
     if (fs) ok(await ins.eval(`return [...document.querySelectorAll('button, select')].filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.left >= 82 || r.top >= 74 || r.bottom <= 26; })`), `${tag}: Platz für Safaris ✕ bleibt frei`);
     // transition slider: above the swipe area of iPadOS, follows the finger from anywhere on the bar
-    await ins.eval(`__instr.setTab('vital'); window.__chg = 0; const t = document.querySelector('.trans input'); t.value = '0'; t.dispatchEvent(new Event('input')); t.onchange = () => window.__chg++`); await sleep(150);
+    await ins.eval(`__instr.setTab('vital'); __instr.setDraft('hr', 90); window.__chg = 0; const t = document.querySelector('.trans input'); t.value = '0'; t.dispatchEvent(new Event('input')); t.onchange = () => window.__chg++`); await sleep(150);
     const r = await ins.eval(`const r = document.querySelector('.trans input').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, h: innerHeight }`);
     ok(r.h - r.b >= 17, `${tag}: Übergangsregler endet über der Wischzone (${Math.round(r.h - r.b)} px)`);
     ok(r.b - r.t >= 40, `${tag}: Übergangsregler hoch genug (${Math.round(r.b - r.t)} px)`);

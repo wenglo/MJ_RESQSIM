@@ -54,7 +54,11 @@ export default async ({ page, sleep }) => {
   const view = async (v) => { await ins.tap(`.dbView [data-view=${v}]`); await sleep(200); };
   ok(await ins.eval(`const m = document.querySelector('#main'); return m.scrollHeight <= m.clientHeight + 1`), 'Gespräch ohne Scrollen');
   ok(!(await has('.dbPage button', 'Abschließen')), '„Abschließen“ erst im letzten Schritt');
-  ok(!(await txt('.fact')) && !(await txt('.dbTimeline')), 'iPad: eine Ansicht zur Zeit (Gespräch)');
+  ok(await txt('.fact') && await txt('.dbTimeline') && await ins.eval(`return !document.querySelector('.dbView').offsetParent`), 'iPad quer: Gespräch, Daten und Zeitachse nebeneinander');
+  await ins.resize(820, 1180); await sleep(500);
+  ok(!(await txt('.fact')) && !(await txt('.dbTimeline')), 'iPad hoch: eine Ansicht zur Zeit (Gespräch)');
+  await view('data'); ok(await txt('.fact') && !(await txt('.dbTimeline')), 'iPad hoch: Daten');
+  await view('talk'); await ins.resize(1180, 820); await sleep(500);
   await view('data');
   ok(await ins.eval(`return [...document.querySelectorAll('.openPh')].every(p => p.querySelector('b').textContent && p.querySelectorAll('li').length)`), 'Nicht erledigt: nach Phase');
   await ins.shot('db_data.png');

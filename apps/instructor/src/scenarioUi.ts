@@ -42,6 +42,8 @@ export interface ScenarioCtx {
   /** neue Übung: Gerät zurücksetzen, Entwurf, Verlauf, Uhr leeren */
   newExercise(): void;
   startClock(): void;
+  /** the scenario has ended: its time stands still */
+  stopClock(): void;
   saveSession(): void;
   setActive(name: string): void;
   /** Ablauf zeigen (links; am Handy: Ansicht wechseln) */
@@ -73,6 +75,8 @@ const LAST_KEY = 'resqsim.instructor.lastRun';
 const VITAL_MS = 5000;
 const SENSORS_OFF: Partial<Sensors> = { ecg4: false, ecg6: false, spo2: false, co2: false, nibdCuff: false, padsContact: false, temp1: false, temp2: false, cprSensor: false, electrodesOff: [], electrodesPoor: [] };
 const SAVER_NAME: Record<Saver, string> = { life: 'Life-Saver', scenario: 'Szenario-Saver' };
+/** in the run: what the key does; the term from the training stands in the view behind it */
+const SAVER_DOES: Record<Saver, string> = { life: 'Leichter', scenario: 'Schwerer' };
 const scriptSaver = (sc: Scenario, kind: Saver) => ((kind === 'life' ? sc.script?.saverLife : sc.script?.saverScenario) ?? '').trim();
 
 
@@ -223,10 +227,10 @@ export function initScenarios(ctx: ScenarioCtx) {
       ctx.toast(`Phase ${run.index + 1}: ${ph.name}`);
     } else {
       ctx.store.instr(at, `Szenario beendet (${via})`);
+      ctx.stopClock();
       // Schockreaktion der letzten Phase gilt nach dem Szenario nicht weiter (sonst bekäme freies Üben z. B. ROSC
       // beim nächsten Schock, ohne dass der Instruktor das gewählt hat)
       releaseShockOutcome();
-      ctx.toast('Szenario beendet · Debriefing');
       // Ablauf: nach dem Szenario folgt das Debriefing
       ctx.showDebrief();
     }
@@ -610,8 +614,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     const phaseNo = (id: string) => { const i = sc.phases.findIndex((p) => p.id === id); return i < 0 ? '' : `${i + 1} · `; };
     const targetOf = (to: string) => (to === 'end' ? 'Ende' : `${phaseNo(to)}${phaseName(to)}`);
     const noOf = (to: string) => String(sc.phases.findIndex((p) => p.id === to) + 1);
-    // One row per target: name, below it what it waits for, one button. Orange only where the scenario waits for the
-    // instructor; if it also goes on by itself, the button is a quiet shortcut.
+    // One row per target: name, below it what it waits for, one button. Orange = the main action: the only way on, or
+    // the one the scenario waits for the instructor; at a branch, ways that also go on by themselves stay quiet.
     const groups = ph.next.length ? nextGroups(ph) : [{ to: 'end', manual: [], autos: [] }];
     for (const g of groups) {
       const end = g.to === 'end';
@@ -638,7 +642,7 @@ export function initScenarios(ctx: ScenarioCtx) {
       }, 'Zeitautomatik anhalten') : '';
       if (hold) holds.push(hold);
       rows.appendChild(h('div', { class: `trig${g.manual.length || waits ? ' man' : ''}`, 'data-to': g.to }, tt,
-        h('div', { class: 'tr' }, hold, btn(end ? 'Beenden' : `Weiter zu Phase ${noOf(g.to)}`, `chip goBtn${waits ? ' hot' : ''}`, () => advance(g.to, via), `${via} → ${targetOf(g.to)}`))));
+        h('div', { class: 'tr' }, hold, btn(end ? 'Beenden' : `Weiter zu Phase ${noOf(g.to)}`, `chip goBtn${waits || groups.length === 1 ? ' hot' : ''}`, () => advance(g.to, via), `${via} → ${targetOf(g.to)}`))));
     }
     // Rettungsanker (rechts in der Titelzeile, kein eigener Platz): Szenario leichter oder schwerer machen – je nachdem,
     // wie das Team arbeitet. Abkürzungen stehen bewusst nicht als großer Knopf beim regulären Weg.
@@ -646,8 +650,8 @@ export function initScenarios(ctx: ScenarioCtx) {
       const ts = ph.next.filter((t) => t.saver === kind);
       const txt = scriptSaver(sc, kind);
       const what = ts.length ? ts.map((t) => `${t.label || 'Weiter'} → ${targetOf(t.to)}`).join('; ') : txt || 'nicht hinterlegt';
-      const b = btn(h('b', {}, SAVER_NAME[kind]), `chip saver ${kind}${ts.length ? ' go' : ''}`, () => saverSheet(r, kind, targetOf),
-        `${kind === 'life' ? 'Team kommt nicht weiter: leichter' : 'Team ist sehr gut: schwerer'} – ${what}`);
+      const b = btn(h('b', {}, SAVER_DOES[kind]), `chip saver ${kind}${ts.length ? ' go' : ''}`, () => saverSheet(r, kind, targetOf),
+        `${SAVER_NAME[kind]} (${kind === 'life' ? 'Team kommt nicht weiter' : 'Team ist sehr gut'}) – ${what}`);
       if (!ts.length && !txt) b.disabled = true;
       return b;
     };

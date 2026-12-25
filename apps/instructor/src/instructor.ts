@@ -147,7 +147,7 @@ function onControl(c: CtlMsg) {
 function applyWatch() {
   const w = watching();
   document.body.classList.toggle('watch', w);
-  for (const el of [...Object.values(pages), sen, devPages.ibp, devp, devPages.web, exBox, noteBtn, markerBtn, clockBtn, rec.foot]) if (el) el.inert = w;
+  for (const el of [...Object.values(pages), sen, devPages.ibp, ...Array.from(devp.children).filter((g) => g !== gTheme) as HTMLElement[], devPages.web, noteBtn, markerBtn, clockBtn, rec.foot]) if (el) el.inert = w;
   // „Übung beginnen“ ist für zuschauende Geräte sinnlos
   if (w && !modal.hidden && modalBox.classList.contains('startBox')) closeModal();
 }
@@ -302,18 +302,23 @@ function act(c: Command, text: string) {
 
 // ───────────────────────── Reiter „Schnellwahl“: Sofort-Tasten und Zustände ─────────────────────────
 const quickBtns = h('div', { class: 'quickBtns' });
-const round = (label: string, sub: string, on: () => void, hot?: () => boolean, title = sub) => {
+const round = (label: string, sub: Node | string, on: () => void, hot?: () => boolean, title = String(sub)) => {
   const b = btn('', 'round', on, title);
   b.append(h('i', {}, label), h('span', {}, sub));
   if (hot) refreshers.push(() => b.classList.toggle('hot', hot()));
   quickBtns.appendChild(b);
 };
-round('HLW', 'Kompression', () => now(cprToggle(powered() ? draft.base : current())), () => !!snap?.patient.cpr && online(), 'Thoraxkompressionen beginnen/beenden');
+/** chest compressions: one key in the tab EKG and one in the run – same name, same state, at once without „Senden“ */
+const cprOn = () => !!snap?.patient.cpr && online();
+const toggleCpr = () => now(cprToggle(powered() ? draft.base : current()));
+const CPR_TIP = 'Thoraxkompressionen beginnen/beenden';
+const cprState = () => { const l = altLabel(['aus', 'läuft']); refreshers.push(() => l.set(cprOn() ? 'läuft' : 'aus')); return l.el; };
+round('HLW', cprState(), toggleCpr, cprOn, CPR_TIP);
 for (const q of QUICK) round(q.label, q.sub, () => now({}, q.preset), () => active === q.preset && !selected);
 // HLW-Taste im Ablauf eines Szenarios (Reanimation ohne Reiterwechsel): bei den Vitalwerten des Ablaufs (Patientensteuerung)
-const runHlw = btn(h('span', {}, h('b', {}, 'HLW'), h('small', {}, 'ein/aus')), 'chip runHlw', () => now(cprToggle(powered() ? draft.base : current())), 'Thoraxkompressionen beginnen/beenden');
+const runHlw = btn(h('span', {}, h('b', {}, 'HLW'), h('small', {}, cprState())), 'chip runHlw', toggleCpr, CPR_TIP);
 refreshers.push(() => {
-  runHlw.classList.toggle('hot', !!snap?.patient.cpr && online());
+  runHlw.classList.toggle('hot', cprOn());
   // after the end of the scenario no HLW key in the run (space kept: nothing moves)
   runHlw.style.visibility = scen.run?.ended ? 'hidden' : '';
 });
@@ -390,10 +395,10 @@ for (const id of QUICK_RHYTHMS) {
 }
 quickPage.append(
   // Sofort keys, and to the right the states (starting state, own ones) – one row
-  h('div', { class: 'secHead' }, h('b', {}, 'Sofort'), helpBtn('Sofort-Tasten wirken ohne „Senden“.'), h('span', { class: 'spacer' }),
+  h('div', { class: 'secHead' }, h('b', {}, 'Sofort'), h('small', {}, 'ohne „Senden“'), h('span', { class: 'spacer' }),
     h('small', {}, h('span', { class: 'editHint' }, 'eigenen antippen = bearbeiten')), h('b', {}, 'Zustände'), helpBtn('Ausgangszustand bzw. eigenen Zustand antippen = Entwurf. ＋ Speichern = aktuellen Zustand als eigenen speichern.'), addBtn, editBtn),
   h('div', { class: 'quickTop' }, quickBtns, cardsEl),
-  h('div', { class: 'secHead' }, h('b', {}, 'Rhythmus'), helpBtn('Rhythmus antippen = Entwurf mit typischer Frequenz und tastbarem Puls, dann unten „Senden“ (mit Übergangszeit). Ohne Puls: Sofort-Tasten.')),
+  h('div', { class: 'secHead' }, h('b', {}, 'Rhythmus'), h('small', {}, 'wird vorgemerkt'), helpBtn('Rhythmus antippen = Entwurf mit typischer Frequenz und tastbarem Puls, dann unten „Senden“ (mit Übergangszeit). Ohne Puls: Sofort-Tasten.')),
   rhythmsEl);
 
 /** compact value line of a state card: HF · RR · SpO₂ · CO₂ without labels (they stand once in the heading) */
@@ -447,11 +452,23 @@ const setTab = (t: string) => {
   t = TAB_ALIAS[t] ?? t;
   if (!pages[t]) t = 'vital';
   tab = t;
+  openSide(false);
   for (const [k, p] of Object.entries(pages)) p.hidden = k !== t;
   for (const [k, b] of Object.entries(tabBtns)) { b.classList.toggle('on', k === t); b.setAttribute('aria-selected', String(k === t)); }
   main.scrollTop = 0;
   if (document.body.dataset.layout === 'phone') showView('main');
 };
+/** Debriefing (wide): talk, data and timeline take the whole width, of the right column only its tabs stay. Tapping one opens
+ *  the column, tapping it again closes it; every other page always has it. */
+let sideOpen = false;
+function openSide(open: boolean) {
+  sideOpen = open;
+  const shut = tab === 'debrief' && !open;
+  document.body.classList.toggle('sideShut', shut);
+  // other layouts always show the column: there its tab stays marked
+  const none = shut && document.body.dataset.layout === 'wide';
+  for (const [k, b] of Object.entries(rBtns)) { b.classList.toggle('on', k === rTab && !none); b.setAttribute('aria-selected', String(k === rTab && !none)); }
+}
 tabBar.setAttribute('role', 'tablist');
 const tabBtn = (id: string, label: string, short: string) => {
   tabBtns[id] = btn(h('span', { class: 'long' }, label), '', () => setTab(id));
@@ -649,13 +666,13 @@ const perfusedNow = () => perfused(current());
 // HF / Rhythmus
 const rhythmLabel = h('span');
 const rhythmBtn = btn(rhythmLabel, 'rhythmBtn', () => openRhythms(), 'Rhythmus wählen');
-const pulseLbl = altLabel(['kein Puls', 'Puls tastbar', 'ohne Puls (PEA)']);
+const pulseLbl = altLabel(['kein Puls', 'Puls tastbar', 'PEA']);
 const pulseChip = btn(pulseLbl.el, 'chip', () => setDraft('pulse', !val('pulse')), 'Puls tastbar / PEA');
 refreshers.push(() => {
   setText(rhythmLabel, rhythmDef(val('rhythm')).label);
   rhythmBtn.classList.toggle('pend', pending('rhythm'));
   const org = rhythmDef(val('rhythm')).organized;
-  pulseLbl.set(!org ? 'kein Puls' : val('pulse') ? 'Puls tastbar' : 'ohne Puls (PEA)');
+  pulseLbl.set(!org ? 'kein Puls' : val('pulse') ? 'Puls tastbar' : 'PEA');
   setCls(pulseChip, `chip ${!org ? '' : val('pulse') ? 'on' : 'warn'}${pending('pulse') ? ' pend' : ''}`);
   pulseChip.disabled = !org;
 });
@@ -686,7 +703,7 @@ const obstrChip = btn('Obstruktion', 'chip', () => setDraft('co2Obstruction', !v
 refreshers.push(() => setCls(obstrChip, `chip ${val('co2Obstruction') ? 'warn' : ''}${pending('co2Obstruction') ? ' pend' : ''}`));
 const co2Tile = tile('co2', 'etCO₂ · AF', 'mmHg · /min', [valueEl('etco2'), valueEl('rr', 'val sub'), nowEl(['etco2', 'rr'], (b) => `${b.etco2} · ${b.rr}`)],
   dial('etco2', () => waveImage('co2', DIAL_ART)),
-  [stepper('etco2', 'etCO₂'), stepper('rr', 'AF')], [sensorChip('CO₂-Sensor', 'co2'), obstrChip]);
+  [stepper('etco2', 'etCO₂'), stepper('rr', 'AF')], [sensorChip('CO₂-Sensor', 'co2')]);
 
 function miniTile(k: NumKey, title: string, cond?: () => boolean, enabled?: () => boolean) {
   const t = h('section', { class: 'tile mini' },
@@ -701,9 +718,8 @@ pages.vital = h('div', { class: 'page vital' },
   h('div', { class: 'grid4' },
     miniTile('temp1', 'Temperatur'),
     miniTile('perfusionIndex', 'Perfusion'),
-    miniTile('vfAmplitudeMv', 'VF-Amplitude', () => val('rhythm') === 'VF'),
-    miniTile('pvcPerMin', 'VES', hasRateNow),
-    miniTile('stElevationMv', 'ST-Hebung', hasRateNow),
+    // VF amplitude, VES and ST elevation belong to the ECG: only in the tab „EKG“
+    h('section', { class: 'tile mini airway' }, h('div', { class: 'head' }, h('div', { class: 'ttl' }, 'Atemweg')), obstrChip),
   ),
 );
 
@@ -726,13 +742,9 @@ function slideRow(parent: HTMLElement, k: NumKey, enabled: () => boolean = () =>
     row.classList.toggle('dis', !on);
   });
 }
-function boolRow(parent: HTMLElement, label: string, k: 'pacingMechanicalCapture' | 'implantedPacer' | 'cpr' | 'pulse' | 'co2Obstruction') {
+function boolRow(parent: HTMLElement, label: string, k: 'pacingMechanicalCapture' | 'implantedPacer') {
   const inp = h('input', { type: 'checkbox' }) as HTMLInputElement;
-  inp.addEventListener('change', () => {
-    // HLW-Beginn im Stillstand ohne Beatmung: Beatmung durch das Team dazu (sonst etCO₂ 0)
-    if (k === 'cpr') { for (const [kk, v] of Object.entries(cprToggle({ ...current(), cpr: !inp.checked }))) draft.set(kk as keyof P, v as never); refresh(); return; }
-    setDraft(k, inp.checked);
-  });
+  inp.addEventListener('change', () => setDraft(k, inp.checked));
   const lab = h('label', { class: 'sw' }, h('span', {}, label), inp);
   parent.appendChild(lab);
   refreshers.push(() => { if (inp.checked !== val(k)) inp.checked = val(k); lab.classList.toggle('pend', pending(k)); });
@@ -750,13 +762,9 @@ const rEcg = section(extA, 'EKG');
 slideRow(rEcg, 'vfAmplitudeMv', () => val('rhythm') === 'VF');
 slideRow(rEcg, 'pvcPerMin', hasRateNow);
 slideRow(rEcg, 'stElevationMv', hasRateNow);
-const rCpr = section(extB, 'Reanimation', 'ERC: 100–120/min, 5–6 cm');
-boolRow(rCpr, 'Thoraxkompressionen laufen', 'cpr');
+const rCpr = section(extB, 'HLW', 'ERC: 100–120/min, 5–6 cm');
 slideRow(rCpr, 'cprRate', undefined, 'Frequenz');
 slideRow(rCpr, 'cprDepthCm', undefined, 'Tiefe');
-const rCirc = section(extC, 'Kreislauf · Atmung');
-slideRow(rCirc, 'perfusionIndex', undefined, 'Perfusion');
-boolRow(rCirc, 'Atemwegsobstruktion (Kapnogramm ohne Plateau)', 'co2Obstruction');
 const rPace = section(extC, 'Schrittmacher');
 slideRow(rPace, 'pacingThresholdMa', undefined, 'Schwelle');
 boolRow(rPace, 'Mechanische Capture (Puls bei Stimulation)', 'pacingMechanicalCapture');
@@ -773,9 +781,9 @@ const RARE = ['muscleArtifact', 'motionArtifact', 'cvp', 'icp', 'implantedPacer'
 const rareBtn = btn(h('span', {}, h('b', {}, 'Weitere Werte'), h('small', {}, 'Störungen, ZVD, Hirndruck, Implantat')), 'rareBtn',
   () => openModal('Weitere Werte', [rareBox, h('p', { class: 'hint' }, 'Gilt wie alle Werte erst mit „Senden“ unten.')], [['Fertig', 'primary', () => {}]], 'rareModal'), 'Muskelzittern, Bewegung, ZVD, Hirndruck, implantierter Schrittmacher');
 refreshers.push(() => rareBtn.classList.toggle('pend', RARE.some((k) => pending(k))));
-const rShock = section(extA, 'Nächster Schock', 'wirkt sofort');
+const rShock = section(extC, 'Nächster Schock', 'wirkt sofort');
 const outSel = h('select', { 'aria-label': 'Reaktion auf Schock' }) as HTMLSelectElement;
-const OUTCOMES: [string, string][] = [['', 'unverändert'], ['SR|1', 'Sinusrhythmus mit Puls (ROSC)'], ['SR|0', 'Sinusrhythmus ohne Puls (PEA)'], ['ASY|0', 'Asystolie'], ['VF|0', 'Kammerflimmern']];
+const OUTCOMES: [string, string][] = [['', 'unverändert'], ['SR|1', 'ROSC'], ['SR|0', 'PEA'], ['ASY|0', 'Asystolie'], ['VF|0', 'Kammerflimmern']];
 for (const [v, t] of OUTCOMES) outSel.appendChild(h('option', { value: v }, t));
 outSel.addEventListener('change', () => {
   const v = outSel.value;
@@ -815,15 +823,15 @@ const setRTab = (t: string) => {
   if (t === 'pr') { filter = 'docs'; t = 'ev'; } else if (t === 'ev' && filter === 'docs') filter = 'all';
   if (DEV_PAGES.some(([id]) => id === t)) { setDevPage(t); t = 'dev'; }
   rTab = t;
+  openSide(true); // also marks the tab
   for (const [k, p] of Object.entries(rPages)) p.hidden = k !== t;
-  for (const [k, b] of Object.entries(rBtns)) { b.classList.toggle('on', k === t); b.setAttribute('aria-selected', String(k === t)); }
   if (t === 'ev' && filter === 'docs') docsSeenAt = docs[0]?.at ?? 0;
   if (t === 'mon') requestMirror();
   rBody.scrollTop = 0;
   refresh();
 };
 for (const [id, label, short] of [['mon', 'Monitor', 'Monitor'], ['ev', 'Journal', 'Journal'], ['dev', 'Einstellungen', 'Einstellungen']] as const) {
-  rBtns[id] = btn(label === short ? label : h('span', { class: 'long' }, label), '', () => setRTab(id));
+  rBtns[id] = btn(label === short ? label : h('span', { class: 'long' }, label), '', () => { if (tab === 'debrief' && sideOpen && rTab === id && document.body.dataset.layout === 'wide') openSide(false); else setRTab(id); });
   if (label !== short) rBtns[id].appendChild(h('span', { class: 'short' }, short));
   rBtns[id].setAttribute('role', 'tab');
   rTabs.appendChild(rBtns[id]);
@@ -838,6 +846,7 @@ const scen = initScenarios({
   presets: () => [...PRESETS, ...users],
   newExercise: () => newExercise(),
   startClock: () => { clock.reset(); clock.start(tNow()); },
+  stopClock: () => { if (clock.running) clock.toggle(tNow()); },
   clockStart: () => (clock.started ? clock.segs[0].from : null),
   noteSent: (what) => { lastSent = { what, at: tNow() }; undoSeq++; },
   saveSession: () => saveSession(),
@@ -850,7 +859,7 @@ const scen = initScenarios({
   linkCheck: (c, on) => {
     const p = snap && online() ? checkSensors(c.auto, on, snap.sensors) : null;
     if (p) act({ t: 'sensors', p }, `${SENSOR_OF[c.auto!]} ${on ? 'angelegt' : 'entfernt'} (Maßnahme „${c.text}“)`);
-    if (c.auto === 'cpr' && snap && online() && snap.patient.cpr !== on) now(cprToggle(powered() ? draft.base : current()));
+    if (c.auto === 'cpr' && snap && online() && snap.patient.cpr !== on) toggleCpr();
     if (c.auto === 'na') {
       const call = store.doctorCall();
       if (on && !call) store.doctor(tNow()); // als Marker „Notarzt alarmiert“
@@ -873,12 +882,19 @@ const runMini = (k: NumKey, title: string, on?: () => boolean) => {
   if (on) refreshers.push(() => t.classList.toggle('off', !on()));
   return t;
 };
-runBox.appendChild(h('div', { class: 'runVitals' },
-  h('div', { class: 'secHead' }, h('b', {}, 'Vitalwerte'), helpBtn('Werte frei ändern: gelb = Entwurf, gilt erst mit „Senden“ unten.'), h('span', { class: 'spacer' }), runHlw),
+// can be folded away (kept per device): then only phase, next step and measures remain; HLW stays in the heading
+const FOLD_KEY = 'resqsim.instructor.runVitals';
+const rvFold = btn(h('b', {}, 'Vitalwerte'), 'rvFold', () => { const shut = runVitals.classList.toggle('shut'); try { localStorage.setItem(FOLD_KEY, shut ? '0' : '1'); } catch { /* private mode */ } syncFold(); }, 'Vitalwerte ein-/ausklappen');
+const syncFold = () => rvFold.setAttribute('aria-expanded', String(!runVitals.classList.contains('shut')));
+const runVitals = h('div', { class: 'runVitals' },
+  h('div', { class: 'secHead' }, rvFold, helpBtn('Werte frei ändern: gelb = Entwurf, gilt erst mit „Senden“ unten.'), h('span', { class: 'spacer' }), runHlw),
   // zwei Spalten, Zusammengehöriges untereinander (RR sys/dia, etCO₂/AF)
   h('div', { class: 'rvCols' },
     h('div', {}, h('section', { class: 'tile mini rhythmMini' }, runRhythm), runMini('hr', 'HF', hasRateNow), runMini('spo2', 'SpO₂', perfusedNow), runMini('temp1', 'Temp.')),
-    h('div', {}, runMini('sys', 'RR sys', perfusedNow), runMini('dia', 'RR dia', perfusedNow), runMini('etco2', 'etCO₂'), runMini('rr', 'AF')))));
+    h('div', {}, runMini('sys', 'RR sys', perfusedNow), runMini('dia', 'RR dia', perfusedNow), runMini('etco2', 'etCO₂'), runMini('rr', 'AF'))));
+try { runVitals.classList.toggle('shut', localStorage.getItem(FOLD_KEY) === '0'); } catch { /* private mode */ }
+syncFold();
+runBox.appendChild(runVitals);
 // Reiter „Szenarien“: läuft eines, Ablauf und Phasen – sonst die Liste
 // Reiter „Debriefing“: Gesprächsstruktur und Daten des laufenden/letzten Szenarios
 // Aufnahme und Wiedergabe am Beamer (nur über den Hub); mit dem Szenario aufnehmen – nur das steuernde Gerät
@@ -1071,17 +1087,17 @@ const sw = (parent: HTMLElement, label: string, get: (s: Snapshot) => boolean, c
   parent.appendChild(h('label', { class: 'sw' }, h('span', {}, label), inp));
   refreshers.push(() => { if (snap && inp.checked !== get(snap)) inp.checked = get(snap); inp.disabled = !online(); });
 };
-const seg = (parent: HTMLElement, label: string, opts: [string, string][], get: (s: Snapshot) => string, cmd: (v: string) => Command, text: (v: string, t: string) => string) => {
-  if (label) parent.appendChild(h('div', { class: 'segLabel' }, label));
+const seg = (parent: HTMLElement, label: string, opts: [string, string][], get: (s: Snapshot) => string, cmd: (v: string) => Command, text: (v: string, t: string) => string, inline = false) => {
+  if (label && !inline) parent.appendChild(h('div', { class: 'segLabel' }, label));
   const box = h('div', { class: 'seg' });
   const bs = opts.map(([v, t]) => { const b = btn(t, '', () => { if (snap && get(snap) !== v) act(cmd(v), text(v, t)); }); box.appendChild(b); return [v, b] as const; });
-  parent.appendChild(box);
+  parent.appendChild(inline ? h('div', { class: 'segRow' }, h('span', {}, label), box) : box); // inline: name beside the choice, saves a line
   refreshers.push(() => { const cur = snap ? get(snap) : ''; for (const [v, b] of bs) { b.classList.toggle('on', v === cur); b.disabled = !online(); } });
 };
 const group = (parent: HTMLElement, title: string) => { const g = h('div', { class: 'group' }, h('div', { class: 'sectionTitle' }, title)); parent.appendChild(g); return g; };
 const sen = devPages.sen;
 const gDef = group(sen, 'Defibrillation');
-seg(gDef, '', PADS_CHOICES, padsChoice, padsCommand, (_, t) => `Therapieelektroden: ${t}`);
+seg(gDef, '', PADS_CHOICES.map(([v, t]) => [v, v === 'corpatchPed' ? 'Kinder' : t]), padsChoice, padsCommand, (v) => `Therapieelektroden: ${PADS_CHOICES.find(([x]) => x === v)![1]}`);
 sw(gDef, 'Pads am Patienten (Hautkontakt)', (s) => s.sensors.padsContact, (v) => ({ t: 'sensors', p: { padsContact: v } }), (v) => `Pads ${v ? 'angelegt' : 'entfernt'}`);
 const gEcg = group(sen, 'EKG'); gEcg.classList.add('pair');
 sw(gEcg, 'EKG-Kabel 4-polig', (s) => s.sensors.ecg4, (v) => ({ t: 'sensors', p: { ecg4: v } }), (v) => `EKG-Kabel 4-pol. ${v ? 'angeschlossen' : 'entfernt'}`);
@@ -1146,8 +1162,8 @@ sw(gIbp, 'Nächster Nullabgleich schlägt fehl', (s) => s.sensors.ibpCalFail, (v
 const devp = devPages.tech;
 const gMod = group(devp, 'Module'); gMod.classList.add('pair');
 const links: [string, string][] = [['ir', 'gesteckt'], ['radio', 'Funk'], ['none', 'getrennt']];
-seg(gMod, 'Patientenbox', links, (s) => s.modules.pbox, (v) => ({ t: 'modules', p: { pbox: v as 'ir' } }), (_, t) => `Patientenbox ${t}`);
-seg(gMod, 'Defibrillator', links, (s) => s.modules.defi, (v) => ({ t: 'modules', p: { defi: v as 'ir' } }), (_, t) => `Defibrillator ${t}`);
+seg(gMod, 'Patientenbox', links, (s) => s.modules.pbox, (v) => ({ t: 'modules', p: { pbox: v as 'ir' } }), (_, t) => `Patientenbox ${t}`, true);
+seg(gMod, 'Defibrillator', links, (s) => s.modules.defi, (v) => ({ t: 'modules', p: { defi: v as 'ir' } }), (_, t) => `Defibrillator ${t}`, true);
 sw(gMod, 'Netzbetrieb', (s) => s.modules.mains, (v) => ({ t: 'modules', p: { mains: v } }), (v) => `Netzbetrieb ${v ? 'ein' : 'aus'}`);
 sw(gMod, 'Druckerpapier', (s) => s.paper, (v) => ({ t: 'paper', v }), (v) => `Druckerpapier ${v ? 'eingelegt' : 'leer'}`);
 const batt = (label: string, k: 'mon' | 'pbox' | 'defi') => {
@@ -1172,8 +1188,8 @@ const batt = (label: string, k: 'mon' | 'pbox' | 'defi') => {
 batt('Akku Monitor', 'mon');
 batt('Akku Patientenbox', 'pbox');
 batt('Akku Defibrillator', 'defi');
-const gLic = group(devp, 'Lizenz');
-seg(gLic, 'R-EKG-Interpretation', [['glasgow', 'Glasgow Full Scale'], ['hes', 'HES Pro']], (s) => s.interp ?? 'glasgow', (v) => ({ t: 'interp', v: v as 'glasgow' }), (_, t) => `Lizenz R-EKG: ${t}`);
+const gLic = group(devp, 'Lizenz R-EKG-Interpretation');
+seg(gLic, '', [['glasgow', 'Glasgow Full Scale'], ['hes', 'HES Pro']], (s) => s.interp ?? 'glasgow', (v) => ({ t: 'interp', v: v as 'glasgow' }), (_, t) => `Lizenz R-EKG: ${t}`);
 // Telemetrie & Bluetooth: Umgebung (Funknetz, Reichweite) und Leitstellen-Nachrichten
 const gTel = group(devPages.web, 'Telemetrie · Bluetooth');
 sw(gTel, 'Funknetz verfügbar (Mobilfunk/WLAN)', (s) => s.comms?.network ?? true, (v) => ({ t: 'links', p: { network: v } }), (v) => `Funknetz ${v ? 'verfügbar' : 'ausgefallen'}`);
@@ -1271,6 +1287,14 @@ function openStart() {
     h('p', { class: 'hint' }, 'Am Ende: Debriefing → „Abschließen“ setzt alles zurück und führt hierher.'),
   ], [], 'startBox');
 }
+// design of this app on this device (not the simulated device): chosen once, therefore here and not in the bottom bar; stays usable while only watching
+initTheme();
+const gTheme = group(devp, 'Darstellung dieses Geräts');
+const themeSeg = h('div', { class: 'seg themeSeg', role: 'group', 'aria-label': 'Darstellung' });
+const syncTheme = () => themeSeg.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { const on = b.dataset.themeChoice === currentTheme(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+for (const [v, l] of THEMES) { const b = btn(l, '', () => { setTheme(v); syncTheme(); }); b.dataset.themeChoice = v; themeSeg.appendChild(b); }
+syncTheme();
+gTheme.appendChild(themeSeg);
 devp.appendChild(exBox);
 rPages.dev = h('div', { class: 'devPage' }, devSeg, ...DEV_PAGES.map(([id]) => devPages[id]));
 
@@ -1359,10 +1383,10 @@ const transLbl = h('b', {}, 'Sofort');
 const transName = (s: number) => (s ? (s < 60 ? `${s} s` : `${String(s / 60).replace('.', ',')} min`) : 'Sofort');
 transIn.addEventListener('input', () => { transitionS = STEPS[Number(transIn.value)] ?? 0; setText(transLbl, transName(transitionS)); });
 const lastLbl = h('b');
-// middle of the bar, display only: what the device got last
+// middle of the bar, display only: when the device got the last state (what it was: journal, tooltip)
 const lastBox = h('div', { class: 'lastSent' }, h('small', {}, 'Zuletzt gesendet'), lastLbl);
 const trans = h('div', { class: 'trans' }, h('small', {}, 'Übergang'), lastBox, transIn, transLbl);
-refreshers.push(() => { setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))} · ${lastSent.what}` : 'noch nichts'); lastBox.title = lastSent?.what ?? ''; });
+refreshers.push(() => { setText(lastLbl, lastSent ? `vor ${mmss(Math.max(0, tNow() - lastSent.at))}` : 'noch nichts'); lastBox.title = lastSent?.what ?? ''; });
 const discard = btn('', 'btn', () => { draft.clear(); selected = null; armed = false; refresh(); }, 'Entwurf verwerfen');
 discard.id = 'discard';
 discard.append(h('i', {}, '✕'), h('span', {}, 'Verwerfen'));
@@ -1382,22 +1406,7 @@ const takeBtn = btn('', 'btn', openTakeover, 'Steuerung übernehmen (PIN aus der
 takeBtn.id = 'take';
 takeBtn.append(h('i', {}, icon('swap')), h('span', { class: 'long' }, 'Steuerung übernehmen'), h('span', { class: 'short' }, 'Übernehmen'));
 // filled = to tap, outlined = locked right now, plain text = display only
-// design of this app on this device (not the simulated device): each tap goes one further; stays usable while only watching
-initTheme();
-const themeLbl = altLabel(THEMES.map(([, l]) => l));
-const themeIco = icon('sun');
-const themeBtn = btn('', 'btn', () => { const i = THEMES.findIndex(([v]) => v === currentTheme()); setTheme(THEMES[(i + 1) % THEMES.length][0]); syncTheme(); }, 'Darstellung: Hell, Dunkel oder wie das System');
-themeBtn.id = 'themeBtn';
-themeBtn.append(h('i', {}, themeIco), h('span', {}, themeLbl.el));
-function syncTheme() {
-  const c = currentTheme(), l = THEMES.find(([v]) => v === c)![1];
-  themeBtn.dataset.choice = c;
-  themeBtn.setAttribute('aria-label', `Darstellung: ${l}`);
-  themeLbl.set(l);
-  themeIco.set(c === 'light' ? 'sun' : c === 'dark' ? 'moon' : 'half');
-}
-syncTheme();
-bottom.append(h('div', { class: 'barL' }, clockBtn, rec.foot, markerBtn, themeBtn, talk.el, alarmBox), h('div', { class: 'barR' }, trans, discard, sendBtn, watchBox, takeBtn));
+bottom.append(h('div', { class: 'barL' }, clockBtn, rec.foot, markerBtn, talk.el, alarmBox), h('div', { class: 'barR' }, trans, discard, sendBtn, watchBox, takeBtn));
 refreshers.push(() => {
   const b = ctl?.by;
   setText(watchLbl, !b ? 'Steuerung frei' : `Es steuert ${b.device === 'unbekannt' ? 'ein anderes Gerät' : b.device}${b.online ? '' : ' (getrennt)'}`);
@@ -1429,6 +1438,8 @@ refreshers.push(() => {
   sendBtn.classList.toggle('armed', armed);
   sendBtn.classList.toggle('offDev', ok && !on);
   const tr = snap?.trend;
+  // transition, discard and send only with something to send (or while a transition runs); their room stays free, nothing moves
+  bottom.classList.toggle('idle', !n && !(tr && on));
   sendBar.style.width = tr && on ? `${100 * (1 - tr.remainingS / Math.max(0.1, tr.durS))}%` : '0';
   sendIco.set(ok && !on ? 'power' : 'send');
   setText(sendLbl, !ok ? 'Kein Monitor' : !on ? (armed ? 'Beim Einschalten ✓' : n ? 'Beim Einschalten senden' : 'Monitor aus') : tr && !n ? `Übergang ${Math.ceil(tr.remainingS)} s` : 'Senden');
@@ -1505,6 +1516,7 @@ function applyLayout() {
   // wenig Höhe (Safari-Leisten auf dem iPad): knappere Leisten, siehe body[data-short] in index.html
   const short = (l === 'wide' && hh < SHORT_WIDE) || (l === 'tall' && hh < SHORT_TALL);
   if (short !== ('short' in document.body.dataset)) document.body.toggleAttribute('data-short', short);
+  openSide(sideOpen);
 }
 addEventListener('resize', applyLayout);
 // data-fs wechselt mit dem Vollbild (fullscreen.ts) – danach neu einordnen

@@ -146,7 +146,7 @@ Stärken: **400, 600, 700** – keine anderen.
 |---|---|---|
 | Reiterstreifen | `.tabs`, `.rtabs` | durchgehend `--strip`, 54 px (niedrig 50 px, im Vollbild 48 px ohne Rand oben; Handy 45 px), bleibt beim Scrollen stehen |
 | Reiter | `.tabs button` | 16 px / 600 (rechte Spalte 14 px), `--barTab` mit `--barInk`; gewählt: Farbe der Fläche darunter, oben 3 px Orange |
-| Vitalkachel | `.tile.big` | links der runde Regler über die ganze Höhe, rechts Zeilen „Name − +“ (48 px), darunter die Sensor-Pillen |
+| Vitalkachel | `.tile.big` | links der runde Regler (höchstens 150 px), rechts Zeilen „Name − +“ (60 px, niedrig 44–48 px), darunter die Sensor-Pillen |
 | Trennbalken | `#right` | 6 px `--strip` zwischen großer Anzeige und rechter Spalte |
 | Seite | `.page` | `--tile`, Radius 6, Innenabstand 10–12 px |
 | Kachel | `.tile` | `--tile`; Titel 16 / 600 `--muted` links, Messwert 28 / 700 rechts, Nebenwert 20 px `--faint` |
@@ -178,16 +178,33 @@ Stärken: **400, 600, 700** – keine anderen.
 ### Fußleiste
 
 - `--bar`, 86 px (niedrig 84 px), damit der Regler über der Wischzone endet; hoch 116 px (niedrig 112 px) in zwei Zeilen: oben der
-  Regler über die ganze Breite, darunter die Tasten. Reihenfolge: Szenariozeit · Aufnahme · Marker · Hell/Dunkel/System · Durchsage ·
+  Regler über die ganze Breite, darunter die Tasten. Reihenfolge: Szenariozeit · Aufnahme · Marker · Durchsage ·
   Monitor-Status · Übergangsregler · Verwerfen · Senden.
 - Tasten sind gefüllt (`--barKey`, Rand `--barEdge`), gesperrte nur Umriss, Anzeigen haben keinen Rahmen.
 - Der Regler reicht vom Monitor-Status bis „Verwerfen“; darüber links „Übergang“, mittig „Zuletzt gesendet“, rechts die Zeit.
+- Übergang, Verwerfen und Senden erscheinen nur mit Entwurf oder während ein Übergang läuft; ihr Platz bleibt frei, nichts springt.
+- „Zuletzt gesendet“ zeigt nur die Zeit („vor 0:04“); was gesendet wurde, steht im Hinweis der Taste und im Journal.
 - Beschriftung einer Taste ist ein Wort; den Stand zeigen Symbol, Farbe und Zeit.
 
 ### Rechte Spalte
 
 Drei Reiter: **Monitor · Journal · Einstellungen**. Einstellungen in vier Seiten (Sensoren, IBD, Technik, Leitstelle),
-auf dem iPad quer im Vollbild jede ohne Scrollen, hochkant in zwei Spalten.
+auf dem iPad quer im Vollbild jede ohne Scrollen, hochkant in zwei Spalten. In der Zeile `.segRow` steht der Name neben dem Umschalter.
+
+Im Debriefing (`wide`) bleiben von der rechten Spalte nur die Reiter (`body.sideShut`): Gespräch, Daten und Zeitachse nutzen die ganze
+Breite. Ein Reiter öffnet die Spalte, nochmal antippen schließt sie. Die Reiter bleiben dabei an ihrem Platz.
+
+### Jede Bedienung an einer Stelle
+
+| Reiter | Inhalt |
+|---|---|
+| Vitalwerte | HF, Blutdruck, SpO₂, etCO₂ · AF, Temperatur, Perfusion, Atemweg (Obstruktion), Sensoren |
+| EKG | Sofort-Tasten („ohne ‚Senden‘“), Rhythmus („wird vorgemerkt“), VF-Amplitude, VES, ST-Hebung, HLW-Frequenz und -Tiefe, Schrittmacher, nächster Schock |
+| Szenarien (Ablauf) | Phase, nächster Schritt, Maßnahmen, Vitalwerte zum schnellen Ändern (einklappbar) |
+
+Die Taste **HLW** gibt es im EKG und im Ablauf: gleicher Name, gleicher Zustand („läuft“/„aus“), wirkt sofort.
+Im Ablauf ist „Weiter zu Phase …“ die Hauptaktion (Orange), „Ende …“ und „Infos …“ sind ruhige Pillen, die Rettungsanker heißen nach
+ihrer Wirkung „Leichter“ (Life-Saver) und „Schwerer“ (Szenario-Saver).
 
 ## 6. Anordnung
 
@@ -199,7 +216,7 @@ auf dem iPad quer im Vollbild jede ohne Scrollen, hochkant in zwei Spalten.
 
 ## 7. Hell, Dunkel, System
 
-- Standard ist **Hell**. Die Taste in der Fußleiste schaltet Hell → Dunkel → System; die Wahl bleibt je Gerät gespeichert.
+- Standard ist **Hell**. Gewählt wird unter Einstellungen → Technik (Hell · Dunkel · System), auch beim Zuschauen; die Wahl bleibt je Gerät gespeichert.
 - Jede neue Farbe bekommt sofort beide Werte und einen Eintrag in Abschnitt 2. Kontrast von Text mindestens 4,5 : 1.
 - Im Dunkeln sind Reiterstreifen und Trennbalken heller als die Flächen, damit die Trennung sichtbar bleibt.
 
