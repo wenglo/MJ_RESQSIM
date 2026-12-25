@@ -42,11 +42,11 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 
 #marks { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
 #marks button { min-height: 0; height: 0; position: absolute; left: 0; top: 0; padding: 0; opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s; }
 #marks button.on { opacity: 1; visibility: visible; pointer-events: auto; }
-#marks span { position: absolute; bottom: 14px; left: 0; transform: translateX(-50%); padding: 7px 14px; border-radius: 16px; font-size: 14px; font-weight: 550; white-space: nowrap; background: rgba(30, 32, 35, .74); border: 1px solid var(--edge); transition: background .2s, color .2s; }
+#marks span { position: absolute; bottom: calc(14px + var(--up, 0px)); left: 0; transform: translateX(-50%); padding: 7px 14px; border-radius: 16px; font-size: 14px; font-weight: 550; white-space: nowrap; background: rgba(30, 32, 35, .74); border: 1px solid var(--edge); transition: background .2s, color .2s; }
 #marks i { position: absolute; left: -3px; bottom: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #marks .hot span { background: var(--ink); color: #1a1b1d; }
 
-#panel { position: fixed; right: 36px; top: 50%; width: min(400px, 31vw); max-height: calc(100vh - 72px); display: flex; flex-direction: column; padding: 14px 28px 20px; border-radius: 28px; transform: translate(32px, -50%); opacity: 0; visibility: hidden; transition: opacity .4s, transform .4s, visibility .4s; }
+#panel { position: fixed; right: 36px; top: 50%; width: min(400px, 31vw); max-height: calc(100vh - 72px); max-height: calc(100dvh - 72px); display: flex; flex-direction: column; padding: 14px 28px 20px; border-radius: 28px; transform: translate(32px, -50%); opacity: 0; visibility: hidden; transition: opacity .4s, transform .4s, visibility .4s; }
 .focus #panel { opacity: 1; visibility: visible; transform: translate(0, -50%); }
 h2 { margin: 6px 0 0; font-size: 30px; line-height: 1.12; font-weight: 600; letter-spacing: -.02em; }
 #by { margin: 6px 0 0; font-size: 15px; color: var(--accent); }
@@ -80,17 +80,31 @@ footer { max-width: 13em; line-height: 1.35; position: fixed; left: 40px; bottom
 #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 32px; text-align: center; background: var(--bg); color: var(--dim); transition: opacity 1s, visibility 1s; }
 .ready #loading { opacity: 0; visibility: hidden; pointer-events: none; }
 
-@media (max-width: 899px) {
+@media (max-width: 899px) and (min-height: 501px) {
   header { left: 20px; top: 18px; } h1 img { width: 199px; } #hint { font-size: 14px; margin-top: 10px; }
   #parts { top: auto; bottom: 108px; left: 0; right: 0; transform: none; flex-direction: row; overflow-x: auto; padding: 0 12px; scrollbar-width: none; }
   #parts button { flex: none; }
   #mixer { bottom: 44px; width: calc(100% - 32px); gap: 6px; padding: 4px 8px; } #mixer input { flex: 1; width: auto; } #mixer button { width: 88px; padding: 0 4px; }
   footer { max-width: none; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 11px; white-space: nowrap; } footer span { display: inline; } footer br { display: none; }
   .focus footer { opacity: 0; }
-  #panel { left: 12px; right: 12px; top: auto; bottom: 64px; width: auto; max-height: 46vh; padding: 6px 20px 14px; border-radius: 24px; transform: translateY(24px); }
+  #panel { left: 12px; right: 12px; top: auto; bottom: 64px; width: auto; max-height: 46vh; max-height: 46dvh; padding: 6px 20px 14px; border-radius: 24px; transform: translateY(24px); }
   .focus #panel { transform: none; } .focus #parts { bottom: 10px; }
   #marks span { display: none; } #marks i { width: 10px; height: 10px; left: -5px; }
   h2 { font-size: 24px; margin: 0; } #by { margin: 0; font-size: 14px; } #claim { margin: 2px 0 8px; font-size: 15px; } #script { font-size: 17px; } #script p { margin-bottom: 8px; }
 }
-@media (max-height: 700px) and (min-width: 900px) { #parts button { min-height: 36px; font-size: 15px; } #script { font-size: 16px; } h2 { font-size: 26px; } header { top: 20px; } footer { display: none; } #mixer { bottom: 20px; } }
+@media (max-height: 700px) and (min-height: 501px) and (min-width: 900px) { #parts button { min-height: 36px; font-size: 15px; } #script { font-size: 16px; } h2 { font-size: 26px; } header { top: 20px; } footer { display: none; } #mixer { bottom: 20px; } }
+/* phone on its side: list above, text at the right */
+@media (max-height: 500px) {
+  header { left: 16px; top: 14px; } h1 img { width: 120px; } #hint, footer { display: none; }
+  #parts { top: 2px; left: 150px; right: 0; transform: none; flex-direction: row; overflow-x: auto; padding: 0 8px; scrollbar-width: none; }
+  #parts button { flex: none; font-size: 15px; padding: 0 9px; }
+  #mixer { bottom: 8px; padding: 0 8px; gap: 6px; } #mixer button { width: 88px; padding: 0 4px; }
+  #panel { right: 12px; top: 52px; bottom: 8px; width: 44vw; max-height: none; padding: 2px 16px 10px; border-radius: 20px; transform: translate(24px, 0); }
+  .focus #panel { transform: none; }
+  h2 { font-size: 20px; margin: 0; } #by { position: absolute; right: 16px; top: 13px; margin: 0; font-size: 14px; } #claim { display: none; } #script { flex: 1; font-size: 15px; margin-top: 4px; } #script p { margin-bottom: 6px; }
+  #track { margin: 6px 0; } #controls button { font-size: 14px; gap: 6px; }
+  #marks span { display: none; } #marks i { width: 10px; height: 10px; left: -5px; }
+}
+/* blurring what is behind the glass costs a phone more than the text is worth: the picture below changes all the time */
+@media (pointer: coarse) { .glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(160deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .01) 45%), rgba(38, 40, 44, .93); box-shadow: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01ms !important; } }

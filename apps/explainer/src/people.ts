@@ -2,6 +2,7 @@
 // The bodies come from tools/figures (MakeHuman base mesh, CC0), shaped after measures taken from two photos and dressed in simulated
 // cloth; skin, eyes and the pattern of the uniform are painted here. No photo is part of the page.
 // ANNAHME: first name on the dark chest label, black shoes, white shirt.
+import { LIGHT } from './light';
 import * as THREE from 'three';
 import { airy, box, group, mesh, V } from './shapes';
 import { canvasTexture, mat, seeded, weave } from './materials';
@@ -159,7 +160,7 @@ function person(id: Who, name: string, seed: number): Person {
   fig.traverse((o) => { const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined; if (g?.userData.far) both.push({ g, near: g.index!, far: g.userData.far as THREE.BufferAttribute }); });
   return {
     id, name, root, head: V(0, 7.95, 0), face, rig,
-    detail(share) { const near = share > 0.3; if (near !== close) { close = near; for (const { g, near: n, far } of both) g.setIndex(near ? n : far); hair.face.setDrawRange(0, near ? Infinity : hair.sparse); } strands.setDrawRange(0, Math.floor((all * share) / 6) * 6); },
+    detail(share) { const near = share > (LIGHT ? 0.6 : 0.3); if (near !== close) { close = near; for (const { g, near: n, far } of both) g.setIndex(near ? n : far); hair.face.setDrawRange(0, near ? Infinity : hair.sparse); } strands.setDrawRange(0, Math.floor((all * share) / 6) * 6); },
     update(act) { actor.update(act); for (const p of parts) morphs.forEach((k, i) => { p.morphTargetInfluences![i] = face[k]; }); },
   };
 }
@@ -246,7 +247,7 @@ function hairOf(file: FigureFile, look: Look, seed: number, head: THREE.Vector3,
   const r = seeded(seed + 90), [dark, light] = look.hair.map((h) => new THREE.Color(h)), M = file.meta.marks, centre = V(0, M.ear[1] + 0.25, 0.25), points = (n: string) => file.meta.arrays[n].k!;
   const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.66, side: THREE.DoubleSide, envMapIntensity: 0.4, specularIntensity: 0.16 });
   const geo = (g: ReturnType<typeof ribbons>) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); o.setAttribute('normal', new THREE.BufferAttribute(g.nor, 3)); o.setAttribute('color', new THREE.BufferAttribute(g.col, 3)); o.setIndex(new THREE.BufferAttribute(g.idx, 1)); return o; };
-  const curls = points('hair.scalp') > 7, own = file.get('hair.scalp'), k0 = points('hair.scalp'), [pts, k] = curls ? [smoother(own, k0), k0 * 2 - 1] : [own, k0], scalp = mesh(geo(ribbons(pts, k, curls ? [0.0085, 0.0095, 0.005] : [0.0055, 0.0065, 0.002], dark, light, r, centre, curls ? 0.45 : 0.5, curls ? 2 : 5)), material);
+  const curls = points('hair.scalp') > 7, own = file.get('hair.scalp'), k0 = points('hair.scalp'), [pts, k] = curls ? [smoother(own, k0), k0 * 2 - 1] : [own, k0], scalp = mesh(geo(ribbons(pts, k, curls ? [0.0085, 0.0095, 0.005] : [0.0055, 0.0065, 0.002], dark, light, r, centre, curls ? 0.45 : 0.5, curls ? 2 : LIGHT ? 3 : 5)), material);
   const quads = file.get('cap.quads'), cp = Float32Array.from(file.get('cap.pos')), cg = new THREE.BufferGeometry(), tri: number[] = [];
   for (let f = 0; f < quads.length; f += 4) tri.push(quads[f], quads[f + 1], quads[f + 2], quads[f], quads[f + 2], quads[f + 3]);
   cg.setAttribute('position', new THREE.BufferAttribute(cp, 3)); cg.setAttribute('normal', new THREE.BufferAttribute(normalsOf(cp, quads), 3)); cg.setIndex(tri);

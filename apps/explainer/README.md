@@ -57,6 +57,7 @@ antippbar und springt an diese Stelle.
 | `src/sculpt.ts` | Übungspuppe (Distanzfeld → Netz) |
 | `src/people.ts`, `src/figure.ts` | Jakob und Markus: Haut, Augen, Haare, Stoff und Muster der Uniform; Einlesen und Verfeinern der Netze |
 | `src/complexion.ts` | Haut: gemalte Farbe und Relief von Händen (Nägel, Knöchel, Falten) und Gesichtern, durchscheinendes Licht |
+| `src/light.ts`, `src/labels.ts` | Leichter Modus für Handy und Tablet (weniger Auflösung, kein zweiter Zeichendurchgang, Bildschirme halb so oft); Namen im Bild weichen einander aus |
 | `src/acting.ts` | wie sie sich bewegen: Mund, Blick, Blinzeln, Atmen, Gesten |
 | `tools/figures/` | erzeugt die Figuren (Python) |
 | `src/screens.ts` | Inhalte der übrigen Bildschirme (Instruktor, Laptop, Leinwand) |

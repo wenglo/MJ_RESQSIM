@@ -1,4 +1,5 @@
 // The real simulated device behind the 3D model: simulation core, display renderer and front of apps/monitor.
+import { rate } from './light';
 import * as THREE from 'three';
 import { Simulator, type ControlId } from '../../../packages/sim-core/src';
 import { ScreenRenderer } from '../../monitor/src/render';
@@ -37,7 +38,7 @@ export class Patient {
   turn(delta: number) { this.sim.feed({ kind: 'rotate', delta, t: this.t * 1000, source: 'test' }); }
   /** redraws the display at most fps times a second; mark = [x, y, w, h] in display pixels gets a frame */
   draw(fps: number, mark?: number[]) {
-    if (this.t >= this.lastDraw && this.t - this.lastDraw < 1 / fps) return;
+    if (this.t >= this.lastDraw && this.t - this.lastDraw < 1 / rate(fps)) return;
     const view = this.view!; this.lastDraw = this.t; view.draw(this.t * 1000);
     if (mark) { const g = view.ctx; g.strokeStyle = '#ec7430'; g.lineWidth = 4; g.beginPath(); g.roundRect(mark[0], mark[1], mark[2], mark[3], 6); g.stroke(); }
     this.texture.needsUpdate = true;

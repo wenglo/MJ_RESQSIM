@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { LIGHT } from './light';
 
 const BG = 0x36383c;
 
@@ -49,7 +50,7 @@ export function createStage(canvas: HTMLCanvasElement) {
 
   const key = new THREE.SpotLight(0xffeedd, 2250, 0, 0.5, 0.7, 2);
   key.position.set(-13, 21, 15); key.target.position.set(0, 2.5, 0);
-  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 5; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03;
+  key.castShadow = true; key.shadow.mapSize.setScalar(LIGHT ? 1024 : 2048); key.shadow.radius = 5; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03;
   key.shadow.camera.near = 8; key.shadow.camera.far = 52;
   key.shadow.autoUpdate = false;
   const rim = new THREE.SpotLight(0xe2eaf6, 1250, 0, 0.6, 0.8, 2); rim.position.set(15, 13, -15); rim.target.position.set(0, 3, 0);
@@ -71,13 +72,13 @@ export function createStage(canvas: HTMLCanvasElement) {
   const contact = new ContactPass(scene, camera, 4, 4);
   contact.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 8 });
   contact.blendIntensity = 0.85;
-  composer.addPass(contact);
+  contact.enabled = !LIGHT; composer.addPass(contact); // draws the whole scene a second time
   const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.16, 0.5, 1.0);
-  composer.addPass(bloom);
+  bloom.enabled = !LIGHT; composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
   let level = 0, slow = 0;
-  const maxRatio = () => Math.min(window.devicePixelRatio || 1, [2, 1.4, 1, 0.75][level]);
+  const maxRatio = () => Math.min(window.devicePixelRatio || 1, (LIGHT ? [1.5, 1.25, 1, 0.75] : [2, 1.4, 1, 0.75])[level]);
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
     renderer.setPixelRatio(maxRatio()); renderer.setSize(w, h, false);
@@ -87,7 +88,7 @@ export function createStage(canvas: HTMLCanvasElement) {
   /** Weak graphics card: lower the resolution step by step, then drop the contact shading */
   function pace(dt: number) {
     slow = dt > 1 / 28 && dt < 0.5 ? slow + dt : Math.max(0, slow - dt * 0.6);
-    if (slow > 1.6 && level < 3) { slow = 0; level++; contact.enabled = level < 2; resize(); }
+    if (slow > (LIGHT ? 0.9 : 1.6) && level < 3) { slow = 0; level++; contact.enabled = !LIGHT && level < 2; resize(); }
   }
   /** A photo of the set from any point of view, for the video tiles on the displays */
   function photo(from: THREE.Vector3, to: THREE.Vector3, w = 960, h = 540) {
@@ -104,5 +105,6 @@ export function createStage(canvas: HTMLCanvasElement) {
     g.putImageData(d, 0, 0); post.dispose(); rt.dispose();
     return c;
   }
-  return { follow, lit, shadows: (on: boolean) => { key.shadow.needsUpdate ||= on; }, renderer, scene, camera, composer, resize, pace, photo, get level() { return level; } };
+  return { follow, lit, /** on a phone every other picture is enough: the shadows are the scene drawn once more */
+    shadows: (on: boolean, frame: number) => { key.shadow.needsUpdate ||= on && (!LIGHT || frame % 2 === 0); }, renderer, scene, camera, composer, resize, pace, photo, get level() { return level; } };
 }

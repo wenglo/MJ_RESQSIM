@@ -57,7 +57,7 @@ export const cyl = (r1: number, r2: number, h: number, m: THREE.Material, at?: T
 export const lathe = (pts: [number, number][], m: THREE.Material, at?: THREE.Vector3, rot?: [number, number, number]) =>
   mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 72), m, at, rot);
 export const tube = (pts: THREE.Vector3[], r: number, m: THREE.Material) =>
-  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), pts.length * 14, r, 10), m);
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), Math.min(pts.length * 14, 320), r, 10), m);
 export function group(...o: THREE.Object3D[]) { const g = new THREE.Group(); if (o.length) g.add(...o); return g; }
 /** Joins the still meshes of a group that look the same: a few draw calls instead of hundreds */
 export function fuse<T extends THREE.Object3D>(root: T): T {
