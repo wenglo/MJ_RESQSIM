@@ -14,19 +14,23 @@ const SCRIPT = JSON.parse(readFileSync(join(APP, 'src/script.json'), 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!existsSync(PAGE)) { console.error('Erst bauen: npm run build:explainer'); process.exit(2); }
 
-const args = process.argv.slice(2), ids = args.filter((a) => !a.startsWith('--')), SMOOTH = args.includes('--smooth');
+const args = process.argv.slice(2), ids = args.filter((a) => !a.startsWith('--')), SMOOTH = args.includes('--smooth'), DEVICE = args.find((a) => a.startsWith('--device='))?.slice(9);
+/** touch screens: width, height, pixels per unit */
+const DEVICES = { 'phone upright': [390, 760, 3], 'phone on its side': [800, 350, 3], 'tablet upright': [820, 1106, 2], 'tablet on its side': [1180, 746, 2] };
 if (!args.includes('--one')) {
   const all = ids.length ? ids : SCRIPT.map((s) => s.id), groups = [0, 1, 2].map((k) => all.filter((_, i) => i % 3 === k)).filter((g) => g.length);
   const run = (more) => new Promise((r) => spawn(process.execPath, [fileURLToPath(import.meta.url), '--one', ...more], { stdio: 'inherit' }).on('exit', r));
   // time is measured alone: three browsers on one graphics card slow each other down
-  const codes = [await run(['--smooth']), ...await Promise.all(groups.map(run))];
+  const codes = [await run(['--smooth']), ...await Promise.all(groups.map(run))], names = Object.keys(DEVICES);
+  for (let i = 0; i < names.length; i += 2) codes.push(...await Promise.all(names.slice(i, i + 2).map((d) => run([`--device=${d}`]))));
   const bad = codes.some((c) => c !== 0);
   console.log(bad ? '✗ Erklärseite: Fehler' : `✓ Erklärseite: ${all.length} Teile geprüft`); process.exit(bad ? 1 : 0);
 }
 
-const dir = mkdtempSync(join(tmpdir(), 'explainer-')), port = 9400 + Math.floor(Math.random() * 5000);
-const chrome = spawn(findChrome(), ['--headless=new', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=user-gesture-required', '--no-first-run', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore' });
-let version; for (let i = 0; i < 75 && !version; i++) { try { version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); } catch { await sleep(200); } }
+const dir = mkdtempSync(join(tmpdir(), 'explainer-')); // the browser picks a free port itself and writes it down there: a guessed one may be taken
+const chrome = spawn(findChrome(), ['--headless=new', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=user-gesture-required', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore' });
+let version; for (let i = 0; i < 150 && !version; i++) { try { version = await (await fetch(`http://127.0.0.1:${readFileSync(join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]}/json/version`)).json(); } catch { await sleep(200); } }
+if (!version) { console.error('✗ browser did not start'); chrome.kill(); process.exit(1); }
 const ws = new WebSocket(version.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));
 let seq = 0, failed = 0; const pend = new Map(), errors = [];
 ws.addEventListener('message', (e) => {
@@ -49,7 +53,8 @@ const clickEl = async (q) => { const p = await ev(`const b=document.querySelecto
 const ok = (v, what) => { if (!v) { failed++; console.log(`✗ ${what}`); } };
 
 await s('Runtime.enable'); await s('Page.enable'); await s('Network.enable');
-await s('Emulation.setDeviceMetricsOverride', { width: 1440, height: 860, deviceScaleFactor: 1, mobile: false });
+const [W, H, dpr] = DEVICES[DEVICE] ?? [1440, 860, 1];
+await s('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: dpr, mobile: !!DEVICE }); if (DEVICE) await s('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 await s('Page.navigate', { url: pathToFileURL(PAGE).href });
 for (let i = 0; i < 150; i++) { if (await ev(`return document.body.classList.contains('ready')`).catch(() => false)) break; await sleep(200); }
 
@@ -65,6 +70,26 @@ if (SMOOTH) {
   const stall = await ev(`let last=performance.now(), max=0, on=true; const f=()=>{const n=performance.now(); max=Math.max(max,n-last); last=n; if (on) requestAnimationFrame(f);}; requestAnimationFrame(f); X.focus("router"); await new Promise(r=>setTimeout(r,1500)); on=false; return Math.round(max)`);
   ok(stall < 600, `first part opens without a stall (${stall} ms)`);
   if (!failed) console.log(`✓ smooth (longest picture ${stall} ms)`); await end();
+}
+if (DEVICE) { // nothing covers anything else, on phones and tablets
+  const say = (v, what) => ok(v, `${DEVICE}: ${what}`), grid = Math.round(Math.sqrt(W * H) / 40); // as many points on every screen
+  say(await ev('return X.light'), 'runs in the light mode');
+  /** buttons in the picture that do not get the tap in their middle */
+  const covered = (q) => ev(`return [...document.querySelectorAll(${JSON.stringify(q)})].filter((b)=>{const r=b.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2, row=b.parentElement.getBoundingClientRect(); return b.closest('#parts') && (x<row.left||x>row.right) ? false : document.elementFromPoint(x,y)?.closest('button')!==b;}).map((b)=>b.textContent.trim())`);
+  /** points of a part, how many of them lie under the text, and points of the speaker under the list */
+  const hidden = (id, by) => ev(`const box=(q)=>document.querySelector(q).getBoundingClientRect(), text=box('#panel'), list=box('#parts'), under=(r,x,y)=>x>r.left&&x<r.right&&y>r.top&&y<r.bottom, n=[0,0,0]; for (let y=2;y<${H};y+=${grid}) for (let x=2;x<${W};x+=${grid}) { const hit=X.pick(x,y); if (hit==='${id}') { n[0]++; if (under(text,x,y)) n[1]++; } else if (hit==='${by}' && under(list,x,y)) n[2]++; } return n`);
+  await ev('X.state.intro=false; document.querySelector("#apart").click()'); say(await until('X.state.explode > 0.99', 12000), 'comes apart'); await sleep(2500);
+  say((await covered('#parts button, #together, #apart')).length === 0, `buttons free (${await covered('#parts button, #together, #apart')})`);
+  const seen = await ev(`const n={}; for (let y=4;y<${H};y+=${grid * 0.7}) for (let x=4;x<${W};x+=${grid * 0.7}) if (document.elementFromPoint(x,y)?.id==='stage') { const id=X.pick(x,y); if (id) n[id]=(n[id]??0)+1; } return n`);
+  for (const id of [...SCRIPT.map((p) => p.id), 'jakob', 'markus']) say(seen[id] >= 3, `${id} can be tapped (${seen[id] ?? 0})`);
+  for (const { id, by } of SCRIPT) {
+    await ev(`X.focus('${id}')`); say(await until(`X.crew()['${by}'] > 0.99`), `${id}: ${by} is there`); await sleep(1700);
+    const [all, hid, list] = await hidden(id, by), names = await covered('#parts button, #controls button, #back');
+    say(all >= 5 && (hid <= all * 0.04 || id === 'camera'), // its mast goes on downwards behind the text
+      `${id}: clear of the text (${hid} of ${all})`); if (H > 500 && W >= 900) say(list === 0, `${by} stands clear of the list at ${id} (${list})`);
+    say(names.length === 0, `${id}: buttons free (${names})`);
+  }
+  if (!failed) console.log(`✓ ${DEVICE}`); await end();
 }
 ok(await ev('return X.state.explode < 0.05'), 'starts assembled');
 ok(await until('X.state.explode > 0.98', 12000), 'comes apart by itself');

@@ -3,6 +3,7 @@ import spots from './instructor/spots.json';
 import * as THREE from 'three';
 import type { Patient } from './device';
 import { said } from './narration';
+import { LIGHT, rate } from './light';
 
 export type G = CanvasRenderingContext2D;
 const FONT = '"Instrument Sans Variable", "Segoe UI", system-ui, sans-serif';
@@ -18,13 +19,13 @@ export class Screen {
     this.g = c.getContext('2d', { willReadFrequently: true })!; // drawn in main memory: the upload to the texture is what costs time
     this.texture = new THREE.CanvasTexture(c);
     this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.texture.anisotropy = 16;
+    this.texture.anisotropy = LIGHT ? 4 : 16;
     this.texture.generateMipmaps = true;
     this.texture.minFilter = THREE.LinearMipmapLinearFilter;
   }
   /** redraws at most fps times a second */
   draw(now: number, fps = 30) {
-    if (now >= this.last && now - this.last < 1 / fps) return;
+    if (now >= this.last && now - this.last < 1 / rate(fps)) return;
     this.last = now;
     this.g.save(); this.paint(this.g, this.w, this.h); this.g.restore();
     this.texture.needsUpdate = true;

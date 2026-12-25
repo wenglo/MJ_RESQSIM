@@ -17,7 +17,7 @@
 - **resqsim-hub:** Python/FastAPI-Server für den Einsatz: Relay, Zentrale, Publikumsansicht, IP-Kameras und Mikrofone, Durchsage über Lautsprecher am Raspberry Pi, Aufnahme, Export, Cloudflare-Tunnel, Zugangsstufen.
 - **Erklärseite** (`apps/explainer`): 3D-Modell des ganzen Aufbaus, Jakob und Markus erklären jedes Teil mit Stimme und Gesten, eine Offline-Datei.
 - **Qualität:** `npm run check` (Typen, ESLint, Ruff, Unit-Tests) lokal und als GitHub Action bei jedem Push.
-- **Tests:** Stand 2026-12-25: 909 Vitest-Tests (instructor 350, sim-core 347, center 55, explainer 106, web-shared 44, monitor 7) und 178 Hub-Tests, `npm run check` grün; 28 Browser-Suites in `e2e/` (`npm run e2e`, bei dieser Aktualisierung nicht ausgeführt), darunter `screens`: 33 Gerätebilder gegen Sollbilder des Simulators. Der Abgleich mit Original-Screenshots fehlt noch.
+- **Tests:** Stand 2026-12-25: 912 Vitest-Tests (instructor 350, sim-core 347, center 55, explainer 109, web-shared 44, monitor 7) und 178 Hub-Tests, `npm run check` grün; 28 Browser-Suites in `e2e/` (`npm run e2e`, bei dieser Aktualisierung nicht ausgeführt), darunter `screens`: 33 Gerätebilder gegen Sollbilder des Simulators. Der Abgleich mit Original-Screenshots fehlt noch.
 - **Bekannte Lücken / Annahmen:** Hochfahr- und Ausschaltdauer, Metronomklang, ein Teil der Sprachansagen, Originalsymbole, Beschleunigung des Drehrads, Auto-Grenzen-Algorithmus, NIBD-Ablassgeschwindigkeit, Layouts nicht abgebildeter Dialoge (Oximetrie, CO2, Defi, System, Patient). Im Code als ANNAHME markiert, vollständig in der [Checkliste](CHECKLISTE_GERAETETERMIN.md).
 - **Nächste Schritte:** siehe unten.
 

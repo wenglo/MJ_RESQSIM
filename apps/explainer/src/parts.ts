@@ -275,7 +275,7 @@ function instructor(p: Patient): Part {
   return {
     id: 'instructor', root, label: V(0, 2.35, 0),
     home: { p: V(3.05, 2.42, -1.35), ry: -0.2 }, far: { p: V(5.9, 4.6, 1.0), ry: -0.3, s: 1.15 }, near: { p: V(0, 0.55, 0), ry: 0.16, s: 2.5 },
-    view: { dir: V(0, 0.24, 1), dist: 10.5 },
+    view: { dir: V(0, 0.24, 1), dist: 12 },
     pieces: [piece(glass, 0, 0, 0.75), piece(board, 0, 0, 0.32), piece(back, 0, 0, -0.1), piece(stand, 0, -0.35, 0)],
     apart: [0.55, 0, 0, 0, 0],
     update(f) {
@@ -535,7 +535,7 @@ function audience(p: Patient, v: AudienceView): Part {
   return {
     id: 'audience', root, label: V(0, 2.95, 0),
     home: { p: V(0, 7.25, -4.4) }, far: { p: V(-0.6, 10.7, -6.5) }, near: { p: V(0, 3.6, 0), ry: 0.2, s: 0.84 },
-    view: { dir: V(0, 0.06, 1), dist: 11.5 },
+    view: { dir: V(0, 0.06, 1), dist: 13 },
     pieces: [piece(panel, 0, 0, 1.0), piece(light, 0, 0, 0.35), piece(back, 0, 0, -0.35), piece(stand, 0, -0.25, -0.6)],
     apart: [0.9, 0, 0, 0, 0],
     update(f) {
