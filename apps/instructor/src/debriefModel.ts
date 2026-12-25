@@ -495,22 +495,3 @@ export function crmFocus(goals: readonly string[]): Set<number> {
   const g = goals.map((x) => x.toLowerCase());
   return new Set(CRM_KEYS.flatMap((keys, i) => (g.some((x) => keys.some((k) => x.includes(k))) ? [i] : [])));
 }
-
-/** Beobachtungsaufgaben für das Plenum (vor dem Szenario verteilen, im Debriefing abfragen) */
-export const OBSERVERS: { id: string; role: string; task: string; look: string[]; say: string }[] = [
-  {
-    id: 'lead', role: 'Regie', task: 'Rollenverteilung im Team',
-    look: ['Wer hat die Führung übernommen?', 'Waren die anderen gute Teammitglieder?', 'Wurden Unsicherheiten ausgesprochen und Handlungen überprüft?'],
-    say: '„Die Führung hat für mich … übernommen.“ · „Noch klarer wäre das Team für mich gewesen, wenn …“',
-  },
-  {
-    id: 'good', role: 'Gute Fee', task: 'Was besonders gut gelungen ist',
-    look: ['Stärken', 'strukturiertes Arbeiten', 'gute Ideen', 'wertschätzender Umgang'],
-    say: '„Das solltet ihr unbedingt beibehalten, weil …“ · „Besonders gut hat mir … gefallen.“',
-  },
-  {
-    id: 'talk', role: 'Papagei', task: 'Kommunikation im Team (CRM)',
-    look: ['Closed Loop', 'früh Hilfe angefordert', 'Merkhilfen verwendet', 'vorausschauend, Prioritäten angepasst'],
-    say: '„Besonders gelungen fand ich …“ · „Noch übersichtlicher wäre es, wenn …“',
-  },
-];

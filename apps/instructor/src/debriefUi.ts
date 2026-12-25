@@ -4,11 +4,12 @@
  * (Umschalter), auf großen Bildschirmen Gespräch links und Daten mit Zeitachse rechts. Teilnehmeransicht im Vollbild, Debriefing-Uhr, Protokoll mit Notizen (PDF).
  */
 import { keyEvent } from '@resqsim/web-shared/control';
+import { OBSERVERS } from '@resqsim/web-shared/observers';
 import { btn, h, icon, setCls, setText } from './dom';
 import { markerTone, mmss } from './instructorModel';
 import { closeModal, openModal } from './modal';
 import {
-  CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, OBSERVERS, openChecks, STEPS, timeline, topics, type Topic,
+  CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, openChecks, STEPS, timeline, topics, type Topic,
   type DebriefData, type DebriefNotes, type Moment,
 } from './debriefModel';
 import type { Rec } from './recUi';

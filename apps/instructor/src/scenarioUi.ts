@@ -14,7 +14,8 @@ import {
 } from './scenarioModel';
 import { openScenarioEditor, type EditorEnv } from './scenarioEditor';
 import { bzOf, drugOf, drugResponse, DRUG_LABEL, type Drug } from './drugModel';
-import { fromExercise, fromRun, OBSERVERS, type DebriefData, type VitalSample } from './debriefModel';
+import { OBSERVERS } from '@resqsim/web-shared/observers';
+import { fromExercise, fromRun, type DebriefData, type VitalSample } from './debriefModel';
 
 type Action = [string, string, () => boolean | void];
 export interface ScenarioCtx {
