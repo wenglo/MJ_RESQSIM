@@ -7,6 +7,7 @@ import type { FeedItem } from './instructorModel';
 import { isDoctorCall, markerTone, mmss } from './instructorModel';
 import type { Observation } from './observerModel';
 import { OBS_LABEL, roleInfo } from '@resqsim/web-shared/observers';
+import { cprTiming, SOURCE_LABEL } from './cprTiming';
 import { ageYears, hypotensionSys, type ScenarioRun } from './scenarioModel';
 
 /** Vitalwerte im Abstand weniger Sekunden während des Szenarios (Patientenzustand der Simulation) */
@@ -32,6 +33,8 @@ export interface DebriefData {
   ageY?: number | null;
   /** notes of the observers (phones) – only for the instructor: never in `events`, participants' view, topics, scenes, PDF */
   obs?: Observation[];
+  /** CPR clock of the observers discarded: the instructor's switch counts */
+  clockOff?: boolean;
 }
 
 /** Notizen und abgehakte Punkte des Instruktors zu einem Debriefing (je Szenariodurchlauf) */
@@ -138,9 +141,15 @@ export function facts(d: DebriefData, now: number): Fact[] {
       const min = Math.min(...sp.map((v) => v.spo2));
       out.push({ label: 'SpO₂ min.', value: `${min} %`, hint: `unter 90 %: ${mmss(timeBelow(d.vitals, (v) => v.pulse && v.spo2 < 90))}` });
     }
-    const noFlow = noFlowMs(d.vitals);
     const arrest = timeBelow(d.vitals, (v) => !v.pulse);
-    if (arrest > 0) out.push({ label: 'Ohne Puls', value: mmss(arrest), hint: `davon ohne HLW: ${mmss(noFlow)} (${Math.round((noFlow / arrest) * 100)} %)` });
+    if (arrest > 0) out.push({ label: 'Ohne Puls', value: mmss(arrest), });
+    const c = cprTiming(d);
+    if (c) {
+      const src = SOURCE_LABEL[c.source];
+      out.push({ label: 'HLW begonnen', value: c.firstAt === null ? 'keine HLW' : `nach ${mmss(c.delayMs)}`, hint: src });
+      if (c.firstAt !== null) out.push({ label: 'HLW-Pausen', value: c.pauses.length ? String(c.pauses.length) : 'keine', hint: `${c.pauses.length ? `längste ${mmss(c.longestMs)} · ` : ''}${src}` },
+        { label: 'HLW-Anteil', value: `${Math.round(c.share * 100)} %`, hint: `Ziel > 80 % · ${src}` });
+    }
   }
   return out;
 }
@@ -150,8 +159,6 @@ export function timeBelow(v: readonly VitalSample[], f: (s: VitalSample) => bool
   for (let i = 0; i < v.length - 1; i++) if (f(v[i])) ms += Math.max(0, Math.min(v[i + 1].t - v[i].t, 30_000));
   return ms;
 }
-/** Zeit ohne Puls und ohne Thoraxkompressionen („No-Flow“) */
-export const noFlowMs = (v: readonly VitalSample[]) => timeBelow(v, (s) => !s.pulse && !s.cpr);
 
 /** Notes without the taps of the CPR clock */
 export const notesOf = (obs: readonly Observation[] = []) => obs.filter((o) => o.kind !== 'on' && o.kind !== 'off');
@@ -319,23 +326,21 @@ export function topics(d: DebriefData, now: number): Topic[] {
     }
   }
   // 2) Reanimation nach ERC 2021: Beginn der HLW, No-Flow-Anteil, Zeit bis zum ersten Schock
-  const arrestMs = timeBelow(v, ARREST);
+  const cp = cprTiming(d);
   const cpr = CATS[0], shockC = CATS[1];
-  if (arrestMs >= 20_000) {
-    const onset = v.find(ARREST)!;
-    const firstCpr = v.find((s) => s.t >= onset.t && s.cpr);
-    const delay = (firstCpr?.t ?? v[v.length - 1].t) - onset.t;
-    const noFlow = timeBelow(v, (s) => ARREST(s) && !s.cpr);
-    const share = noFlow / arrestMs;
-    const later = noFlow - (firstCpr ? Math.max(0, delay) : noFlow);
-    if (!firstCpr) neg.push({ tone: 'neg', cat: 'cpr', w: 98, title: 'Keine Thoraxkompressionen',
-      see: `Ab ${rel(onset.t)} war der Patient im Kreislaufstillstand – ${mmss(arrestMs)} lang ohne Kompressionen.`, judge: pick(cpr.judge, 'j'), ask: 'Woran habt ihr den Kreislaufstillstand erkannt – und was hat den Beginn der HLW verhindert?', take: cpr.take });
+  if (cp && cp.arrestMs >= 20_000) {
+    const { onset, arrestMs, firstAt, delayMs: delay } = cp;
+    const src = SOURCE_LABEL[cp.source];
+    const share = 1 - cp.share; // without compressions
+    const later = cp.pauses.reduce((a, p) => a + p.to - p.from, 0);
+    if (firstAt === null) neg.push({ tone: 'neg', cat: 'cpr', w: 98, title: 'Keine Thoraxkompressionen',
+      see: `Ab ${rel(onset)} war der Patient im Kreislaufstillstand – ${mmss(arrestMs)} lang ohne Kompressionen (${src}).`, judge: pick(cpr.judge, 'j'), ask: 'Woran habt ihr den Kreislaufstillstand erkannt – und was hat den Beginn der HLW verhindert?', take: cpr.take });
     else if (delay >= 30_000) neg.push({ tone: 'neg', cat: 'cpr', w: 92, title: 'Später Beginn der HLW',
-      see: `Kreislaufstillstand ab ${rel(onset.t)}, die erste Kompression kam bei ${rel(firstCpr.t)} – ${mmss(delay)} später.`, judge: pick(cpr.judge, 'j'), ask: pick(['Was hat zwischen Erkennen und erster Kompression Zeit gekostet?', 'Was habt ihr in dieser Zeit gemacht – und was davon hätte warten können?'], 'a'), take: cpr.take });
-    if (firstCpr && (later >= 20_000 || (share > 0.2 && later > 0))) neg.push({ tone: 'neg', cat: 'cpr-pause', w: 90, title: 'Unterbrechungen der Kompressionen',
-      see: `Nach Beginn der HLW insgesamt ${mmss(later)} ohne Kompressionen – Kompressionsanteil ${Math.round((1 - share) * 100)} % (Ziel > 80 %).`, judge: cpr.judge[1], ask: pick(['Wann und warum wurden die Kompressionen unterbrochen?', 'Wie lassen sich Analyse, Laden und Wechsel ohne lange Pausen organisieren?'], 'p'), take: cpr.take });
-    else if (firstCpr && delay < 30_000 && arrestMs >= 60_000 && share <= 0.1) pos.push({ tone: 'pos', cat: 'cpr', w: 50, title: 'Hochwertige Thoraxkompressionen',
-      see: `Kompressionen ${mmss(Math.max(0, delay))} nach dem Stillstand, Kompressionsanteil ${Math.round((1 - share) * 100)} %.`, judge: 'Ein hoher Kompressionsanteil ist der wichtigste Faktor für eine gute Reanimation.', ask: 'Wie habt ihr Wechsel und Pausen organisiert, damit kaum unterbrochen wurde?', take: 'Kompressionsanteil hoch halten – Wechsel und Analyse vorher ansagen.' });
+      see: `Kreislaufstillstand ab ${rel(onset)}, die erste Kompression kam bei ${rel(firstAt)} – ${mmss(delay)} später (${src}).`, judge: pick(cpr.judge, 'j'), ask: pick(['Was hat zwischen Erkennen und erster Kompression Zeit gekostet?', 'Was habt ihr in dieser Zeit gemacht – und was davon hätte warten können?'], 'a'), take: cpr.take });
+    if (firstAt !== null && (later >= 20_000 || (share > 0.2 && later > 0))) neg.push({ tone: 'neg', cat: 'cpr-pause', w: 90, title: 'Unterbrechungen der Kompressionen',
+      see: `Nach Beginn der HLW insgesamt ${mmss(later)} ohne Kompressionen – Kompressionsanteil ${Math.round((1 - share) * 100)} % (Ziel > 80 %; ${src}).`, judge: cpr.judge[1], ask: pick(['Wann und warum wurden die Kompressionen unterbrochen?', 'Wie lassen sich Analyse, Laden und Wechsel ohne lange Pausen organisieren?'], 'p'), take: cpr.take });
+    else if (firstAt !== null && delay < 30_000 && arrestMs >= 60_000 && share <= 0.1) pos.push({ tone: 'pos', cat: 'cpr', w: 50, title: 'Kaum Unterbrechungen der Kompressionen',
+      see: `Kompressionen ${mmss(delay)} nach dem Stillstand, Kompressionsanteil ${Math.round((1 - share) * 100)} % (${src}).`, judge: 'Ein hoher Kompressionsanteil ist der wichtigste Faktor für eine gute Reanimation.', ask: 'Wie habt ihr Wechsel und Pausen organisiert, damit kaum unterbrochen wurde?', take: 'Kompressionsanteil hoch halten – Wechsel und Analyse vorher ansagen.' });
     const sOn = v.find(SHOCKABLE);
     if (sOn) {
       const shock = d.events.find((e) => e.type === 'defi.shock' && e.at >= sOn.t - 2000);

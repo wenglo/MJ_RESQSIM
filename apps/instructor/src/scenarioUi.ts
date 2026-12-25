@@ -4,6 +4,7 @@
  */
 import { normalizePatient, type Sensors } from '@resqsim/sim-core';
 import type { Command, Snapshot } from '@resqsim/web-shared/control';
+import { vitalDue } from './cprTiming';
 import { btn, h, setText } from './dom';
 import { helpBtn } from './modal';
 import { Draft, EventStore, full, mmss, Preset, type FeedItem } from './instructorModel';
@@ -170,8 +171,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     const s = ctx.snap();
     if (!s || !ctx.online() || (!run && s.display.power === 'off')) return;
     const now = ctx.tNow();
-    if (vitals.length && now - vitals[vitals.length - 1].t < VITAL_MS) return;
     const p = s.patient;
+    if (!vitalDue(vitals[vitals.length - 1], { pulse: p.pulse, rhythm: p.rhythm, cpr: !!p.cpr }, now, VITAL_MS)) return;
     vitals.push({ t: now, hr: p.hr, sys: p.sys, dia: p.dia, spo2: p.spo2, etco2: p.etco2, rr: p.rr, pulse: p.pulse, cpr: !!p.cpr, rhythm: p.rhythm });
     if (vitals.length > 2000) vitals.shift();
     persistVitals();

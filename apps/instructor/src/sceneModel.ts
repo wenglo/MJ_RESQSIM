@@ -13,6 +13,7 @@
  * Nur aus dem, was ohnehin geprüft ist (Maßnahmen der Szenarien, ERC-Kriterien im Debriefing) – keine neuen Regeln.
  */
 import { keyEvent, type KeyIcon } from '@resqsim/web-shared/control';
+import { cprTiming } from './cprTiming';
 import { ARREST, SHOCKABLE, short, timeBelow, type DebriefData, type VitalSample } from './debriefModel';
 import { markerTone, mmss } from './instructorModel';
 
@@ -91,29 +92,17 @@ type Clip = (from: number, to: number) => { from: number; to: number };
 function vitalScenes(v: readonly VitalSample[], d: DebriefData, rel: (at: number) => string, clip: Clip): SceneSug[] {
   const out: SceneSug[] = [];
   if (!v.length) return out;
-  const onset = timeBelow(v, ARREST) >= 20_000 ? v.find(ARREST) : undefined;
-  if (onset) {
-    const firstCpr = v.find((s) => s.t >= onset.t && s.cpr);
-    const delay = (firstCpr?.t ?? v[v.length - 1].t) - onset.t;
-    if (!firstCpr) out.push({ key: 'cpr:none', title: 'Keine Thoraxkompressionen', why: `Kreislaufstillstand ab ${rel(onset.t)}`, tone: 'neg', at: onset.t,
-      ...clip(onset.t - PAD.before, onset.t + PAD.openMax), pick: true });
-    else if (delay >= 30_000) out.push({ key: 'cpr:late', title: 'Später Beginn der HLW', why: `Stillstand ${rel(onset.t)}, erste Kompression ${rel(firstCpr.t)}`, tone: 'neg', at: onset.t,
-      ...clip(onset.t - PAD.before, firstCpr.t + PAD.after), pick: true });
+  const cp = cprTiming(d);
+  if (cp && cp.arrestMs >= 20_000) {
+    const { onset, firstAt } = cp;
+    if (firstAt === null) out.push({ key: 'cpr:none', title: 'Keine Thoraxkompressionen', why: `Kreislaufstillstand ab ${rel(onset)}`, tone: 'neg', at: onset,
+      ...clip(onset - PAD.before, onset + PAD.openMax), pick: true });
+    else if (cp.delayMs >= 30_000) out.push({ key: 'cpr:late', title: 'Später Beginn der HLW', why: `Stillstand ${rel(onset)}, erste Kompression ${rel(firstAt)}`, tone: 'neg', at: onset,
+      ...clip(onset - PAD.before, firstAt + PAD.after), pick: true });
     // Unterbrechungen nach Beginn der HLW: die drei längsten
-    if (firstCpr) {
-      const pauses: { a: number; b: number }[] = [];
-      let a: number | null = null;
-      for (const s of v) {
-        if (s.t < firstCpr.t) continue;
-        const off = ARREST(s) && !s.cpr;
-        if (off && a === null) a = s.t;
-        else if (!off && a !== null) { pauses.push({ a, b: s.t }); a = null; }
-      }
-      if (a !== null && v[v.length - 1].t > a) pauses.push({ a, b: v[v.length - 1].t });
-      for (const p of pauses.filter((x) => x.b - x.a > PAUSE_MS).sort((x, y) => y.b - y.a - (x.b - x.a)).slice(0, 3))
-        out.push({ key: `pause:${p.a}`, title: `HLW-Pause etwa ${Math.round((p.b - p.a) / 1000)} s`, why: `Kompressionen unterbrochen ab ${rel(p.a)}`, tone: 'neg', at: p.a,
-          ...clip(p.a - PAD.before, p.b + PAD.after), pick: true });
-    }
+    for (const p of cp.pauses.filter((x) => x.to - x.from > PAUSE_MS).sort((x, y) => y.to - y.from - (x.to - x.from)).slice(0, 3))
+      out.push({ key: `pause:${p.from}`, title: `HLW-Pause etwa ${Math.round((p.to - p.from) / 1000)} s`, why: `Kompressionen unterbrochen ab ${rel(p.from)}`, tone: 'neg', at: p.from,
+        ...clip(p.from - PAD.before, p.to + PAD.after), pick: true });
     const sOn = v.find(SHOCKABLE);
     if (sOn) {
       const shock = d.events.find((e) => e.type === 'defi.shock' && e.at >= sOn.t - 2000);

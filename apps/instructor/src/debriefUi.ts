@@ -46,6 +46,10 @@ export function initDebrief(ctx: DebriefCtx) {
   const persist = () => { try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch { /* voll/privat */ } };
   const keyOf = (d: DebriefData | null) => (d ? `${d.scId}|${d.startedAt}` : 'none');
 
+  const CLOCK_OFF = 'clock:off';
+  /** with the decision about the CPR clock (belongs to the notes of this run) */
+  const data = (): DebriefData | null => { const d = ctx.data(); return d && { ...d, clockOff: notes.key === keyOf(d) && !!notes.ticks[CLOCK_OFF] }; };
+
   // ── Kopf: Titel, Dauer, Debriefing-Uhr, Teilnehmeransicht, PDF ──
   const title = h('b');
   const sub = h('small');
@@ -83,6 +87,9 @@ export function initDebrief(ctx: DebriefCtx) {
   // ── rechts: Daten ──
   const factBox = h('div', { class: 'dbFacts' });
   const openBox = h('div', { class: 'dbOpen' });
+  // stopped wrongly? then the instructor's CPR switch counts again (facts, topics and scenes)
+  const clockTxt = h('span');
+  const clockOffBtn = btn(clockTxt, 'textBtn', () => { notes.ticks[CLOCK_OFF] = !notes.ticks[CLOCK_OFF]; persist(); refreshData(); });
   const tlBox = h('ol', { class: 'dbTimeline' });
   const instrSw = h('input', { type: 'checkbox' }) as HTMLInputElement;
   instrSw.addEventListener('change', () => { showInstr = instrSw.checked; dataKey = ''; refreshData(); });
@@ -96,7 +103,7 @@ export function initDebrief(ctx: DebriefCtx) {
   });
   const empty = h('p', { class: 'dbEmpty' }, 'Noch keine Daten. Nach einem Szenario – oder einer freien Übung, sobald die Szenariozeit läuft (unten links antippen) – stehen hier Phasen, Maßnahmen, Ereignisse des Monitors und der Vitalverlauf.');
   const right = h('div', { class: 'dbRight' },
-    h('section', { class: 'dbData' }, h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Monitor und Ablauf')), empty, factBox, openBox),
+    h('section', { class: 'dbData' }, h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Monitor und Ablauf')), empty, factBox, clockOffBtn, openBox),
     h('section', { class: 'dbTime' }, video.el,
       h('div', { class: 'secHead' }, h('b', {}, 'Zeitachse'), h('small', {}),
         h('label', { class: 'mini' }, instrSw, h('span', {}, 'Instruktor-Eingriffe')),
@@ -184,7 +191,7 @@ export function initDebrief(ctx: DebriefCtx) {
   }
   function renderStep() {
     const s = STEPS[step];
-    const d = ctx.data();
+    const d = data();
     stepBox.innerHTML = '';
     // Zurück/Weiter oben neben der Überschrift: ohne Scrollen zum nächsten Schritt
     const nav = h('div', { class: 'dbNav' });
@@ -234,7 +241,7 @@ export function initDebrief(ctx: DebriefCtx) {
   /** the „Dauer“ fact of a running exercise: counts on every refresh, not only when the facts are built anew */
   let durEl: HTMLElement | null = null;
   function refreshData() {
-    const d = ctx.data();
+    const d = data();
     const now = ctx.tNow();
     const k = keyOf(d);
     if (k !== notes.key) {
@@ -249,8 +256,12 @@ export function initDebrief(ctx: DebriefCtx) {
     moreBtn.disabled = !d;
     empty.hidden = !!d;
     fillObs(d);
+    const taps = (d?.obs ?? []).filter((o) => o.kind === 'on' || o.kind === 'off');
+    const tapKey = `${taps.map((o) => o.id).join()}${d?.clockOff}`;
+    clockOffBtn.hidden = !taps.some((o) => o.kind === 'on');
+    setText(clockTxt, d?.clockOff ? 'HLW-Uhr verwenden' : 'HLW-Uhr verwerfen');
     // nur neu aufbauen, wenn sich etwas geändert hat (Ereignisse, Phasen, Maßnahmen, Vitalwerte im 10-s-Raster)
-    const dk = d ? `${k}|${d.events.length}|${d.phases.length}|${d.checks.filter((c) => c.at).length}|${d.endedAt}|${Math.floor(d.vitals.length / 2)}|${showInstr}|${showObs}|${showObs ? obsKey : ''}` : 'none';
+    const dk = d ? `${k}|${d.events.length}|${d.phases.length}|${d.checks.filter((c) => c.at).length}|${d.endedAt}|${Math.floor(d.vitals.length / 2)}|${showInstr}|${showObs}|${showObs ? obsKey : ''}|${tapKey}` : 'none';
     if (d && durEl) setText(durEl, mmss(durationMs(d, now)));
     if (dk === dataKey) return;
     dataKey = dk;
@@ -281,7 +292,7 @@ export function initDebrief(ctx: DebriefCtx) {
     if (!tlBox.children.length) tlBox.appendChild(h('li', { class: 'dbEmpty' }, 'keine Ereignisse'));
   }
   function refreshClock() {
-    const d = ctx.data();
+    const d = data();
     const now = ctx.tNow();
     const run = notes.clockAt !== null;
     const ms = notes.clockAcc + (run ? now - notes.clockAt! : 0);
@@ -292,7 +303,7 @@ export function initDebrief(ctx: DebriefCtx) {
     clockBtn.title = `Richtwert: mindestens doppelte Szenariodauer${target ? ` (${Math.round(target / 60_000)} min)` : ''}`;
   }
   // nur sichtbar aktualisieren (die Daten werden aus dem ganzen Verlauf aufbereitet)
-  ctx.refreshers.push(() => { if (page.hidden && dataKey !== '') return; refreshData(); refreshClock(); video.refresh(ctx.data()); });
+  ctx.refreshers.push(() => { if (page.hidden && dataKey !== '') return; refreshData(); refreshClock(); video.refresh(data()); });
 
   // ── Teilnehmeransicht ──
   // im Debriefing-Reiter (kein eigenes Fenster), Kopf mit Zurück-Knopf wie im Szenarien-Reiter
@@ -301,7 +312,7 @@ export function initDebrief(ctx: DebriefCtx) {
   const closePresent = () => { pres.hidden = true; };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pres.hidden) { e.stopPropagation(); closePresent(); } }, true);
   function present() {
-    const d = ctx.data();
+    const d = data();
     if (!d) return;
     const now = ctx.tNow();
     pres.innerHTML = '';
