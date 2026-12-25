@@ -6,10 +6,11 @@ import { buildFurniture, buildParts, type Pose } from './parts';
 import { frontPicture, loadDeviceFonts } from './device';
 import { loadInstructorPages } from './screens';
 import { createStage } from './stage';
-import { Narrator, SCRIPT, sentenceAt, track, wordsBegun } from './narration';
+import { Narrator, sceneAt, SCRIPT, sentenceAt, track, wordsBegun } from './narration';
 import { ease } from './screens';
 import { airy, V } from './shapes';
 import { mat } from './materials';
+import type { Act } from './acting';
 import { buildPeople } from './people';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -53,7 +54,8 @@ const items = parts.map((part) => {
 });
 const furnitureFades = materialsOf(furniture);
 for (const p of people) p.root.traverse((o) => { o.userData.part = p.id; });
-const crew = people.map((p) => ({ p, fades: materialsOf(p.root) }));
+const crew = people.map((p) => ({ p, fades: materialsOf(p.root), a: 1, at: 'home' as 'home' | 'stage', since: 0, lit: 1 }));
+const speakerOf = (id: string | null) => SCRIPT.find((s) => s.id === id)?.by ?? null;
 const byId = (id: string) => items.find((i) => i.part.id === id)!;
 
 // ───────────── data paths between the exploded parts ─────────────
@@ -92,7 +94,7 @@ function wish() {
   const it = state.focus ? byId(state.focus) : null, who = people.find((p) => p.id === state.who), asp = camera.aspect;
   if (it) {
     const fit = narrow() ? Math.max(1, 1.02 / asp) * 1.12 : Math.max(1, 1.5 / asp);
-    goal.t.set(0, 2.75, 0); goal.p.copy(it.part.view.dir).normalize().multiplyScalar(it.part.view.dist * fit * 1.5).add(goal.t);
+    goal.t.set(0, 2.75, 0); goal.p.copy(it.part.view.dir).normalize().multiplyScalar(it.part.view.dist * fit * 1.5 * (narrow() ? 1.42 : 1.55)).add(goal.t);
   } else if (who) { // close to one of the two, seen from the front
     who.root.updateMatrixWorld(); goal.t.copy(who.root.localToWorld(V(0, 4.9, 0))); const a = who.root.rotation.y * 0.7;
     goal.p.set(Math.sin(a), 0.1, Math.cos(a)).normalize().multiplyScalar(14 * Math.max(1, 0.75 / asp)).add(goal.t);
@@ -110,9 +112,47 @@ function moveCamera(dt: number) {
   const far = camera.position.distanceTo(orbit.target); fog.near = far + 5; fog.far = far + 52; // the studio stays clear from any distance
   // keep the part in the clear area beside (or above) the text
   const on = state.focus ? 1 : 0, k = 1 - Math.exp(-dt * 4), w = innerWidth, h = innerHeight;
-  const clear = ($('panel').offsetLeft + 190) / 2; // middle between the list and the text
-  look.x += ((narrow() ? 0 : on * (w / 2 - clear)) - look.x) * k; look.y += ((narrow() ? h * (on ? 0.22 : 0.06) : on ? 0 : 26) - look.y) * k;
+  const left = 190, clear = left + ($('panel').offsetLeft - left) * 0.665; // between the list and the text: the speaker at the left, the part beside
+  look.x += (on * (narrow() ? -w * 0.15 : w / 2 - clear) - look.x) * k; look.y += ((narrow() ? h * (on ? 0.22 : 0.06) : on ? 0 : 26) - look.y) * k;
   camera.setViewOffset(w, h, look.x, look.y, w, h);
+}
+
+// ───────────── Jakob and Markus ─────────────
+const aim = V(), upward = V(), across = V(), front = V(), basis = new THREE.Matrix4();
+/** The speaker keeps his place in the picture, left of the part, however the part is turned: x, y = place of the head (0 … 1 from the upper left), tall = pixels per unit */
+function beside(root: THREE.Object3D, x: number, y: number, tall: number) {
+  camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(across, upward, front); let d = innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360) * tall);
+  // as far away, and as large, as it takes to stand on the floor
+  aim.set(x * 2 - 1, 1 - (y + (7.1 * tall) / innerHeight) * 2, 0.5).unproject(camera).sub(camera.position); const floor = aim.y < -1e-3 ? (camera.position.y / -aim.y) * -aim.dot(front) : 99, size = Math.min(2.4, Math.max(0.45, floor / d)); d *= size; root.scale.setScalar(size);
+  aim.set(x * 2 - 1, 1 - y * 2, 0.5).unproject(camera).sub(camera.position); aim.multiplyScalar(d / -aim.dot(front)).add(camera.position);
+  upward.multiplyScalar(0.85).add(now3.set(0, 0.15, 0)).normalize(); front.copy(camera.position).sub(aim).normalize(); across.crossVectors(upward, front).normalize(); front.crossVectors(across, upward);
+  root.quaternion.setFromRotationMatrix(basis.makeBasis(across, upward, front)); root.rotateY(0.3); // a little towards the part
+  root.position.copy(aim).addScaledVector(upward, -7.1 * size);
+}
+function movePeople(dt: number, e: number) {
+  let lamps = false;
+  const by = speakerOf(state.focus);
+  for (const c of crew) {
+    const { p, fades } = c, want = state.focus ? (p.id === by ? 'stage' : 'gone') : 'home';
+    // fade out, change the place, fade in
+    if (c.at !== want) { c.a = damp(c.a, 0, 1 - Math.exp(-dt * 12)); if (c.a < 0.03) { c.a = 0; if (want !== 'gone') { c.at = want; c.since = 0; } } }
+    else { c.a = damp(c.a, 1, 1 - Math.exp(-dt * 5)); if (c.a > 0.995) c.a = 1; }
+    c.since += dt; let voice: Act['voice'] = null, part: THREE.Vector3 | null = null;
+    if (c.at === 'home') { const at = (narrow() ? PLACE_NARROW : PLACE)[p.id]; p.root.position.lerpVectors(at.home, at.far, ease(e)); p.root.rotation.set(0, at.ry, 0); p.root.scale.setScalar(1); }
+    else if (state.focus && want === 'stage') {
+      if (narrow()) beside(p.root, 0.17, 0.165, Math.min(62, innerHeight * 0.073)); else beside(p.root, (190 + ($('panel').offsetLeft - 190) * 0.16) / innerWidth, 0.185, innerHeight * 0.107);
+      part = byId(state.focus).part.root.getWorldPosition(V()); const tr = track(state.focus), t = nar.time, i = sentenceAt(tr.sentences, t), { u } = sceneAt(state.focus, t);
+      voice = { track: tr, t, playing: nar.playing, sentence: i, since: u, scene: 0 };
+    }
+    applyFade(p.root, fades, c.a); if (!p.root.visible) continue;
+    // near the lamp a figure would be glaring: as bright as beside the set
+    p.root.updateMatrixWorld(); const face = now3.set(0, 6.4, 0.5).applyMatrix4(p.root.matrixWorld), got = stage.lit(face), need = 5.2, own = Math.max(need - got, need * 0.55); c.lit = damp(c.lit, c.at === 'stage' ? need / (got + own) : 1, c.since < 0.1 ? 1 : 0.1);
+    if (c.at === 'stage') { const { follow } = stage, k = p.root.scale.x; follow.target.position.copy(face); follow.target.position.y -= 1.2 * k; follow.position.copy(p.root.localToWorld(V(-3.4, 11, 9))); follow.intensity = own * follow.position.distanceToSquared(face) * c.a; follow.target.updateMatrixWorld(); lamps = true; }
+    for (const { m } of fades) { const q = m as THREE.MeshStandardMaterial; if (q.color) { q.userData.tone ??= q.color.clone(); q.color.copy(q.userData.tone as THREE.Color).multiplyScalar(c.lit); } }
+    p.detail(c.at === 'stage' ? (narrow() ? 0.45 : 0.8) : Math.min(1, Math.max(0.08, (15 / camera.position.distanceTo(p.root.position)) ** 3)));
+    p.update({ time, dt, voice, look: camera.position, part, calm });
+  }
+  if (!lamps) stage.follow.intensity = 0;
 }
 
 // ───────────── interface ─────────────
@@ -136,7 +176,7 @@ function focus(id: string) {
   if (state.focus === id) return;
   state.intro = false; state.who = null; state.focus = id; free = false; hover = null;
   const s = SCRIPT.find((q) => q.id === id)!, tr = track(id);
-  $('name').textContent = s.name; $('claim').textContent = s.claim;
+  $('name').textContent = s.name; $('claim').textContent = s.claim; $('by').textContent = `${people.find((p) => p.id === s.by)!.name} erklärt`;
   const box = $('script'); box.replaceChildren(); words = []; lines = []; shownLine = -1;
   s.text.forEach((_, i) => {
     const p = document.createElement('p');
@@ -144,6 +184,7 @@ function focus(id: string) {
     for (const [w] of tr.sentences[i].words) { const e = document.createElement('span'); e.textContent = w; p.append(e, ' '); words.push(e); }
     box.append(p); lines.push(p);
   });
+  if (s.more) { const ul = document.createElement('ul'); for (const m of s.more) { const li = document.createElement('li'); li.textContent = m; ul.append(li); } box.append(ul); }
   box.scrollTop = 0;
   for (const [k, b] of tabs) { if (k === id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
   tabs.get(id)!.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm ? 'auto' : 'smooth' });
@@ -238,12 +279,10 @@ function step(dt: number) {
     applyFade(part.root, it.fades, it.a * (part.id === 'core' ? Math.max(f, ease(it.e * 2.2)) : 1));
   }
   const f = any ? 0 : 1; furnitureAlpha = damp(furnitureAlpha, f, 1 - Math.exp(-dt * 6)); applyFade(furniture, furnitureFades, furnitureAlpha * (1 - ease(e * 1.8 - 0.25)));
-  crewAlpha = damp(crewAlpha, f, 1 - Math.exp(-dt * (any ? 8 : 4))); if (Math.abs(crewAlpha - f) < 0.004) crewAlpha = f;
-  for (const { p, fades } of crew) { const at = (narrow() ? PLACE_NARROW : PLACE)[p.id]; p.root.position.lerpVectors(at.home, at.far, ease(e)); p.root.rotation.y = at.ry; if (!calm) p.update(time); applyFade(p.root, fades, crewAlpha); }
   linkAlpha = damp(linkAlpha, any ? 0 : 1, 1 - Math.exp(-dt * 6)); drawLinks(time, linkAlpha * ease(e * 3 - 2));
-  moveCamera(dt); syncText(); drawMarks();
+  moveCamera(dt); movePeople(dt, e); syncText(); drawMarks();
 }
-let furnitureAlpha = 1, linkAlpha = 1, crewAlpha = 1;
+let furnitureAlpha = 1, linkAlpha = 1;
 function drawMarks() {
   camera.updateMatrixWorld();
   const e = state.explode, w = innerWidth, h = innerHeight;
@@ -268,16 +307,21 @@ wish(); camera.position.copy(goal.p).multiplyScalar(1.12); orbit.target.copy(goa
 renderer.setRenderTarget(composer.readBuffer); renderer.compile(scene, camera);
 {
   const solid = [...items, ...crew, { fades: furnitureFades }].flatMap((i) => i.fades).filter((f) => !f.m.transparent), fade = (on: boolean) => { for (const { m } of solid) { m.transparent = on; m.needsUpdate = true; } };
-  fade(true); renderer.compile(scene, camera); fade(false);
+  fade(true); renderer.compile(scene, camera);
+  for (const p of people) p.detail(1); renderer.render(scene, camera); // really drawn once: some drivers finish a shader only then
+  fade(false);
 }
 renderer.setRenderTarget(null);
+/** The driver finishes a prepared shader only when it is first used. One each frame as soon as it is ready, so that opening a part does not wait for all of them. */
+const unused = [...renderer.info.programs!] as unknown as { isReady(): boolean; getUniforms(): unknown }[];
+function useShader() { const i = unused.findIndex((p) => p.isReady()); if (i >= 0) unused.splice(i, 1)[0].getUniforms(); }
 byId('camera').part.root.visible = false; for (const p of people) p.root.visible = false; // on a phone one of them stands where the photo is taken from
 setStills([stage.photo(V(7.4, 6.6, 6.6), V(-0.4, 2.0, 0.6)), stage.photo(V(-5.2, 8.0, 9.4), V(-0.4, 1.9, 0.9)), stage.photo(V(-1.4, 5.0, 4.6), V(0, 3.6, -1.2))]);
 let last = performance.now(), frames = 0, manual = false;
 function loop(ms: number) {
   requestAnimationFrame(loop);
   if (manual) return;
-  const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000)); last = ms; step(dt); stage.shadows(items.some((i) => i.f > 0) || Math.abs(state.want - state.explode) > 0.002 || furnitureAlpha < 0.99 && furnitureAlpha > 0.01 || frames % 4 === 0); composer.render(); if (frames++ > 30 && !document.hidden) stage.pace(dt);
+  const dt = Math.min(0.1, Math.max(0, (ms - last) / 1000)); last = ms; step(dt); if (unused.length) useShader(); stage.shadows(items.some((i) => i.f > 0) || Math.abs(state.want - state.explode) > 0.002 || furnitureAlpha < 0.99 && furnitureAlpha > 0.01 || frames % 4 === 0); composer.render(); if (frames++ > 30 && !document.hidden) stage.pace(dt);
   if (frames === 2) { document.body.classList.add('ready'); setTimeout(() => { if (state.intro) state.want = 1; }, calm ? 300 : 1900); }
 }
 requestAnimationFrame(loop);
@@ -289,4 +333,4 @@ function display(id: string) {
   byId(id).part.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshPhysicalMaterial | undefined; if (m?.emissiveMap?.image instanceof HTMLCanvasElement) c ??= m.emissiveMap.image; });
   return c;
 }
-Object.assign(window, { __explainer: { state, nar, focus, meet, back, pick, people: people.map((p) => p.id), crew: () => crewAlpha, parts: SCRIPT.map((s) => s.id), track, camera, orbit, get frames() { return frames; }, get level() { return stage.level; }, info: renderer.info, display, alpha: () => Object.fromEntries(items.map((i) => [i.part.id, i.a])), hold: (m: boolean) => { manual = m; last = performance.now(); } } });
+Object.assign(window, { __explainer: { state, nar, focus, meet, back, pick, people: people.map((p) => p.id), figures: people, crew: () => Object.fromEntries(crew.map((c) => [c.p.id, c.at === 'stage' ? c.a : 0])), home: () => Object.fromEntries(crew.map((c) => [c.p.id, c.at === 'home' ? c.a : 0])), parts: SCRIPT.map((s) => s.id), track, camera, orbit, get frames() { return frames; }, get level() { return stage.level; }, info: renderer.info, display, alpha: () => Object.fromEntries(items.map((i) => [i.part.id, i.a])), hold: (m: boolean) => { manual = m; last = performance.now(); } } });

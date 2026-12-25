@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>MJ RESQSIM in Einzelteilen</title>
-<meta name="claude:search" content="Interaktive 3D-Explosionsansicht eines Simulationsraums für den Rettungsdienst. Ein Regler zerlegt den Aufbau in neun Teile, jedes Teil lässt sich antippen, drehen und zoomen und wird mit Animation, Sprecherstimme und mitlaufendem Text erklärt. Dunkle Studio-Optik, deutsch.">
+<meta name="claude:search" content="Interaktive 3D-Explosionsansicht eines Simulationsraums für den Rettungsdienst. Ein Regler zerlegt den Aufbau in neun Teile, jedes Teil lässt sich antippen, drehen und zoomen und wird von zwei Figuren in Uniform mit Gesten, Animation, Stimme und mitlaufendem Text erklärt. Dunkle Studio-Optik, deutsch.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body>
@@ -21,6 +21,7 @@
 </section>
 <section id="panel" class="glass" aria-label="Erklärung" inert>
   <button type="button" id="back" data-icon="back"><span>Zurück</span></button>
+  <p id="by"></p>
   <h2 id="name"></h2>
   <p id="claim"></p>
   <div id="script"></div>
@@ -32,7 +33,7 @@
     <button type="button" id="mute" data-icon="sound"><span id="muteText">Stumm</span></button>
   </div>
 </section>
-<footer>Ausbildungssimulation, kein Medizinprodukt<span> · </span><br>Stimme: elevenlabs.io</footer>
+<footer>Ausbildungssimulation, kein Medizinprodukt<span> · </span><br>Stimmen: elevenlabs.io</footer>
 <div id="loading">Studio wird aufgebaut …</div>
 <script type="module" src="/src/main.ts"></script>
 </body>

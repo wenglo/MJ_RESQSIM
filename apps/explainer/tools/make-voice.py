@@ -3,12 +3,14 @@
     python make-voice.py <piper-voice.onnx> [part ...]
 
 Needs: pip install piper-tts faster-whisper; ffmpeg on the PATH. Runs locally, no text leaves the computer.
-Writes voice/<id>.mp3 and voice/<id>.json ({hash, duration, sentences: [{start, end, words: [[text, start, end], ...]}]}).
+Writes voice/<id>.mp3 and voice/<id>.json ({hash, duration, loud, sentences: [{start, end, words: [[text, start, end], ...]}]}).
+"loud" is the loudness as one digit per 40 ms: the mouth of the figure who speaks follows it.
 
 Other voices: put <id>.mp3 or <id>.wav recorded elsewhere (e.g. ElevenLabs) into a folder and pass --align <folder>
 instead of a Piper voice; then only the check, the timings and the mastered MP3 are made.
 """
 import hashlib
+import itertools
 import json
 import re
 import subprocess
@@ -76,7 +78,7 @@ def borders(audio, sentences):
     at = lambda t: int(t * 16000 / hop)
     first = np.flatnonzero(~quiet)
     spans, start = [], first[0] * hop / 16000
-    for ws, following in zip(sentences, sentences[1:]):
+    for ws, following in itertools.pairwise(sentences):
         lo, hi = at((ws[-1][1] + ws[-1][2]) / 2), at((following[0][1] + following[0][2]) / 2)
         best, run = (0, 0), None
         for i in range(lo, hi + 1):
@@ -89,6 +91,12 @@ def borders(audio, sentences):
         spans.append((start, best[1] * hop / 16000))
         start = (best[1] + best[0]) * hop / 16000
     return [*spans, (start, (first[-1] + 1) * hop / 16000)]
+
+
+def loudness(audio, hop=640):
+    """One digit (0 … 9) per 40 ms, 9 = the loudest twentieth of the recording."""
+    level = np.sqrt([np.mean(audio[i:i + hop] ** 2) for i in range(0, len(audio), hop)])
+    return "".join(str(int(v)) for v in np.clip(level / np.percentile(level, 95) * 9, 0, 9))
 
 
 def main():
@@ -143,7 +151,7 @@ def main():
             sentences.append({"start": round(lo, 3), "end": round(hi, 3), "words": ws})
         digest = hashlib.sha256("\n".join(part["text"]).encode()).hexdigest()
         (APP / f"voice/{part['id']}.json").write_text(
-            json.dumps({"hash": digest, "match": round(ratio, 4), "duration": round(len(audio) / 16000, 3), "sentences": sentences},
+            json.dumps({"hash": digest, "match": round(ratio, 4), "duration": round(len(audio) / 16000, 3), "loud": loudness(audio), "sentences": sentences},
                        ensure_ascii=False) + "\n", "utf-8")
         ok = ratio > 0.97
         bad += not ok

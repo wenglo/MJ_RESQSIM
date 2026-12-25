@@ -1,0 +1,243 @@
+{
+ "jakob": {
+  "morphs": {
+   "head/head-fat-incr|head/head-fat-decr": -0.086,
+   "head/head-scale-horiz-incr|head/head-scale-horiz-decr": 0.137,
+   "head/head-scale-vert-incr|head/head-scale-vert-decr": 0.117,
+   "chin/chin-height-incr|chin/chin-height-decr": 0.084,
+   "nose/nose-scale-horiz-incr|nose/nose-scale-horiz-decr": -0.204,
+   "nose/nose-nostrils-width-incr|nose/nose-nostrils-width-decr": -0.418,
+   "mouth/mouth-scale-horiz-incr|mouth/mouth-scale-horiz-decr": 0.117,
+   "mouth/mouth-lowerlip-height-incr|mouth/mouth-lowerlip-height-decr": -0.333,
+   "mouth/mouth-upperlip-height-incr|mouth/mouth-upperlip-height-decr": 0.208,
+   "mouth/mouth-scale-vert-incr|mouth/mouth-scale-vert-decr": -0.138,
+   "ears/{}-ear-scale-incr|ears/{}-ear-scale-decr": 0.419,
+   "ears/{}-ear-wing-incr|ears/{}-ear-wing-decr": 0.153,
+   "ears/{}-ear-scale-vert-incr|ears/{}-ear-scale-vert-decr": 0.418,
+   "ears/{}-ear-lobe-incr|ears/{}-ear-lobe-decr": 0.127,
+   "ears/{}-ear-flap-incr|ears/{}-ear-flap-decr": 0.131,
+   "cheek/{}-cheek-inner-incr|cheek/{}-cheek-inner-decr": 0.086,
+   "eyes/{}-eye-scale-incr|eyes/{}-eye-scale-decr": -0.446,
+   "nose/nose-trans-up|nose/nose-trans-down": 0.513,
+   "nose/nose-point-up|nose/nose-point-down": 0.318,
+   "nose/nose-base-up|nose/nose-base-down": 0.287,
+   "nose/nose-curve-convex|nose/nose-curve-concave": 0.046,
+   "mouth/mouth-trans-up|mouth/mouth-trans-down": 0.472,
+   "mouth/mouth-angles-up|mouth/mouth-angles-down": 0.122,
+   "head/head-oval": 0.269,
+   "head/head-triangular": -0.115,
+   "neck/neck-scale-horiz-incr|neck/neck-scale-horiz-decr": -0.79,
+   "eyes/{}-eye-trans-out|eyes/{}-eye-trans-in": 0.327,
+   "eyes/{}-eye-trans-up|eyes/{}-eye-trans-down": -0.306,
+   "eyes/{}-eye-corner1-up|eyes/{}-eye-corner1-down": 0.076,
+   "eyes/{}-eye-corner2-up|eyes/{}-eye-corner2-down": 0.054,
+   "ears/{}-ear-trans-up|ears/{}-ear-trans-down": 0.491
+  },
+  "seed": 1,
+  "hair": {
+   "style": "swept",
+   "count": 8500,
+   "points": 6,
+   "short": 0.045,
+   "long": 0.29,
+   "top": [
+    1.8,
+    2.15
+   ],
+   "line": [
+    [
+     0,
+     2.0
+    ],
+    [
+     18,
+     2.0
+    ],
+    [
+     32,
+     1.97
+    ],
+    [
+     44,
+     1.74
+    ],
+    [
+     56,
+     1.42
+    ],
+    [
+     68,
+     1.1
+    ],
+    [
+     80,
+     0.92
+    ],
+    [
+     92,
+     1.24
+    ],
+    [
+     104,
+     1.2
+    ],
+    [
+     118,
+     0.75
+    ],
+    [
+     135,
+     0.35
+    ],
+    [
+     180,
+     0.2
+    ]
+   ]
+  },
+  "brow": {
+   "in": [
+    -0.21,
+    0.135
+   ],
+   "mid": [
+    0.04,
+    0.185
+   ],
+   "out": [
+    0.28,
+    0.145
+   ],
+   "thick": 0.03,
+   "count": 420
+  },
+  "moustache": {
+   "half": 0.36,
+   "count": 2600
+  },
+  "stubble": {
+   "count": 4200
+  }
+ },
+ "markus": {
+  "morphs": {
+   "head/head-fat-incr|head/head-fat-decr": -0.129,
+   "head/head-scale-horiz-incr|head/head-scale-horiz-decr": 0.044,
+   "head/head-scale-vert-incr|head/head-scale-vert-decr": -0.343,
+   "forehead/forehead-scale-vert-incr|forehead/forehead-scale-vert-decr": 0.168,
+   "forehead/forehead-temple-incr|forehead/forehead-temple-decr": 0.243,
+   "chin/chin-height-incr|chin/chin-height-decr": -0.224,
+   "chin/chin-width-incr|chin/chin-width-decr": -0.165,
+   "chin/chin-bones-incr|chin/chin-bones-decr": 0.078,
+   "chin/chin-prominent-incr|chin/chin-prominent-decr": 0.273,
+   "chin/chin-prognathism-incr|chin/chin-prognathism-decr": -0.132,
+   "nose/nose-scale-horiz-incr|nose/nose-scale-horiz-decr": -0.275,
+   "nose/nose-scale-vert-incr|nose/nose-scale-vert-decr": -0.138,
+   "nose/nose-scale-depth-incr|nose/nose-scale-depth-decr": -0.055,
+   "nose/nose-nostrils-width-incr|nose/nose-nostrils-width-decr": -0.559,
+   "nose/nose-hump-incr|nose/nose-hump-decr": 0.041,
+   "mouth/mouth-scale-horiz-incr|mouth/mouth-scale-horiz-decr": 0.666,
+   "mouth/mouth-lowerlip-height-incr|mouth/mouth-lowerlip-height-decr": -0.285,
+   "mouth/mouth-upperlip-height-incr|mouth/mouth-upperlip-height-decr": 0.254,
+   "mouth/mouth-lowerlip-volume-incr|mouth/mouth-lowerlip-volume-decr": -0.061,
+   "mouth/mouth-upperlip-volume-incr|mouth/mouth-upperlip-volume-decr": -0.038,
+   "mouth/mouth-lowerlip-width-incr|mouth/mouth-lowerlip-width-decr": 0.044,
+   "mouth/mouth-upperlip-width-incr|mouth/mouth-upperlip-width-decr": 0.256,
+   "mouth/mouth-scale-vert-incr|mouth/mouth-scale-vert-decr": -0.167,
+   "ears/{}-ear-scale-incr|ears/{}-ear-scale-decr": 0.122,
+   "ears/{}-ear-wing-incr|ears/{}-ear-wing-decr": 0.26,
+   "ears/{}-ear-scale-vert-incr|ears/{}-ear-scale-vert-decr": -0.089,
+   "ears/{}-ear-lobe-incr|ears/{}-ear-lobe-decr": -0.051,
+   "ears/{}-ear-flap-incr|ears/{}-ear-flap-decr": 0.43,
+   "cheek/{}-cheek-bones-incr|cheek/{}-cheek-bones-decr": 0.057,
+   "cheek/{}-cheek-inner-incr|cheek/{}-cheek-inner-decr": 0.119,
+   "eyes/{}-eye-scale-incr|eyes/{}-eye-scale-decr": -0.293,
+   "eyes/{}-eye-height3-incr|eyes/{}-eye-height3-decr": -0.056,
+   "nose/nose-trans-up|nose/nose-trans-down": -0.039,
+   "nose/nose-point-up|nose/nose-point-down": 0.504,
+   "nose/nose-base-up|nose/nose-base-down": 0.344,
+   "nose/nose-curve-convex|nose/nose-curve-concave": 0.038,
+   "mouth/mouth-trans-up|mouth/mouth-trans-down": 0.549,
+   "mouth/mouth-angles-up|mouth/mouth-angles-down": 0.425,
+   "eyes/{}-eye-trans-out|eyes/{}-eye-trans-in": -0.13,
+   "eyes/{}-eye-trans-up|eyes/{}-eye-trans-down": 0.049,
+   "eyes/{}-eye-corner1-up|eyes/{}-eye-corner1-down": 0.398,
+   "eyes/{}-eye-corner2-up|eyes/{}-eye-corner2-down": 0.108,
+   "ears/{}-ear-trans-up|ears/{}-ear-trans-down": 0.142
+  },
+  "seed": 7,
+  "hair": {
+   "style": "curls",
+   "count": 8500,
+   "points": 9,
+   "short": 0.05,
+   "long": 0.36,
+   "top": [
+    1.55,
+    1.85
+   ],
+   "line": [
+    [
+     0,
+     1.56
+    ],
+    [
+     25,
+     1.56
+    ],
+    [
+     40,
+     1.52
+    ],
+    [
+     52,
+     1.36
+    ],
+    [
+     64,
+     1.1
+    ],
+    [
+     76,
+     0.9
+    ],
+    [
+     88,
+     1.12
+    ],
+    [
+     104,
+     1.1
+    ],
+    [
+     118,
+     0.7
+    ],
+    [
+     135,
+     0.3
+    ],
+    [
+     180,
+     0.15
+    ]
+   ]
+  },
+  "brow": {
+   "in": [
+    -0.2,
+    0.095
+   ],
+   "mid": [
+    0.03,
+    0.14
+   ],
+   "out": [
+    0.26,
+    0.085
+   ],
+   "thick": 0.034,
+   "count": 520
+  }
+ }
+}

@@ -1,34 +1,97 @@
-// Jakob and Markus: closed, smooth surfaces and clothes that face outwards
+// Jakob and Markus: the files from tools/figures and what the page makes of them; mouth, arms
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { elbow, HANDS, loudAt, mouthAt, sounds } from '../src/acting';
+import { coarse, covered, normalsOf, readFigure, refine, siblings, skeletonOf, split, weightsFor } from '../src/figure';
+import type { Track } from '../src/narration';
 
 vi.mock('../src/materials', () => ({ mat: {}, canvasTexture: () => null, weave: null, seeded: () => () => 0 })); // no canvas in Node
-const { browField, FACES, hairField, headField, loft, moustache } = await import('../src/people');
-const { surface } = await import('../src/sculpt');
+vi.mock('../src/people/jakob.bin?inline', () => ({ default: '' })); vi.mock('../src/people/markus.bin?inline', () => ({ default: '' }));
+const { shoe, SIZE } = await import('../src/people');
 
-function faults(g: THREE.BufferGeometry, step: number) {
-  const idx = g.index!.array, at = g.attributes.position, edges = new Map<string, number>(), p = new THREE.Vector3(), q = new THREE.Vector3(); const long: string[] = [];
-  for (let i = 0; i < idx.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
-    const m = idx[i + a], n = idx[i + b], back = `${n},${m}`;
-    if (edges.get(back)) edges.set(back, edges.get(back)! - 1); else edges.set(`${m},${n}`, (edges.get(`${m},${n}`) ?? 0) + 1);
-    p.fromBufferAttribute(at, m); if (p.distanceTo(q.fromBufferAttribute(at, n)) > step * 3.2) long.push(p.toArray().map((v) => v.toFixed(2)).join(' '));
-  }
-  return { open: [...edges].filter(([, n]) => n).length, long: long.slice(0, 8), n: long.length };
-}
-const none = { open: 0, long: [], n: 0 };
+const path = (who: string) => join(import.meta.dirname, `../src/people/${who}.bin`), load = (who: string) => readFigure(new Uint8Array(readFileSync(path(who))));
+const track = (id: string) => JSON.parse(readFileSync(join(import.meta.dirname, `../voice/${id}.json`), 'utf8')) as Track;
+const GARMENTS = ['jacket', 'trousers', 'shirt', 'collar', 'shirtcollar'];
 
-describe('figures of Jakob and Markus', () => {
-  it.each(['jakob', 'markus'] as const)('head of %s has no holes and no spikes', (who) => {
-    const g = surface(headField(FACES[who]), 0.036, [-1, -1.85, -1.1], [2, 3, 2.2]);
-    expect(g.attributes.position.count).toBeGreaterThan(3000); expect(faults(g, 0.036)).toEqual(none);
+describe.each(['jakob', 'markus'])('figure of %s', (who) => {
+  const f = load(who);
+  it('is small enough for the page', () => expect(statSync(path(who)).size).toBeLessThan(1_500_000));
+  it.each(['skin', ...GARMENTS])('%s: faces, weights and places are sound', (name) => {
+    const pos = f.get(`${name}.pos`), quads = f.get(`${name}.quads`), n = pos.length / 3, { bone, weight } = weightsFor(f, name);
+    expect(Math.max(...quads)).toBeLessThan(n); expect(quads.length % 4).toBe(0);
+    for (const v of pos) { expect(Number.isFinite(v)).toBe(true); expect(Math.abs(v)).toBeLessThan(11); }
+    for (let i = 0; i < n; i++) { const s = weight[i * 4] + weight[i * 4 + 1] + weight[i * 4 + 2] + weight[i * 4 + 3]; expect(s).toBeCloseTo(1, 1); }
+    expect(Math.max(...bone)).toBeLessThan(f.meta.bones.length);
   });
-  it.each(['jakob', 'markus'] as const)('hair of %s has no holes and no spikes', (who) => {
-    expect(faults(surface(hairField(who), 0.036, [-1.1, -0.75, -1.25], [2.2, 2.3, 2.3]), 0.036)).toEqual(none);
+  it.each(['jacket', 'trousers'])('%s has no spikes and faces outwards', (name) => {
+    const pos = f.get(`${name}.pos`), quads = f.get(`${name}.quads`), nor = normalsOf(pos, quads); let long = 0, out = 0;
+    for (let i = 0; i < quads.length; i++) { const a = quads[i] * 3, b = quads[i % 4 === 3 ? i - 3 : i + 1] * 3; long = Math.max(long, Math.hypot(pos[a] - pos[b], pos[a + 1] - pos[b + 1], pos[a + 2] - pos[b + 2])); }
+    for (let i = 0; i < pos.length; i += 3) if (pos[i + 2] > 1 && Math.abs(pos[i]) < 1 && nor[i + 2] > 0) out++; else if (pos[i + 2] > 1 && Math.abs(pos[i]) < 1) out--;
+    expect(long).toBeLessThan(0.9); expect(out).toBeGreaterThan(100);
   });
-  it('eyebrows have no holes and no spikes', () => { for (const f of Object.values(FACES)) expect(faults(surface(browField(f, 1), 0.022, [-0.55, 0.1, 0.3], [1.1, 0.26, 0.56]), 0.022)).toEqual(none); });
-  it('moustache has no holes and no spikes', () => { expect(faults(surface(moustache, 0.024, [-0.42, -0.68, 0.45], [0.84, 0.38, 0.48]), 0.024)).toEqual(none); });
-  it.each([['upwards', 0, 2], ['downwards', 2, 0]])('clothes drawn %s face outwards', (_, from, to) => {
-    const ring = (y: number) => ({ c: new THREE.Vector3(0, y, 0), rx: 1, rz: 0.7 }), g = loft([ring(from), ring(1), ring(to)], 24, 8), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) { expect(p.getX(i) * n.getX(i) + p.getZ(i) * n.getZ(i)).toBeGreaterThan(0); if (Math.abs(uv.getX(i) - 0.5) < 1e-6) expect(p.getZ(i)).toBeCloseTo(0.7); }
+  it('closes the eyes and opens the mouth', () => {
+    const n = f.get('skin.pos').length / 3;
+    for (const k of ['open', 'wide', 'round', 'press', 'part', 'smile', 'blink', 'brows', 'squint']) { const i = f.get(`face.${k}.i`); expect(i.length, k).toBeGreaterThan(20); expect(Math.max(...i)).toBeLessThan(n); expect(f.get(`face.${k}.d`).length).toBe(i.length * 3); }
+    expect(Math.min(...f.get('face.open.d'))).toBeLessThan(-0.1);
   });
+  it('has hair, brows and lashes; only Jakob a moustache', () => { for (const k of ['scalp', 'brow', 'lash']) expect(f.get(`hair.${k}`).length).toBeGreaterThan(1000); expect(f.has('hair.beard')).toBe(who === 'jakob'); });
+  it('trousers rest on the shoes instead of cutting into them, with an even hem', () => { // the toe stuck out of the shoe and the hem looked torn
+    const pos = f.get('trousers.pos'), [ground, fx, fz] = f.meta.foot; let worst = 1, low = 0;
+    for (let i = 0; i < pos.length; i += 3) {
+      if (pos[i + 1] > ground + 1.8) continue; low++;
+      const q = Math.sign(pos[i]), x = (pos[i] - q * fx) * SIZE, y = (pos[i + 1] - ground + 0.22) * SIZE, z = (pos[i + 2] - fz + 0.2) * SIZE, c = Math.cos(0.2 * q), s = Math.sin(0.2 * q);
+      worst = Math.min(worst, shoe(c * x - s * z, y, s * x + c * z));
+    }
+    expect(low).toBeGreaterThan(200); expect(worst).toBeGreaterThan(-0.012);
+  });
+  it('leaves out the skin of legs and feet, but never of the hands', () => {
+    const out = covered(f), pos = f.get('skin.pos'), { bone, weight } = weightsFor(f, 'skin'); let feet = 0;
+    for (let i = 0; i < out.length; i++) {
+      let hand = 0; for (let k = 0; k < 4; k++) if (/^(hand|twist|f\d)/.test(f.meta.bones[bone[i * 4 + k]][0])) hand += weight[i * 4 + k];
+      if (hand > 0.2) expect(out[i]).toBe(0); if (pos[i * 3 + 1] < f.meta.foot[0] + 1.5) { feet++; expect(out[i]).toBe(1); }
+    }
+    expect(feet).toBeGreaterThan(500);
+  });
+  it('stands upright with both arms on the right side', () => { const { rest } = skeletonOf(f.meta); expect(rest.head.y).toBeGreaterThan(rest.hips.y); expect(rest.handL.x).toBeGreaterThan(1); expect(rest.handR.x).toBeLessThan(-1); });
+});
+
+describe('surfaces', () => {
+  // a cube
+  const quads = [0, 1, 2, 3, 7, 6, 5, 4, 0, 4, 5, 1, 1, 5, 6, 2, 2, 6, 7, 3, 3, 7, 4, 0], pos = [-1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1, -1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1];
+  it('refining rounds a cube, keeps it closed and facing outwards', () => {
+    const s = refine(quads, 8), p = s.apply(pos, 3, true), n = normalsOf(p, s.faces), sides = new Map<string, number>();
+    expect(s.count).toBe(26); expect(s.faces.length).toBe(24 * 4);
+    for (let i = 0; i < p.length; i += 3) { expect(p[i] * n[i] + p[i + 1] * n[i + 1] + p[i + 2] * n[i + 2]).toBeGreaterThan(0); expect(Math.hypot(p[i], p[i + 1], p[i + 2])).toBeLessThan(1.2); }
+    for (let f = 0; f < 24; f++) for (let k = 0; k < 4; k++) { const a = s.faces[f * 4 + k], b = s.faces[f * 4 + ((k + 1) % 4)], key = a < b ? `${a},${b}` : `${b},${a}`; sides.set(key, (sides.get(key) ?? 0) + 1); }
+    expect([...sides.values()].every((v) => v === 2)).toBe(true);
+  });
+  it('the coarse surface for the distance uses the corners of the fine one', () => {
+    const s = refine(quads, 8), { from, tri, corners } = split(s.faces, () => [0, 0], false), far = coarse(corners, tri, siblings(Array.from({ length: 24 }, (_, f) => f >> 2)));
+    expect(far.length).toBe(6 * 6); expect(new Set(far.map((i) => from[i]))).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7]));
+  });
+  it('a seam in the pattern doubles the vertices there', () => { const { from, uv } = split([0, 1, 2, 3], (_, v) => [v < 2 ? 0.98 : 0.02, 0], true); expect(from).toEqual([0, 1, 2, 3]); expect(uv[4]).toBeCloseTo(1.02); });
+});
+
+describe('speaking', () => {
+  it('knows open, round and closed sounds', () => {
+    const [m, a] = sounds('Ma'), [u] = sounds('u'); expect(m[4]).toBe(1); expect(a[1]).toBe(1); expect(u[3]).toBe(1);
+    expect(sounds('Ei').map((q) => q[1])).toEqual([1, 0.32]); expect(sounds('…')).toHaveLength(1);
+  });
+  it.each(['patient', 'monitor', 'core', 'audience'])('mouth follows the recording of %s and rests between the sentences', (id) => {
+    const t = track(id); let most = 0; expect(Math.abs(t.loud.length * 0.04 - t.duration)).toBeLessThan(0.2);
+    for (const s of t.sentences) for (const [, a, b] of s.words) { const m = mouthAt(t, (a + b) / 2); most = Math.max(most, m.open); for (const v of Object.values(m)) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); } }
+    expect(most).toBeGreaterThan(0.6);
+    for (let i = 1; i < t.sentences.length; i++) expect(mouthAt(t, (t.sentences[i - 1].end + t.sentences[i].start) / 2)).toEqual({ open: 0, wide: 0, round: 0, press: 0 });
+    expect(loudAt(t, -1)).toBe(0); expect(loudAt(t, t.duration + 5)).toBe(0);
+  });
+});
+
+describe('arms', () => {
+  it.each(Object.entries(HANDS))('%s: the elbow fits both lengths', (_, h) => {
+    const s = new THREE.Vector3(1.9, 5.8, 0.2), a = 2.5, b = 2.4, at = h.at.clone().multiplyScalar(a + b).add(s), r = elbow(s, at, a, b, new THREE.Vector3(0.62, -0.75, -0.42));
+    expect(r.elbow.distanceTo(s)).toBeCloseTo(a, 4); expect(r.elbow.distanceTo(r.hand)).toBeCloseTo(b, 4); expect(r.normal.length()).toBeCloseTo(1);
+  });
+  it('a hand out of reach stops at arm\'s length', () => { const s = new THREE.Vector3(), r = elbow(s, new THREE.Vector3(20, 0, 0), 2.5, 2.4, new THREE.Vector3(0, -1, 0)); expect(r.hand.x).toBeLessThan(4.9); });
 });

@@ -54,6 +54,10 @@ export function createStage(canvas: HTMLCanvasElement) {
   key.shadow.autoUpdate = false;
   const rim = new THREE.SpotLight(0xe2eaf6, 1250, 0, 0.6, 0.8, 2); rim.position.set(15, 13, -15); rim.target.position.set(0, 3, 0);
   const rim2 = new THREE.SpotLight(0xffe6d0, 800, 0, 0.6, 0.9, 2); rim2.position.set(-17, 8, -11); rim2.target.position.set(0, 3, 0);
+  // small lamp that goes along with the speaker: he stands at the edge of the light, now nearer and now farther away
+  const follow = new THREE.SpotLight(0xffeedd, 0, 0, 0.42, 0.9, 2); scene.add(follow, follow.target);
+  /** light of the big lamp at a place, in candela per square unit */
+  const lit = (p: THREE.Vector3) => { const way = p.clone().sub(key.position), axis = key.target.position.clone().sub(key.position).normalize(), d = way.length(); return (key.intensity / (d * d)) * THREE.MathUtils.smoothstep(way.dot(axis) / d, Math.cos(key.angle), Math.cos(key.angle * (1 - key.penumbra))); };
   scene.add(key, key.target, rim, rim.target, rim2, rim2.target);
 
   const floor = new THREE.Mesh(new THREE.CircleGeometry(90, 96), new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.88, metalness: 0, envMapIntensity: 0.3 }));
@@ -100,5 +104,5 @@ export function createStage(canvas: HTMLCanvasElement) {
     g.putImageData(d, 0, 0); post.dispose(); rt.dispose();
     return c;
   }
-  return { shadows: (on: boolean) => { key.shadow.needsUpdate ||= on; }, renderer, scene, camera, composer, resize, pace, photo, get level() { return level; } };
+  return { follow, lit, shadows: (on: boolean) => { key.shadow.needsUpdate ||= on; }, renderer, scene, camera, composer, resize, pace, photo, get level() { return level; } };
 }

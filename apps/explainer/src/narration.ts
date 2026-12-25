@@ -2,19 +2,27 @@
 import script from './script.json';
 
 export interface Sentence { start: number; end: number; words: [string, number, number][] }
-export interface Track { hash: string; match: number; duration: number; sentences: Sentence[] }
-export interface PartText { id: string; name: string; claim: string; text: string[] }
+/** loud = one digit (0 … 9) per 40 ms */
+export interface Track { hash: string; match: number; duration: number; loud: string; sentences: Sentence[] }
+/** by = who explains the part; scene = which scene of the animation belongs to each sentence; more = further facts, only to read */
+export interface PartText { id: string; name: string; claim: string; by: 'jakob' | 'markus'; scene: number[]; text: string[]; more?: string[] }
 export const SCRIPT = script as PartText[];
 
 const sound = import.meta.glob<string>('../voice/*.mp3', { eager: true, query: '?inline', import: 'default' });
 const timing = import.meta.glob<Track>('../voice/*.json', { eager: true, import: 'default' });
 export const track = (id: string) => timing[`../voice/${id}.json`];
 
-/** Seconds into a sentence at which a word is spoken: animations follow the recording, whoever speaks it */
-export function said(id: string, sentence: number, word: string) {
-  const s = track(id).sentences[sentence], w = s.words.find(([q]) => q.replace(/[.,:]$/, '') === word);
-  if (!w) throw new Error(`"${word}" is not in sentence ${sentence} of ${id}`);
-  return w[1] - s.start;
+const sceneOf = (id: string) => SCRIPT.find((p) => p.id === id)!.scene;
+/** Seconds into a scene at which a word is spoken: animations follow the recording, whoever speaks it */
+export function said(id: string, scene: number, word: string) {
+  const s = track(id).sentences, of = sceneOf(id), first = of.indexOf(scene);
+  for (let i = first; i >= 0 && of[i] === scene; i++) { const w = s[i].words.find(([q]) => q.replace(/[.,:]$/, '') === word); if (w) return w[1] - s[first].start; }
+  throw new Error(`"${word}" is not in scene ${scene} of ${id}`);
+}
+/** Scene of the animation at t and the seconds since it began */
+export function sceneAt(id: string, t: number) {
+  const s = track(id).sentences, of = sceneOf(id), stage = of[sentenceAt(s, t)];
+  return { stage, u: Math.max(0, t - s[of.indexOf(stage)].start) };
 }
 
 /** Index of the sentence spoken at t; pauses count to the sentence before */
@@ -66,9 +74,6 @@ export class Narrator {
   get playing() { return this.silent ? this.running && !this.ended : !this.audio.paused && !this.audio.ended; }
   get noSound() { return this.silent; }
   tick(dt: number) { if (this.silent && this.running && !this.ended) { this.clock += dt; if (this.ended) this.onChange(); } if (this.ended) this.after += dt; }
-  /** sentence and seconds within it, for the animation */
-  get stage() {
-    const s = track(this.id!).sentences, i = sentenceAt(s, this.time);
-    return { stage: i, u: Math.max(0, this.time - s[i].start) + this.after };
-  }
+  /** scene and seconds within it, for the animation */
+  get stage() { const { stage, u } = sceneAt(this.id!, this.time); return { stage, u: u + this.after }; }
 }
