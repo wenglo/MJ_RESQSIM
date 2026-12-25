@@ -4,7 +4,7 @@
  * Reine Funktionen ohne DOM – testbar.
  */
 import type { FeedItem } from './instructorModel';
-import { isDoctorCall, markerTone, mmss } from './instructorModel';
+import { isDoctorCall, markerTone, markParts, mmss, TONE_LABEL } from './instructorModel';
 import type { Observation } from './observerModel';
 import { OBS_LABEL, roleInfo } from '@resqsim/web-shared/observers';
 import { cprTiming, SOURCE_LABEL } from './cprTiming';
@@ -308,14 +308,18 @@ export function topics(d: DebriefData, now: number): Topic[] {
   const pos: Cand[] = [];
   // 1) Beobachtungen des Instruktors (Marker „Nachbesprechen“ / „Gut gemacht“ und Freitext) – wiegen am meisten
   const byText = new Map<string, number[]>();
+  const toneOf = new Map<string, string>();
   for (const e of d.events) {
     if (e.level !== 'marker' || !markerTone(e.text)) continue;
-    const t = e.text.replace(/^Marker \d+: /, '');
+    // „Ansprechen · Übergabe unklar“: the note is the topic; without one the mark itself
+    const parts = markParts(e.text);
+    const t = parts.filter((x) => !Object.values(TONE_LABEL).includes(x as 'Gut')).join(' · ') || `${parts[0]}, ohne Notiz`;
+    toneOf.set(t, markerTone(e.text));
     byText.set(t, [...(byText.get(t) ?? []), e.at]);
   }
   for (const [t, ats] of byText) {
     const when = ats.slice(0, 3).map(rel).join(', ') + (ats.length > 3 ? ' …' : '');
-    if (markerTone(t) === 'neg') {
+    if (toneOf.get(t) === 'neg') {
       neg.push({ tone: 'neg', cat: `m:${t}`, w: 100 + ats.length, title: t,
         see: pick([`Ich habe bei ${when} „${t}“ markiert.`, `Bei ${when} habe ich mir „${t}“ notiert.`], t),
         judge: 'Das war mir während des Szenarios wichtig genug, um es festzuhalten.',

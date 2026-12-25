@@ -11,7 +11,7 @@
 import { DEFAULT_PATIENT, normalizePatient, rhythmDef, RHYTHMS, type PatientState as P, type RhythmId } from '@resqsim/sim-core';
 import { EVENTS_PRESET } from '@resqsim/sim-core';
 import { doseOf, drugFamily, drugOf, type Drug } from './drugModel';
-import { fmt, full, hrRange, isDoctorCall, mmss, perfused, presetTarget, type FeedItem } from './instructorModel';
+import { fmt, full, hrRange, isDoctorCall, mmss, perfused, presetTarget, type FeedItem, markParts } from './instructorModel';
 import type { Snapshot } from '@resqsim/web-shared/control';
 
 // ───────── Datenmodell ─────────
@@ -222,13 +222,15 @@ const isShock = (e: FeedItem) => e.type === 'defi.shock';
 /** Event key at the device for a drug family; ticks and markers of such a dose count like the key */
 const EVENT_OF: Record<string, string> = { adrenalin: 'Adrenalin', o2: 'O2', sedierung: 'Sedierung', bikarbonat: 'Bikarbonat', morphin: 'Morphin', glukose: 'Glukose' };
 const eventOf = (d: Drug | null) => (d ? EVENT_OF[drugFamily(d)] : undefined);
+/** Dose behind a marker; a note that only mentions a drug is none */
+export const drugOfMarker = (e: FeedItem): Drug | null => (e.mark ? (e.mark.drug ? drugOf(e.mark.drug) : null) : drugOf(e.text));
 /** the same dose entered in two ways within a minute counts once */
 export const SAME_DOSE_MS = 60_000;
 /** Doses for a trigger that waits for the event key: key presses, plus markers and ticks without a press nearby */
 function countDoses(o: Obs, since: number, ev: string | undefined, ticks: readonly { at: number; ev?: string }[]): number {
   const keys = o.events.filter((e) => e.at > since && e.type === 'device.event' && (!ev || e.k === ev)).map((e) => e.at);
   if (!ev) return keys.length;
-  const other = [...o.events.filter((e) => e.at > since && e.type === 'marker' && eventOf(drugOf(e.text)) === ev).map((e) => e.at), ...ticks.filter((t) => t.ev === ev && t.at > since).map((t) => t.at)].sort((a, b) => a - b);
+  const other = [...o.events.filter((e) => e.at > since && e.type === 'marker' && eventOf(drugOfMarker(e)) === ev).map((e) => e.at), ...ticks.filter((t) => t.ev === ev && t.at > since).map((t) => t.at)].sort((a, b) => a - b);
   for (const at of other) if (!keys.some((k) => Math.abs(k - at) < SAME_DOSE_MS)) keys.push(at);
   return keys.length;
 }
@@ -267,8 +269,9 @@ export const MARKER_LINKS: readonly (readonly [RegExp, RegExp])[] = [
 ];
 /** Passt der Marker („Marker 3: i.v.-Zugang“ oder nur „i.v.-Zugang“) zur Maßnahme? */
 export function markerFits(checkText: string, marker: string): boolean {
-  const m = marker.replace(/^Marker \d+: /, '').trim();
-  if (!m || /^Marker \d+$/.test(m)) return false;
+  return markParts(marker).some((m) => partFits(checkText, m));
+}
+function partFits(checkText: string, m: string): boolean {
   const link = MARKER_LINKS.find(([mk]) => mk.test(m));
   if (link) return link[1].test(checkText);
   return m.length >= 5 && checkText.toLowerCase().includes(m.toLowerCase());
