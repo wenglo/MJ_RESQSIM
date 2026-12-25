@@ -10,6 +10,7 @@ import type { DebriefData } from './debriefModel';
 import { followRound, isArrestScenario, observationsFor, takeItems, type ObsStore, type Stage } from './observerModel';
 import type { Scenario } from './scenarioModel';
 
+const REPEAT_MS = 20_000;
 const newId = () => `round-${Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 
 export function initObservers(ctx: { hub(): boolean; steering(): boolean; tNow(): number; refresh(): void }) {
@@ -18,6 +19,8 @@ export function initObservers(ctx: { hub(): boolean; steering(): boolean; tNow()
   let ws: WebSocket | null = null;
   /** round and stage the hub knows from us; '' = tell it again */
   let told = '';
+  /** repeated: only while the round is confirmed do new phones get a role (hub: LIVE_MS) */
+  let toldAt = 0;
   let closing: string[] = [];
   let busy = false;
   let pauseUntil = 0;
@@ -44,11 +47,11 @@ export function initObservers(ctx: { hub(): boolean; steering(): boolean; tNow()
     if (busy || !ctx.hub() || !ctx.steering() || Date.now() < pauseUntil) return;
     const id = store.rounds[0]?.id;
     const now = stage === 'none' || !id ? '' : `${id}|${stage}`;
-    if (!closing.length && (!now || now === told)) return;
+    if (!closing.length && (!now || (now === told && Date.now() - toldAt < REPEAT_MS))) return;
     busy = true;
     try {
       if (closing.length) { await api(`/api/observers/round/${closing[0]}`, 'DELETE'); closing = closing.slice(1); }
-      else { await api('/api/observers/round', 'PUT', { id, state: stage, arrest }); told = now; }
+      else { await api('/api/observers/round', 'PUT', { id, state: stage, arrest }); told = now; toldAt = Date.now(); }
     } catch { pauseUntil = Date.now() + 3000; /* hub away or control not yet assigned: again later */ } finally { busy = false; }
   }
 

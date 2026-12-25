@@ -69,6 +69,10 @@ export default async ({ page, sleep }) => {
   await tapText('#modal button', 'Beenden'); await sleep(1500);
   ok(await I(`I.scen.stage()`) === 'ended' && await lead.eval(`return document.querySelector('.good').disabled`), 'Szenario beendet, Tasten wieder gesperrt');
 
+  const late0 = await phone();
+  ok((await text(late0)).includes('Gleich geht es los'), 'neues Handy nach dem Ende: keine Rolle');
+  ok(await role(lead) === 'Regie', 'wer dabei war, behält seine Rolle');
+
   console.log('3) Debriefing');
   const view = async (v) => { await ins.tap(`.dbView [data-view=${v}]`); await sleep(300); };
   await I(`I.setTab('debrief')`); await sleep(300);
