@@ -4,14 +4,15 @@
  * (Umschalter), auf großen Bildschirmen Gespräch links und Daten mit Zeitachse rechts. Teilnehmeransicht im Vollbild, Debriefing-Uhr, Protokoll mit Notizen (PDF).
  */
 import { keyEvent } from '@resqsim/web-shared/control';
-import { OBSERVERS } from '@resqsim/web-shared/observers';
+import { OBSERVERS, roleInfo, type ObserverRole } from '@resqsim/web-shared/observers';
 import { btn, h, icon, setCls, setText } from './dom';
 import { markerTone, mmss } from './instructorModel';
 import { closeModal, openModal } from './modal';
 import {
-  CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, openChecks, STEPS, timeline, topics, type Topic,
+  CRM, crmFocus, debriefTargetMs, durationMs, emptyNotes, facts, loadNotes, notesOf, obsText, openChecks, STEPS, timeline, topics, type Topic,
   type DebriefData, type DebriefNotes, type Moment,
 } from './debriefModel';
+import type { Observation } from './observerModel';
 import type { Rec } from './recUi';
 import { initVideo } from './videoUi';
 
@@ -29,7 +30,7 @@ export interface DebriefCtx {
 }
 
 const NOTES_KEY = 'resqsim.instructor.debrief';
-const KIND_LABEL: Record<Moment['kind'], string> = { phase: 'Phase', check: 'Maßnahme', therapy: 'Monitor', alarm: 'Alarm', marker: 'Marker', instr: 'Instruktor', info: 'Monitor' };
+const KIND_LABEL: Record<Moment['kind'], string> = { phase: 'Phase', check: 'Maßnahme', therapy: 'Monitor', alarm: 'Alarm', marker: 'Marker', instr: 'Instruktor', info: 'Monitor', obs: 'Beobachter' };
 /** Art des Eintrags; wichtige Geräteaktionen mit Symbol (Blitz = Schock) wie auf der Zeitleiste des Videos */
 const tlLabel = (m: Moment) => { const k = m.type ? keyEvent(m.type) : null; return h('i', {}, ...(k ? [icon(k), ' '] : []), KIND_LABEL[m.kind]); };
 
@@ -41,6 +42,7 @@ export function initDebrief(ctx: DebriefCtx) {
   let notes: DebriefNotes = emptyNotes('');
   let step = 0;
   let showInstr = false;
+  let showObs = false;
   const persist = () => { try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch { /* voll/privat */ } };
   const keyOf = (d: DebriefData | null) => (d ? `${d.scId}|${d.startedAt}` : 'none');
 
@@ -84,6 +86,8 @@ export function initDebrief(ctx: DebriefCtx) {
   const tlBox = h('ol', { class: 'dbTimeline' });
   const instrSw = h('input', { type: 'checkbox' }) as HTMLInputElement;
   instrSw.addEventListener('change', () => { showInstr = instrSw.checked; dataKey = ''; refreshData(); });
+  const obsSw = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  obsSw.addEventListener('change', () => { showObs = obsSw.checked; dataKey = ''; refreshData(); });
   // Video: Zeitleiste, Szenen, Wiedergabe am Beamer (Wahl der Szenen je Durchlauf in den Notizen)
   const video = initVideo({
     rec: ctx.rec,
@@ -95,7 +99,8 @@ export function initDebrief(ctx: DebriefCtx) {
     h('section', { class: 'dbData' }, h('div', { class: 'secHead' }, h('b', {}, 'Daten'), h('small', {}, 'aus Monitor und Ablauf')), empty, factBox, openBox),
     h('section', { class: 'dbTime' }, video.el,
       h('div', { class: 'secHead' }, h('b', {}, 'Zeitachse'), h('small', {}),
-        h('label', { class: 'mini' }, instrSw, h('span', {}, 'Instruktor-Eingriffe'))),
+        h('label', { class: 'mini' }, instrSw, h('span', {}, 'Instruktor-Eingriffe')),
+        h('label', { class: 'mini' }, obsSw, h('span', {}, 'Beobachter'))),
       tlBox));
   wrap.append(left, right);
   page.appendChild(wrap);
@@ -134,6 +139,30 @@ export function initDebrief(ctx: DebriefCtx) {
     topicHost.replaceChildren(d ? topicCards(tp) : '');
     takeHost.replaceChildren(tp.length ? h('div', { class: 'dbBox dbTake' }, h('div', { class: 'secHead' }, h('b', {}, 'Mögliche Take-Home-Messages'), h('small', {}, 'falls das Team ins Stocken kommt')),
       h('ul', {}, ...tp.map((t) => h('li', { class: t.tone }, t.take)))) : '');
+  }
+  // notes of the observers (phones): only here and, on request, in the timeline – never for the participants or in the PDF
+  const obsHost = h('div', { class: 'dbObs' });
+  const obsCount = h('small');
+  let obsKey = '';
+  const shownObs = (d: DebriefData) => notesOf(d.obs).filter((o) => !notes.ticks[`oh:${o.id}`]);
+  function obsRow(o: Observation, rel: string) {
+    const done = `od:${o.id}`, hidden = `oh:${o.id}`;
+    const flip = (id: string) => { notes.ticks[id] = !notes.ticks[id]; persist(); refreshData(); };
+    const row = btn(h('span', { class: 'box' }), `chk${notes.ticks[done] ? ' done' : ''}`, () => flip(done), 'antippen = besprochen');
+    row.append(h('span', { class: 'txt' }, obsText(o)), h('small', {}, rel));
+    row.setAttribute('aria-pressed', String(!!notes.ticks[done]));
+    return h('div', { class: `obsNote${notes.ticks[hidden] ? ' out' : ''}` }, row, btn(notes.ticks[hidden] ? 'Einblenden' : 'Ausblenden', 'textBtn', () => flip(hidden)));
+  }
+  function fillObs(d: DebriefData | null) {
+    const all = d ? notesOf(d.obs).slice().sort((a, b) => a.at - b.at) : [];
+    const k = JSON.stringify([d?.startedAt, all.map((o) => [o.id, o.text, notes.ticks[`od:${o.id}`], notes.ticks[`oh:${o.id}`]])]);
+    if (k === obsKey) return;
+    obsKey = k;
+    setText(obsCount, all.length ? `${all.length} vom Handy` : 'Rückmeldungen notieren');
+    obsHost.replaceChildren(...(['lead', 'good', 'talk', 'clock'] as ObserverRole[]).flatMap((role) => {
+      const xs = all.filter((o) => o.role === role);
+      return xs.length ? [h('div', { class: 'sectionTitle' }, roleInfo(role).role), ...xs.map((o) => obsRow(o, mmss(Math.max(0, o.at - d!.startedAt))))] : [];
+    }));
   }
   function renderStepper() {
     stepper.innerHTML = '';
@@ -189,7 +218,8 @@ export function initDebrief(ctx: DebriefCtx) {
           const b = btn(`${i + 1}. ${c}`, `chip${notes.ticks[id] ? ' on' : ''}${focus ? ' focus' : ''}`, () => { notes.ticks[id] = !notes.ticks[id]; b.classList.toggle('on', !!notes.ticks[id]); persist(); });
           return b;
         }))));
-      stepBox.appendChild(fold('obs', 'obsSec', [h('b', {}, 'Beobachter aus dem Plenum'), h('small', {}, 'Rückmeldungen notieren')],
+      stepBox.appendChild(fold('obs', 'obsSec', [h('b', {}, 'Beobachter aus dem Plenum'), obsCount],
+        obsHost,
         h('div', { class: 'obsGrid' }, ...OBSERVERS.map((o) => h('div', { class: 'obs' },
           h('b', {}, o.role), h('small', {}, o.task),
           h('ul', {}, ...o.look.map((l) => h('li', {}, l))),
@@ -218,8 +248,9 @@ export function initDebrief(ctx: DebriefCtx) {
     setText(sub, d ? `${d.endedAt ? 'Dauer' : 'läuft seit'} ${mmss(durationMs(d, now))}${d.phases.length ? ` · ${d.phases.length} Phase${d.phases.length === 1 ? '' : 'n'}` : ''}` : 'noch keine Übung');
     moreBtn.disabled = !d;
     empty.hidden = !!d;
+    fillObs(d);
     // nur neu aufbauen, wenn sich etwas geändert hat (Ereignisse, Phasen, Maßnahmen, Vitalwerte im 10-s-Raster)
-    const dk = d ? `${k}|${d.events.length}|${d.phases.length}|${d.checks.filter((c) => c.at).length}|${d.endedAt}|${Math.floor(d.vitals.length / 2)}|${showInstr}` : 'none';
+    const dk = d ? `${k}|${d.events.length}|${d.phases.length}|${d.checks.filter((c) => c.at).length}|${d.endedAt}|${Math.floor(d.vitals.length / 2)}|${showInstr}|${showObs}|${showObs ? obsKey : ''}` : 'none';
     if (d && durEl) setText(durEl, mmss(durationMs(d, now)));
     if (dk === dataKey) return;
     dataKey = dk;
@@ -242,9 +273,9 @@ export function initDebrief(ctx: DebriefCtx) {
         h('div', { class: 'openPhases' }, ...[...byPhase].map(([ph, texts]) => h('div', { class: 'openPh' }, h('b', {}, ph), h('ul', {}, ...texts.map((t) => h('li', {}, t)))))));
     }
     // Zeile antippen: die Stelle am Beamer zeigen (wenn eine Aufnahme da ist)
-    for (const m of timeline(d, { instr: showInstr })) {
-      const li = h('li', { class: `m ${m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), tlLabel(m), h('span', {}, m.text));
-      li.addEventListener('click', () => video.playAt(m.text, m.at));
+    for (const m of timeline({ ...d, obs: shownObs(d) }, { instr: showInstr, obs: showObs })) {
+      const li = h('li', { class: `m ${m.kind === 'obs' ? 'watcher' : m.kind}${m.kind === 'marker' ? ` ${markerTone(m.text)}` : ''}` }, h('time', {}, m.rel), tlLabel(m), h('span', {}, m.text));
+      li.addEventListener('click', () => video.playAt(m.kind === 'obs' ? 'Beobachtung' : m.text, m.at)); // the title is shown on the beamer
       tlBox.appendChild(li);
     }
     if (!tlBox.children.length) tlBox.appendChild(h('li', { class: 'dbEmpty' }, 'keine Ereignisse'));
@@ -315,6 +346,8 @@ export function initDebrief(ctx: DebriefCtx) {
       setView('talk');
       showInstr = false;
       instrSw.checked = false;
+      showObs = false;
+      obsSw.checked = false;
       dataKey = '';
       video.reset();
       closePresent();

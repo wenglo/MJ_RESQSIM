@@ -165,6 +165,7 @@ Stärken: **400, 600, 700** – keine anderen.
 | Eingabefeld | `input`, `textarea` | wie Auswahlliste, Text 16 px; Beschriftung darüber (`.field`, 14 px `--muted`) |
 | Plus/Minus | `.steps button` | `--tile2`, Radius 6, Zeichen 22–26 px |
 | Maßnahme | `.chk` | Karte mit Kästchen 26 px; erledigt = grünes Kästchen mit ✓ |
+| Beobachtung vom Handy | `.obsNote` | Maßnahme (`.chk`, Grund `--tile`) mit Szenariozeit, daneben kleine Taste „Ausblenden“; ausgeblendet bleibt die Zeile blass an ihrem Platz |
 | Phasenleiste | `.track`, `.dbStepper` | runde Nummern 26 px, Linie 3 px; aktuell Orange, erledigt `--mark` |
 | Journalzeile | `.ev` | `--tile2`, links 4 px Rand in der Farbe der Art, Uhrzeit 12 px |
 | Aufklappen | `.dbFold` | `--tile2`, Zeile 40 px, ▸ / ▾ rechts |

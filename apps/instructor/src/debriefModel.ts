@@ -5,6 +5,8 @@
  */
 import type { FeedItem } from './instructorModel';
 import { isDoctorCall, markerTone, mmss } from './instructorModel';
+import type { Observation } from './observerModel';
+import { OBS_LABEL, roleInfo } from '@resqsim/web-shared/observers';
 import { ageYears, hypotensionSys, type ScenarioRun } from './scenarioModel';
 
 /** Vitalwerte im Abstand weniger Sekunden während des Szenarios (Patientenzustand der Simulation) */
@@ -28,6 +30,8 @@ export interface DebriefData {
   goalsCrm: string[];
   /** Alter des Patienten in Jahren (Alarmkarte), für altersabhängige Grenzwerte; fehlt bei freier Übung */
   ageY?: number | null;
+  /** notes of the observers (phones) – only for the instructor: never in `events`, participants' view, topics, scenes, PDF */
+  obs?: Observation[];
 }
 
 /** Notizen und abgehakte Punkte des Instruktors zu einem Debriefing (je Szenariodurchlauf) */
@@ -149,9 +153,13 @@ export function timeBelow(v: readonly VitalSample[], f: (s: VitalSample) => bool
 /** Zeit ohne Puls und ohne Thoraxkompressionen („No-Flow“) */
 export const noFlowMs = (v: readonly VitalSample[]) => timeBelow(v, (s) => !s.pulse && !s.cpr);
 
+/** Notes without the taps of the CPR clock */
+export const notesOf = (obs: readonly Observation[] = []) => obs.filter((o) => o.kind !== 'on' && o.kind !== 'off');
+export const obsText = (o: Observation) => `${OBS_LABEL[o.kind]}${o.text ? `: ${o.text}` : ''}`;
+
 /** Zeitachse für Analyse und Teilnehmeransicht: Phasen, erledigte Maßnahmen, relevante Ereignisse, Marker */
-export interface Moment { at: number; rel: string; kind: 'phase' | 'check' | 'therapy' | 'alarm' | 'marker' | 'instr' | 'info'; text: string; /** Ereignisart (nur Ereignisse) */ type?: string }
-export function timeline(d: DebriefData, opts: { instr?: boolean; info?: boolean } = {}): Moment[] {
+export interface Moment { at: number; rel: string; kind: 'phase' | 'check' | 'therapy' | 'alarm' | 'marker' | 'instr' | 'info' | 'obs'; text: string; /** Ereignisart (nur Ereignisse) */ type?: string }
+export function timeline(d: DebriefData, opts: { instr?: boolean; info?: boolean; obs?: boolean } = {}): Moment[] {
   const rel = (at: number) => mmss(Math.max(0, at - d.startedAt));
   const out: Moment[] = [];
   for (const p of d.phases) out.push({ at: p.at, rel: rel(p.at), kind: 'phase', text: p.no ? `Phase ${p.no}: ${p.name}${p.via !== 'Start' && !p.name.toLowerCase().includes(p.via.toLowerCase()) ? ` (${p.via})` : ''}` : p.name });
@@ -162,7 +170,8 @@ export function timeline(d: DebriefData, opts: { instr?: boolean; info?: boolean
     if (e.level === 'info' && !opts.info) continue;
     out.push({ at: e.at, rel: rel(e.at), kind: e.level === 'marker' ? 'marker' : e.level, text: e.text, type: e.type });
   }
-  const order: Record<Moment['kind'], number> = { phase: 0, instr: 1, info: 2, alarm: 3, therapy: 4, check: 5, marker: 6 };
+  if (opts.obs) for (const o of notesOf(d.obs)) out.push({ at: o.at, rel: rel(o.at), kind: 'obs', text: `${roleInfo(o.role).role} · ${obsText(o)}` });
+  const order: Record<Moment['kind'], number> = { phase: 0, instr: 1, info: 2, alarm: 3, therapy: 4, check: 5, marker: 6, obs: 7 };
   return out.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]);
 }
 

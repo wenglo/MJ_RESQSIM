@@ -35,6 +35,8 @@ export const CPR_CLOCK: RoleInfo = {
 };
 export const roleInfo = (id: ObserverRole): RoleInfo => OBSERVERS.find((o) => o.id === id) ?? CPR_CLOCK;
 
+export const OBS_LABEL: Record<ObsKind, string> = { good: 'Gelungen', improve: 'Ansprechen', note: 'Notiz', on: 'Hände drauf', off: 'Hände weg' };
+
 /** Hub → phone */
 export interface PhoneItem { id: string; kind: ObsKind; text: string; ago: number }
 export interface PhoneState { key: string; role: ObserverRole | null; round: string | null; state: RoundState; elapsed: number | null }

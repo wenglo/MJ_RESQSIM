@@ -5,7 +5,7 @@
  */
 import { authClosed, authLost } from '@resqsim/web-shared/auth';
 import { h } from '@resqsim/web-shared/dom';
-import { roleInfo, type ObsKind } from '@resqsim/web-shared/observers';
+import { OBS_LABEL, roleInfo, type ObsKind } from '@resqsim/web-shared/observers';
 import { keepScreenAwake } from '@resqsim/web-shared/wake';
 import { ObserverModel, type LocalItem } from './observerModel';
 
@@ -63,7 +63,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', connect);
 
 // ── view ──
-const LABEL: Record<ObsKind, string> = { good: 'Gelungen', improve: 'Ansprechen', note: 'Notiz', on: 'Hände drauf', off: 'Hände weg' };
 const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const button = (text: string, cls: string, fn: () => void) => { const b = h('button', { type: 'button', class: cls }, text); b.addEventListener('click', fn); return b; };
 const notes = () => model.items.filter((i) => i.kind !== 'on' && i.kind !== 'off');
@@ -100,7 +99,7 @@ const undoBtn = button('Letzten Tipp zurücknehmen', '', () => {
   const last = model.items.filter((i) => i.kind === 'on' || i.kind === 'off').pop();
   if (last) { model.remove(last.id); pump(); render(); }
 });
-const taps = [button(LABEL.good, 'good', () => tap('good')), button(LABEL.improve, 'improve', () => tap('improve'))];
+const taps = [button(OBS_LABEL.good, 'good', () => tap('good')), button(OBS_LABEL.improve, 'improve', () => tap('improve'))];
 const noteBtn = button('Notiz', '', () => { tap('note'); input.focus(); });
 const privacy = h('p', { class: 'hint priv' }, 'Nur der Instruktor sieht deine Einträge.');
 const stateHint = h('p', { class: 'hint state', role: 'status' });
@@ -136,7 +135,7 @@ function renderList() {
   list.replaceChildren(...xs.map((i: LocalItem) => {
     const at = model.elapsed(i.at);
     const pick = h('button', { type: 'button', class: `pick${i.id === selected ? ' sel' : ''}` },
-      h('time', {}, at === null ? '' : mmss(at)), `${LABEL[i.kind]}${i.text ? `: ${i.text}` : ''}${i.sent ? '' : ' · wird gesendet'}`);
+      h('time', {}, at === null ? '' : mmss(at)), `${OBS_LABEL[i.kind]}${i.text ? `: ${i.text}` : ''}${i.sent ? '' : ' · wird gesendet'}`);
     pick.addEventListener('click', () => { select(i.id); render(); });
     const del = button('✕', 'del', () => { if (selected === i.id) { clearTimeout(editTimer); selected = null; input.value = ''; } model.remove(i.id); pump(); render(); });
     del.setAttribute('aria-label', 'Eintrag löschen');

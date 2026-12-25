@@ -55,6 +55,8 @@ export interface ScenarioCtx {
   linkCheck?(c: Check, on: boolean): void;
   download(b: Blob, name: string): void;
   exportProtocol(): void;
+  /** connected observers per role; null without a hub */
+  observers(): string | null;
 }
 
 const RUN_KEY = 'resqsim.instructor.run';
@@ -367,6 +369,9 @@ export function initScenarios(ctx: ScenarioCtx) {
     return rows.length ? infoSheet(true, ...rows.map(([k, l]) => infoCard(l, [h('p', {}, s![k])], k === 'codeword' ? 'full' : '')))
       : infoSheet(true, infoCard('Figurant', [h('p', {}, 'Für dieses Szenario ist kein Figurantenbriefing hinterlegt (Bearbeiten → Durchführung).')], 'full'));
   }
+  /** connected observers (phones): always one line, so nothing moves when somebody joins */
+  const obsLine = h('p', { class: 'hint' });
+  ctx.refreshers.push(() => { const t = ctx.observers(); obsLine.hidden = t === null; setText(obsLine, t ?? ''); });
   type InfoKind = 'info' | 'dispatch' | 'figurant' | 'plenum' | 'savers';
   const INFO_TABS: [InfoKind, string, string][] = [
     ['info', 'Instruktor', 'Instruktor-Infos – nur für Sie'], ['dispatch', 'Einsatzmeldung', 'Alarmkarte zeigen'], ['figurant', 'Figurant', 'Rolle, Antworten, Codewort zeigen'],
@@ -399,13 +404,13 @@ export function initScenarios(ctx: ScenarioCtx) {
     // same head and tabs as on the start page: nothing moves when switching
     pres.append(h('div', { class: 'prepHead presHead' }, btn('‹', 'backBtn', closePresent, 'Zurück'),
       h('div', { class: 'lt' }, h('b', { id: 'presTitle' }, sc.name), h('small', {}, headLine(sc))), editGhost()), infoTabs(sc, kind));
-    if (kind === 'info') pres.append(instructorInfo(sc));
+    if (kind === 'info') pres.append(instructorInfo(sc), obsLine);
     else if (kind === 'figurant') pres.append(figurantBody(sc), h('p', { class: 'hint' }, 'Nur für die Darsteller:in – nicht für das Team. Befunde und Antworten erst auf gezielte Frage geben.'));
     else if (kind === 'savers') pres.append(saverInfo(sc));
     else if (kind === 'plenum') {
       pres.append(infoSheet(true,
         infoCard('Beobachten', [sc.script?.plenum ? h('p', {}, sc.script.plenum) : '', h('p', {}, 'Beobachten Sie das Team mit einer dieser Aufgaben. Im Debriefing fragen wir Ihre Beobachtungen ab.')], 'full'),
-        h('div', { class: 'obsRow full' }, ...OBSERVERS.map((o) => infoCard(o.role, [h('small', {}, o.task), h('ul', {}, ...o.look.map((l) => h('li', {}, l))), h('p', { class: 'say' }, o.say)], 'obs')))));
+        h('div', { class: 'obsRow full' }, ...OBSERVERS.map((o) => infoCard(o.role, [h('small', {}, o.task), h('ul', {}, ...o.look.map((l) => h('li', {}, l))), h('p', { class: 'say' }, o.say)], 'obs')))), obsLine);
     } else pres.append(dispatchCard(sc, true));
     mountPresent();
   }
@@ -1024,6 +1029,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     /** Daten für das Debriefing: laufendes/beendetes Szenario, sonst das zuletzt verlassene, sonst die freie Übung */
     // free exercise: only once the scenario clock ran – setup clicks before it (sensors, modules) are no exercise
     debriefData: (): DebriefData | null => (run ? fromRun(run, ctx.store.list(), vitals, ctx.tNow()) : lastData ?? freeData()),
+    /** start of the scenario run in the debriefing; null for a free exercise or none */
+    debriefStart: (): number | null => run?.st.startedAt ?? lastData?.startedAt ?? null,
     summary: () => (run ? { title: run.sc.name, lines: run.summary(), score: run.score() } : null),
     /** Übung abschließen: Szenario, Vorbereitung und Debriefing-Daten verwerfen (Gerät setzt der Aufrufer zurück) */
     reset() {
