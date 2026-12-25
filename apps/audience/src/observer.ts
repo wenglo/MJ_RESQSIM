@@ -103,7 +103,7 @@ const undoBtn = button('Letzten Tipp zurücknehmen', '', () => {
 const taps = [button(LABEL.good, 'good', () => tap('good')), button(LABEL.improve, 'improve', () => tap('improve'))];
 const noteBtn = button('Notiz', '', () => { tap('note'); input.focus(); });
 const privacy = h('p', { class: 'hint priv' }, 'Nur der Instruktor sieht deine Einträge.');
-const stateHint = h('p', { class: 'hint', role: 'status' });
+const stateHint = h('p', { class: 'hint state', role: 'status' });
 
 const message = (title: string, text: string, ...more: Node[]) => main.replaceChildren(h('div', { class: 'card big' }, h('h1', {}, title), h('p', {}, text), ...more));
 /** pages are only built anew when role or round change – never while someone types */
