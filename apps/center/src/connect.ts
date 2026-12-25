@@ -1,12 +1,12 @@
 /**
- * Zentrale · „Geräte verbinden“: die Ansichten des Trainings (Monitor, Instruktor, Publikum) und die Zentrale selbst
+ * Zentrale · „Geräte verbinden“: die Ansichten des Trainings (Monitor, Instruktor, Publikum, Beobachter) und die Zentrale selbst
  * (für ein zweites Gerät, z. B. einen Kollegen über den öffentlichen Link) mit Live-Status,
  * großem QR-Code für das gewählte Gerät (Klick: bildschirmfüllend für den Beamer), Link kopieren/öffnen,
  * „Identifizieren“ lässt Monitor bzw. Publikum kurz aufleuchten. Umschalter Lokal ↔ Öffentlich; der öffentliche Zugang
  * (Cloudflare-Tunnel) wird genau dort gestartet, wo man ihn braucht.
  * Zugang: die QR-Codes und Links für Monitor und Instruktor enthalten den Sitzungs-Schlüssel ihrer Stufe (scannen =
  * angemeldet); wer die Adresse von Hand eintippt, gibt die PIN ein. Beides gilt bis „Neue Sitzung“. Bildschirmfüllend
- * („Am Beamer zeigen“) nur für das Publikum – sonst könnte jeder im Raum die Steuerung scannen.
+ * („Am Beamer zeigen“) nur für Publikum und Beobachter – sonst könnte jeder im Raum die Steuerung scannen.
  * Die PIN ist verdeckt und lässt sich mit dem Auge kurz zeigen (sie berechtigt auch zum Übernehmen der Steuerung).
  * Instruktor: es steuert immer nur ein Gerät – hier steht, welches, und die Steuerung lässt sich entziehen.
  * Publikum: „Ton am Beamer“ – welche Quellen (Monitor, Mikrofone, Kameras) das Publikum live hört (soundModel.ts).
@@ -14,11 +14,10 @@
 import { btn, h } from '@resqsim/web-shared/dom';
 import { api, HubInfo, HubState, SystemInfo } from '@resqsim/web-shared/hub';
 import { audioToggles } from '@resqsim/web-shared/sound';
-import { openHere } from './connectModel';
+import { isPublicRole, openHere, visibleRoles, type Role } from './connectModel';
 import { soundSources, soundSummary } from './soundModel';
 import { confirmDo, toast } from './ui';
 
-export type Role = 'monitor' | 'instructor' | 'audience' | 'center';
 const ROLES: { key: Role; name: string; hint: string; path: string; icon: string }[] = [
   { key: 'monitor', name: 'Monitor', hint: 'iPad am Übungsplatz', path: '/monitor',
     icon: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M6 11h3l1.5-3 3 6 1.5-3H18"/><path d="M9 21h6M12 17v4"/>' },
@@ -26,6 +25,8 @@ const ROLES: { key: Role; name: string; hint: string; path: string; icon: string
     icon: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>' },
   { key: 'audience', name: 'Publikum', hint: 'Beamer oder TV', path: '/audience.html',
     icon: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .3 5.5 2.6 5.5 5.8"/>' },
+  { key: 'observer', name: 'Beobachter', hint: 'Handys im Plenum', path: '/observer.html',
+    icon: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/><path d="M9.5 10.5s1-2 2.5-2 2.5 2 2.5 2-1 2-2.5 2-2.5-2-2.5-2z"/>' },
   { key: 'center', name: 'Zentrale', hint: 'für ein zweites Gerät', path: '/',
     icon: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/><path d="M7 8h4M7 12h7"/><circle cx="16" cy="9" r="1.5"/>' },
 ];
@@ -64,6 +65,9 @@ export function buildConnect() {
   const el = h('section', { id: 'verbinden' }, h('h2', {}, title, h('span', { class: 'sp' }), seg));
 
   // ── Ansichten ──
+  const visible = () => visibleRoles(only, ROLES.map((r) => r.key));
+  /** the only row shown: the whole row opens the view */
+  const solo = (k: Role) => only === k && visible().length === 1;
   const rows = new Map<Role, { row: HTMLElement; dot: HTMLElement; status: HTMLElement; copy: HTMLButtonElement; open: HTMLAnchorElement; ident: HTMLButtonElement | null }>();
   const list = h('div', { class: 'roles', role: 'radiogroup', 'aria-label': 'Gerät für den QR-Code' });
   for (const r of ROLES) {
@@ -72,7 +76,7 @@ export function buildConnect() {
     const copy = btn('⧉', () => void copyLink(r.key), 'icon', 'Link kopieren');
     const open = h('a', { class: 'icon', target: '_blank', rel: 'noopener', title: `${r.name} in neuem Tab öffnen` }, '↗') as HTMLAnchorElement;
     // Monitor und Publikum lassen sich aus der Ferne kurz aufleuchten (welches iPad / welcher Bildschirm ist es?)
-    const ident = r.key === 'instructor' || r.key === 'center' ? null : btn('', () => void identify(r.key), 'icon ident', `Identifizieren: ${r.name} kurz aufleuchten lassen`);
+    const ident = r.key !== 'monitor' && r.key !== 'audience' ? null : btn('', () => void identify(r.key), 'icon ident', `Identifizieren: ${r.name} kurz aufleuchten lassen`);
     if (ident) {
       ident.setAttribute('aria-label', `${r.name} identifizieren`);
       ident.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg>';
@@ -83,7 +87,7 @@ export function buildConnect() {
     // Liste (öffentlicher Zugang): Klick wählt den QR-Code. Einzelansicht im Lageplan: die Zeile ist der Knopf zum Öffnen
     // (in neuem Tab, wie ↗) – das kleine ↗ allein war schwer zu treffen und nicht naheliegend.
     const pick = () => {
-      if (only === r.key) { if (open.href && !open.hasAttribute('aria-disabled')) window.open(open.href, '_blank', 'noopener'); return; }
+      if (solo(r.key)) { if (open.href && !open.hasAttribute('aria-disabled')) window.open(open.href, '_blank', 'noopener'); return; }
       sel = r.key; localStorage.setItem('resqsim.qr', sel); render();
     };
     row.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.acts')) pick(); });
@@ -102,7 +106,7 @@ export function buildConnect() {
   const url = (k: Role) => {
     const r = ROLES.find((x) => x.key === k)!;
     if (scope === 'public') return state?.tunnel.links?.[k] ?? (state?.tunnel.url ? `${state.tunnel.url}${r.path}` : '');
-    const t = k === 'audience' ? '' : sys?.access?.tokens[TOKEN[k]];
+    const t = isPublicRole(k) ? '' : sys?.access?.tokens[TOKEN[k as keyof typeof TOKEN]];
     return `${lanBase}${r.path}${t ? `?t=${t}` : ''}`;
   };
   /** Zum Anzeigen ohne Schlüssel – der gehört in den QR-Code, nicht auf den Bildschirm */
@@ -141,12 +145,13 @@ export function buildConnect() {
   // ── QR-Code bildschirmfüllend (Beamer): alle im Raum scannen gleichzeitig ──
   const BEAMER: Record<Role, [string, string]> = {
     audience: ['Mitschauen am eigenen Handy', 'QR-Code mit der Kamera scannen – das Live-Bild der Übung öffnet sich im Browser. Keine App nötig.'],
+    observer: ['Beobachten am eigenen Handy', 'QR-Code scannen – du bekommst automatisch eine Rolle für die Übung.'],
     instructor: ['Instruktor-Ansicht öffnen', 'QR-Code mit Handy oder Tablet scannen – die Steuerung öffnet sich im Browser.'],
     monitor: ['Monitor verbinden', 'QR-Code mit dem iPad am Übungsplatz scannen.'],
     center: ['Zentrale öffnen', ''],
   };
   function beamer() {
-    if (sel !== 'audience') return; // Steuerung nie für alle im Raum sichtbar
+    if (!isPublicRole(sel)) return; // Steuerung nie für alle im Raum sichtbar
     const r = ROLES.find((x) => x.key === sel)!;
     const svg = stage.querySelector('.qr')?.innerHTML ?? '';
     if (!svg) return;
@@ -211,13 +216,14 @@ export function buildConnect() {
     const q = scope === 'public' ? `/api/qr/${sel}.svg` : `/api/qr/${sel}.svg?base=${encodeURIComponent(lanBase)}`;
     fetch(q).then((x) => x.text()).then((svg) => { if (svg.startsWith('<svg')) qr.innerHTML = svg; }).catch(() => {});
     const cap = h('b', { class: 'cap' }, `${r.name} · mit der Kamera des Geräts scannen`);
-    if (sel === 'audience') {
+    if (isPublicRole(sel)) {
       const big = btn('⤢ Am Beamer zeigen', beamer, 'btn small', 'QR-Code bildschirmfüllend – zum Scannen für alle im Raum');
       qr.tabIndex = 0;
       qr.title = 'Klicken: bildschirmfüllend zeigen';
       qr.addEventListener('click', beamer);
       qr.addEventListener('keydown', (e) => { if (e.key === 'Enter') beamer(); });
-      stage.replaceChildren(qr, cap, h('span', { class: 'url' }, shown(url(sel))), big, beamerSound(snd!));
+      stage.replaceChildren(qr, cap, h('span', { class: 'url' }, shown(url(sel))), big,
+        snd ? beamerSound(snd) : h('p', { class: 'pinhint' }, 'Jedes Handy bekommt je Szenario eine Rolle. Die Einträge sieht nur der Instruktor im Debriefing.'));
       return;
     }
     // Monitor/Instruktor/Zentrale: der QR-Code meldet an – nur hier am Laptop zeigen, nicht am Beamer
@@ -307,14 +313,14 @@ export function buildConnect() {
       } else text = 'nicht verbunden';
       x.dot.className = `dot ${level}`;
       if (x.status.textContent !== text) { x.status.textContent = text; x.status.title = text; }
-      x.row.hidden = only !== null && r.key !== only;
-      const solo = only === r.key;
-      x.row.classList.toggle('solo', solo);
-      x.row.setAttribute('role', solo ? 'link' : 'radio');
-      x.row.title = solo ? `${r.name} in neuem Tab öffnen` : r.hint;
-      if (solo) x.row.removeAttribute('aria-checked');
-      x.row.classList.toggle('sel', sel === r.key && only === null); // allein gezeigt: keine Auswahl
-      if (!solo) x.row.setAttribute('aria-checked', String(sel === r.key));
+      x.row.hidden = !visible().includes(r.key);
+      const alone = solo(r.key);
+      x.row.classList.toggle('solo', alone);
+      x.row.setAttribute('role', alone ? 'link' : 'radio');
+      x.row.title = alone ? `${r.name} in neuem Tab öffnen` : r.hint;
+      if (alone) x.row.removeAttribute('aria-checked');
+      x.row.classList.toggle('sel', sel === r.key && !alone); // allein gezeigt: keine Auswahl
+      if (!alone) x.row.setAttribute('aria-checked', String(sel === r.key));
       const u = url(r.key);
       // open on this laptop via localhost (microphone for announcements); copy and QR code keep the network address
       x.open.href = openHere(u, lanBase, location) || '#';

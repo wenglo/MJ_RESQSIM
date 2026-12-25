@@ -1,13 +1,16 @@
 """Live-Verbindungen: Relay /sim, Status /hub, Monitor-Spiegelung über den Tunnel und Medien-Proxy zu MediaMTX."""
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
-from fastapi import APIRouter, Request, WebSocket
+from fastapi import APIRouter, Body, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
 from ..context import HubContext
 from ..media import MONITOR_PATH
+from ..observers import ROUND_ID, STATES
 
 
 def router(ctx: HubContext) -> APIRouter:
@@ -20,6 +23,23 @@ def router(ctx: HubContext) -> APIRouter:
     @r.websocket("/hub")
     async def ws_hub(ws: WebSocket) -> None:
         await ctx.hub.handle(ws)
+
+    @r.websocket("/observe")
+    async def ws_observe(ws: WebSocket) -> None:
+        await ctx.observers.handle(ws)
+
+    # ───────── observer roles: the controlling instructor announces the round (observers.py) ─────────
+    @r.put("/api/observers/round")
+    async def observer_round(body: dict[str, Any] = Body(...)) -> dict[str, bool]:
+        rid, state = body.get("id"), body.get("state")
+        if not isinstance(rid, str) or not ROUND_ID.fullmatch(rid) or not isinstance(state, str) or state not in STATES:
+            raise HTTPException(400, "Runde: Kennung oder Stand ungültig.")
+        await ctx.observers.set_round(rid, state, body.get("arrest") is True)
+        return {"ok": True}
+
+    @r.delete("/api/observers/round/{rid}")
+    async def observer_round_close(rid: str) -> dict[str, bool]:
+        return {"ok": await ctx.observers.close_round(rid)}
 
     @r.websocket("/media/ingest/{path}")
     async def ws_ingest(ws: WebSocket, path: str) -> None:

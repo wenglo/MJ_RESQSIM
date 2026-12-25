@@ -59,6 +59,7 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 | Monitor | `http://<IP>:8000/monitor` | Tablet im Gehäuse; sendet sein Display automatisch als Spiegelbild (abschalten: `?mirror=0`) – im lokalen Netz per WebRTC, über die öffentliche Adresse per WebSocket (siehe unten) |
 | Instruktor | `/instructor.html` | Handy/Tablet des Instruktors |
 | Publikum | `/audience.html` | Beamer/TV: Bühne ohne Bedienelemente; Klick = Ton an, Doppelklick = Vollbild |
+| Beobachter | `/observer.html` | Handys im Publikum: Rolle automatisch, „Gelungen“/„Ansprechen“ oder HLW-Uhr |
 | Zentrale | `/` (auch `/center.html`) | Aufbau: Geräte verbinden, Kameras/Mikrofone einrichten, Systemstatus |
 
 > Aufnahme, Marker, Szenen und Wiederholung am Beamer bedient die **Instruktor-Ansicht** (Fußleiste „Aufnahme“, Debriefing
@@ -159,6 +160,18 @@ Bedient aus der Instruktor-Ansicht (`apps/instructor/src/recUi.ts`, `videoUi.ts`
   (`POST /api/recordings/<id>/export`, Fortschritt über `/hub` → `exports`).
 - Löschfrist: `GET`/`PATCH /api/settings` (`{retention_days}`).
 - Publikum: `POST /api/stage` (`layout` grid/focus, `focus`, `audio` – mehrere Quellen mit Komma, `banner`, `mode` live/replay mit `replay`).
+
+## Beobachterrollen am Handy
+Zuschauende scannen in der Zentrale (*Geräte verbinden* → Publikum → **Beobachter**, auch „Am Beamer zeigen“) den QR-Code und
+bekommen am Handy automatisch eine Rolle (Regie, Gute Fee, Papagei; bei Kreislaufstillstand eine **HLW-Uhr**).
+- Eigener Kanal `/observe` (`resqsim_hub/observers.py`), getrennt von der Gerätesteuerung `/sim` und vom Status `/hub`:
+  Ein Handy kann Patient, Szenario und Gerät nicht verändern.
+- **Nur Instruktor-Geräte bekommen die Beobachtungen**, jedes Handy nur seine eigenen. Sie stehen weder im
+  Ereignisprotokoll noch in Aufnahme, PDF oder Publikumsansicht.
+- Der Instruktor meldet die Runde an: `PUT /api/observers/round` (`{id, state: prep|run|ended, arrest}`),
+  `DELETE /api/observers/round/<id>`. Eingetragen wird nur, während das Szenario läuft; „Übung abschließen“ löscht alles.
+- Bis dahin liegen sie in `data/observers.json` (ohne Namen), damit ein Neustart des Hubs nichts verliert.
+- Handys schicken nur, wie lange ein Tipp her ist; die Uhrzeit bestimmt der Hub.
 
 ## Monitor-Spiegelung über die öffentliche Adresse
 WebRTC-Medien laufen nicht über den Cloudflare-Tunnel (der überträgt nur HTTP/WebSocket). Ist der Monitor über die öffentliche
@@ -267,7 +280,7 @@ jedem Medien-Endpunkt und jeder WebSocket-Anmeldung (ein reiner Passwort-Bildsch
 | Zentrale | nur der Laptop selbst | keine (der Laptop ist der Vertrauensanker – man kann sich nicht aussperren); von einem anderen Gerät nur mit ihrem Link (*Geräte verbinden* → **Zentrale**: QR-Code/Link, lokal oder öffentlich) |
 | Instruktor | Handy/Tablet | QR-Code bzw. Link aus *Geräte verbinden* – oder die **PIN** (6 Ziffern, steht in der Zentrale) |
 | Monitor | iPad am Übungsplatz | QR-Code bzw. Link – oder die PIN |
-| Publikum | alle | im lokalen Netz offen, über den Tunnel mit Zugangsschlüssel |
+| Publikum, Beobachter | alle | im lokalen Netz offen, über den Tunnel mit Zugangsschlüssel |
 
 - Die Links/QR-Codes enthalten einen **Sitzungs-Schlüssel** (`?t=…`). Einmal geöffnet, merkt sich das Gerät ihn als Cookie
   (HttpOnly) und lädt die Seite ohne Schlüssel in der Adresse neu. Gespeichert wird nie die PIN.
@@ -275,7 +288,7 @@ jedem Medien-Endpunkt und jeder WebSocket-Anmeldung (ein reiner Passwort-Bildsch
   werden sofort getrennt und sehen die Anmeldung) – oder nach 24 h ohne jede Nutzung, aber nie, solange Monitor oder Instruktor
   verbunden sind. Gespeichert in `data/session.json` (überlebt einen Neustart des Hubs).
 - PIN: höchstens 5 Fehlversuche je Minute und Gerät.
-- „Am Beamer zeigen“ gibt es nur für das Publikum – die QR-Codes für Monitor und Instruktor melden an und bleiben am Laptop.
+- „Am Beamer zeigen“ gibt es nur für Publikum und Beobachter – die QR-Codes für Monitor und Instruktor melden an und bleiben am Laptop.
 - In der Zentrale ist die PIN verdeckt; das Auge zeigt sie 15 Sekunden lang.
 - **Nur ein Instruktor steuert** (`resqsim_hub/relay.py`): Das erste Instruktor-Gerät übernimmt die Steuerung, jedes weitere
   sieht nur zu (Fußleiste „Nur ansehen · Es steuert …“). Dort sind alle Bedienelemente passiv und ausgegraut, auch rein lokale
@@ -347,7 +360,7 @@ cloudflared ──► öffentlicher Zugang zum Hub
 - `resqsim_hub/tunnel.py` – cloudflared, Adresse auslesen und weitergeben
 - `resqsim_hub/recorder.py` – Aufnahme (ffmpeg je Spur), Marker, Fertigstellen/Wiederherstellen
 - `resqsim_hub/exporter.py` – MP4-Export (Kachelbild/Einzelspur) im Hintergrund
-- Web: `apps/audience` (Publikum, Kamera-Seite), `apps/center` (Zentrale), `apps/monitor/src/mirror.ts` (Spiegelung), `packages/web-shared` (Hub-Verbindung, Streams)
+- Web: `apps/audience` (Publikum, Kamera-Seite, Beobachter-Seite), `apps/center` (Zentrale), `apps/monitor/src/mirror.ts` (Spiegelung), `packages/web-shared` (Hub-Verbindung, Streams)
 
 `data/` (Kameras inkl. Passwörter, Schlüssel, Logs) ist lokal und nicht im Repo.
 

@@ -29,6 +29,7 @@ eine Zeile „FAIL“/„✗“ ausgibt oder in einer Seite ein JS-Fehler auftri
 | scenario | Szenariotraining: Reiter, Bibliothek mit Kategorien, Suche und Filter (Kategorie, Einsatzcode, Schwierigkeit), Startseite (Instruktor-Infos, Kacheln, Vollbild, ✓, Team ohne Vorbelegung), Ablauf mit Phasenleiste und Maßnahmen, Monitor/Marker → Maßnahmen (HLW, Marker, Ereignistaste, Analyse, Team NKV), Auswertung, Weiter zum Debriefing, Abschließen (Ausgangszustand, Start), Editor |
 | debrief | Debriefing nach „Apfelbaum“: Skript und Plenum, Kennzahlen, Vitalverlauf, Zeitachse, fünf Schritte, CRM, Beobachter, Teilnehmeransicht, PDF mit Notizen, Notizen nach Ausgangszustand, Neustart leer, Layout |
 | video | Video-Debriefing gegen einen echten Hub (nur mit `BASE`, sonst übersprungen): Aufnahme mit dem Szenario, Marker, Schock (Blitz), Szenen-Vorschläge in der Aufnahme gespeichert, Wiedergabe am Beamer, Live; löscht die Testaufnahme |
+| observers | Beobachterrollen gegen einen echten Hub (nur mit `BASE`, sonst übersprungen; braucht weder Kamera noch ffmpeg): zwei Handys, Rollen, Eintrag ohne Verbindung, Neuladen, HLW-Uhr, Debriefing, Text nur beim Instruktor, Abschluss |
 | layout | Oberfläche in allen Größen (iPad quer/hoch, Desktop, Handy) |
 | center | Zentrale: Netzwerk-Band im Seitenbereich neben dem Lageplan (Felder untereinander) und breit (nebeneinander), ohne Überlappung |
 | perf | Bildrate bei VF + HLW + Artefakten + Echtzeitdruck (`PERF_MIN_FPS`, Standard 30) |

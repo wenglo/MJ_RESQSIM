@@ -30,6 +30,7 @@ import {
 } from './instructorModel';
 import { paperPdf } from './pdf';
 import { altLabel, btn, h, icon, setCls, setText, show, svgEl } from './dom';
+import { initObservers } from './observerLink';
 import { initScenarios } from './scenarioUi';
 import { initTalk } from './talkUi';
 import { checkSensors, SENSOR_OF } from './scenarioModel';
@@ -831,6 +832,7 @@ const docBadge = h('span', { class: 'badge' });
 rBtns.ev.appendChild(docBadge);
 
 // ───────────────────────── Szenariotraining ─────────────────────────
+const observers = initObservers({ hub: () => rec.hub, steering: () => !watching(), tNow, refresh: () => refresh() });
 const scen = initScenarios({
   refreshers, refresh, refreshNow, toast, openModal, closeModal, confirmDo, online, snap: () => snap, send, tNow, store, draft,
   presets: () => [...PRESETS, ...users],
@@ -858,6 +860,7 @@ const scen = initScenarios({
   },
   download: (b, n) => download(b, n),
   exportProtocol: () => exportProtocol(),
+  observers: () => observers.line(),
 });
 runBox.appendChild(scen.page);
 // unter dem Ablauf: Vitalwerte frei ändern, auch während des Szenarios (Entwurf → unten „Senden“ mit Übergangszeit)
@@ -881,7 +884,9 @@ runBox.appendChild(h('div', { class: 'runVitals' },
 // Aufnahme und Wiedergabe am Beamer (nur über den Hub); mit dem Szenario aufnehmen – nur das steuernde Gerät
 const rec = initRec({ toast, openModal, refresh });
 refreshers.push(() => { if (!document.body.classList.contains('watch')) rec.follow(scen.stage(), scen.summary()?.title ?? ''); });
-const debrief = initDebrief({ refreshers, tNow, data: () => scen.debriefData(), exportPdf: (notes) => exportProtocol(notes), finish: () => askFinish(), rec });
+// observers from the audience: their notes only go into the debriefing page, never into protocol or recording
+refreshers.push(() => { const st = scen.stage(); observers.follow(st, scen.run?.sc ?? scen.prepared(), scen.debriefStart()); });
+const debrief = initDebrief({ refreshers, tNow, data: () => observers.attach(scen.debriefData()), exportPdf: (notes) => exportProtocol(notes), finish: () => askFinish(), rec });
 pages.debrief = debrief.page;
 main.appendChild(pages.debrief);
 const runWrap = h('div', { class: 'runWrap' }, scen.topPage, runBox, h('div', { class: 'runSide' }, scen.checksPage));

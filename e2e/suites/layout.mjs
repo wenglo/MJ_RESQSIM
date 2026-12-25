@@ -165,6 +165,10 @@ export default async ({ page, sleep }) => {
   // the counting seconds must not move the centred „Zuletzt gesendet“
   const wob = await ins.eval(`const b = document.querySelector('.lastSent b'), t0 = b.textContent; const w = ['0:00', '0:01', '0:07', '0:11'].map(t => { b.textContent = 'vor ' + t + ' · SpO₂ 97 %'; return b.getBoundingClientRect().width; }); b.textContent = t0; return Math.max(...w) - Math.min(...w)`);
   ok(wob < 0.05, `„Zuletzt gesendet“ steht still, während die Zeit läuft (${wob} px)`);
+  // two lines at most: the space for descenders must not show the top of a cut third line
+  const third = await ins.eval(`const b = document.querySelector('.lastSent b'), c = getComputedStyle(b), g = document.createElement('canvas').getContext('2d'); g.font = c.fontWeight + ' ' + c.fontSize + ' ' + c.fontFamily;
+    const f = g.measureText('x'), lh = parseFloat(c.lineHeight), base = lh / 2 + (f.fontBoundingBoxAscent - f.fontBoundingBoxDescent) / 2; return { pad: parseFloat(c.paddingBottom), top: base - g.measureText('K').actualBoundingBoxAscent, low: base + g.measureText('g').actualBoundingBoxDescent - lh }`);
+  ok(third.pad <= third.top && third.pad >= third.low - 0.25, `„Zuletzt gesendet“: dritte Zeile ganz verdeckt, Unterlängen ganz (${JSON.stringify(third)})`);
   // tab EKG: one page (no segment) with the Sofort keys, the rhythms with their ECG picture and the EKG/HLW/pacer controls
   await ins.resize(1180, 820); await sleep(500);
   await ins.tap('#main .tabs button[data-tab=quick]'); await sleep(300);

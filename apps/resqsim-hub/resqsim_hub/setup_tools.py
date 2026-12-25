@@ -47,8 +47,9 @@ def client_key(c: dict[str, Any]) -> tuple:
 
 
 def client_events(log: EventLog, before: dict[tuple, dict[str, Any]], now: list[dict[str, Any]]) -> dict[tuple, dict[str, Any]]:
-    """An-/Abmeldungen der Ansichten ins Protokoll; die Zentrale selbst nicht (sie öffnet sich ständig neu)."""
-    cur = {client_key(c): c for c in now if c["role"] not in ("viewer", "center")}
+    """An-/Abmeldungen der Ansichten ins Protokoll; die Zentrale selbst nicht (sie öffnet sich ständig neu), ebenso die
+    Handys der Beobachter (melden sich bei jedem Sperren ab und an)."""
+    cur = {client_key(c): c for c in now if c["role"] not in ("viewer", "center", "observer")}
     for k, c in cur.items():
         if k not in before:
             via = " über Internet" if c.get("remote") else ""

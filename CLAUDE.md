@@ -12,9 +12,9 @@ für den Rettungsdienst (ÖRK, Salzburg). Kein Medizinprodukt. Sprache: Code, Be
 | `apps/monitor` | corpuls3-Gerät: 640 × 480-Canvas, Frontplatte, Ausdrucke, Audio, Spiegelung an den Hub |
 | `apps/instructor` | Instruktor-App: Patient steuern, Szenarien (`src/scenarios.ts`), Debriefing |
 | `apps/center` | Zentrale: Training aufbauen (Geräte, Kameras, Mikrofone, Netzwerk) |
-| `apps/audience` | Publikumsansicht (Beamer) und Kamera-Seite (Handy als Kamera) |
+| `apps/audience` | Publikumsansicht (Beamer), Kamera-Seite (Handy als Kamera) und Beobachter-Seite (Rollen am Handy) |
 | `apps/explainer` | 3D-Erklärseite des ganzen Aufbaus (Three.js, eigener Build → `dist/explainer/index.html`, nicht über den Hub) |
-| `vite.config.ts`, `e2e/` | ein Vite-Build für alle Seiten unter festen Adressen (`/`, `/instructor.html`, `/center.html`, `/audience.html`, `/camera.html`); Browser-Tests |
+| `vite.config.ts`, `e2e/` | ein Vite-Build für alle Seiten unter festen Adressen (`/`, `/instructor.html`, `/center.html`, `/audience.html`, `/camera.html`, `/observer.html`); Browser-Tests |
 | `apps/resqsim-hub` | Python/FastAPI-Server für den Einsatz: liefert alle Seiten, Relay `/sim`, Kameras, Aufnahme, Export, Cloudflare-Tunnel |
 | `docs/` | Anforderungen, Gerätereferenz, Menübaum, Validierungsmatrix, offene Fragen, Changelog |
 | `fachwissen/` | ÖRK-Arzneimittellisten I/II (2024) und RK-Checklisten RS: verbindliche medizinische Quelle |

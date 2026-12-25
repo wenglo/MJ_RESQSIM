@@ -63,7 +63,7 @@ npm run e2e       # Browser-Tests
 | [apps/monitor](apps/monitor/README.md) | corpuls3-Gerät |
 | [apps/instructor](apps/instructor/README.md) | Instruktor-App mit Szenarien und Debriefing |
 | [apps/center](apps/center) | Zentrale (Aufbau) |
-| [apps/audience](apps/audience) | Publikum und Kamera-Seite |
+| [apps/audience](apps/audience) | Publikum, Kamera-Seite und Beobachter-Seite |
 | [apps/explainer](apps/explainer/README.md) | 3D-Erklärseite des Aufbaus (eine Offline-Datei) |
 | [e2e](e2e/README.md) | Browser-Systemtests |
 | [apps/resqsim-hub](apps/resqsim-hub/README.md) | Server für den Einsatz (Kameras, Aufnahme, Tunnel) |

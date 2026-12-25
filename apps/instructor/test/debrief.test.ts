@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedItem } from '../src/instructorModel';
 import {
-  CRM, crmFocus, debriefTargetMs, facts, fromExercise, fromRun, loadNotes, noFlowMs, openChecks, STEPS, timeBelow, timeline, topics, type DebriefData, type VitalSample,
+  CRM, crmFocus, debriefTargetMs, facts, fromExercise, fromRun, loadNotes, openChecks, STEPS, timeBelow, timeline, topics, type DebriefData, type VitalSample,
 } from '../src/debriefModel';
 import { BUILTIN, importScenarios, exportScenarios, ScenarioRun, sanitizeScenario } from '../src/scenarioModel';
 
@@ -53,10 +53,9 @@ describe('Debriefing-Daten aus einem Szenario', () => {
     // Richtwert mindestens 10 min, sonst doppelte Szenariodauer
     expect(debriefTargetMs(d, 0)).toBe(10 * 60_000);
   });
-  it('Zeit ohne Puls und No-Flow', () => {
+  it('Zeit ohne Puls', () => {
     const v = [vs(0, { pulse: false }), vs(10_000, { pulse: false, cpr: true }), vs(40_000, { pulse: false, cpr: true }), vs(70_000, { pulse: true }), vs(80_000)];
     expect(timeBelow(v, (s) => !s.pulse)).toBe(70_000);
-    expect(noFlowMs(v)).toBe(10_000);
     // große Lücken (Gerät getrennt) zählen höchstens 30 s
     expect(timeBelow([vs(0, { pulse: false }), vs(600_000)], (s) => !s.pulse)).toBe(30_000);
   });
@@ -169,7 +168,7 @@ describe('Gesprächsthemen aus dem Verlauf', () => {
     const d = base({ vitals: v, checks: [done(1), done(2), done(3)], events: [ev(50_000, 'therapy', 'Schock 150 J', 'defi.shock')] });
     const t = topics(d, T0);
     expect(t.every((x) => x.tone === 'pos')).toBe(true);
-    expect(t.map((x) => x.title)).toEqual(['Rasche Defibrillation', 'Hochwertige Thoraxkompressionen', 'Alle erwarteten Maßnahmen erledigt']);
+    expect(t.map((x) => x.title)).toEqual(['Rasche Defibrillation', 'Kaum Unterbrechungen der Kompressionen', 'Alle erwarteten Maßnahmen erledigt']);
   });
   it('Hypoxie nur mit Puls, ab 1 min; ohne Befund keine Themen', () => {
     const hyp = base({ vitals: [0, 30, 60, 90].map((s) => vs(s * 1000, { spo2: 84 })) });

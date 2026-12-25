@@ -22,7 +22,7 @@ const VITE = join(dirname(createRequire(join(APP, 'package.json')).resolve('vite
 
 /** Reihenfolge: schnelle Einzelprüfungen zuerst, lange Läufe am Ende. */
 const ALL = ['dial', 'mirror', 'keys', 'rekg', 'pacer', 'a11y', 'markers', 'usability', 'theme', 'touch', 'jump', 'restart', 'two-devices', 'printouts', 'retarget', 'transitions',
-  'control', 'screens', 'scenario', 'debrief', 'video', 'layout', 'center', 'stable', 'fit', 'perf', 'monkey', 'built'];
+  'control', 'screens', 'scenario', 'debrief', 'observers', 'video', 'layout', 'center', 'stable', 'fit', 'perf', 'monkey', 'built'];
 const TIMEOUT_MS = 10 * 60_000;
 /** longer runs: fit checks every phase of all scenarios in four window sizes; stable taps every control (≈ 10 min) */
 const TIMEOUT_OF = { fit: 25 * 60_000, stable: 15 * 60_000 };

@@ -135,7 +135,7 @@ Stärken: **400, 600, 700** – keine anderen.
 - Schatten nur bei Reglergriff, Schalterknopf und gewähltem Feld eines Umschalters. Keine Verläufe.
 - **Für den Finger am iPad gebaut:** Tippflächen mindestens 44 px hoch, Tabs 48 px, Hauptaktion 48–60 px. Nur wo eine Ansicht sonst
   scrollen müsste (`data-short`, lange Szenarien, Marker-Fenster), 40 px, in dichten Listen 38 px; die Ablauf-Ansicht verkleinert ihre
-  Tasten dafür in zwei Stufen (`low1`, `low2`), gleich für alle Phasen eines Szenarios. Das Handy hat eigene Maße. Prüfung: Suite `touch`.
+  Tasten dafür in zwei Stufen (`low1`, `low2`; reicht auch das nicht, entfällt mit `low3` die Phasennummer neben der Beschreibung), gleich für alle Phasen eines Szenarios. Das Handy hat eigene Maße. Prüfung: Suite `touch`.
 - **Ränder, die dem iPad gehören:** Im Safari-Vollbild (`body[data-fs]`) bleiben oben 26 px und links oben 92 px für das ✕ frei. Die
   untersten rund 20 px sind die Wischzone von iPadOS: dort nie etwas zum Ziehen, sonst schiebt das iPad die App weg.
 - Schieberegler folgen dem Finger ab der ersten Berührung (`packages/web-shared/src/slider.ts`).
@@ -165,6 +165,7 @@ Stärken: **400, 600, 700** – keine anderen.
 | Eingabefeld | `input`, `textarea` | wie Auswahlliste, Text 16 px; Beschriftung darüber (`.field`, 14 px `--muted`) |
 | Plus/Minus | `.steps button` | `--tile2`, Radius 6, Zeichen 22–26 px |
 | Maßnahme | `.chk` | Karte mit Kästchen 26 px; erledigt = grünes Kästchen mit ✓ |
+| Beobachtung vom Handy | `.obsNote` | Maßnahme (`.chk`, Grund `--tile`) mit Szenariozeit, daneben kleine Taste „Ausblenden“; ausgeblendet bleibt die Zeile blass an ihrem Platz |
 | Phasenleiste | `.track`, `.dbStepper` | runde Nummern 26 px, Linie 3 px; aktuell Orange, erledigt `--mark` |
 | Journalzeile | `.ev` | `--tile2`, links 4 px Rand in der Farbe der Art, Uhrzeit 12 px |
 | Aufklappen | `.dbFold` | `--tile2`, Zeile 40 px, ▸ / ▾ rechts |

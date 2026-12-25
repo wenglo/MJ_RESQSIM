@@ -4,6 +4,7 @@
  */
 import { normalizePatient, type Sensors } from '@resqsim/sim-core';
 import type { Command, Snapshot } from '@resqsim/web-shared/control';
+import { vitalDue } from './cprTiming';
 import { btn, h, setText } from './dom';
 import { helpBtn } from './modal';
 import { Draft, EventStore, full, mmss, Preset, type FeedItem } from './instructorModel';
@@ -14,7 +15,8 @@ import {
 } from './scenarioModel';
 import { openScenarioEditor, type EditorEnv } from './scenarioEditor';
 import { bzOf, drugOf, drugResponse, DRUG_LABEL, type Drug } from './drugModel';
-import { fromExercise, fromRun, OBSERVERS, type DebriefData, type VitalSample } from './debriefModel';
+import { OBSERVERS } from '@resqsim/web-shared/observers';
+import { fromExercise, fromRun, type DebriefData, type VitalSample } from './debriefModel';
 
 type Action = [string, string, () => boolean | void];
 export interface ScenarioCtx {
@@ -54,6 +56,8 @@ export interface ScenarioCtx {
   linkCheck?(c: Check, on: boolean): void;
   download(b: Blob, name: string): void;
   exportProtocol(): void;
+  /** connected observers per role; null without a hub */
+  observers(): string | null;
 }
 
 const RUN_KEY = 'resqsim.instructor.run';
@@ -167,8 +171,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     const s = ctx.snap();
     if (!s || !ctx.online() || (!run && s.display.power === 'off')) return;
     const now = ctx.tNow();
-    if (vitals.length && now - vitals[vitals.length - 1].t < VITAL_MS) return;
     const p = s.patient;
+    if (!vitalDue(vitals[vitals.length - 1], { pulse: p.pulse, rhythm: p.rhythm, cpr: !!p.cpr }, now, VITAL_MS)) return;
     vitals.push({ t: now, hr: p.hr, sys: p.sys, dia: p.dia, spo2: p.spo2, etco2: p.etco2, rr: p.rr, pulse: p.pulse, cpr: !!p.cpr, rhythm: p.rhythm });
     if (vitals.length > 2000) vitals.shift();
     persistVitals();
@@ -366,6 +370,9 @@ export function initScenarios(ctx: ScenarioCtx) {
     return rows.length ? infoSheet(true, ...rows.map(([k, l]) => infoCard(l, [h('p', {}, s![k])], k === 'codeword' ? 'full' : '')))
       : infoSheet(true, infoCard('Figurant', [h('p', {}, 'Für dieses Szenario ist kein Figurantenbriefing hinterlegt (Bearbeiten → Durchführung).')], 'full'));
   }
+  /** connected observers (phones): always one line, so nothing moves when somebody joins */
+  const obsLine = h('p', { class: 'hint' });
+  ctx.refreshers.push(() => { const t = ctx.observers(); obsLine.hidden = t === null; setText(obsLine, t ?? ''); });
   type InfoKind = 'info' | 'dispatch' | 'figurant' | 'plenum' | 'savers';
   const INFO_TABS: [InfoKind, string, string][] = [
     ['info', 'Instruktor', 'Instruktor-Infos – nur für Sie'], ['dispatch', 'Einsatzmeldung', 'Alarmkarte zeigen'], ['figurant', 'Figurant', 'Rolle, Antworten, Codewort zeigen'],
@@ -398,13 +405,13 @@ export function initScenarios(ctx: ScenarioCtx) {
     // same head and tabs as on the start page: nothing moves when switching
     pres.append(h('div', { class: 'prepHead presHead' }, btn('‹', 'backBtn', closePresent, 'Zurück'),
       h('div', { class: 'lt' }, h('b', { id: 'presTitle' }, sc.name), h('small', {}, headLine(sc))), editGhost()), infoTabs(sc, kind));
-    if (kind === 'info') pres.append(instructorInfo(sc));
+    if (kind === 'info') pres.append(instructorInfo(sc), obsLine);
     else if (kind === 'figurant') pres.append(figurantBody(sc), h('p', { class: 'hint' }, 'Nur für die Darsteller:in – nicht für das Team. Befunde und Antworten erst auf gezielte Frage geben.'));
     else if (kind === 'savers') pres.append(saverInfo(sc));
     else if (kind === 'plenum') {
       pres.append(infoSheet(true,
         infoCard('Beobachten', [sc.script?.plenum ? h('p', {}, sc.script.plenum) : '', h('p', {}, 'Beobachten Sie das Team mit einer dieser Aufgaben. Im Debriefing fragen wir Ihre Beobachtungen ab.')], 'full'),
-        h('div', { class: 'obsRow full' }, ...OBSERVERS.map((o) => infoCard(o.role, [h('small', {}, o.task), h('ul', {}, ...o.look.map((l) => h('li', {}, l))), h('p', { class: 'say' }, o.say)], 'obs')))));
+        h('div', { class: 'obsRow full' }, ...OBSERVERS.map((o) => infoCard(o.role, [h('small', {}, o.task), h('ul', {}, ...o.look.map((l) => h('li', {}, l))), h('p', { class: 'say' }, o.say)], 'obs')))), obsLine);
     } else pres.append(dispatchCard(sc, true));
     mountPresent();
   }
@@ -778,14 +785,14 @@ export function initScenarios(ctx: ScenarioCtx) {
       else { fitLevels(ol, ['', 'dense', 'dense dense2', 'dense dense2 dense3'], () => overflows(ol)); flowLevel.set(fk, Array.from(ol.classList).filter((c) => c.startsWith('dense')).join(' ')); }
     }
     if (checksPage.offsetParent) {
-      // finger-sized keys as long as they fit. The step of the left column (low1, low2) is chosen with the measures at their smallest,
+      // finger-sized keys as long as they fit. The step of the left column (low1–low3) is chosen with the measures at their smallest,
       // so it depends on the scenario only and keys keep their place from phase to phase; then the measures as large as possible
       const wrap = checksPage.closest('.runWrap');
       const size = (host: Element | null, all: string[], l: string) => { host?.classList.remove(...all); if (l) host?.classList.add(...l.split(' ')); if (run && !run.ended) reserveHeight(run); return !overflows(M); };
-      const C = ['c1', 'c2', 'c3'], L = ['low1', 'low2'];
+      const C = ['c1', 'c2', 'c3'], L = ['low1', 'low2', 'low3'];
       size(checksPage, C, 'c1 c2 c3');
       // never back to larger keys within a scenario: the size stays when a later phase would have more room
-      const LOW = ['', 'low1', 'low1 low2'], lk = `${run?.sc.id}|${M.clientWidth}x${M.clientHeight}`;
+      const LOW = ['', 'low1', 'low1 low2', 'low1 low2 low3'], lk = `${run?.sc.id}|${M.clientWidth}x${M.clientHeight}`;
       if (lowLevel.key !== lk) lowLevel = { key: lk, n: 0 };
       while (!size(wrap, L, LOW[lowLevel.n]) && lowLevel.n < LOW.length - 1) lowLevel.n++;
       for (const c of ['', 'c1', 'c1 c2', 'c1 c2 c3']) if (size(checksPage, C, c)) break;
@@ -1023,6 +1030,8 @@ export function initScenarios(ctx: ScenarioCtx) {
     /** Daten für das Debriefing: laufendes/beendetes Szenario, sonst das zuletzt verlassene, sonst die freie Übung */
     // free exercise: only once the scenario clock ran – setup clicks before it (sensors, modules) are no exercise
     debriefData: (): DebriefData | null => (run ? fromRun(run, ctx.store.list(), vitals, ctx.tNow()) : lastData ?? freeData()),
+    /** start of the scenario run in the debriefing; null for a free exercise or none */
+    debriefStart: (): number | null => run?.st.startedAt ?? lastData?.startedAt ?? null,
     summary: () => (run ? { title: run.sc.name, lines: run.summary(), score: run.score() } : null),
     /** Übung abschließen: Szenario, Vorbereitung und Debriefing-Daten verwerfen (Gerät setzt der Aufrufer zurück) */
     reset() {

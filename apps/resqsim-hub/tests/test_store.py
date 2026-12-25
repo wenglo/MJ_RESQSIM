@@ -234,6 +234,7 @@ class TestHelpers(unittest.TestCase):
             "center": "https://x.trycloudflare.com/?t=A",
             "instructor": "https://x.trycloudflare.com/instructor.html?t=I",
             "monitor": "https://x.trycloudflare.com/monitor?t=M",
+            "observer": "https://x.trycloudflare.com/observer.html?key=KEY",
         })
         self.assertEqual(share_links("http://192.168.0.23:8000", None, tok)["audience"], "http://192.168.0.23:8000/audience.html")
 
