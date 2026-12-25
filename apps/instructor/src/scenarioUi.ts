@@ -785,14 +785,14 @@ export function initScenarios(ctx: ScenarioCtx) {
       else { fitLevels(ol, ['', 'dense', 'dense dense2', 'dense dense2 dense3'], () => overflows(ol)); flowLevel.set(fk, Array.from(ol.classList).filter((c) => c.startsWith('dense')).join(' ')); }
     }
     if (checksPage.offsetParent) {
-      // finger-sized keys as long as they fit. The step of the left column (low1, low2) is chosen with the measures at their smallest,
+      // finger-sized keys as long as they fit. The step of the left column (low1–low3) is chosen with the measures at their smallest,
       // so it depends on the scenario only and keys keep their place from phase to phase; then the measures as large as possible
       const wrap = checksPage.closest('.runWrap');
       const size = (host: Element | null, all: string[], l: string) => { host?.classList.remove(...all); if (l) host?.classList.add(...l.split(' ')); if (run && !run.ended) reserveHeight(run); return !overflows(M); };
-      const C = ['c1', 'c2', 'c3'], L = ['low1', 'low2'];
+      const C = ['c1', 'c2', 'c3'], L = ['low1', 'low2', 'low3'];
       size(checksPage, C, 'c1 c2 c3');
       // never back to larger keys within a scenario: the size stays when a later phase would have more room
-      const LOW = ['', 'low1', 'low1 low2'], lk = `${run?.sc.id}|${M.clientWidth}x${M.clientHeight}`;
+      const LOW = ['', 'low1', 'low1 low2', 'low1 low2 low3'], lk = `${run?.sc.id}|${M.clientWidth}x${M.clientHeight}`;
       if (lowLevel.key !== lk) lowLevel = { key: lk, n: 0 };
       while (!size(wrap, L, LOW[lowLevel.n]) && lowLevel.n < LOW.length - 1) lowLevel.n++;
       for (const c of ['', 'c1', 'c1 c2', 'c1 c2 c3']) if (size(checksPage, C, c)) break;

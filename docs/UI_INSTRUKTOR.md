@@ -135,7 +135,7 @@ Stärken: **400, 600, 700** – keine anderen.
 - Schatten nur bei Reglergriff, Schalterknopf und gewähltem Feld eines Umschalters. Keine Verläufe.
 - **Für den Finger am iPad gebaut:** Tippflächen mindestens 44 px hoch, Tabs 48 px, Hauptaktion 48–60 px. Nur wo eine Ansicht sonst
   scrollen müsste (`data-short`, lange Szenarien, Marker-Fenster), 40 px, in dichten Listen 38 px; die Ablauf-Ansicht verkleinert ihre
-  Tasten dafür in zwei Stufen (`low1`, `low2`), gleich für alle Phasen eines Szenarios. Das Handy hat eigene Maße. Prüfung: Suite `touch`.
+  Tasten dafür in zwei Stufen (`low1`, `low2`; reicht auch das nicht, entfällt mit `low3` die Phasennummer neben der Beschreibung), gleich für alle Phasen eines Szenarios. Das Handy hat eigene Maße. Prüfung: Suite `touch`.
 - **Ränder, die dem iPad gehören:** Im Safari-Vollbild (`body[data-fs]`) bleiben oben 26 px und links oben 92 px für das ✕ frei. Die
   untersten rund 20 px sind die Wischzone von iPadOS: dort nie etwas zum Ziehen, sonst schiebt das iPad die App weg.
 - Schieberegler folgen dem Finger ab der ersten Berührung (`packages/web-shared/src/slider.ts`).
