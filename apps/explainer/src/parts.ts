@@ -153,7 +153,7 @@ function monitor(p: Patient, picture: FrontPicture): Part {
   const down = (id: ControlId) => { held = id; p.down(id); }, up = () => { if (held) p.up(held); held = null; }, turn = (n: number) => { p.turn(n); want -= (n * Math.PI) / 8; };
   const tap = (at: number, id: ControlId): [number, () => void][] => [[at, () => down(id)], [at + 0.3, up]];
   const calm = () => { up(); p.sim.device.s.overlay = null; if (p.sim.device.s.mode !== 'monitor') p.press('MONITOR'); p.phys.set({ rhythm: 'SR', hr: 72, pulse: true, sys: 128, dia: 82, spo2: 97, rr: 14, etco2: 38 }, p.t); };
-  const turned = said('monitor', 3, 'Drehrad'), spo2 = said('monitor', 2, 'Sauerstoffsättigung'), nibd = said('monitor', 2, 'Blutdruck');
+  const turned = said('monitor', 3, 'Drehrad'), spo2 = said('monitor', 2, 'Sauerstoffsättigung'), nibd = said('monitor', 2, 'Blutdruck'), alarm = said('monitor', 2, 'Verlässt');
   const demo = (): [number, () => void][] => [...tap(0.2, 'ENC'), ...[[0.2, 1], [0.6, 1], [1.0, 1], [1.5, -1]].map(([at, n]): [number, () => void] => [turned + at, () => turn(n)]), ...tap(turned + 2.3, 'BACK')];
   return {
     id: 'monitor', root, label: V(0, 1.75, 0),
@@ -164,8 +164,8 @@ function monitor(p: Patient, picture: FrontPicture): Part {
     update(f) {
       const live = f.focus > 0.5, stage = live ? f.stage : -1;
       if (stage !== last || f.u < seen - 0.3) { // a new sentence, or the same one again
-        if (last >= 3) calm(); last = stage; from = 0;
-        todo = stage === 3 ? demo() : stage === 4 ? [...tap(said('monitor', 4, 'simuliert'), 'SHOCK')] : [];
+        if (last >= 2) calm(); last = stage; from = 0;
+        todo = stage === 2 ? [[alarm, () => { p.phys.set({ rhythm: 'ST', hr: 156 }, p.t); p.run(6); }]] : stage === 3 ? demo() : stage === 4 ? [...tap(said('monitor', 4, 'simuliert'), 'SHOCK')] : [];
         if (stage === 4) { p.phys.set({ rhythm: 'VF', pulse: false }, p.t); p.sim.device.shockOutcome = { rhythm: 'SR', pulse: true }; p.run(1); p.press('MANUAL'); p.run(1.5); p.press('CHARGE'); p.run(7); }
       }
       seen = f.u;
@@ -179,7 +179,7 @@ function monitor(p: Patient, picture: FrontPicture): Part {
       const top = p.sim.device.alarms.topActive(), l = top && ALARM_LED[top.priority], lamp = l && (p.t * 1000) % l.periodMs < l.onMs;
       if (lamp) glow.material.color.set(l.color); glow.material.userData.a = lamp ? 0.5 : 0;
       note.screen.draw(0, 1); note.show(f.focus * (f.stage === 4 ? ease(f.u * 1.5 - 1.6) : 0));
-      const mark = stage === 2 ? [[3, 28, 634, 128], [162, 295, 157, 164], [482, 295, 155, 164]][f.u < spo2 ? 0 : f.u < nibd ? 1 : 2] : undefined;
+      const mark = stage === 2 && f.u < alarm ? [[3, 28, 634, 128], [162, 295, 157, 164], [482, 295, 155, 164]][f.u < spo2 ? 0 : f.u < nibd ? 1 : 2] : undefined;
       p.draw(f.focus > 0 ? 30 : 15, mark);
     },
   };
@@ -221,7 +221,7 @@ function core(p: Patient): Part {
   root.add(cube, edge, cloud, heart, dial, twin.o, log.o, ...curves.map((c) => c.o));
   return {
     id: 'core', root, label: V(0, 1.25, 0),
-    home: { p: V(0, 3.82, -1.62), s: 0.3 }, far: { p: V(4.0, 8.3, -0.4), ry: 0.5, s: 1.1 }, near: { p: V(-2.3, 2.7, 0), ry: 0, s: 1.35 },
+    home: { p: V(0, 3.82, -1.62), s: 0.3 }, far: { p: V(4.0, 8.3, -0.4), ry: 0.5, s: 1.1 }, near: { p: V(-1.75, 2.9, 0), ry: 0, s: 1.22 },
     view: { dir: V(0.12, 0.14, 1), dist: 11 },
     pieces: [], apart: [0, 0, 0, 0, 0, 0],
     update(f) {
@@ -386,6 +386,8 @@ function laptop(p: Patient, v: LaptopView): Part {
 }
 
 // ───────────── camera ─────────────
+/** the shift disappears when the narrator says so */
+const MATCHED = said('camera', 3, 'gleicht');
 function camera(p: Patient): Part {
   const root = group(), tripod = group(), headG = group();
   const legs = 3; for (let i = 0; i < legs; i++) { const a = (i / legs) * 6.283 + 0.52, f = V(Math.sin(a) * 1.35, 0.05, Math.cos(a) * 1.35), top = V(Math.sin(a) * 0.14, 3.5, Math.cos(a) * 0.14); tripod.add(tube([top, top.clone().lerp(f, 0.5)], 0.075, mat.darkMetal()), tube([top.clone().lerp(f, 0.45), f], 0.052, mat.aluminium()), box(0.16, 0.1, 0.24, 0.04, mat.rubber(), f, [0, a, 0])); }
@@ -410,7 +412,7 @@ function camera(p: Patient): Part {
   const st = { stage: 0, u: 0 };
   const sync = readout(3.9, 1.95, (g, w, h) => {
     glassPlate(g, w, h);
-    const lag = st.stage === 2 ? 0.42 * ease(st.u) : st.stage === 3 ? 0.42 * (1 - ease(st.u * 0.55 - 0.5)) : 0;
+    const lag = st.stage === 2 ? 0.42 * ease(st.u) : st.stage === 3 ? 0.42 * (1 - ease((st.u - MATCHED) * 1.1)) : 0;
     [['Monitor', C.ecg, 0], ['Kamera', C.spo2, lag]].forEach(([name, color, off], i) => {
       const y = 108 + i * 138; text(g, name as string, 40, y + 12, 34, C.ink, 600);
       g.save(); g.beginPath(); g.rect(200, 0, w - 240, h); g.clip(); g.beginPath();

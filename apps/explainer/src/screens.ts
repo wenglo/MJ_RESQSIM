@@ -78,12 +78,13 @@ export async function loadInstructorPages() {
 const tileOf = (name: string) => spots.tiles.find((t) => t.name.split(' ').includes(name))!.at;
 /** when the values are named in the second sentence */
 const NAMED = { bp: said('instructor', 1, 'Blutdruck'), hf: said('instructor', 1, 'Puls'), co2: said('instructor', 1, 'Atmung'), rhythm: said('instructor', 1, 'Herzrhythmus') };
+const STEP = said('instructor', 3, 'Schritt');
 /** which page of the app belongs to the sentence, and since when */
 export function instructorPage({ stage, u }: InstructorView): string {
   const after = (steps: [number, string][]) => steps.reduce((page, [at, name]) => (u >= at ? name : page), steps[0][1]);
   if (stage === 1) return after([[0, 'vital'], [NAMED.rhythm, 'rhythm']]);
   if (stage === 2) return after([[0, 'vital'], [0.4, 'draft1'], [0.7, 'draft2'], [1.0, 'draft3'], [1.3, 'draft4'], [SENT_AT, 'sent']]);
-  if (stage === 3) return after([[0, 'library'], [0.9, 'prepare'], [said('instructor', 3, 'Schritt'), 'run1'], [2.4, 'run2'], [2.95, 'run3']]);
+  if (stage === 3) return after([[0, 'library'], [0.9, 'prepare'], [STEP, 'run1'], [STEP + 0.9, 'run2'], [STEP + 1.6, 'run3']]);
   if (stage === 4) return after([[0, 'debrief1'], [0.8, 'debrief2'], [1.5, 'debrief3']]);
   return 'vital';
 }

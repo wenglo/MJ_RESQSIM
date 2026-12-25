@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { contain, instructorPage, mirroredState, TILES } from '../src/screens';
+import { said } from '../src/narration';
 import spots from '../src/instructor/spots.json';
 
 const SRC = join(import.meta.dirname, '../src');
@@ -24,7 +25,7 @@ describe('mirrored monitor', () => {
   it('shows the same patient as the page around it', () => {
     const at = (stage: number, u: number) => mirroredState(instructorPage({ stage, u }));
     expect([at(0, 0), at(1, 9), at(2, 9), at(3, 0)]).toEqual(['normal', 'normal', 'normal', 'normal']);
-    expect(at(3, 2.5)).toBe('nothing attached');
+    expect(at(3, said('instructor', 3, 'Schritt') + 1.2)).toBe('nothing attached');
     expect(at(3, 9)).toBe('VF');
     expect([at(4, 0), at(4, 9)]).toEqual(['ROSC', 'ROSC']);
   });

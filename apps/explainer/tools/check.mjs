@@ -14,10 +14,12 @@ const SCRIPT = JSON.parse(readFileSync(join(APP, 'src/script.json'), 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!existsSync(PAGE)) { console.error('Erst bauen: npm run build:explainer'); process.exit(2); }
 
-const args = process.argv.slice(2), ids = args.filter((a) => a !== '--one');
+const args = process.argv.slice(2), ids = args.filter((a) => !a.startsWith('--')), SMOOTH = args.includes('--smooth');
 if (!args.includes('--one')) {
   const all = ids.length ? ids : SCRIPT.map((s) => s.id), groups = [0, 1, 2].map((k) => all.filter((_, i) => i % 3 === k)).filter((g) => g.length);
-  const codes = await Promise.all(groups.map((g) => new Promise((r) => spawn(process.execPath, [fileURLToPath(import.meta.url), '--one', ...g], { stdio: 'inherit' }).on('exit', r))));
+  const run = (more) => new Promise((r) => spawn(process.execPath, [fileURLToPath(import.meta.url), '--one', ...more], { stdio: 'inherit' }).on('exit', r));
+  // time is measured alone: three browsers on one graphics card slow each other down
+  const codes = [await run(['--smooth']), ...await Promise.all(groups.map(run))];
   const bad = codes.some((c) => c !== 0);
   console.log(bad ? '✗ Erklärseite: Fehler' : `✓ Erklärseite: ${all.length} Teile geprüft`); process.exit(bad ? 1 : 0);
 }
@@ -39,6 +41,8 @@ const { targetId } = await send('Target.createTarget', { url: 'about:blank' }), 
 const s = (m, p) => send(m, p, sessionId);
 const ev = async (x) => { const r = await s('Runtime.evaluate', { expression: `(async()=>{const X=__explainer;${x}})()`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
 const until = async (x, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(`return ${x}`)) return true; await sleep(60); } return false; };
+/** back at the start view: waits until the camera really stands still, a thin edge would slip away under the pointer otherwise */
+const settled = async () => { ok(await ev(`const p=()=>[...X.camera.position.toArray(),...X.orbit.target.toArray()], t=performance.now(); let a=p(), calm=0; while (performance.now()-t<6000) { await new Promise(r=>setTimeout(r,60)); const b=p(); calm=Math.hypot(...a.map((v,i)=>v-b[i]))<0.004 && Object.values(X.home()).every(v=>v===1) ? calm+1 : 0; a=b; if (calm>3) return true; } return false`), 'camera comes to rest'); };
 const mouse = (type, x, y, o = {}) => s('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...o });
 const click = async (x, y) => { await mouse('mouseMoved', x, y, { button: 'none' }); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); };
 const clickEl = async (q) => { const p = await ev(`const b=document.querySelector(${JSON.stringify(q)}).getBoundingClientRect();const x=b.x+b.width/2,y=b.y+b.height/2;return document.elementFromPoint(x,y)?.closest(${JSON.stringify(q)})?[x,y]:null`); if (!p) { ok(false, `${q} is covered`); return; } await click(...p); };
@@ -49,6 +53,19 @@ await s('Emulation.setDeviceMetricsOverride', { width: 1440, height: 860, device
 await s('Page.navigate', { url: pathToFileURL(PAGE).href });
 for (let i = 0; i < 150; i++) { if (await ev(`return document.body.classList.contains('ready')`).catch(() => false)) break; await sleep(200); }
 
+const end = async () => {
+  for (const e of errors) ok(false, e.slice(0, 400));
+  try { await send('Browser.close'); } catch { /* closed */ }
+  chrome.kill(); await sleep(300); try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may still hold files */ }
+  process.exit(failed ? 1 : 0);
+};
+if (SMOOTH) {
+  await sleep(4000);
+  // the first part ever opened: the picture must not stand still (it did for about a second, because the shaders for fading were missing)
+  const stall = await ev(`let last=performance.now(), max=0, on=true; const f=()=>{const n=performance.now(); max=Math.max(max,n-last); last=n; if (on) requestAnimationFrame(f);}; requestAnimationFrame(f); X.focus("router"); await new Promise(r=>setTimeout(r,1500)); on=false; return Math.round(max)`);
+  ok(stall < 600, `first part opens without a stall (${stall} ms)`);
+  if (!failed) console.log(`✓ smooth (longest picture ${stall} ms)`); await end();
+}
 ok(await ev('return X.state.explode < 0.05'), 'starts assembled');
 ok(await until('X.state.explode > 0.98', 12000), 'comes apart by itself');
 // slider: both ways, with the mouse
@@ -62,10 +79,7 @@ await sleep(1200); const c0 = await cam();
 await mouse('mousePressed', 330, 640); for (let i = 1; i <= 8; i++) await mouse('mouseMoved', 330 + i * 20, 640, { buttons: 1 }); await mouse('mouseReleased', 490, 640); await sleep(500);
 const c1 = await cam(); ok(Math.abs(c1[0] - c0[0]) > 0.1, 'drag rotates'); ok(await ev('return X.state.focus===null'), 'dragging does not open a part');
 await s('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 330, y: 640, deltaX: 0, deltaY: -400 }); await sleep(600); ok((await cam())[1] < c1[1] - 1, 'wheel zooms');
-// the first part ever opened: the picture must not stand still (it did for about a second, because the shaders for fading were missing)
-const stall = await ev(`let last=performance.now(), max=0, on=true; const f=()=>{const n=performance.now(); max=Math.max(max,n-last); last=n; if (on) requestAnimationFrame(f);}; requestAnimationFrame(f); X.focus("router"); await new Promise(r=>setTimeout(r,1500)); on=false; return Math.round(max)`);
-ok(stall < 600, `first part opens without a stall (${stall} ms)`);
-await ev('X.back()'); await sleep(1800); // back to the start view
+await ev('X.focus("router")'); await sleep(1200); await ev('X.back()'); await settled(); // back to the start view
 // Jakob and Markus: a click on the figure or its label goes close, the same again, Escape or the slider leads back; a part in focus stands alone
 const CREW = await ev('return X.people'), near = () => ev('return X.camera.position.distanceTo(X.orbit.target)'); ok(CREW.join() === 'jakob,markus', 'both figures are there');
 for (const id of ids.includes(SCRIPT[0].id) || ids.length < 3 ? CREW : []) {
@@ -77,7 +91,7 @@ for (const id of ids.includes(SCRIPT[0].id) || ids.length < 3 ? CREW : []) {
 }
 
 for (const id of ids) {
-  const text = SCRIPT.find((p) => p.id === id).text, t0 = failed;
+  const { text, scene, by } = SCRIPT.find((p) => p.id === id), t0 = failed;
   // 1. click on the 3D object itself: look for a free spot that belongs to the part
   //    (first and last hit are thin edges: they must not slip away when the pointer arrives;
   //    the cube of the core turns, so its edges move on by themselves: keep a margin there)
@@ -86,11 +100,18 @@ for (const id of ids) {
   for (const [i, spot] of spots.entries()) {
     await mouse('mouseMoved', ...spot, { button: 'none' }); await sleep(150);
     await click(...spot); ok(await until(`X.state.focus==='${id}'`, 1500), `${id}: click on the object at ${spot} opens it (now there: ${await ev(`return X.pick(${spot})`)}, open: ${await ev('return X.state.focus')})`);
-    if (i < spots.length - 1) { await ev('X.back()'); await sleep(1900); }
+    if (i < spots.length - 1) { await ev('X.back()'); await settled(); }
   }
   if (await ev(`return X.state.focus!=='${id}'`)) { await clickEl(`[data-part=${id}]`); await sleep(300); }
   ok(await until('X.nar.playing && X.nar.time > 0.1'), `${id}: voice starts by itself`);
-  ok(await until(`Object.entries(X.alpha()).every(([k,a])=>k==='${id}'?a>0.99:a===0) && X.crew()===0`), `${id}: isolated`);
+  ok(await until(`Object.entries(X.alpha()).every(([k,a])=>k==='${id}'?a>0.99:a===0) && X.crew()['${by}'] > 0.99 && Object.values(X.crew()).filter(a=>a>0).length === 1 && Object.values(X.home()).every(a=>a===0)`), `${id}: isolated, only ${by} beside it`);
+  ok((await ev(`return document.querySelector('#by').textContent`)).toLowerCase() === `${by} erklärt`, `${id}: says who is speaking`);
+  // the speaker: inside the picture, left of the text, clear of the list; the mouth moves with the voice and rests in a pause
+  const face = `const f=X.figures.find(q=>q.id==='${by}'); f.root.updateMatrixWorld(); const at=(x,y)=>{const v=X.camera.position.clone().set(x,y,0).applyMatrix4(f.root.matrixWorld).project(X.camera); return [(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight];};`;
+  const [[hx, hy], [lx], [rx]] = await ev(`${face} return [at(0,7.4),at(-1.1,5.6),at(1.1,5.6)]`), panel = await ev(`return document.querySelector('#panel').getBoundingClientRect().left`);
+  ok(hy > 60 && hy < 260 && lx > 175 && rx < panel && hx > 200, `${id}: ${by} stands beside the part (${[hx, hy, lx, rx].map(Math.round)})`);
+  const lips = `const f=X.figures.find(q=>q.id==='${by}').face, n=[]; for (let i=0;i<14;i++) { n.push(f.open+f.round+f.wide); await new Promise(r=>setTimeout(r,60)); } return Math.max(...n)-Math.min(...n)`;
+  const talk = await ev(`X.nar.seek(X.track('${id}').sentences[0].start + 0.1); X.nar.play(); await new Promise(r=>setTimeout(r,250)); ${lips}`); ok(talk > 0.12, `${id}: mouth of ${by} moves (${talk.toFixed(2)})`);
   ok(await ev(`return [...document.querySelectorAll('#script p')].map(p=>p.textContent.trim()).join('|')`) === text.join('|'), `${id}: text on screen = script`);
   ok(await ev(`return Math.abs(X.nar.audio.duration - X.track('${id}').duration) < 0.15`), `${id}: sound file fits the timing`);
   // 2. every sentence: line and word highlighted = what is being said, animation at the same sentence
@@ -98,11 +119,11 @@ for (const id of ids) {
     const r = await ev(`const tr=X.track('${id}').sentences, w=tr[${i}].words, k=w.length>>1; X.nar.seek(w[k][1]+0.01); X.nar.play(); await new Promise(r=>setTimeout(r,170));
       const now=X.nar.time, line=[...document.querySelectorAll('#script p')].findIndex(p=>p.classList.contains('on')), word=document.querySelector('#script .now')?.textContent;
       const near=tr.flatMap(q=>q.words).filter(q=>q[1]<=now+0.02 && q[2]>=now-0.12).map(q=>q[0]); return {line, stage:X.nar.stage.stage, word, near}`);
-    ok(r.line === i && r.stage === i && r.near.includes(r.word), `${id}: sentence ${i + 1} in step (${JSON.stringify(r)})`);
+    ok(r.line === i && r.stage === scene[i] && r.near.includes(r.word), `${id}: sentence ${i + 1} in step (${JSON.stringify(r)})`);
   }
   // the small monitor on the tablet and on the screen for the audience keeps running (it stood still while the real one was hidden)
   const mirror = { instructor: [0.6864, 0.0902, 0.3136, 0.3384], audience: [0.012, 0.012, 0.48, 0.48] }[id];
-  for (let i = 0; mirror && i < (id === 'audience' ? 4 : text.length); i++) { // audience, last sentence: replay of a camera, no monitor
+  for (let i = 0; mirror && i < (id === 'audience' ? scene.indexOf(4) : text.length); i++) { // audience, last sentence: replay of a camera, no monitor
     const changed = await ev(`const c=X.display('${id}'), g=c.getContext('2d'), [x,y,w,h]=${JSON.stringify(mirror)}, shot=()=>g.getImageData(x*c.width,(y+0.03)*c.height,w*c.width,h*0.5*c.height).data;
       X.nar.seek(X.track('${id}').sentences[${i}].words.at(-1)[1]); X.nar.play(); await new Promise(r=>setTimeout(r,400)); const a=shot(); await new Promise(r=>setTimeout(r,400)); const b=shot();
       let n=0; for (let k=0;k<a.length;k+=4) if (Math.abs(a[k]-b[k])>40) n++; return n`);
@@ -110,19 +131,17 @@ for (const id of ids) {
   }
   // 3. controls
   await clickEl('#play'); ok(await until('!X.nar.playing', 1000), `${id}: pause`); const at = await ev('return X.nar.time'); await sleep(250); ok(await ev('return X.nar.time') === at, `${id}: pause holds`);
+  await sleep(700); const still = await ev(lips); ok(still < 0.02, `${id}: mouth of ${by} rests in the pause (${still.toFixed(3)})`);
   await clickEl('#play'); ok(await until(`X.nar.playing && X.nar.time > ${at}`, 2000), `${id}: goes on`);
   await clickEl('#replay'); ok(await ev('return X.nar.time < 1.2'), `${id}: replay`);
   await clickEl('#mute'); ok(await ev('return X.nar.audio.muted && X.nar.playing'), `${id}: mute`); await clickEl('#mute'); ok(await ev('return !X.nar.audio.muted'), `${id}: sound on`);
   await ev('X.nar.seek(X.nar.duration - 0.25)'); ok(await until('X.nar.ended', 3000), `${id}: ends`); await sleep(100); ok(await ev(`return document.querySelectorAll('#script .said').length === document.querySelectorAll('#script span').length`), `${id}: text complete at the end`);
   await clickEl('#play'); ok(await until('X.nar.playing && X.nar.time < 1.5', 2000), `${id}: plays again after the end`);
-  await clickEl('#back'); ok(await until(`X.state.focus===null && !X.nar.playing && Object.values(X.alpha()).every(a=>a===1)`), `${id}: back`);
+  await clickEl('#back'); ok(await until(`X.state.focus===null && !X.nar.playing && Object.values(X.alpha()).every(a=>a===1) && Object.values(X.home()).every(a=>a===1)`), `${id}: back`);
   // 4. the other two ways in: label and list
-  await sleep(1300); await clickEl(`[data-mark=${id}] span`); ok(await until(`X.state.focus==='${id}'`, 1500), `${id}: label opens it`);
+  await settled(); await clickEl(`[data-mark=${id}] span`); ok(await until(`X.state.focus==='${id}'`, 1500), `${id}: label opens it`);
   await s('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape' }); ok(await until('X.state.focus===null', 1500), `${id}: Escape`);
-  await sleep(450); await clickEl(`[data-part=${id}]`); ok(await until(`X.state.focus==='${id}'`, 1500), `${id}: list opens it`); await sleep(450); await clickEl('#back'); await sleep(1500);
+  await sleep(450); await clickEl(`[data-part=${id}]`); ok(await until(`X.state.focus==='${id}'`, 1500), `${id}: list opens it`); await sleep(450); await clickEl('#back'); await settled();
   if (failed === t0) console.log(`✓ ${id}`);
 }
-for (const e of errors) ok(false, e.slice(0, 400));
-try { await send('Browser.close'); } catch { /* closed */ }
-chrome.kill(); await sleep(300); try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may still hold files */ }
-process.exit(failed ? 1 : 0);
+await end();
