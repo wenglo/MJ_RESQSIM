@@ -63,7 +63,7 @@ def loop(faces, start, base):
 
 def build(human, who):
     look, t0 = SHAPE[who], time.time()
-    body = Body(human, look["morphs"])
+    body = Body(human, look["morphs"], look.get("width", ()))
     x, w, j = body.x, body.w, body.joints
     faces = np.array(human.groups["body"])
     n = normals(x, faces)
@@ -79,6 +79,9 @@ def build(human, who):
     skin = faces[(head | hand)[faces].all(1)]
     extra = {k: np.array(human.groups[f"helper-{k}"]) for k in ("upper-teeth", "lower-teeth", "tongue")}
     both = np.concatenate([skin, *extra.values()])
+    # the upper teeth show a little under the lip, the tongue lies below them
+    x[np.unique(extra["tongue"]), 1] -= 0.05
+    x[np.unique(extra["upper-teeth"]), 1] -= 0.055
     used, both = tight(x, both)
     put_mesh(pack, "skin", x[used], both, w[used])
     kind = np.zeros(len(both), np.uint8)
@@ -86,7 +89,20 @@ def build(human, who):
     for i, q in enumerate(extra.values()):
         kind[at:at + len(q)] = [1, 1, 2][i]
         at += len(q)
+    # hands: 3 back, 4 palm, 5 and 6 the same of the thumb; places on their pictures
+    ways = {}
+    for s, m in body.palms.items():
+        own, thumb = m["own"][skin].mean(1) > 0.5, m["of_thumb"][skin].min(1) > 0.5
+        turn = body.turn[INDEX["hand" + s]]
+        fn = np.cross(x[skin[:, 2]] - x[skin[:, 0]], x[skin[:, 3]] - x[skin[:, 1]])
+        kind[:len(skin)][own] = np.where(thumb, np.where(fn @ (turn @ m["t_out"]) > 0, 5, 6), np.where(fn @ (turn @ m["out"]) > 0, 3, 4))[own]
+        ways[s] = m
     pack.put("skin.kind", kind, np.uint8)
+    right = x[used][:, 0] < 0
+    held = np.flatnonzero(np.maximum(ways["L"]["own"], ways["R"]["own"])[used] > 0)
+    spots = np.where(right[:, None], np.c_[ways["R"]["flat"], ways["R"]["thumb"]][used], np.c_[ways["L"]["flat"], ways["L"]["thumb"]][used])
+    pack.put("hand.i", held, np.uint16)
+    pack.put("hand.uv", spots[held].clip(-6, 6), np.int16, 0.0002)
 
     # lips: 1 on the red, falling to 0 at the rim
     lip = np.zeros(len(x))
@@ -101,6 +117,9 @@ def build(human, who):
         d = np.zeros_like(x)
         for morph, amount in parts.items():
             human.morph(d, morph, amount)
+        if name == "open":  # the base mesh leaves the tongue at the palate: it lies in the jaw and goes down with the lower teeth
+            jaw, tongue = np.unique(extra["lower-teeth"]), np.unique(extra["tongue"])
+            d[tongue] = np.stack([np.polyval(np.polyfit(x[jaw, 2], d[jaw, c], 1), x[tongue, 2]) for c in range(3)], 1) * [0, 1, 1]
         d = d[used]
         d[w[used][:, INDEX["head"]] < 0.5] *= 0.3
         m = np.linalg.norm(d, axis=1) > 0.0015
@@ -148,7 +167,7 @@ def build(human, who):
     hairy, strands = grow(who, look, human, body, faces, n, pack, to)
     pack.put("skin.hair", np.round(hairy[used] * 255), np.uint8)
     mark = lambda i: x[i].round(4).tolist()
-    size = pack.write(APP / f"src/people/{who}.bin", bones=[[b, INDEX[p] if p else -1, *j[i].round(4).tolist()] for i, (b, p) in enumerate(BONES)], eyes=eyes,
+    size = pack.write(APP / f"src/people/{who}.bin", bones=[[b, INDEX[p] if p else -1, *j[i].round(4).tolist()] for i, (b, p) in enumerate(BONES)], eyes=eyes, hand=body.palms["L"]["joints"],
                       marks={"tip": mark(297), "nasion": mark(132), "sub": mark(5072), "mouth": mark(493), "corner": mark(10403), "chin": mark(747), "ear": mark(12038), "wing": mark(11760)},
                       foot=[round(float(x[np.unique(faces)][:, 1].min()), 3), *[round(float(x[human.rig["joints"]["foot.L____head"]].mean(0)[k]), 3) for k in (0, 2)]])
     print(f"{who}: {size / 1024:.0f} KB, skin {len(both)} quads, " + ", ".join(f"{k} {len(v[1])}" for k, v in garments.items()) + f", strands {strands}, {time.time() - t0:.0f} s", flush=True)

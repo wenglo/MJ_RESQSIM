@@ -59,8 +59,12 @@ def grow(who, look, human, body, faces, n, pack, slot):
 
     # scalp: how much hair at each vertex; also colours the skin under it
     edge = hairline(skin.x, chin, h["line"])
-    up = skin.x[:, 1] - x[12038][1]
-    ear = (np.abs(skin.x[:, 0]) > np.where(up < -0.1, 0.66, 0.735)) & (up < 0.30) & (up > -0.9) & (skin.x[:, 2] < 0.72)
+    # the ears themselves: what moves as a whole when the ears move up
+    ears = np.zeros(len(x), bool)
+    for s in "lr":
+        i, d = human.target(f"ears/{s}-ear-trans-up")
+        ears[i[d[:, 1] > 0.95 * d[:, 1].max()]] = True
+    ear = ears[skin.used][skin.base.query(skin.x)[1]]
     dense = smooth01(-0.02, 0.10, edge) * ~ear
     full = np.zeros(len(x))
     full[skin.used] = dense[: len(skin.used)]
@@ -70,7 +74,7 @@ def grow(who, look, human, body, faces, n, pack, slot):
     # a cap in the colour of the hair closes the gaps between the strands
     cf = skin.f[(dense[skin.f] > 0.25).all(1)]
     cu, cf = tight(skin.x, cf)
-    cx = laplace(skin.x[cu] + skin.n[cu] * (0.004 + 0.34 * volume(skin.x[cu], edge[cu]) * smooth01(0.3, 1, dense[cu]))[:, None], cf, 2)
+    cx = laplace(skin.x[cu] + skin.n[cu] * (0.004 + h.get("cap", 0.34) * volume(skin.x[cu], edge[cu]) * smooth01(0.3, 1, dense[cu]) * smooth01(-0.05, 0.55, edge[cu]))[:, None], cf, 2)
     pack.put("cap.pos", cx, np.int16, 0.0005)
     pack.put("cap.quads", cf, np.uint16)
 
@@ -82,15 +86,16 @@ def grow(who, look, human, body, faces, n, pack, slot):
     if h["style"] == "swept":  # from the right over to the left and back, rising from the forehead
         lean = np.c_[np.full(len(p), 0.85), np.full(len(p), 0.10), np.full(len(p), -0.75)]
         lean[:, 0] += 0.35 * np.clip(-p[:, 0], -0.2, 0.6)
+        lean[:, 1] += 0.62 * np.exp(-((e / 0.30) ** 2)) * smooth01(0.3, 0.9, p[:, 2])  # up from the forehead
         side = np.c_[np.zeros(len(p)), np.full(len(p), -0.8), np.full(len(p), -0.55)]
         lean = lean * t + side * (1 - t)
         tang = unit(lean - (lean * m).sum(1)[:, None] * m)
         front = np.exp(-((e / 0.45) ** 2))[:, None] * t * smooth01(0.3, 0.9, p[:, 2])[:, None]
         long = (0.10 + 0.06 * rng.random((len(p), 1))) * (1 - t) + t * (0.62 + 0.25 * rng.random((len(p), 1)))
-        clump = cKDTree(p[rng.choice(len(p), len(p) // 14)])
+        clump = cKDTree(p[rng.choice(len(p), len(p) // 40)])
         c = clump.query(p)[1]
-        sway = rng.normal(0, 1, (len(clump.data), 3))[c] * 0.055 + rng.normal(0, 1, p.shape) * 0.022
-        pts, d = [p], unit(m * (0.22 + 0.45 * front) + tang + sway)
+        sway = rng.normal(0, 1, (len(clump.data), 3))[c] * 0.045 + rng.normal(0, 1, p.shape) * 0.012
+        pts, d = [p], unit(m * (0.10 + 0.12 * t + 0.55 * front) + tang + sway)
         q = p
         for i in range(1, k):
             s = i / (k - 1)
@@ -98,7 +103,7 @@ def grow(who, look, human, body, faces, n, pack, slot):
             _, near = skin.tree.query(q)
             nn = skin.n[near]
             high = ((q - skin.x[near]) * nn).sum(1)[:, None]
-            want = vol * (0.35 + 0.65 * np.sin(np.pi * min(1, 0.25 + s * 0.75))) * (0.72 + 0.4 * rng.random((len(p), 1)))
+            want = vol * (0.35 + 0.65 * np.sin(np.pi * min(1, 0.25 + s * 0.75))) * (0.80 + 0.25 * rng.random((len(p), 1)))
             q = q + nn * np.clip(want - high, -0.10, 0.06)
             d = unit(d * 0.75 + (tang - (tang * nn).sum(1)[:, None] * nn) * 0.55 + sway * 0.25 - nn * 0.05)
             pts.append(q)
@@ -144,13 +149,15 @@ def grow(who, look, human, body, faces, n, pack, slot):
         ids = np.array([back[i] for i in lid]) if q > 0 else mirror.query(human.base[lid] * [-1, 1, 1])[1]
         c = skin.x[ids]
         eye = x[np.unique(human.groups[f"helper-{'l' if q > 0 else 'r'}-eye"])].mean(0)
-        for s in np.linspace(0, len(ids), 150, endpoint=False):
+        for s in np.linspace(0, len(ids), 420, endpoint=False):
             i, j, g = int(s), (int(s) + 1) % len(ids), s - int(s)
             o = c[i] * (1 - g) + c[j] * g
             upper = o[1] > eye[1] - 0.012
-            out_ = unit(np.array([(o[0] - eye[0]) * 1.4, -0.12 if upper else -0.3, 1.0]))
-            curl = np.array([0, 0.30 if upper else -0.3, 0])
-            long = (0.045 if upper else 0.02) * (0.8 + 0.4 * rng.random()) * h.get("lash", 1)
+            if not upper:
+                continue
+            out_ = unit(np.array([(o[0] - eye[0]) * 2.2, 0.10, 0.8]))
+            curl = np.array([0, 0.55, 0])
+            long = 0.028 * (0.8 + 0.4 * rng.random()) * h.get("lash", 1)
             all_p.append(np.stack([o + out_ * long * t2 + curl * long * t2 * t2 for t2 in np.linspace(0, 1, 4)]))
             all_r.append(ids[i])
     put("lash", np.array(all_p), np.array(all_r))
@@ -159,21 +166,22 @@ def grow(who, look, human, body, faces, n, pack, slot):
         b = look["moustache"]
         count = b["count"]
         s, w = rng.random(count) * 2 - 1, rng.random(count)
+        s *= 1 - 0.10 * rng.random(count) ** 2
         a = np.abs(s)
         sub, mouth = x[5072], x[455]
-        up = sub[1] - 0.05 - 0.10 * a**1.6
-        low = mouth[1] + 0.045 - 0.02 * a - 0.10 * smooth01(0.6, 1.0, a)
+        up = sub[1] - 0.012 - 0.175 * a**1.35 + rng.normal(0, 0.008, count)
+        low = mouth[1] + 0.035 - 0.02 * a - 0.115 * smooth01(0.55, 1.0, a) + rng.normal(0, 0.012, count)
         xy = np.c_[s * b["half"], up + (low - up) * w]
         o, nn, r = skin.at(xy)
-        lie = np.c_[np.sign(s) * np.interp(a, [0, 0.15, 1], [0.15, 0.6, 0.75]), -0.75 - 0.35 * a, np.zeros(count)] + rng.normal(0, 0.16, (count, 3))
+        lie = np.c_[np.sign(s) * np.interp(a, [0, 0.15, 1], [0.15, 0.6, 0.75]), -0.75 - 0.35 * a, np.zeros(count)] + rng.normal(0, 0.24, (count, 3))
         lie = unit(lie - (lie * nn).sum(1)[:, None] * nn)
         long = (0.085 + 0.045 * rng.random(count) - 0.025 * w)[:, None]
-        lift = 0.040 * np.sin(np.pi * np.clip(w * 0.8 + 0.1, 0, 1))[:, None] * np.interp(a, [0, 0.8, 1], [1, 0.9, 0.5])[:, None] * rng.random((count, 1)) ** 0.5
+        lift = 0.055 * np.sin(np.pi * np.clip(w * 0.8 + 0.1, 0, 1))[:, None] * np.interp(a, [0, 0.8, 1], [1, 0.9, 0.5])[:, None] * rng.random((count, 1)) ** 0.5
         put("beard", np.stack([o + lie * long * t2 + nn * (0.004 + lift * np.sin(np.pi * min(1, 0.15 + t2 * 0.7))) for t2 in np.linspace(0, 1, 5)], 1), r)
     if "stubble" in look:
         b = look["stubble"]
         y, side = skin.x[:, 1], np.abs(skin.x[:, 0])
-        d = smooth01(x[5072][1] - 0.02, x[493][1] - 0.05, y) * smooth01(chin[1] - 0.22, chin[1] + 0.02, y) * smooth01(0.3, 0.62, skin.x[:, 2])
+        d = smooth01(x[5072][1] - 0.02, x[493][1] - 0.05, y) * smooth01(chin[1] - 0.10, chin[1] + 0.10, y) * smooth01(0.3, 0.62, skin.x[:, 2])
         d = np.maximum(d, 0.75 * smooth01(0.44, 0.6, side) * smooth01(x[297][1] + 0.05, x[493][1], y) * smooth01(chin[1] - 0.3, chin[1], y) * smooth01(0.35, 0.6, skin.x[:, 2]))
         lips = np.abs(y - x[493][1]) + np.clip(side - 0.24, 0, 1) * 2 < 0.12
         d[lips | (skin.x[:, 2] < x[493][2] - 0.75)] = 0

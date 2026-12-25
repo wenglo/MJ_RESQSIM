@@ -39,7 +39,7 @@ export function mouthAt(tr: Track, t: number): Mouth {
 export interface Hand { at: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3; curl: number; index: number }
 const hand = (at: [number, number, number], fingers: [number, number, number], palm: [number, number, number], curl: number, index = curl): Hand => ({ at: V(...at), fingers: V(...fingers).normalize(), palm: V(...palm).normalize(), curl, index });
 export const HANDS = {
-  rest: hand([0.15, -0.95, 0.13], [-0.02, -1, 0.16], [-1, 0, -0.12], 0.34, 0.24),
+  rest: hand([0.15, -0.95, 0.13], [-0.02, -1, 0.16], [-1, 0, -0.12], 0.26, 0.16),
   talk: hand([0.02, -0.53, 0.54], [-0.42, 0.18, 0.9], [-0.62, 0.62, -0.1], 0.3, 0.2),
   open: hand([0.24, -0.50, 0.56], [0.12, 0.12, 1], [-0.25, 0.95, 0.05], 0.2, 0.14),
   hold: hand([-0.10, -0.60, 0.44], [-0.8, 0.1, 0.6], [-0.35, 0.3, -0.8], 0.42, 0.36),
@@ -71,7 +71,8 @@ export function createActor({ by, rest, fig, eyes, face, smile, seed, blinkRest 
     const bend = V().subVectors(rest[`f33${s}`], rest[`f32${s}`]).normalize().sub(V().subVectors(rest[`f32${s}`], rest[`f31${s}`]).normalize()); if (bend.dot(palm) < 0) palm.negate();
     const fingers = [1, 2, 3, 4, 5].map((i) => {
       const d = V().subVectors(rest[`f${i}2${s}`], rest[`f${i}1${s}`]).normalize(), flat = V().copy(d).addScaledVector(palm, -d.dot(palm)).normalize(), m = V().copy(mid).addScaledVector(palm, -mid.dot(palm)).normalize();
-      return { i, joints: [1, 2, 3].map((k) => by[`f${i}${k}${s}`]), axis: V().crossVectors(d, palm).normalize(), close: new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(flat, m), i === 1 ? 0.25 : 0.72) };
+      const into = i === 1 ? V().subVectors(rest[`f13${s}`], rest[`f12${s}`]).normalize().sub(d) : palm; // the thumb bends in its own plane
+      return { i, joints: [1, 2, 3].map((k) => by[`f${i}${k}${s}`]), axis: V().crossVectors(d, into).normalize(), close: new THREE.Quaternion().setFromUnitVectors(flat, m) };
     });
     return { s, q, a, b, d1: d1.normalize(), d2: d2.normalize(), n, mid, palm, fingers, now: { at: HANDS.rest.at.clone(), fingers: HANDS.rest.fingers.clone(), palm: HANDS.rest.palm.clone(), curl: HANDS.rest.curl, index: HANDS.rest.index }, v: V() };
   });
@@ -90,8 +91,8 @@ export function createActor({ by, rest, fig, eyes, face, smile, seed, blinkRest 
     const rel = foreQ.clone().invert().multiply(handQ), p = rel.x * arm.d2.x + rel.y * arm.d2.y + rel.z * arm.d2.z, twist = new THREE.Quaternion(arm.d2.x * p, arm.d2.y * p, arm.d2.z * p, rel.w).normalize(); if (twist.w < 0) twist.set(-twist.x, -twist.y, -twist.z, -twist.w);
     const half = new THREE.Quaternion().slerp(twist, 0.62); by[`twist${s}`].quaternion.copy(half); by[`hand${s}`].quaternion.copy(half.invert().multiply(rel));
     for (const f of arm.fingers) {
-      const c = f.i === 1 ? 0.12 + now.curl * 0.4 : f.i === 2 ? now.index : now.curl * (1 + (f.i - 3) * 0.12);
-      f.joints.forEach((o, k) => { o.quaternion.setFromAxisAngle(f.axis, -c * [0.85, 1.2, 0.8][k]); if (!k) o.quaternion.multiply(f.close); });
+      const c = f.i === 1 ? 0.04 + now.curl * 0.35 : f.i === 2 ? now.index : now.curl * (1 + (f.i - 3) * 0.2);
+      f.joints.forEach((o, k) => { o.quaternion.setFromAxisAngle(f.axis, c * [0.6, 1.0, 0.65][k]); if (!k) o.quaternion.premultiply(q3.identity().slerp(f.close, f.i === 1 ? 0.35 + now.curl * 0.4 : min(1, 0.72 + now.curl * 0.6))); });
     }
   }
   function towards(arm: (typeof arms)[number], h: Hand, k: number) {

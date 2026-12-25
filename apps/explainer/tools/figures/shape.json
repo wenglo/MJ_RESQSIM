@@ -5,10 +5,10 @@
    "head/head-scale-horiz-incr|head/head-scale-horiz-decr": 0.137,
    "head/head-scale-vert-incr|head/head-scale-vert-decr": 0.117,
    "chin/chin-height-incr|chin/chin-height-decr": 0.084,
-   "nose/nose-scale-horiz-incr|nose/nose-scale-horiz-decr": -0.204,
-   "nose/nose-nostrils-width-incr|nose/nose-nostrils-width-decr": -0.418,
+   "nose/nose-scale-horiz-incr|nose/nose-scale-horiz-decr": 0.03,
+   "nose/nose-nostrils-width-incr|nose/nose-nostrils-width-decr": 0.0,
    "mouth/mouth-scale-horiz-incr|mouth/mouth-scale-horiz-decr": 0.117,
-   "mouth/mouth-lowerlip-height-incr|mouth/mouth-lowerlip-height-decr": -0.333,
+   "mouth/mouth-lowerlip-height-incr|mouth/mouth-lowerlip-height-decr": 0.0,
    "mouth/mouth-upperlip-height-incr|mouth/mouth-upperlip-height-decr": 0.208,
    "mouth/mouth-scale-vert-incr|mouth/mouth-scale-vert-decr": -0.138,
    "ears/{}-ear-scale-incr|ears/{}-ear-scale-decr": 0.419,
@@ -17,29 +17,30 @@
    "ears/{}-ear-lobe-incr|ears/{}-ear-lobe-decr": 0.127,
    "ears/{}-ear-flap-incr|ears/{}-ear-flap-decr": 0.131,
    "cheek/{}-cheek-inner-incr|cheek/{}-cheek-inner-decr": 0.086,
-   "eyes/{}-eye-scale-incr|eyes/{}-eye-scale-decr": -0.446,
+   "eyes/{}-eye-scale-incr|eyes/{}-eye-scale-decr": -0.25,
    "nose/nose-trans-up|nose/nose-trans-down": 0.513,
    "nose/nose-point-up|nose/nose-point-down": 0.318,
    "nose/nose-base-up|nose/nose-base-down": 0.287,
    "nose/nose-curve-convex|nose/nose-curve-concave": 0.046,
    "mouth/mouth-trans-up|mouth/mouth-trans-down": 0.472,
-   "mouth/mouth-angles-up|mouth/mouth-angles-down": 0.122,
+   "mouth/mouth-angles-up|mouth/mouth-angles-down": 0.4,
    "head/head-oval": 0.269,
    "head/head-triangular": -0.115,
    "neck/neck-scale-horiz-incr|neck/neck-scale-horiz-decr": -0.79,
    "eyes/{}-eye-trans-out|eyes/{}-eye-trans-in": 0.327,
    "eyes/{}-eye-trans-up|eyes/{}-eye-trans-down": -0.306,
-   "eyes/{}-eye-corner1-up|eyes/{}-eye-corner1-down": 0.076,
+   "eyes/{}-eye-corner1-up|eyes/{}-eye-corner1-down": 0.35,
    "eyes/{}-eye-corner2-up|eyes/{}-eye-corner2-down": 0.054,
-   "ears/{}-ear-trans-up|ears/{}-ear-trans-down": 0.491
+   "ears/{}-ear-trans-up|ears/{}-ear-trans-down": 0.491,
+   "mouth/mouth-lowerlip-volume-incr|mouth/mouth-lowerlip-volume-decr": 0.35
   },
   "seed": 1,
   "hair": {
    "style": "swept",
-   "count": 8500,
+   "count": 9500,
    "points": 6,
-   "short": 0.045,
-   "long": 0.29,
+   "short": 0.016,
+   "long": 0.23,
    "top": [
     1.8,
     2.15
@@ -47,15 +48,15 @@
    "line": [
     [
      0,
-     2.0
+     1.94
     ],
     [
      18,
-     2.0
+     1.94
     ],
     [
      32,
-     1.97
+     1.93
     ],
     [
      44,
@@ -93,31 +94,66 @@
      180,
      0.2
     ]
-   ]
+   ],
+   "cap": 0.62
   },
   "brow": {
    "in": [
-    -0.21,
-    0.135
+    -0.2,
+    0.112
    ],
    "mid": [
     0.04,
     0.185
    ],
    "out": [
-    0.28,
-    0.145
+    0.27,
+    0.168
    ],
-   "thick": 0.03,
-   "count": 420
+   "thick": 0.034,
+   "count": 520
   },
   "moustache": {
-   "half": 0.36,
-   "count": 2600
+   "half": 0.375,
+   "count": 4200
   },
   "stubble": {
    "count": 4200
-  }
+  },
+  "width": [
+   [
+    7.05,
+    -0.05
+   ],
+   [
+    7.25,
+    0.0
+   ],
+   [
+    7.45,
+    0.08
+   ],
+   [
+    7.65,
+    0.125
+   ],
+   [
+    7.85,
+    0.125
+   ],
+   [
+    8.15,
+    0.07
+   ],
+   [
+    8.75,
+    0.085
+   ],
+   [
+    9.1,
+    0.02
+   ]
+  ]
  },
  "markus": {
   "morphs": {

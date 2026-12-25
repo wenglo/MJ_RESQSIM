@@ -33,7 +33,7 @@ pip install numpy scipy
 python tools/figures/build.py <makehuman/makehuman/data> [jakob|markus]
 ```
 Grundlage ist das Körpermodell von MakeHuman (https://github.com/makehumancommunity/makehuman, Modelldaten CC0 1.0). Die Gesichtsform
-steht als Zahlen in `tools/figures/shape.json`, nach zwei Fotos eingestellt; die Fotos selbst liegen weder im Repo noch in der Seite.
+steht als Zahlen in `tools/figures/shape.json`, nach drei Fotos eingestellt; die Fotos selbst liegen weder im Repo noch in der Seite.
 Uniform des Roten Kreuzes Salzburg nach den Herstellerzeichnungen von Jacke und Hose. `ANNAHME`: Körperform, Augenfarbe, Vorname auf dem
 dunklen Brustschild, schwarze Schuhe, weißes Shirt.
 
@@ -56,6 +56,7 @@ antippbar und springt an diese Stelle.
 | `src/instructor/` | Bildschirme der Instruktor-App (WebP) und Lage der Bedienelemente |
 | `src/sculpt.ts` | Übungspuppe (Distanzfeld → Netz) |
 | `src/people.ts`, `src/figure.ts` | Jakob und Markus: Haut, Augen, Haare, Stoff und Muster der Uniform; Einlesen und Verfeinern der Netze |
+| `src/complexion.ts` | Haut: gemalte Farbe und Relief von Händen (Nägel, Knöchel, Falten) und Gesichtern, durchscheinendes Licht |
 | `src/acting.ts` | wie sie sich bewegen: Mund, Blick, Blinzeln, Atmen, Gesten |
 | `tools/figures/` | erzeugt die Figuren (Python) |
 | `src/screens.ts` | Inhalte der übrigen Bildschirme (Instruktor, Laptop, Leinwand) |

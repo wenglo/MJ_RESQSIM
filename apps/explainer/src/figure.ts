@@ -7,6 +7,8 @@ export interface Meta {
   eyes: { at: [number, number, number]; r: number }[];
   marks: Record<'tip' | 'nasion' | 'sub' | 'mouth' | 'corner' | 'chin' | 'ear' | 'wing', [number, number, number]>;
   foot: number[];
+  /** joints of the left hand on its flat map (see complexion.ts) */
+  hand: [number, number][][];
   arrays: Record<string, { at: number; n: number; t: 'int8' | 'uint8' | 'int16' | 'uint16'; s?: number; k?: number }>;
 }
 export interface FigureFile { meta: Meta; get(name: string): ArrayLike<number> & Iterable<number>; has(name: string): boolean }
