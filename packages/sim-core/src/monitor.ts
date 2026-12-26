@@ -479,6 +479,10 @@ export class Monitor {
     n.lockUntil = t + 5;
   }
   /** Intervallmessung ein/aus. Start der ersten Messung erfolgt über [Start] (GAN S. 149). */
+  /** new patient: nothing measured yet, no measurement running; patient category, inflation pressure and interval stay as set */
+  nibdClear() {
+    Object.assign(this.nibd, { phase: 'idle', cuff: 0, auto: false, nextAt: null, last: null, history: [], lockUntil: 0, error: null });
+  }
   nibdSetAuto(on: boolean) {
     this.nibd.auto = on;
     this.nibd.nextAt = null;

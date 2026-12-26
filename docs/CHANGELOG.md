@@ -108,6 +108,8 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Neue Übung und Szenariostart: Der Blutdruck des vorigen Patienten blieb am Monitor stehen und galt in der Instruktor-App als gemessen; auch eine laufende oder automatische Messung endet jetzt
+- Erklärseite: Das Tablet zeigt die neue Instruktor-App; das Monitorbild läuft dort, wo die App es öffnet
 - Erklärseite: In kleinen Fenstern und auf schmalen Handys ragten „Pause“, „Von vorn“ und „Stumm“ über ihre Tasten hinaus; dort steht jetzt nur das Wort ohne Symbol
 - Instruktor, Ablauf: der Zähler der Maßnahmen verschiebt beim Abhaken nichts mehr (Suite `stable`)
 - Instruktor im Safari-Tab (1180 × 690): „Kollaps in der Kirche“ (Ablauf) und „Bellender Husten in der Nacht“ (Startseite) und der Reiter EKG passen ohne Scrollen – neue engste Stufe `low3`, die engste Stufe der Startseite wirkt wieder (Suiten `fit`, `usability`)

@@ -278,6 +278,7 @@ export function applyCommand(dev: Device, c: Command, tMs: number) {
     case 'reset': {
       trends.delete(dev);
       dev.physio.set({ ...DEFAULT_PATIENT }, ts);
+      dev.monitor.nibdClear();
       dev.monitor.setSensors({ ...DEFAULT_SENSORS, electrodesOff: [], electrodesPoor: [], ibp: [...DEFAULT_SENSORS.ibp], ibpHeightCm: [...DEFAULT_SENSORS.ibpHeightCm] }, ts);
       if (dev.s.modules.pbox !== 'ir' || dev.s.modules.defi !== 'ir') dev.setModules({ pbox: 'ir', defi: 'ir' }, tMs);
       dev.s.modules.mains = false; // Ausgangszustand: Akkubetrieb
