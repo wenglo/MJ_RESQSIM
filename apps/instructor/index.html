@@ -110,7 +110,8 @@
     .clock { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
     .hd, .dbClock { min-height: 46px; padding: 0 16px; border-radius: 6px; background: var(--barKey); font-weight: 600; font-size: 15px; flex: none; }
     .hd:active, .dbClock:active { background: var(--barKeyOn); }
-    .hd.take { background: var(--orange); color: var(--navy); }
+    .hd.take { background: var(--orange); color: var(--navy); } #head:has(.take) .name > b { white-space: normal; line-height: 1.2; }
+    .watchBody .two > :first-child { display: none; } .watchBody .two > :last-child { grid-column: 1 / -1; }
     .dbClock { text-align: right; line-height: 1.15; min-width: 150px; } .dbClock small { display: block; color: var(--barInk2); font-weight: 400; } .dbClock b { font-size: 16px; font-variant-numeric: tabular-nums; }
     .dbClock.on { background: var(--barKeyOn); } .dbClock.over b { color: var(--barWarn); }
     .linkSt { color: var(--barWarn); font-weight: 600; font-size: 15px; text-align: right; } .linkSt.bad { color: var(--barBad); } .linkSt:empty { display: none; }
@@ -176,7 +177,7 @@
     .push { margin-top: auto; display: grid; gap: 8px; position: sticky; bottom: -16px; padding: 10px 0 16px; background: var(--side); }
     .rk { text-align: start; padding: 5px 8px 6px; font-size: 14px; } .rk .w { display: flex; align-items: center; gap: 6px; margin-top: 4px; } .rk img { height: 24px; min-width: 0; flex: 1; width: 0; object-fit: cover; border-radius: 4px; } .rk small { margin: 0; font-size: 12px; }
     .sugg { display: grid; gap: 6px; }
-    .shBox.wide { width: 100%; } .wide .shBody { font-size: 18px; padding: 10px clamp(16px, 6vw, 72px) 24px; } .wide .shHead { padding-left: clamp(16px, 6vw, 72px); } .wide :is(h3) { font-size: 20px; } .wide p, .wide li { font-size: 18px; line-height: 1.4; max-width: 80ch; } .wide div.alarm { width: 100%; padding: 20px 24px; } .wide div.alarm .kw { font-size: 28px; } .wide div.alarm :is(dl, dt, .alarmTop) { font-size: 18px; }
+    .shBox.wide { width: 100%; } .wide .shBody { font-size: 18px; padding: 10px clamp(16px, 6vw, 72px) 24px; } .wide .shHead { padding-left: clamp(16px, 6vw, 72px); } .wide :is(h3) { font-size: 20px; } .wide p, .wide li { font-size: 18px; line-height: 1.4; max-width: 80ch; } .wide .dispatch { width: 100%; padding: 20px 24px; } .wide .dispatch .kw { font-size: 28px; } .wide .dispatch :is(dl, dt, .alarmTop) { font-size: 18px; }
     .roles section { background: var(--tile2); border-radius: 6px; padding: 12px 14px; display: grid; gap: 6px; align-content: start; } .roles h3 { margin: 0; }
 
     /* ── list and preparation ── */
@@ -187,9 +188,9 @@
     .sideText { flex: 1 1 auto; overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; } .sideText > * { flex: none; } .sideText p, .sideText li { font-size: 16px; line-height: 1.4; } .sideText .q { font-size: 15px; } li { margin-bottom: 4px; }
     .flow li { font-size: 16px; } .flow.full li { margin-bottom: 10px; } .flow.full small { display: block; font-size: 14px; color: var(--muted); }
     .briefs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .prep .work { gap: 9px; } .prep .sw { margin-top: auto; } .prep .sw small { display: block; color: var(--muted); font-size: 14px; }
-    div.alarm { border: 2px solid var(--orange); border-radius: 6px; padding: 10px 14px; background: var(--tile2); }
-    div.alarm .alarmTop { color: var(--muted); font-size: 14px; } div.alarm b.code { background: var(--ctl2); color: var(--ink2); border-radius: 4px; padding: 2px 7px; margin-right: 4px; }
-    div.alarm .kw { font-size: 22px; font-weight: 700; padding: 5px 0 4px; line-height: 1.2; } div.alarm dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 16px; line-height: 1.35; } div.alarm dt { color: var(--muted); font-size: 15px; } div.alarm dd { margin: 0; }
+    .dispatch { border: 2px solid var(--orange); border-radius: 6px; padding: 10px 14px; background: var(--tile2); }
+    .dispatch .alarmTop { color: var(--muted); font-size: 14px; } .dispatch b.code { background: var(--ctl2); color: var(--ink2); border-radius: 4px; padding: 2px 7px; margin-right: 4px; }
+    .dispatch .kw { font-size: 22px; font-weight: 700; padding: 5px 0 4px; line-height: 1.2; } .dispatch dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 16px; line-height: 1.35; } .dispatch dt { color: var(--muted); font-size: 15px; } .dispatch dd { margin: 0; }
     .issues { display: grid; gap: 4px; } .issues:empty { display: none; } .issues .err { background: var(--badBg); color: var(--badInk); border-radius: 6px; padding: 6px 10px; }
 
     /* ── comparing ── */
@@ -307,7 +308,7 @@
     body[data-layout=phone] .foot { grid-template-columns: 98px minmax(0, 1fr); gap: 6px 8px; padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); } body[data-layout=phone] .strip { grid-column: 1 / -1; grid-row: 1; min-height: 44px; flex-wrap: nowrap; font-size: 14px; gap: 5px; } body[data-layout=phone] .strip > span { min-width: 0; } body[data-layout=phone] .strip .pill { padding: 0 10px; font-size: 14px; flex: 0 1 auto; }
     body[data-layout=phone] .merk { min-height: 60px; font-size: 16px; } body[data-layout=phone] .go { min-height: 60px; font-size: 15px; padding: 5px 8px; } body[data-layout=phone] .go small { font-size: 13px; } body[data-layout=phone] .ways { gap: 8px; } body[data-layout=phone] .go.discard { flex: 0 1 96px; }
     body[data-layout=phone] .lib { grid-template-rows: minmax(0, 1fr) auto; grid-auto-rows: auto; align-content: stretch; overflow: hidden; } body[data-layout=phone] .lib .work { min-height: 0; } body[data-layout=phone] .lib .side { max-height: 40dvh; } body[data-layout=phone] .lib :is(h3, .sideText ul) { display: none; } body[data-layout=phone] .pre { padding: 10px; } body[data-layout=phone] .pre h2 { font-size: 18px; } body[data-layout=phone] .key.big { margin-top: 0; }
-    body[data-layout=phone] .filter > * { flex: 1 1 30%; } body[data-layout=phone] .filter input { flex-basis: 100%; } body[data-layout=phone] .filter .key { padding: 0 8px; font-size: 15px; } body[data-layout=phone] .briefs { grid-template-columns: minmax(0, 1fr); } body[data-layout=phone] .grid2.roles { grid-template-columns: minmax(0, 1fr); }
+    body[data-layout=phone] .filter > * { flex: 1 1 40%; } body[data-layout=phone] .filter .key { order: -1; flex: 0 1 auto; } body[data-layout=phone] .filter input { order: -2; } body[data-layout=phone] .filter .key { padding: 0 8px; font-size: 15px; } body[data-layout=phone] .briefs { grid-template-columns: minmax(0, 1fr); } body[data-layout=phone] .grid2.roles { grid-template-columns: minmax(0, 1fr); }
     body[data-layout=phone] .ab { flex-wrap: wrap; padding: 6px; } body[data-layout=phone] .ab > span { flex: 1 1 100%; padding: 2px 6px; } body[data-layout=phone] .ab .pill { flex: 1; } body[data-layout=phone] .dbStep .dbNote { flex: none; } body[data-layout=phone] .dbHost { overflow: visible; }
     body[data-layout=phone] :is(.edCols, .edCols.trial) { flex: none; display: flex; flex-direction: column; } body[data-layout=phone] .edCols > * { flex: none; min-height: auto; } body[data-layout=phone] .edMain > .edRows { flex: none; overflow: visible; } body[data-layout=phone] :is(.edList, .edMain) { overflow: visible; } body[data-layout=phone] .edRow { flex-wrap: wrap; background: var(--tile2); border-radius: 6px; padding: 6px; } body[data-layout=phone] .edRow > :is(input, select), body[data-layout=phone] .edRow.ck > input { flex: 1 1 100%; } body[data-layout=phone] .seg button { font-size: 13px; padding: 0 2px; } body[data-layout=phone] #toast { width: max-content; } body[data-layout=phone] .edSteps button { font-size: 12px; } body[data-layout=phone] .edStatus { font-size: 13px; }
     body[data-layout=phone] #modal { padding: 6px; } body[data-layout=phone] #modal .box.edBox { height: calc(100dvh - 12px); }

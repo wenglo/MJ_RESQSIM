@@ -36,7 +36,10 @@ export default async ({ page, sleep }) => {
     }
     await ins.resize(1180, 820); await sleep(300);
   };
-  await everywhere('Liste');
+  await everywhere('Liste', async (tag) => {
+    // text of the closed lists fits beside the arrow
+    ok(await ins.eval(`const c = document.createElement('canvas').getContext('2d'); return [...document.querySelectorAll('.filter select')].every(e => { const s = getComputedStyle(e); c.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; return c.measureText(e.selectedOptions[0].text).width <= e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); })`), tag + ': Filter ganz zu lesen');
+  });
   await ins.prepare('Kammerflimmern nach'); await everywhere('Vorbereitung');
   await ins.press('.prep .seg button', 'NKV', 200);
   await ins.press('#startScenario', '', 1500);

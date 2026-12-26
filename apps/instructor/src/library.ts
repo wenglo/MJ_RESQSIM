@@ -22,7 +22,7 @@ const ul = (l: readonly string[]) => h('ul', {}, ...l.map((x) => h('li', {}, x))
 function alarmCard(sc: Scenario) {
   const d = sc.dispatch;
   const row = (k: string, v: string | undefined, wide = false) => (v ? [h('dt', {}, k), h('dd', wide ? { class: 'w' } : {}, v)] : []);
-  return h('div', { class: 'alarm' },
+  return h('div', { class: 'dispatch' },
     h('div', { class: 'alarmTop' }, h('span', {}, d?.code ? h('b', { class: 'code' }, d.code) : '', d?.code ? ` ${dispatchCode(d.code).split(' · ')[1]}` : 'Einsatz')),
     h('div', { class: 'kw' }, d?.keyword || 'Einsatzmeldung'),
     h('dl', {}, ...row('Einsatzort', d?.location, true), ...row('Meldebild', sc.briefing && sc.briefing.replace(/\.$/, '') !== d?.keyword ? sc.briefing : undefined, true), ...row('Patient', d?.patient), ...row('Alarmiert', d?.units)));

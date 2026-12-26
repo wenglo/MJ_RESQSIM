@@ -120,5 +120,16 @@ export default async ({ page, sleep }) => {
   ok((await items(talk)).length === 0, 'nächste Vorbereitung: neue Runde, leere Liste');
   await ins.press('#head .hd', 'Zurück', 1500);
   ok((await text(talk)).includes('Gleich geht es los'), 'Vorbereitung abgebrochen: zurück am Anfang');
+
+  console.log('7) Zweites Instruktor-Gerät sieht nur zu');
+  // same browser, so the same device for the hub: the second page gets an id of its own
+  const w = await page('/api/info', { w: 390, h: 844, touch: true });
+  await w.s('Page.addScriptToEvaluateOnNewDocument', { source: `{ const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'resqsim.clientId' ? 'zweitesgeraet1' : g.call(this, k); }; }` });
+  await w.s('Page.navigate', { url: `${process.env.BASE}/instructor.html` }); await sleep(2500);
+  ok(await w.eval(`return __instr.mode`) === 'watch', 'Zuschauen');
+  const keys = await w.eval(`return [...document.querySelectorAll('button')].filter(e => e.offsetParent).map(e => e.textContent).join('|')`);
+  ok(keys.includes('Übernehmen') && keys.includes('Protokoll') && !/Notiz|Merken|Senden|Gelungen/.test(keys), `nur ansehen und übernehmen (${keys})`);
+  ok(await w.eval(`const b = document.querySelector('#head .name b'); return b.textContent.startsWith('Es steuert') && b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight + 2`), 'Handy: wer steuert, ist ganz zu lesen');
+  await w.shot('obs_watch.png');
   console.log(`\n${passes} bestanden, ${fails} fehlgeschlagen`);
 };

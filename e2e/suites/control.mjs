@@ -85,6 +85,7 @@ export default async ({ page, sleep }) => {
   ok(await I(`I.store.list().some(e => e.text.endsWith('Intubation erfolgt'))`), 'Notiz im Journal');
   await ins.press('#sheet .seg button', 'Alarme', 500);
   ok(await ins.eval(`const e = [...document.querySelectorAll('#sheet .feed:not(.docs) .ev')].filter(x => x.offsetParent); return e.length > 0 && e.every(x => x.classList.contains('alarm'))`), 'Filter Alarme');
+  ok(await ins.eval(`return [...document.querySelectorAll('#sheet .ev')].every(x => getComputedStyle(x).borderRightWidth === '0px')`), 'Alarmzeilen ohne den Rahmen der Einsatzmeldung');
   await ins.press('#sheet .seg button', 'Alle');
   await ins.eval(`window.__dl = []; HTMLAnchorElement.prototype.click = function () { window.__dl.push(this.download); };`);
   await ins.press('#sheet .key', 'Protokoll (PDF)', 500);

@@ -155,7 +155,7 @@ Stärken: **400, 600, 700** – keine anderen.
 | Seitenleiste | `#sheet .shBox` | von rechts, 480 px (Handy ganze Breite), `--side`, Titel 20 / 700, ✕ und bei Bedarf ‹; Hauptaktion klebt unten (`.push`) |
 | Zum Herzeigen | `.shBox.wide`, `.present` | ganzer Bildschirm, Text 18 px, ohne Inhalte für den Instruktor |
 | Szenariozeile | `.libRow` | `--tile2`, Name 16 / 600, darunter Stichwort und Patient; gewählt 2 px Orange |
-| Einsatzmeldung | `div.alarm` | Karte mit 2 px Rahmen in Orange, überall gleich |
+| Einsatzmeldung | `.dispatch` | Karte mit 2 px Rahmen in Orange, überall gleich |
 | Abgleich | `.ab` | Karte mit Text links und zwei Pillen rechts („Gemacht“, „Nicht gemacht“) |
 | Umschalter | `.seg` | Spur `--ctl`, Innenabstand 3 px; gewählt `--raised` / 600 |
 | Schalter | `.sw` | Zeile 50 px, Schalter 50 × 30, an = `--green` |

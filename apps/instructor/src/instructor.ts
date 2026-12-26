@@ -166,7 +166,7 @@ const clockEl = h('div', { class: 'clock', role: 'timer', 'aria-label': 'Übungs
 const backB = btn('Zurück', 'hd', () => { library.show(); scen.unprepare(); });
 const setupB = btn('Einrichten', 'hd', openSetup);
 const moreB = btn('Mehr', 'hd', () => { if (mode() === 'debrief') debrief.openMore(); else runView.openMore(); });
-const takeB = btn('Steuerung übernehmen', 'hd take', openTakeover, 'Steuerung übernehmen (PIN aus der Zentrale)');
+const takeB = btn('Übernehmen', 'hd take', openTakeover, 'Steuerung übernehmen (PIN aus der Zentrale)');
 takeB.id = 'take';
 
 const watchPage = [h('div', { class: 'body watchBody' }, h('div', { class: 'work' }, monitorBox), h('div', { class: 'side' }, journalBox))];

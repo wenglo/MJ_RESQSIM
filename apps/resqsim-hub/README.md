@@ -291,10 +291,10 @@ jedem Medien-Endpunkt und jeder WebSocket-Anmeldung (ein reiner Passwort-Bildsch
 - „Am Beamer zeigen“ gibt es nur für Publikum und Beobachter – die QR-Codes für Monitor und Instruktor melden an und bleiben am Laptop.
 - In der Zentrale ist die PIN verdeckt; das Auge zeigt sie 15 Sekunden lang.
 - **Nur ein Instruktor steuert** (`resqsim_hub/relay.py`): Das erste Instruktor-Gerät übernimmt die Steuerung, jedes weitere
-  sieht nur zu: Livebild, Journal und Ausdrucke, dazu „Steuerung übernehmen“ (PIN). Bedienelemente gibt es dort keine. Befehle zuschauender Geräte gibt der Hub nicht weiter. Ändernde
+  sieht nur zu: Livebild, Journal und Ausdrucke, dazu „Übernehmen“ (PIN). Bedienelemente gibt es dort keine. Befehle zuschauender Geräte gibt der Hub nicht weiter. Ändernde
   Schnittstellen der Stufe Instruktor (Bühne, Aufnahmen, Einstellungen) nimmt er nur vom steuernden Gerät
   (Kopfzeile `X-Resqsim-Client`) oder von der Zentrale an.
-  - **Übernehmen**: „Steuerung übernehmen“ mit der PIN aus der Zentrale (Fehlversuche wie bei der Anmeldung begrenzt);
+  - **Übernehmen**: „Übernehmen“ mit der PIN aus der Zentrale (Fehlversuche wie bei der Anmeldung begrenzt);
     am Laptop selbst und bei freier Steuerung ohne PIN.
   - Das Gerät wird an einer zufälligen Kennung im Browser erkannt. Nach dem Neuladen oder einem kurzen WLAN-Aussetzer steuert es
     weiter: Die Steuerung bleibt nach dem Trennen 30 Sekunden für dieses Gerät reserviert, danach ist sie frei.

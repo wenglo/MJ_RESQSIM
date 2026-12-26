@@ -61,7 +61,7 @@ export default async ({ page, sleep }) => {
   console.log('1b) Vorbereitung: Einsatzmeldung, Team, Zeigen, Start (Gerät bleibt unverändert)');
   await ins.prepare('Kammerflimmern nach');
   ok(await ins.mode() === 'prep' && (await txt('#head .name b')).startsWith('Kammerflimmern nach'), 'Vorbereitung mit Namen im Kopf');
-  ok(await has('.prep .alarm dd', 'Lindenweg 4') && await has('.prep .alarm dd', 'männlich, 58 Jahre') && await has('.prep .alarm dd', 'RTW, NEF'), 'Alarmkarte: Ort, Patient, Kräfte');
+  ok(await has('.prep .dispatch dd', 'Lindenweg 4') && await has('.prep .dispatch dd', 'männlich, 58 Jahre') && await has('.prep .dispatch dd', 'RTW, NEF'), 'Alarmkarte: Ort, Patient, Kräfte');
   ok(await ins.eval(`return document.querySelectorAll('.prep .flow > li').length`) === 7, 'Verlauf mit 7 Phasen');
   const team = async (v) => { await ins.eval(`document.querySelector('.prep .seg button[data-v="${v}"]').click()`); await sleep(200); return txt('.prep .work > .q'); };
   ok(await ins.eval(`return [...document.querySelectorAll('.prep .seg button')].map(b => b.textContent).join()`) === 'RS,NFS,NKA,NKV' && await ins.eval(`return document.querySelector('.prep .seg [aria-pressed=true]').textContent`) === 'RS', 'nichts vorbelegt: RS');

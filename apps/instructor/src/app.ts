@@ -114,7 +114,7 @@ fetch('/api/info').then((r) => (r.ok ? r.json() : null)).then((d: { level?: stri
 export const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
 export const ctlWho = (b: CtlBy) => `${b.device === 'unbekannt' ? 'ein anderes Gerät' : b.device}${b.ip ? ` (${b.ip})` : ''}`;
 export function watchHint() {
-  toast(ctl?.by ? `Nur ansehen – es steuert ${ctlWho(ctl.by)}` : 'Nur ansehen – zum Ändern „Steuerung übernehmen“');
+  toast(ctl?.by ? `Nur ansehen – es steuert ${ctlWho(ctl.by)}` : 'Nur ansehen – zum Ändern „Übernehmen“');
 }
 export function onControl(c: CtlMsg) {
   const was = ctl?.mine;
