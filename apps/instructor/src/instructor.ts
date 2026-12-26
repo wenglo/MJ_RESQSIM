@@ -714,13 +714,8 @@ function miniTile(k: NumKey, title: string, cond?: () => boolean, enabled?: () =
   return t;
 }
 pages.vital = h('div', { class: 'page vital' },
+  // rarely changed values (temperature, perfusion, airway) are in the dialog „Weitere Werte“ of the tab „EKG“
   h('div', { class: 'grid2' }, hfTile, bpTile, spTile, co2Tile),
-  h('div', { class: 'grid4' },
-    miniTile('temp1', 'Temperatur'),
-    miniTile('perfusionIndex', 'Perfusion'),
-    // VF amplitude, VES and ST elevation belong to the ECG: only in the tab „EKG“
-    h('section', { class: 'tile mini airway' }, h('div', { class: 'head' }, h('div', { class: 'ttl' }, 'Atemweg')), obstrChip),
-  ),
 );
 
 // EKG · HLW · Schrittmacher
@@ -769,7 +764,11 @@ const rPace = section(extC, 'Schrittmacher');
 slideRow(rPace, 'pacingThresholdMa', undefined, 'Schwelle');
 boolRow(rPace, 'Mechanische Capture (Puls bei Stimulation)', 'pacingMechanicalCapture');
 // rarely needed values in a dialog: more room for the others, nothing on the page moves
-const rareBox = h('div', { class: 'rareRows' });
+const rareBox = h('div', { class: 'rareRows' }, h('div', { class: 'grid4' },
+  miniTile('temp1', 'Temperatur'),
+  miniTile('perfusionIndex', 'Perfusion'),
+  h('section', { class: 'tile mini airway' }, h('div', { class: 'head' }, h('div', { class: 'ttl' }, 'Atemweg')), obstrChip),
+));
 const rArt = section(rareBox, 'Störungen im EKG');
 slideRow(rArt, 'muscleArtifact');
 slideRow(rArt, 'motionArtifact');
@@ -777,9 +776,9 @@ const rIbp = section(rareBox, 'Invasive Drücke'); // arterial = blood pressure 
 slideRow(rIbp, 'cvp');
 slideRow(rIbp, 'icp');
 boolRow(section(rareBox, 'Schrittmacher'), 'Implantierter Schrittmacher', 'implantedPacer');
-const RARE = ['muscleArtifact', 'motionArtifact', 'cvp', 'icp', 'implantedPacer'] as const;
-const rareBtn = btn(h('span', {}, h('b', {}, 'Weitere Werte'), h('small', {}, 'Störungen, ZVD, Hirndruck, Implantat')), 'rareBtn',
-  () => openModal('Weitere Werte', [rareBox, h('p', { class: 'hint' }, 'Gilt wie alle Werte erst mit „Senden“ unten.')], [['Fertig', 'primary', () => {}]], 'rareModal'), 'Muskelzittern, Bewegung, ZVD, Hirndruck, implantierter Schrittmacher');
+const RARE = ['temp1', 'perfusionIndex', 'co2Obstruction', 'muscleArtifact', 'motionArtifact', 'cvp', 'icp', 'implantedPacer'] as const;
+const rareBtn = btn(h('span', {}, h('b', {}, 'Weitere Werte'), h('small', {}, 'Temperatur, Perfusion, Atemweg')), 'rareBtn',
+  () => openModal('Weitere Werte', [rareBox, h('p', { class: 'hint' }, 'Gilt wie alle Werte erst mit „Senden“ unten.')], [['Fertig', 'primary', () => {}]], 'rareModal'), 'Temperatur, Perfusion, Atemwegsobstruktion, Muskelzittern, Bewegung, ZVD, Hirndruck, implantierter Schrittmacher');
 refreshers.push(() => rareBtn.classList.toggle('pend', RARE.some((k) => pending(k))));
 const rShock = section(extC, 'Nächster Schock', 'wirkt sofort');
 const outSel = h('select', { 'aria-label': 'Reaktion auf Schock' }) as HTMLSelectElement;

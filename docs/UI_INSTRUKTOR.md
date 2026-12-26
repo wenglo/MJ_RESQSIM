@@ -198,8 +198,9 @@ Breite. Ein Reiter öffnet die Spalte, nochmal antippen schließt sie. Die Reite
 
 | Reiter | Inhalt |
 |---|---|
-| Vitalwerte | HF, Blutdruck, SpO₂, etCO₂ · AF, Temperatur, Perfusion, Atemweg (Obstruktion), Sensoren |
+| Vitalwerte | HF, Blutdruck, SpO₂, etCO₂ · AF, Sensoren |
 | EKG | Sofort-Tasten („ohne ‚Senden‘“), Rhythmus („wird vorgemerkt“), VF-Amplitude, VES, ST-Hebung, HLW-Frequenz und -Tiefe, Schrittmacher, nächster Schock |
+| EKG → „Weitere Werte“ (Fenster) | selten Geändertes: Temperatur, Perfusion, Atemweg (Obstruktion), Störungen im EKG, ZVD, Hirndruck, implantierter Schrittmacher |
 | Szenarien (Ablauf) | Phase, nächster Schritt, Maßnahmen, Vitalwerte zum schnellen Ändern (einklappbar) |
 
 Die Taste **HLW** gibt es im EKG und im Ablauf: gleicher Name, gleicher Zustand („läuft“/„aus“), wirkt sofort.

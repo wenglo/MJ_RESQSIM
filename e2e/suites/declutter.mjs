@@ -38,7 +38,22 @@ export default async ({ page, sleep }) => {
   const names = async (t) => { await I(`I.setTab('${t}')`); await sleep(300); return ins.eval(`return [...document.querySelectorAll('#main > .page:not([hidden]) :is(.ttl, .row > span, .sw > span, .chip, .sectionTitle)')].filter(e => e.offsetParent).map(e => e.textContent)`); };
   const vital = await names('vital'), ekg = await names('quick');
   const has = (l, w) => l.some((x) => x.includes(w));
-  for (const w of ['Perfusion', 'Obstruktion']) ok(has(vital, w) && !has(ekg, w), `${w} nur bei den Vitalwerten`);
+  // rarely changed: neither on the start page nor on the ECG page itself, only in the dialog „Weitere Werte“
+  await ins.tap('.rareBtn'); await sleep(300);
+  const rare = await ins.eval(`return [...document.querySelectorAll('.rareModal :is(.ttl, .row > span, .sw > span, .chip)')].filter(e => e.offsetParent).map(e => e.textContent)`);
+  for (const w of ['Temperatur', 'Perfusion', 'Obstruktion']) ok(has(rare, w) && !has(vital, w) && !has(ekg, w), `${w} nur unter „Weitere Werte“`);
+  for (const [w, h] of [[1180, 820], [1180, 690], [820, 1180], [390, 844]]) {
+    await ins.resize(w, h); await sleep(300);
+    ok(await ins.eval(`const b = document.querySelector('.rareModal'); return !!b && b.scrollHeight <= b.clientHeight + 1`), `${w}x${h}: „Weitere Werte“ ohne Scrollen`);
+    ok(!(await cut('.rareModal')), `${w}x${h}: „Weitere Werte“ nicht abgeschnitten: ${await cut('.rareModal')}`);
+  }
+  await ins.resize(1180, 820); await sleep(300);
+  await ins.shot('declutter_rare.png');
+  if (has(rare, 'Temperatur')) await ins.tap(`$[...document.querySelectorAll('.rareModal .tile')].find(t => t.textContent.startsWith('Temperatur')).querySelector('.steps button:last-child')`);
+  await ins.tap('#modal .actions button'); await sleep(200);
+  ok(await ins.eval(`return document.querySelector('.rareBtn').classList.contains('pend')`), 'Temperatur vorgemerkt: Taste „Weitere Werte“ gelb');
+  await ins.tap('#send'); await sleep(900);
+  ok(await dev.eval(`return Math.round(__sim.device.physio.state.temp1 * 10)`) === 369, 'Temperatur aus „Weitere Werte“ am Monitor');
   for (const w of ['VES', 'ST-Hebung']) ok(!has(vital, w) && has(ekg, w), `${w} nur im EKG`);
   ok(!has(ekg, 'Thoraxkompressionen laufen'), 'EKG: HLW nur als Taste');
   ok(!(await cut('.quickPage')), `EKG ohne gekürzte Wörter: ${await cut('.quickPage')}`);
