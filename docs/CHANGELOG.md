@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Hinzugefügt
+- Projekt-Skills für Claude Code überarbeitet, mit dem Code abgeglichen und umbenannt: `verify-medical-accuracy` (bisher `medizin-check`), `author-training-scenario` (`szenario-erstellen`), `verify-change-before-commit` (`fertig-pruefen`)
 - **Instruktor aufgeräumt:** Übergang, Verwerfen und Senden erscheinen nur mit Entwurf; „Weiter“ ist im Ablauf die Hauptaktion, „Ende …“ ruhig; Vitalwerte im Ablauf einklappbar; Rettungsanker heißen „Leichter“ und „Schwerer“; Hell/Dunkel/System jetzt unter Einstellungen → Technik. Jede Bedienung gibt es nur noch an einer Stelle (VF-Amplitude, VES, ST-Hebung im EKG; Perfusion und Obstruktion bei den Vitalwerten), HLW überall als dieselbe Taste. Kleinere Ringe, größere −/+. Debriefing am iPad quer über die ganze Breite. Browser-Suite `declutter`
 - Zentrale: Hauptaktionen orange statt rot; Rot nur noch für Gefahr und Fehler
 - Behoben: Neue Handys bekamen eine Beobachterrolle aus einer beendeten oder verlassenen Übung, auch nach einem Neustart des Hubs
