@@ -16,11 +16,9 @@ Der Simulator trainiert Rettungs- und Notfallsanitäter. Unrealistisches Verhalt
 | Medikament erlaubt? Dosis, Weg, Alter, Kontraindikation, Wiederholung | `fachwissen/2024-02_Arzneimittellisten.pdf` (AML I/II, ÖRK LV Salzburg, 2. Auflage, Februar 2024) |
 | Ablauf, Leitsymptom, Maßnahmen RS/NFS | `fachwissen/2024-02-21_RK_Checklisten_RS_V28_final.pdf` (Ausgabe 2024) |
 | Reanimation, Rhythmen, Physiologie, soweit AML und Checklisten nichts vorgeben | ERC-Leitlinien, gängige EKG-Kriterien |
-| Geräteverhalten (Defi, Schrittmacher, Alarme) | corpuls3-GAN V4.3, `docs/DEVICE_REFERENCE.md` |
+| Geräteverhalten (Defi, Schrittmacher, Alarme) | Skill `verify-device-fidelity` |
 
 Welches Thema auf welcher Seite steht: [source-page-index.md](source-page-index.md). Gedruckte Seitenzahl = PDF-Seite, also direkt als `pages` im Read-Werkzeug verwendbar.
-
-Die GAN liegt nur lokal in `reference/` und fehlt in frischen Klonen und Cloud-Sitzungen. Dann gilt `docs/DEVICE_REFERENCE.md`; was dort nicht steht, ist eine `ANNAHME`.
 
 ## Prüfschritte
 

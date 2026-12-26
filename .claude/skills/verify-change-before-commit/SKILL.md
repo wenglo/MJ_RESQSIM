@@ -43,8 +43,8 @@ Aufruf: `npm run e2e -- <suites>`. Der Runner startet einen eigenen Server. Find
 ## 3. Projektregeln (Diff durchsehen)
 
 - **Medizin:** Bei geänderten Medikamenten, Werten oder Maßnahmen ist `verify-medical-accuracy` gelaufen.
-- **Gerätetreue:** Jeder Menüpunkt hat seine Funktion, kein „nicht nachgebildet“. Sprachansagen bleiben männlich, der Drucker leiser als Alarm- und Ladetöne. Unbelegtes ist als `ANNAHME` markiert.
-- **Instruktor:** entspricht `docs/UI_INSTRUKTOR.md`. Kein Scrollen, kein Header, nichts verschiebt sich beim Antippen, Schalter flackern nicht, keine Emojis. Für Zentrale und übrige Bedienseiten gilt `docs/STYLEGUIDE.md`.
+- **Gerätetreue:** Bei Änderungen am simulierten Gerät ist `verify-device-fidelity` gelaufen. Jeder Menüpunkt hat seine Funktion, kein „nicht nachgebildet“. Sprachansagen bleiben männlich, der Drucker leiser als Alarm- und Ladetöne. Unbelegtes ist als `ANNAHME` markiert.
+- **Instruktor:** Bei sichtbaren Änderungen ist `design-instructor-ui` angewendet, das Ergebnis entspricht `docs/UI_INSTRUKTOR.md`. Kein Scrollen, kein Header, nichts verschiebt sich beim Antippen, Schalter flackern nicht, keine Emojis. Für Zentrale und übrige Bedienseiten gilt `docs/STYLEGUIDE.md`.
 - **Simulationskern:** deterministisch mit eigener Simulationsuhr, kein `Date.now()` in `packages/sim-core`.
 - **Szenarien:** nur in `apps/instructor/src/scenarios.ts`.
 - **Sprache:** neuer Code, Kommentare und Testnamen englisch; Oberflächentexte und Doku deutsch.
