@@ -64,7 +64,8 @@ window.__probe = {
 };`;
 
 /** Ungefährlich: nichts, das die Übung beendet, Daten löscht, Dateien öffnet oder an das Gerät sendet */
-const UNSAFE = /beenden|Beenden|Löschen|Importieren|exportieren|PDF|Senden|senden|Vormerken|Verwerfen|Vorbereiten|Ohne Szenario|Teilnehmer|Zurück|Weiter|Zur Nachbesprechung|Fortsetzen|Szenario starten|Abschließen|Aufnahme|Steuerung/;
+// matched against the name for screen readers, e.g. „Szenario vorbereiten“
+const UNSAFE = /beenden|Beenden|Löschen|Importieren|exportieren|PDF|Senden|senden|Vormerken|Verwerfen|[Vv]orbereiten|Ohne Szenario|Teilnehmer|Zurück|Weiter|Zur Nachbesprechung|Fortsetzen|Szenario starten|Abschließen|Aufnahme|Steuerung/;
 
 
 export default async ({ page, sleep }) => {
