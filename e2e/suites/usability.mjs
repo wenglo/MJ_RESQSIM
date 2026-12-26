@@ -42,7 +42,7 @@ export default async ({ page, sleep }) => {
   console.log('3) Schieberegler in den Schubladen ohne Berührung und ohne abgeschnittene Texte');
   for (const [w, hh] of [[1180, 820], [1180, 690], [820, 1180], [390, 844]]) {
     await ins.resize(w, hh); await sleep(500);
-    for (const p of ['EKG', 'Kompressionen', 'Schrittmacher', 'Atemweg und Perfusion', 'Störsignale und Hirndruck', 'Invasive Druckmessung']) {
+    for (const p of ['EKG', 'Kompressionen', 'Schrittmacher', 'Temperatur, Atemweg, Perfusion', 'Störsignale und Hirndruck', 'Invasive Druckmessung']) {
       await ins.press('.freeWork .key', 'Selten gebraucht'); await ins.press('#sheet .key', p);
       const r = await ins.eval(`const b = document.querySelector('#sheet .shBody'), out = [];
         const y = [...b.querySelectorAll('input[type=range]')].map(e => { const r = e.getBoundingClientRect(); return [r.top + r.height / 2, r.left]; });
