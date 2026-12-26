@@ -9,7 +9,7 @@
 import '@resqsim/web-shared/av.css';
 import './panel.css';
 import './center.css';
-import logoUrl from '@resqsim/web-shared/assets/resqsim-logo.png';
+import logoUrl from '@resqsim/web-shared/assets/resqsim-logo.webp';
 import { h } from '@resqsim/web-shared/dom';
 import { connectHub, getInfo, getSystem, HubState, SystemInfo } from '@resqsim/web-shared/hub';
 import { buildConnect } from './connect';

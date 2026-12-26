@@ -7,7 +7,7 @@
  * neu geschrieben wird nur, was sich geändert hat (kein Flackern, ein laufender Klick geht nicht verloren).
  */
 import { btn, h } from '@resqsim/web-shared/dom';
-import piLogo from './assets/raspberry_pi.png';
+import piLogo from './assets/raspberry_pi.webp';
 import type { SystemInfo } from '@resqsim/web-shared/hub';
 import { type FoldPref, ledOnly, stripFolded, Level, NodeId, Plan, PATIENT_CHECKS, PlanNode, buildPlan } from './planModel';
 import { acked, setAck } from './acks';
