@@ -14,7 +14,7 @@ const perfusedNow = () => perfused(current());
 // ───────── value rows ─────────
 const ROWS: [NumKey, string, number, (() => boolean)?][] = [
   ['hr', 'HF', 5, hasRateNow], ['sys', 'RR systolisch', 5, perfusedNow], ['dia', 'RR diastolisch', 5, perfusedNow], ['spo2', 'SpO₂', 1, perfusedNow],
-  ['etco2', 'etCO₂', 2], ['rr', 'AF', 2], ['temp1', 'Temperatur', 0.2],
+  ['etco2', 'etCO₂', 2], ['rr', 'AF', 2], // temperature changes rarely: in RARE
 ];
 /** − and + with one step per tap, held they repeat (own handling instead of click: no double step) */
 function stepKey(sign: string, label: string, step: () => void) {
@@ -200,7 +200,7 @@ const RARE: [string, string, Node[], boolean][] = [
   ['Kompressionen', 'Frequenz und Tiefe für die Kurve am Monitor', [section('Kompressionen', 'ERC: 100–120/min, 5–6 cm', slideRow('cprRate', undefined, 'Frequenz'), slideRow('cprDepthCm', undefined, 'Tiefe'))], true],
   ['Nach dem nächsten Schock', 'unverändert, ROSC, PEA, Asystolie, Kammerflimmern', [section('Nächster Schock', 'wirkt sofort, ohne „Senden“', h('div', { class: 'row sel' }, h('span', {}, 'Danach'), outSel))], false],
   ['Schrittmacher', 'Reizschwelle, mechanische Antwort, Implantat', [section('Schrittmacher', '', slideRow('pacingThresholdMa', undefined, 'Reizschwelle'), boolRow('Mechanische Antwort (Puls bei Stimulation)', 'pacingMechanicalCapture'), boolRow('Implantierter Schrittmacher', 'implantedPacer'))], true],
-  ['Atemweg und Perfusion', 'Obstruktion, Perfusionsindex', [section('Atemweg und Perfusion', '', boolRow('Atemwegsobstruktion (Kapnogramm ohne Plateau)', 'co2Obstruction'), slideRow('perfusionIndex'))], true],
+  ['Temperatur, Atemweg, Perfusion', 'Temperatur, Obstruktion, Perfusionsindex', [h('div', { class: 'vs' }, valueRow('temp1', 'Temperatur', 0.2)), section('Atemweg und Perfusion', '', boolRow('Atemwegsobstruktion (Kapnogramm ohne Plateau)', 'co2Obstruction'), slideRow('perfusionIndex'))], true],
   ['Störsignale und Hirndruck', 'Muskelzittern, Bewegung, ZVD, Hirndruck', [section('Störungen im EKG', '', slideRow('muscleArtifact'), slideRow('motionArtifact')), section('Invasive Drücke', 'arteriell = RR', slideRow('cvp'), slideRow('icp'))], true],
 ];
 /** list of the rarely needed values; `ibp`: page of the invasive pressure measurement */

@@ -27,8 +27,6 @@ export default async ({ page, sleep }) => {
   ok(Number(await val('sys')) === held, 'nach dem Loslassen steht er');
   await ins.tap(step('spo2', true), 1500);
   ok(await val('spo2') === '100', 'endet am größten möglichen Wert (SpO₂ 100)');
-  await ins.tap(step('temp1', true));
-  ok(/^\d\d,\d$/.test(await val('temp1')), `Temperatur mit einer Kommastelle (${await val('temp1')})`);
   ok(await rects() === r0, 'nichts verschiebt sich, während Werte sich ändern');
   // a rhythm without a pulse: pressure and SpO₂ cannot be chosen
   await ins.eval(`__instr.loadPreset('Asystolie')`); await sleep(300);
@@ -37,5 +35,15 @@ export default async ({ page, sleep }) => {
   await ins.eval(`document.querySelector('.go.discard').click()`); await sleep(200);
   ok(await val('hr') === '72' && await val('sys') === '128' && await ins.eval(`return __instr.draft.count()`) === 0, 'Verwerfen: alles wie am Gerät');
   await ins.shot('values.png');
+  // rarely changed: not on the page, but in the drawer
+  const shown = await ins.eval(`return document.querySelector('.freeWork').textContent`);
+  ok(!/Temperatur|Perfusion|Obstruktion/.test(shown), 'Temperatur, Perfusion und Obstruktion nicht auf der Seite');
+  await ins.press('.freeWork .key', 'Selten gebraucht'); await sleep(300);
+  await ins.press('#sheet .it', 'Temperatur, Atemweg, Perfusion'); await sleep(300);
+  const t0 = await val('temp1');
+  await ins.tap(step('temp1', true));
+  ok(/^\d\d,\d$/.test(t0) && await val('temp1') !== t0 && await pend('temp1'), `Temperatur unter „Selten gebraucht“, mit einer Kommastelle, vorgemerkt (${t0} → ${await val('temp1')})`);
+  ok(await ins.eval(`const t = document.querySelector('#sheet').textContent; return t.includes('Perfusionsindex') && t.includes('Atemwegsobstruktion')`), 'daneben Obstruktion und Perfusion');
+  await ins.shot('values_rare.png');
   if (fails) throw new Error(fails + ' failed');
 };
