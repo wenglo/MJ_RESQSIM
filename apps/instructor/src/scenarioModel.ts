@@ -10,7 +10,8 @@
  */
 import { DEFAULT_PATIENT, normalizePatient, rhythmDef, RHYTHMS, type PatientState as P, type RhythmId } from '@resqsim/sim-core';
 import { EVENTS_PRESET } from '@resqsim/sim-core';
-import { fmt, full, hrRange, isDoctorCall, mmss, perfused, presetTarget, type FeedItem } from './instructorModel';
+import { doseOf, drugFamily, drugOf, type Drug } from './drugModel';
+import { fmt, full, hrRange, isDoctorCall, mmss, perfused, presetTarget, type FeedItem, markParts } from './instructorModel';
 import type { Snapshot } from '@resqsim/web-shared/control';
 
 // ───────── Datenmodell ─────────
@@ -39,11 +40,6 @@ export const AUTO_LABEL: Record<Auto, string> = {
  *  wird immer erwartet. Sonst nur, wenn diese Kompetenz im Team mitspielt (Auswahl vor dem Start). */
 export type Level = 'NFS' | 'NKA' | 'NKV';
 export const LEVELS: Level[] = ['NFS', 'NKA', 'NKV'];
-export const LEVEL_LABEL: Record<Level, string> = {
-  NFS: 'Notfallsanitäter:in – Arzneimittelliste I, assistierte Beatmung',
-  NKA: 'NFS mit Notfallkompetenz Arzneimittellehre – Arzneimittelliste II ohne Venenzugang',
-  NKV: 'NFS mit Notfallkompetenz Venenzugang – Venenzugang, Infusion und alle Arzneimittel i.v.',
-};
 export const LEVEL_SHORT: Record<Level, string> = { NFS: 'NFS', NKA: 'NKA', NKV: 'NKV' };
 /** Stufe mit Obergrenze (Check.bis) für Alternativen: AML I bis NFS bzw. NKA, AML II ohne Venenzugang bis NKA */
 export const LEVEL_RANGES: [Level, Level][] = [['NFS', 'NFS'], ['NFS', 'NKA'], ['NKA', 'NKA']];
@@ -71,22 +67,6 @@ export function teamText(team: readonly Level[]): string {
 /** Schwierigkeitsgrad eines Szenarios */
 export type Difficulty = 'leicht' | 'mittel' | 'schwer';
 export const DIFFICULTIES: Difficulty[] = ['leicht', 'mittel', 'schwer'];
-/** Orders of the library; '' = as delivered (recently used: newest first) */
-export const SORTS = [['', 'Standard'], ['name', 'Name A–Z'], ['easy', 'Leicht zuerst'], ['hard', 'Schwer zuerst'], ['code', 'Einsatzcode']] as const;
-export type SortKey = (typeof SORTS)[number][0];
-/** Sorted copy; same difficulty or code: by name; without difficulty or code: at the end */
-export function sortScenarios(l: readonly Scenario[], by: SortKey): Scenario[] {
-  const name = (a: Scenario, b: Scenario) => a.name.localeCompare(b.name, 'de', { numeric: true });
-  const level = (sc: Scenario, dir: 1 | -1) => (sc.difficulty ? dir * DIFFICULTIES.indexOf(sc.difficulty) : 9);
-  const code = (sc: Scenario) => sc.dispatch?.code || '~';
-  switch (by) {
-    case '': return [...l];
-    case 'name': return [...l].sort(name);
-    case 'easy': return [...l].sort((a, b) => level(a, 1) - level(b, 1) || name(a, b));
-    case 'hard': return [...l].sort((a, b) => level(a, -1) - level(b, -1) || name(a, b));
-    case 'code': return [...l].sort((a, b) => (code(a) < code(b) ? -1 : code(a) > code(b) ? 1 : name(a, b)));
-  }
-}
 
 export type TriggerKind = 'manual' | 'time' | 'shock' | 'syncShock' | 'asyncShock' | 'analysis' | 'pacer' | 'capture' | 'rekg' | 'event' | 'cpr';
 export const TRIGGER_LABEL: Record<TriggerKind, string> = {
@@ -110,7 +90,6 @@ export interface Trigger {
   saver?: Saver;
 }
 export type Saver = 'life' | 'scenario';
-export const SAVER_LABEL: Record<Saver, string> = { life: 'Life-Saver · leichter', scenario: 'Szenario-Saver · schwerer' };
 /** regulärer Weg (ohne Rettungsanker) */
 export const regular = (t: Trigger) => !t.saver;
 export interface Phase {
@@ -218,6 +197,21 @@ export interface Obs {
 /** Ereignisse nach Beginn der Phase (Gerätezeit; das auslösende Ereignis der Vorphase liegt davor) */
 const countEv = (o: Obs, since: number, f: (e: FeedItem) => boolean) => o.events.filter((e) => e.at > since && f(e)).length;
 const isShock = (e: FeedItem) => e.type === 'defi.shock';
+/** Event key at the device for a drug family; ticks and markers of such a dose count like the key */
+const EVENT_OF: Record<string, string> = { adrenalin: 'Adrenalin', o2: 'O2', sedierung: 'Sedierung', bikarbonat: 'Bikarbonat', morphin: 'Morphin', glukose: 'Glukose' };
+const eventOf = (d: Drug | null) => (d ? EVENT_OF[drugFamily(d)] : undefined);
+/** Dose behind a marker; a note that only mentions a drug is none */
+export const drugOfMarker = (e: FeedItem): Drug | null => (e.mark ? (e.mark.drug ? drugOf(e.mark.drug) : null) : drugOf(e.text));
+/** the same dose entered in two ways within a minute counts once */
+export const SAME_DOSE_MS = 60_000;
+/** Doses for a trigger that waits for the event key: key presses, plus markers and ticks without a press nearby */
+function countDoses(o: Obs, since: number, ev: string | undefined, ticks: readonly { at: number; ev?: string }[]): number {
+  const keys = o.events.filter((e) => e.at > since && e.type === 'device.event' && (!ev || e.k === ev)).map((e) => e.at);
+  if (!ev) return keys.length;
+  const other = [...o.events.filter((e) => e.at > since && e.type === 'marker' && eventOf(drugOfMarker(e)) === ev).map((e) => e.at), ...ticks.filter((t) => t.ev === ev && t.at > since).map((t) => t.at)].sort((a, b) => a - b);
+  for (const at of other) if (!keys.some((k) => Math.abs(k - at) < SAME_DOSE_MS)) keys.push(at);
+  return keys.length;
+}
 /** Marker ↔ Maßnahme: Vorschlag (Marker-Text) → passende Maßnahmentexte. Eigener Marker-Text: kommt er in der Maßnahme vor, zählt er auch. */
 export const MARKER_LINKS: readonly (readonly [RegExp, RegExp])[] = [
   [/^i\.[vo]\.-Zugang$/, /venenzugang|\bPVK\b|i\.o\.-Zugang/i],
@@ -253,8 +247,9 @@ export const MARKER_LINKS: readonly (readonly [RegExp, RegExp])[] = [
 ];
 /** Passt der Marker („Marker 3: i.v.-Zugang“ oder nur „i.v.-Zugang“) zur Maßnahme? */
 export function markerFits(checkText: string, marker: string): boolean {
-  const m = marker.replace(/^Marker \d+: /, '').trim();
-  if (!m || /^Marker \d+$/.test(m)) return false;
+  return markParts(marker).some((m) => partFits(checkText, m));
+}
+function partFits(checkText: string, m: string): boolean {
   const link = MARKER_LINKS.find(([mk]) => mk.test(m));
   if (link) return link[1].test(checkText);
   return m.length >= 5 && checkText.toLowerCase().includes(m.toLowerCase());
@@ -266,6 +261,21 @@ export const REARM_MS = 3000;
 const STATE_AUTO = new Set<Auto>(['cpr', 'ecg', 'spo2', 'co2', 'pads', 'padsKid', 'pacer', 'capture', 'child', 'temp']);
 /** of these the sensors taken off at the start; CPR may already run in the first phase and counts at once */
 const SENSOR_AUTO = new Set<Auto>(['ecg', 'spo2', 'co2', 'pads', 'padsKid', 'temp']);
+/** What the monitor recognises by itself: open means not done. Everything else (also CPR, call for the doctor and event
+ *  keys, which depend on somebody entering them) is what the instructor observes. */
+export const seenByDevice = (c: Check): boolean => !!c.auto && c.auto !== 'cpr' && c.auto !== 'na' && c.auto !== 'event';
+/** Event at the device that fulfils a measure (undefined: it is a state or observed by hand) */
+const deviceEvent = (c: Check): ((e: FeedItem) => boolean) | undefined => {
+  switch (c.auto) {
+    case 'nibd': return (e) => e.type === 'nibd.start';
+    case 'analysis': return (e) => e.type === 'aed.analysisStart';
+    case 'shock': return isShock;
+    case 'sync': return (e) => isShock(e) && e.k === 'sync';
+    case 'rekg': return (e) => e.type === 'rekg.start';
+    case 'event': return (e) => e.type === 'device.event' && (!c.ev || e.k === c.ev);
+    default: return undefined;
+  }
+};
 export function autoDone(c: Check, o: Obs, since: number): boolean {
   switch (c.auto) {
     case 'cpr': return o.patient.cpr;
@@ -276,17 +286,11 @@ export function autoDone(c: Check, o: Obs, since: number): boolean {
     case 'padsKid': return o.sensors.padsContact && !!o.sensors.padsPed;
     case 'pacer': return o.pacer.on && o.pacer.ma > 0;
     case 'capture': return o.pacer.on && o.pacer.ma >= o.patient.pacingThresholdMa;
-    case 'nibd': return countEv(o, since, (e) => e.type === 'nibd.start') > 0;
-    case 'analysis': return countEv(o, since, (e) => e.type === 'aed.analysisStart') > 0;
-    case 'shock': return countEv(o, since, isShock) > 0;
-    case 'sync': return countEv(o, since, (e) => isShock(e) && e.k === 'sync') > 0;
-    case 'rekg': return countEv(o, since, (e) => e.type === 'rekg.start') > 0;
-    case 'event': return countEv(o, since, (e) => e.type === 'device.event' && (!c.ev || e.k === c.ev)) > 0;
     // einmal je Übung: auch eine Alarmierung in einer früheren Phase zählt
     case 'na': return o.events.some(isDoctorCall);
     case 'child': return !!o.child;
     case 'temp': return !!o.sensors.temp;
-    default: return false;
+    default: { const f = deviceEvent(c); return !!f && countEv(o, since, f) > 0; }
   }
 }
 /** Maßnahme ↔ Gerät: Sensorbefehl, wenn der Instruktor eine Maßnahme von Hand abhakt (on) oder zurücknimmt;
@@ -306,7 +310,7 @@ export function checkSensors(a: Auto | undefined, on: boolean, s: Snapshot['sens
 }
 export const SENSOR_OF: Partial<Record<Auto, string>> = { ecg: 'EKG-Kabel', spo2: 'SpO₂-Sensor', co2: 'CO₂-Sensor', pads: 'Pads', padsKid: 'Kinder-Pads', nibd: 'NIBD-Manschette', temp: 'Temperatursonde' };
 /** Fortschritt eines Auslösers: [erreicht, Soll] – manual: nie automatisch */
-export function triggerProgress(t: Trigger, o: Obs, since: number): [number, number] {
+export function triggerProgress(t: Trigger, o: Obs, since: number, ticks: readonly { at: number; ev?: string }[] = []): [number, number] {
   const n = Math.max(1, t.n ?? 1);
   switch (t.kind) {
     case 'manual': return [0, 1];
@@ -316,15 +320,15 @@ export function triggerProgress(t: Trigger, o: Obs, since: number): [number, num
     case 'asyncShock': return [countEv(o, since, (e) => isShock(e) && e.k !== 'sync'), n];
     case 'analysis': return [countEv(o, since, (e) => e.type === 'aed.analysisStart'), n];
     case 'rekg': return [countEv(o, since, (e) => e.type === 'rekg.start'), n];
-    case 'event': return [countEv(o, since, (e) => e.type === 'device.event' && (!t.ev || e.k === t.ev)), n];
+    case 'event': return [countDoses(o, since, t.ev, ticks), n];
     case 'pacer': return [o.pacer.on && o.pacer.ma > 0 ? 1 : 0, 1];
     case 'capture': return [o.pacer.on && o.pacer.ma >= o.patient.pacingThresholdMa ? 1 : 0, 1];
     case 'cpr': return [o.patient.cpr ? 1 : 0, 1];
   }
 }
-export const triggerDone = (t: Trigger, o: Obs, since: number) => {
+export const triggerDone = (t: Trigger, o: Obs, since: number, ticks: readonly { at: number; ev?: string }[] = []) => {
   if (t.kind === 'manual') return false;
-  const [a, b] = triggerProgress(t, o, since);
+  const [a, b] = triggerProgress(t, o, since, ticks);
   return a >= b;
 };
 /** Beschreibung eines Auslösers: „bei 2. Schock“, „nach 4:00“ */
@@ -345,23 +349,6 @@ export function triggerText(t: Trigger): string {
   }
 }
 
-/** What an automatic transition waits for, with its progress [a, b]: „von selbst in 4:54“, „wartet auf Schock“, „Schock 1 von 3“ */
-export function triggerWait(t: Trigger, [a, b]: [number, number], paused = false): string {
-  const many = (one: string, name: string) => (b > 1 ? `${name} ${Math.min(a, b)} von ${b}` : `wartet auf ${one}`);
-  switch (t.kind) {
-    case 'manual': return '';
-    case 'time': return paused ? `angehalten, noch ${mmss(Math.max(0, b - a))}` : `von selbst in ${mmss(Math.max(0, b - a))}`;
-    case 'shock': return many('Schock', 'Schock');
-    case 'syncShock': return many('synchronisierten Schock', 'Sync-Schock');
-    case 'asyncShock': return many('unsynchronisierten Schock', 'Schock');
-    case 'analysis': return many('Analyse', 'Analyse');
-    case 'rekg': return many('12-Kanal-EKG', '12-Kanal-EKG');
-    case 'event': return many(t.ev ? `Ereignis „${t.ev}“` : 'ein Ereignis', t.ev || 'Ereignis');
-    case 'pacer': return 'wartet auf Stimulation durch den Schrittmacher';
-    case 'capture': return 'wartet auf Capture des Schrittmachers';
-    case 'cpr': return 'wartet auf Beginn der HLW';
-  }
-}
 export interface NextGroup { to: string; manual: Trigger[]; autos: Trigger[] }
 /** Regular ways on from a phase, one entry per target: several triggers with the same target are one possibility for
  *  the instructor. Targets that wait for the instructor come first. */
@@ -411,7 +398,9 @@ export interface RunState {
   /** Phasenverlauf */
   path: { phase: string; at: number; via: string }[];
   /** erledigte Maßnahmen: `${phase}#${i}` → Zeitpunkt; auto = automatisch erkannt */
-  checks: Record<string, { at: number; auto: boolean }>;
+  checks: Record<string, { at: number; auto: boolean; /** device event or marker that counted here: it counts for one phase only */ src?: string }>;
+  /** answers after the end: done (without a time) or not done; missing = not observed */
+  answers?: Record<string, 'done' | 'missed'>;
   /** zuletzt von Hand zurückgenommen (Gerätezeit): danach zählen nur neue Ereignisse und Marker */
   off?: Record<string, number>;
   /** mitspielende Kompetenzen über RS hinaus (leer: reines RS-Team) */
@@ -419,7 +408,13 @@ export interface RunState {
   /** time triggers of the current phase: held since (device time), time already held before that */
   heldAt?: number;
   heldMs?: number;
+  /** after taking back a change of phase: events up to `at` and states still on do not fire again */
+  mute?: { at: number; on: number[] };
 }
+/** A measure of a visited phase */
+export interface Item { phase: string; i: number; c: Check }
+/** a way on by time that is due this soon after taking it back is put on hold */
+const UNDO_MARGIN_MS = 15_000;
 /** Laufendes Szenario */
 export class ScenarioRun {
   st: RunState;
@@ -436,37 +431,105 @@ export class ScenarioRun {
   /** von Hand zurückgenommene Zustandsmaßnahmen (Sensor, HLW …) → Zeitpunkt: Momentaufnahmen aus der Laufzeit des
    *  Sensorbefehls (REARM_MS) haken nicht wieder ab; bleibt der Zustand länger, gilt er wieder (Sensor ist ein Zustand) */
   private rearm = new Map<string, number>();
-  toggle(i: number, at: number) {
-    const k = this.checkKey(i);
+  /** tick a measure or take it back, also one of an earlier phase */
+  toggle(i: number, at: number, phase = this.st.phase) {
+    const k = this.checkKey(i, phase);
     if (this.st.checks[k]) {
       delete this.st.checks[k]; (this.st.off ??= {})[k] = at;
-      if (STATE_AUTO.has(this.phase.checks[i]?.auto as Auto)) this.rearm.set(k, at);
+      if (STATE_AUTO.has(this.sc.phases.find((p) => p.id === phase)?.checks[i]?.auto as Auto)) this.rearm.set(k, at);
     } else this.st.checks[k] = { at, auto: false };
   }
   /** Scenario start: snapshots still on their way show the device before the reset (sensors on) – such states count
    *  only once they were seen off, or after the run time of the command */
   settle(at: number) { this.phase.checks.forEach((c, i) => { if (SENSOR_AUTO.has(c.auto as Auto)) this.rearm.set(this.checkKey(i), at); }); }
-  /** Beobachtung auswerten: automatische Maßnahmen abhaken; erfüllter Auslöser (erster in der Liste) oder null */
+  /** phases visited so far, the current one first, then backwards */
+  visited(): Phase[] {
+    const ids = [...new Set([this.st.phase, ...[...this.st.path].reverse().map((p) => p.phase)])];
+    return ids.map((id) => this.sc.phases.find((p) => p.id === id)).filter((p): p is Phase => !!p);
+  }
+  /** expected measures of a phase */
+  items(ph: Phase): Item[] { return ph.checks.map((c, i) => ({ phase: ph.id, i, c })).filter((x) => this.expects(x.c)); }
+  isDone = (x: Item) => !!this.st.checks[this.checkKey(x.i, x.phase)];
+  /** open measures of the phases before the current one, in the order of the course */
+  late(): Item[] { return this.visited().slice(1).reverse().flatMap((ph) => this.items(ph)).filter((x) => !this.isDone(x)); }
+  /** after the end: what the instructor has neither ticked nor answered; measures the monitor sees are answered by it */
+  unanswered(): Item[] { return this.asked().filter((x) => !this.st.answers?.[this.checkKey(x.i, x.phase)]); }
+  /** after the end: everything not ticked that only the instructor can tell */
+  asked(): Item[] { return this.visited().reverse().flatMap((ph) => this.items(ph)).filter((x) => !this.isDone(x) && !seenByDevice(x.c)); }
+  answer(phase: string, i: number, a: 'done' | 'missed' | null) {
+    const k = this.checkKey(i, phase);
+    if (a) (this.st.answers ??= {})[k] = a; else delete this.st.answers?.[k];
+  }
+  /** done, not done or not observed */
+  stateOf(x: Item): 'done' | 'missed' | 'unseen' {
+    const a = this.st.answers?.[this.checkKey(x.i, x.phase)];
+    return this.isDone(x) || a === 'done' ? 'done' : a === 'missed' || seenByDevice(x.c) ? 'missed' : 'unseen';
+  }
+  /** Drug of the expected dose behind an event key at the device: „Adrenalin“ is an i.m. dose when the scenario expects one */
+  doseAt(ev: string): Drug | null {
+    const l = this.visited().flatMap((ph) => this.items(ph)).filter((x) => x.c.auto === 'event' && x.c.ev === ev && doseOf(x.c.text));
+    const x = l.find((y) => !this.isDone(y)) ?? l[0];
+    return x ? doseOf(x.c.text) : null;
+  }
+  /** doses ticked by hand, as the event key they stand for */
+  private ticks(): { at: number; ev?: string }[] {
+    return this.visited().flatMap((ph) => this.items(ph)).flatMap((x) => {
+      const d = this.st.checks[this.checkKey(x.i, x.phase)];
+      return d && !d.auto ? [{ at: d.at, ev: x.c.auto === 'event' ? x.c.ev : eventOf(doseOf(x.c.text)) }] : [];
+    });
+  }
+  /** Progress of a trigger of the current phase */
+  progress(t: Trigger, o: Obs): [number, number] { return triggerProgress(t, o, this.since(t, o.now), this.ticks()); }
+  /** Beobachtung auswerten: automatische Maßnahmen abhaken, auch die früherer Phasen; erfüllter Auslöser (erster in der Liste) oder null */
   observe(o: Obs): Trigger | null {
     if (this.ended) return null;
-    const ph = this.phase;
-    ph.checks.forEach((c, i) => {
-      const k = this.checkKey(i);
-      if (!this.expects(c) || this.st.checks[k]) return;
-      const off = this.st.off?.[k];
-      const since = off === undefined ? this.st.phaseAt : Math.max(this.st.phaseAt, off);
-      // Gerät (Sensor, Taste, Ereignis) – die Notarzt-Alarmierung zählt einmal je Übung
-      let dev = c.auto === 'na' ? o.events.some((e) => isDoctorCall(e) && (off === undefined || e.at > off)) : !!c.auto && autoDone(c, o, since);
-      const offAt = this.rearm.get(k);
-      if (offAt !== undefined) {
-        if (!dev || o.now - offAt >= REARM_MS) this.rearm.delete(k);
-        else dev = false;
+    const used = new Set(Object.values(this.st.checks).map((c) => c.src).filter(Boolean));
+    for (const ph of this.visited()) {
+      const cur = ph.id === this.st.phase;
+      const from = cur ? this.st.phaseAt : this.st.path.find((p) => p.phase === ph.id)?.at ?? this.st.startedAt;
+      const now: string[] = [];
+      for (const { i, c } of this.items(ph)) {
+        const k = this.checkKey(i, ph.id);
+        if (this.st.checks[k]) continue;
+        const off = this.st.off?.[k];
+        const since = off === undefined ? from : Math.max(from, off);
+        /** one event counts for one phase: the current one first, then the earlier ones */
+        const hit = (f: (e: FeedItem) => boolean) => o.events.find((e) => e.at > since && !used.has(e.key) && f(e));
+        const isEv = deviceEvent(c);
+        let src = isEv && hit(isEv);
+        // Gerät (Sensor, Taste, Ereignis) – die Notarzt-Alarmierung zählt einmal je Übung
+        let dev = src ? true : isEv ? false : c.auto === 'na' ? o.events.some((e) => isDoctorCall(e) && (off === undefined || e.at > off)) : !!c.auto && autoDone(c, o, since);
+        const offAt = this.rearm.get(k);
+        if (offAt !== undefined) {
+          if (!dev || o.now - offAt >= REARM_MS) this.rearm.delete(k);
+          else dev = false;
+        }
+        // Marker des Instruktors (z. B. „i.v.-Zugang“ → „Venenzugang (PVK)“)
+        if (!dev) { src = hit((e) => e.type === 'marker' && markerFits(c.text, e.text)); dev = !!src; }
+        if (!dev) continue;
+        this.st.checks[k] = { at: o.now, auto: true, ...(src ? { src: src.key } : {}) };
+        if (src) now.push(src.key);
       }
-      // Marker des Instruktors (z. B. „i.v.-Zugang“ → „Venenzugang (PVK)“)
-      const mark = !dev && o.events.some((e) => e.type === 'marker' && e.at > since && markerFits(c.text, e.text));
-      if (dev || mark) this.st.checks[k] = { at: o.now, auto: true };
-    });
-    return ph.next.find((t) => triggerDone(t, o, this.since(t, o.now))) ?? null;
+      for (const k of now) used.add(k);
+    }
+    const ticks = this.ticks();
+    const m = this.st.mute;
+    return this.phase.next.find((t, n) => {
+      const done = !(t.kind === 'time' && this.held) && triggerDone(t, o, this.since(t, o.now), ticks);
+      if (!m?.on.includes(n)) return done;
+      // a state that was on when the change of phase was taken back: only once it has been off
+      if (!done) m.on = m.on.filter((x) => x !== n);
+      return false;
+    }) ?? null;
+  }
+  /** copy of the course, for taking back what follows */
+  save(): string { return JSON.stringify(this.st); }
+  /** Take back a change of phase (or the end): the event behind it does not count again, a time trigger that is due waits on hold */
+  restore(saved: string, now: number) {
+    this.st = JSON.parse(saved) as RunState;
+    const states = this.phase.next.flatMap((t, n) => (['cpr', 'pacer', 'capture'].includes(t.kind) ? [n] : []));
+    this.st.mute = { at: now, on: states };
+    if (!this.held && this.phase.next.some((t) => t.kind === 'time' && now - this.since(t, now) >= (t.s ?? 0) * 1000 - UNDO_MARGIN_MS)) this.hold(true, now);
   }
   get held() { return this.st.heldAt !== undefined; }
   /** hold or resume the time triggers of this phase; events at the device still count */
@@ -478,7 +541,7 @@ export class ScenarioRun {
   }
   /** start of the measuring for a trigger: phase start, for time triggers without the time on hold */
   since(t: Trigger, now: number): number {
-    if (t.kind !== 'time') return this.st.phaseAt;
+    if (t.kind !== 'time') return Math.max(this.st.phaseAt, this.st.mute?.at ?? 0);
     return this.st.phaseAt + (this.st.heldMs ?? 0) + (this.held ? Math.max(0, now - this.st.heldAt!) : 0);
   }
   /** Phase wechseln (Auslöser, Sprung des Instruktors). Gibt die neue Phase zurück oder null bei Ende. */
@@ -492,6 +555,7 @@ export class ScenarioRun {
     this.st.phaseAt = at;
     delete this.st.heldAt;
     delete this.st.heldMs;
+    delete this.st.mute;
     this.st.path.push({ phase: to, at, via });
     return this.phase;
   }
@@ -513,7 +577,8 @@ export class ScenarioRun {
       ph.checks.forEach((c, i) => {
         if (!this.expects(c)) return;
         const done = this.st.checks[`${ph.id}#${i}`];
-        out.push(`   ${done ? '[x]' : '[ ]'} ${done ? rel(done.at) : '    '}  ${c.text}${done?.auto ? ' (Monitor)' : ''}`);
+        const st = this.ended ? this.stateOf({ phase: ph.id, i, c }) : done ? 'done' : 'missed';
+        out.push(`   ${{ done: '[x]', missed: '[ ]', unseen: '[?]' }[st]} ${done ? rel(done.at) : '    '}  ${c.text}${done?.auto ? ' (Monitor)' : st === 'unseen' ? ' (nicht beobachtet)' : ''}`);
       });
     });
     if (this.st.endedAt !== null) out.push(`${rel(this.st.endedAt)}  Szenario beendet`);
@@ -521,13 +586,8 @@ export class ScenarioRun {
   }
   /** Anteil erledigter Maßnahmen (besuchte Phasen) */
   score(): [number, number] {
-    let done = 0, all = 0;
-    const seen = new Set(this.st.path.map((p) => p.phase));
-    for (const ph of this.sc.phases) {
-      if (!seen.has(ph.id)) continue;
-      ph.checks.forEach((c, i) => { if (!this.expects(c)) return; all++; if (this.st.checks[`${ph.id}#${i}`]) done++; });
-    }
-    return [done, all];
+    const l = this.visited().flatMap((ph) => this.items(ph));
+    return [l.filter((x) => this.stateOf(x) === 'done').length, l.length];
   }
 }
 
@@ -749,4 +809,15 @@ export function stateLine(st: P): string {
   if (Math.abs(st.temp1 - DEFAULT_PATIENT.temp1) > 0.05) parts.push(`${fmt('temp1', st.temp1)} °C`);
   if (st.stElevationMv) parts.push(`ST ${fmt('stElevationMv', st.stElevationMv)} mV`);
   return parts.join(' · ');
+}
+
+// ───────── list: search and filters ─────────
+export const OWN = 'Eigene Szenarien', RECENT = '@recent';
+export const catOf = (sc: Scenario) => (sc.builtin ? sc.category : OWN);
+/** everything a scenario is found by */
+const haystack = (sc: Scenario) => [sc.name, catOf(sc), sc.briefing, sc.difficulty, sc.dispatch?.keyword, sc.dispatch?.patient, sc.dispatch?.code, dispatchCode(sc.dispatch?.code), isChildScenario(sc) ? 'Kind Kinder' : ''].join(' ').toLowerCase();
+export function findScenarios(list: readonly Scenario[], f: { q: string; cat: string; diff: string }, recent: readonly string[] = []): Scenario[] {
+  const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const l = f.cat === RECENT ? recent.map((id) => list.find((s) => s.id === id)).filter((s): s is Scenario => !!s) : list.filter((s) => !f.cat || catOf(s) === f.cat);
+  return l.filter((s) => { if (f.diff && s.difficulty !== f.diff) return false; const t = haystack(s); return words.every((w) => t.includes(w)); });
 }

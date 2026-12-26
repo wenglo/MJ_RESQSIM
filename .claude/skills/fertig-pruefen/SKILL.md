@@ -26,7 +26,7 @@ Im Repo-Ordner (`e2e/`). Die Suites laufen nacheinander in Headless-Chrome mit e
 | Instruktor-Oberfläche | `npm run e2e -- stable layout fit` |
 | Szenarien, Szenario-Ablauf | `npm run e2e -- scenario fit` |
 | Debriefing | `npm run e2e -- debrief` |
-| Gerät: Tasten, Drehrad, Menüs | `npm run e2e -- keys dial markers` |
+| Gerät: Tasten, Drehrad, Menüs | `npm run e2e -- keys values markers` |
 | Gerät: Defi, Pacer, R-EKG, Ausdrucke | `npm run e2e -- pacer rekg printouts` |
 | Steuerung, mehrere Geräte | `npm run e2e -- control two-devices mirror` |
 | Größere oder unklare Änderung | `npm run e2e` (alle) |
@@ -37,7 +37,7 @@ Browser-Tests legen nie Dateien im Download-Ordner des Nutzers ab.
 
 - **Medizin:** Wurden Medikamente, Werte oder Maßnahmen geändert, ist der Skill `medizin-check` gelaufen.
 - **Gerätetreue:** Jeder Menüpunkt hat seine Funktion laut GAN, kein „nicht nachgebildet“. Die Sprachansagen bleiben männlich, der Drucker bleibt leiser als Alarm- und Ladetöne.
-- **Instruktor:** Kein Scrollen, kein Header, nichts verschiebt sich beim Antippen, Schalter springen nicht zurück, keine Emojis.
+- **Instruktor:** In der Übung kein Scrollen, kein Header außer der schmalen Kopfzeile, nichts verschiebt sich beim Antippen, Schalter springen nicht zurück, keine Emojis.
 - **Szenarien:** Nur in `apps/instructor/src/scenarios.ts`.
 - Unbelegte Details sind im Code als `ANNAHME` markiert.
 

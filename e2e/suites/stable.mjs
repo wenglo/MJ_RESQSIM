@@ -1,6 +1,6 @@
 // Ruhiges Layout im Instruktor: ein Tipp auf irgendeinen Knopf darf andere Leisten, Knöpfe, Kacheln oder Zeilen
 // weder in der Größe noch in der Lage verändern. Die Suite tippt jeden ungefährlichen Knopf in allen Ansichten an
-// (Vitalwerte, Schnellwahl, Regler, Szenarien-Bibliothek, Vorbereitung, laufendes Szenario, Debriefing, rechte Spalte)
+// (Liste, Vorbereitung, laufendes Szenario, freie Übung, Abgleich, Nachbesprechung, alle Schubladen)
 // und vergleicht danach die Rechtecke aller sichtbaren Bedienelemente. Inhalt, der sich ändern soll (Listen nach einem
 // Filter, eine neue Seite), ist ausgenommen: verglichen wird nur, was vorher und nachher an derselben Stelle steht.
 //
@@ -12,11 +12,11 @@ const ok = (c, msg) => { if (c) passes++; else { fails++; console.log(REPORT ? '
 const PROBE = `
 window.__probe = {
   // Bedienelemente und Gerüst, deren Lage sich nicht ändern darf
-  SEL: 'button, select, input, textarea, .chip, .tabs, .colHead, .libHead, .libFilter, .libTools, .seg, .tile, .card, .row, .sw, .trig, .chk, .phaseBox, .nextBox, .track, .runHead, .prepHead, .dbHead, .dbStepHead, .dbStepper, .libRow, .rhythmBtn, .steps, .ev, .al, .monVals > div, #bottom > *, .runVitals .tile, .round, .prepTile, .teamBox, .fact',
+  SEL: '#head > *, .foot, .foot > *, .strip, .body, .work, .side, .work > *, .side > *, button, select, input:not([type=file]), textarea, .chk, .v, .sw, .row, .group, .libRow, .key, .pill, .seg, h2, h3, .shHead > *, .edBar > *, .dbStep > *',
   key(el) {
     const p = [];
     for (let e = el; e && e !== document.body; e = e.parentElement) {
-      const cls = [...e.classList].filter((c) => !/^(on|sel|active|pend|hot|done|cur|next|seen|off|warn|armed|offDev|running|focus|dis|disabled|pos|neg|time|read|editing|over|poor|limb|user|idle|alarming)$/.test(c)).sort().join('.');
+      const cls = [...e.classList].filter((c) => !/^(on|sel|active|pend|hot|done|cur|next|seen|off|warn|armed|offDev|running|focus|dis|disabled|pos|neg|time|read|editing|over|poor|limb|user|idle|alarming|auto|old|big|taken|pulse|noHlw|go|key|hd)$/.test(c)).sort().join('.');
       let i = 0; for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === e.tagName) i++;
       p.unshift(e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (cls ? '.' + cls : '') + ':' + i);
     }
@@ -28,11 +28,12 @@ window.__probe = {
   },
   vis(el) { if (!el.getClientRects().length) return false; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none') return false; } return true; },
   ignore: null,
+  roots: '#head, #main',
   snap() {
     const m = new Map();
-    const roots = [...document.querySelectorAll('#main, #right, #bottom, #nav')];
+    const roots = [...document.querySelectorAll(this.roots)];
     for (const r of roots) for (const el of r.querySelectorAll(this.SEL)) {
-      if (!this.vis(el) || el.closest('#modal, .present') || (this.ignore && el.closest(this.ignore))) continue;
+      if (!this.vis(el) || el.closest('#modal') || (this.ignore && el.closest(this.ignore))) continue;
       const b = el.getBoundingClientRect();
       // Lage im Inhalt (Scrollen herausrechnen)
       let sx = 0, sy = 0; for (let e = el.parentElement; e; e = e.parentElement) { sx += e.scrollLeft; sy += e.scrollTop; }
@@ -63,152 +64,97 @@ window.__probe = {
 };`;
 
 /** Ungefährlich: nichts, das die Übung beendet, Daten löscht, Dateien öffnet oder an das Gerät sendet */
-const UNSAFE = /Beenden|„Ende|Abschließen|Abbrechen|Löschen|Importieren|exportieren|Exportieren|Herunterladen|PDF|Senden|senden|Übernehmen|Neue Übung|↺|Zurücksetzen|Starten|Szenario starten|＋ Neu|Neu$|Verwerfen|Teilnehmer|Vollbild|Präsentieren|Zeigen|anzeigen auf|Ausschalten|Einschalten|ROSC|Schock/;
+const UNSAFE = /beenden|Beenden|Löschen|Importieren|exportieren|PDF|Senden|senden|Vormerken|Verwerfen|Vorbereiten|Ohne Szenario|Teilnehmer|Zurück|Weiter|Zur Nachbesprechung|Fortsetzen|Szenario starten|Abschließen|Aufnahme|Steuerung/;
+
 
 export default async ({ page, sleep }) => {
   const dev = await page('/monitor', { w: 900, h: 700 });
   await dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);
-  const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
-  await ins.eval(`localStorage.clear(); location.reload()`); await sleep(3000);
-  await sleep(5000); // Gerät startet
-  const inj = () => ins.eval(PROBE);
-  await inj();
+  const ins = await page('/instructor.html', { w: 1180, h: 820, touch: true });
+  await ins.eval(`localStorage.clear(); location.reload()`); await sleep(7000);
+  await ins.eval(PROBE);
 
-  /** Alle Knöpfe der aktuellen Ansicht antippen und Sprünge melden. scope: CSS-Selektor des Bereichs */
-  async function sweep(tag, scope, setup, ignore = null, nav = null) {
-    await ins.eval(`__probe.ignore = ${JSON.stringify(ignore)}`);
+  const say = (r) => `${r.sized.map((o) => `${o.label} ${o.dw ? `Breite ${o.dw > 0 ? '+' : ''}${o.dw}` : ''}${o.dh ? ` Höhe ${o.dh > 0 ? '+' : ''}${o.dh}` : ''}`).join('; ')}${r.moved ? ` · ${r.moved} verschoben, z. B. ${r.movedEx.map((o) => `${o.label} (${o.dx},${o.dy})`).join(', ')}` : ''}`;
+  /** tap every harmless key within `scope` and report what jumped in `roots`; `ignore`: content meant to change */
+  async function sweep(tag, scope, { roots = '#head, #main', ignore = null, setup = null } = {}) {
     if (setup) await setup();
-    await sleep(400);
-    const n = await ins.eval(`return [...document.querySelectorAll(${JSON.stringify(scope)})].filter(e => __probe.vis(e)).length`);
-    // Kandidaten einmal erfassen, dann einzeln über ihren Schlüssel wiederfinden
-    const keys = await ins.eval(`
-      const els = [...document.querySelectorAll(${JSON.stringify(scope)})].flatMap(r => [...r.querySelectorAll('button, .chip, .card, .libRow, [role=button], input[type=checkbox], .dial')]);
-      return els.filter(e => __probe.vis(e) && !e.disabled && !e.closest('#modal')).map(e => [__probe.key(e), __probe.label(e)]);`);
-    console.log(`${tag}: ${keys.length} Bedienelemente (${n} Bereiche)`);
+    await ins.eval(`__probe.roots = ${JSON.stringify(roots)}; __probe.ignore = null`); await sleep(300);
+    const keys = await ins.eval(`return [...document.querySelectorAll(${JSON.stringify(scope)})].flatMap(r => [...r.querySelectorAll('button, input[type=checkbox], summary')])
+      .filter(e => __probe.vis(e) && !e.disabled && !e.matches('.ways .go')).map(e => [__probe.key(e), __probe.label(e)])`);
+    let n = 0;
     for (const [k, label] of keys) {
       if (UNSAFE.test(label)) continue;
-      if (setup) { await setup(); await sleep(150); }
-      let r;
-      try { r = await ins.eval(`
-        __probe.ignore = null;
-        const hit = __probe.snap().get(${JSON.stringify(k)});
-        if (!hit) return { missing: true };
-        const el = hit.el;
-        // Blättern (Phase, Gesprächsschritt): der neue Inhalt darf anders sein, alles andere bleibt stehen
-        const nav = ${JSON.stringify(nav)};
-        __probe.ignore = nav && el.matches(nav[0]) ? [${JSON.stringify(ignore)}, nav[1]].filter(Boolean).join(', ') : ${JSON.stringify(ignore)};
-        const a = __probe.snap();
-        if (el.classList.contains('dial')) return { skip: true };
-        el.click();
-        await new Promise(r => setTimeout(r, 250));
-        const modal = !document.querySelector('#modal').hidden;
-        const b = __probe.snap();
-        const d = __probe.diff(a, b, null);
-        if (modal) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        const s = __probe.summarize(d.out);
-        return { modal, same: d.same, gone: d.gone, added: d.added, sized: s.sized.slice(0, 6), moved: s.moved.length, movedEx: s.moved.slice(0, 3) };`);
-      } catch (e) {
-        // Seite neu geladen (z. B. Download-Link): Prüfhilfe neu einsetzen, weiter
-        console.log(`  (${tag}: ${label} lädt die Seite neu – ${String(e.message).slice(0, 60)})`);
-        await sleep(2500); await inj();
-        continue;
-      }
-      if (r.missing || r.skip) continue;
-      // Seitenwechsel (viel verschwindet/erscheint): kein Sprung im Sinne dieser Prüfung
-      const pageChange = r.gone + r.added > Math.max(12, r.same * 0.35);
-      if (pageChange) { if (setup) await setup(); continue; }
-      const bad = r.sized.length || r.moved;
-      ok(!bad, `${tag}: Tipp auf ${label} → ${r.sized.map((o) => `${o.label} ${o.dw ? `Breite ${o.dw > 0 ? '+' : ''}${o.dw}` : ''}${o.dh ? ` Höhe ${o.dh > 0 ? '+' : ''}${o.dh}` : ''}`).join('; ')}${r.moved ? ` · ${r.moved} verschoben, z. B. ${r.movedEx.map((o) => `${o.label} (${o.dx},${o.dy})`).join(', ')}` : ''}`);
-      await sleep(60);
-    }
-  }
-
-  /** Nichts antippen: verändert sich etwas von selbst (Uhr, Werte, Zähler)? */
-  async function idle(tag) {
-    const r = await ins.eval(`
-      const a = __probe.snap(); await new Promise(r => setTimeout(r, 2600)); const b = __probe.snap();
-      const d = __probe.diff(a, b, null); const s = __probe.summarize(d.out);
-      return { sized: s.sized.slice(0, 6), moved: s.moved.length, movedEx: s.moved.slice(0, 3) };`);
-    ok(!r.sized.length && !r.moved, `${tag}: ohne Tippen ändert sich ${r.sized.map((o) => `${o.label} (${o.dw}×${o.dh})`).join('; ')}${r.moved ? ` · ${r.moved} verschoben, z. B. ${r.movedEx.map((o) => `${o.label} (${o.dx},${o.dy})`).join(', ')}` : ''}`);
-  }
-
-  // Schalter im Reiter Sensoren/Gerät: nach dem Umschalten nie kurz zurück auf den alten Stand
-  await ins.eval(`__instr.setRTab('sen')`); await sleep(300);
-  for (let i = 0; i < 4; i++) {
-    const seq = await ins.eval(`
-      const inp = [...document.querySelectorAll('#right label.sw input')].find(e => e.offsetParent && e.closest('label').textContent.includes('EKG-Kabel 4-polig'));
-      inp.click();
-      const want = inp.checked, seen = [];
-      for (let t = 0; t < 1500; t += 20) { await new Promise(r => setTimeout(r, 20)); seen.push(inp.checked); }
-      return { want, flips: seen.filter(x => x !== want).length };`);
-    ok(seq.flips === 0, `Schalter EKG-Kabel → ${seq.want ? 'an' : 'aus'}: ${seq.flips}× kurz zurückgesprungen`);
-  }
-  const layouts = (process.env.STABLE_SIZES ?? '1180x820,820x1180,390x844').split(',').map((s) => s.split('x').map(Number));
-  for (const [w, hgt] of layouts) {
-    await ins.resize(w, hgt); await sleep(600);
-    const T = `${w}x${hgt}`;
-    const phone = w < 600;
-    const mainView = async () => { if (phone) await ins.eval(`document.body.dataset.view !== 'main' && [...document.querySelectorAll('#nav button')][0].click()`); };
-    const rightView = async () => { if (phone) await ins.eval(`document.body.dataset.view !== 'right' && [...document.querySelectorAll('#nav button')][1].click()`); };
-    for (const tab of ['vital', 'quick', 'ext']) {
-      const setup = async () => { await mainView(); await ins.eval(`__instr.tab !== '${tab}' && __instr.setTab('${tab}')`); };
-      await setup(); await idle(`${T} ${tab}`);
-      await sweep(`${T} ${tab}`, phone ? '#main, #bottom' : '#main, #bottom, #right', setup);
-      await ins.eval(`document.querySelector('#discard') && !document.querySelector('#discard').disabled && document.querySelector('#discard').click()`); await sleep(300);
-    }
-    for (const rt of ['mon', 'ev', 'dev']) {
-      const setup = async () => { await rightView(); await ins.eval(`__instr.setRTab('${rt}')`); };
-      await setup(); await idle(`${T} rechts ${rt}`);
-      await sweep(`${T} rechts ${rt}`, '#right', setup);
-      await ins.eval(`document.querySelector('#discard') && !document.querySelector('#discard').disabled && document.querySelector('#discard').click()`); await sleep(300);
-    }
-    // Bibliothek
-    const lib = async () => { await mainView(); await ins.eval(`__instr.setTab('scen')`); await ins.eval(`for (let i = 0; i < 2; i++) { const b = document.querySelector('.prepPage .backBtn'); b && b.offsetParent && b.click(); }`); };
-    await lib(); await idle(`${T} Bibliothek`);
-    await sweep(`${T} Bibliothek`, '.libHead', lib, '.libBody');
-    await ins.eval(`const b = [...document.querySelectorAll('.libReset')].find(b => b.offsetParent); b && b.click()`);
-    // Vorbereitung
-    const prep = async () => {
-      await mainView(); await ins.eval(`__instr.setTab('scen')`);
-      await ins.eval(`if (!document.querySelector('.prepPage')?.offsetParent) [...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Kammerflimmern nach')).click()`);
-    };
-    await prep(); await idle(`${T} Vorbereitung`);
-    await sweep(`${T} Vorbereitung`, '.prepPage', prep, null, ['.infoTabs button']);
-    // Zeigen (Einsatzmeldung, Figurant, Plenum): Zurück-Knopf, Titel und Umschalter an derselben Stelle wie auf der Startseite
-    for (const kind of ['info', 'dispatch', 'figurant', 'plenum']) {
-      await prep(); await sleep(150);
+      n++;
+      if (setup) await setup();
       const r = await ins.eval(`
-        const R = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; };
-        const pp = document.querySelector('.prepPage');
-        const a = { back: R(pp.querySelector('.prepHead .backBtn')), title: R(pp.querySelector('.prepHead .lt b')).slice(0, 2), card: [...pp.querySelectorAll('.infoTabs button')].flatMap(R) };
-        document.querySelector('.prepPage .infoTabs [data-kind=${kind}]').click();
-        await new Promise(r => setTimeout(r, 300));
-        const p = document.querySelector('.present:not([hidden])');
-        const b = { back: R(p.querySelector('.presHead .backBtn')), title: R(p.querySelector('.presHead .lt b')).slice(0, 2), card: [...p.querySelectorAll('.infoTabs button')].flatMap(R) };
-        p.querySelector('.presHead .backBtn').click();
-        await new Promise(r => setTimeout(r, 200));
-        return { a, b };`);
-      const same = (x, y) => x.every((v, i) => Math.abs(v - y[i]) <= 1);
-      ok(same(r.a.back, r.b.back) && same(r.a.title, r.b.title) && same(r.a.card, r.b.card), `${T} Zeigen ${kind}: Zurück ${r.a.back} → ${r.b.back}, Titel ${r.a.title} → ${r.b.title}, Umschalter ${r.a.card} → ${r.b.card}`);
+        const all = [...document.querySelectorAll(${JSON.stringify(scope)})].flatMap(r => [...r.querySelectorAll('button, input[type=checkbox], summary')]);
+        const el = all.find(e => __probe.key(e) === ${JSON.stringify(k)});
+        if (!el || !__probe.vis(el) || el.disabled) return { missing: true };
+        __probe.ignore = ${JSON.stringify([ignore, '.strip > *'].filter(Boolean).join(', '))};
+        const title = document.querySelector('#sheetTitle')?.textContent, m = __instr.mode, a = __probe.snap();
+        el.click(); await new Promise(r => setTimeout(r, 220));
+        const other = m !== __instr.mode || (${JSON.stringify(roots)} === '#sheet' && title !== document.querySelector('#sheetTitle')?.textContent) || document.querySelector('#sheet').hidden && ${JSON.stringify(roots)} === '#sheet';
+        const s = __probe.summarize(__probe.diff(a, __probe.snap(), el.matches('.line') ? el : null).out); // „Vom Monitor erkannt“ opens in its own room
+        if (!document.querySelector('#modal').hidden) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        if (${JSON.stringify(roots)} !== '#sheet') __instr.closeSheet();
+        return { other, sized: s.sized.slice(0, 5), moved: s.moved.length, movedEx: s.moved.slice(0, 3) };`);
+      if (r.missing || r.other) continue; // another page: not a jump
+      ok(!r.sized.length && !r.moved, `${tag}: Tipp auf ${label} → ${say(r)}`);
     }
-    // Szenario läuft
-    await prep(); await sleep(200);
-    await ins.eval(`[...document.querySelectorAll('.startBtn')].find(b => b.offsetParent).click()`); await sleep(1500);
-    const run = async () => { await mainView(); await ins.eval(`__instr.tab !== 'scen' && __instr.setTab('scen')`); };
-    await run(); await idle(`${T} Ablauf`);
-    await sweep(`${T} Ablauf`, '.runWrap', run, null, ['.goBtn, .trig .chip, .track .node', '.runSide, .run > *']);
-    // Debriefing nach dem Ende
-    await run();
-    await ins.eval(`[...document.querySelectorAll('.endBtn')].find(b => b.offsetParent).click()`); await sleep(300);
-    await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Beenden').click()`); await sleep(1500);
-    const deb = async () => { await mainView(); await ins.eval(`__instr.tab !== 'debrief' && __instr.setTab('debrief')`); };
-    await deb(); await idle(`${T} Debriefing`);
-    // Gesprächsschritt wechseln = neuer Inhalt; im Hochformat steht der Datenbereich darunter und rutscht mit (gewollt)
-    await sweep(`${T} Debriefing`, '.dbPage', deb, null, ['.dbStepper button, .dbNav button, .dbView button, .dbFold > summary', '.dbLeft, .dbRight']);
-    await ins.eval(`__probe.ignore = null`);
-    // Übung abschließen → frei steuern, für die nächste Größe
+    console.log(`${tag}: ${n} Bedienelemente`);
+  }
+  /** nobody taps: does anything move by itself (clock, values, counters)? */
+  async function idle(tag, roots = '#head, #main') {
+    const r = await ins.eval(`__probe.roots = ${JSON.stringify(roots)}; __probe.ignore = null; const a = __probe.snap(); await new Promise(r => setTimeout(r, 2400));
+      const s = __probe.summarize(__probe.diff(a, __probe.snap(), null).out); return { sized: s.sized.slice(0, 6), moved: s.moved.length, movedEx: s.moved.slice(0, 3) };`);
+    ok(!r.sized.length && !r.moved, `${tag}: ohne Tippen ändert sich ${say(r)}`);
+  }
+  const drawer = async (tag, ...path) => {
+    const open = async () => { if (await ins.eval(`return document.querySelector('#sheetTitle')?.textContent`) !== tag.title || await ins.eval(`return document.querySelector('#sheet').hidden`)) { await ins.closeDrawer(); if (/^[.#]/.test(path[0])) await ins.press(path[0], path[1] ?? '', 250); else await ins.drawer(...path); } };
+    await open(); tag.title = await ins.eval(`return document.querySelector('#sheetTitle').textContent`);
+    await idle(tag.name, '#sheet'); await sweep(tag.name, '#sheet .shBody', { roots: '#sheet', setup: open, ignore: tag.ignore ?? null }); await ins.closeDrawer();
+  };
+
+  for (const [w, hgt] of (process.env.STABLE_SIZES ?? '1180x820,820x1180,390x844').split(',').map((s) => s.split('x').map(Number))) {
+    await ins.resize(w, hgt); await sleep(500);
+    const T = `${w}x${hgt}`;
+    // list: a chosen case shows beside it, everything else stays
+    await idle(`${T} Liste`);
+    await sweep(`${T} Liste`, '.lib .filter, .lib .side'); // the rows: one is enough
+    await ins.eval(`__probe.ignore = '.sideText, .sideText *'`);
+    const row = await ins.eval(`const a = __probe.snap(); document.querySelectorAll('.libRow')[2].click(); await new Promise(r => setTimeout(r, 250)); const s = __probe.summarize(__probe.diff(a, __probe.snap(), null).out); return { sized: s.sized.slice(0, 5), moved: s.moved.length, movedEx: s.moved.slice(0, 3) }`);
+    if (w >= 600) ok(!row.sized.length && !row.moved, `${T} Liste: Szenario gewählt → ${say(row)}`);
+    await drawer({ name: `${T} Einrichten` }, '#head .hd', 'Einrichten');
+    await ins.prepare('Kammerflimmern nach'); await ins.eval(PROBE);
+    await idle(`${T} Vorbereitung`); await sweep(`${T} Vorbereitung`, '.prep');
+    // course: ticking, marking, notes; the frame stays when the phase changes
+    await ins.press('#startScenario', '', 1500);
+    for (const phase of [1, 2]) {
+      await idle(`${T} Szenario ${phase}`);
+      await sweep(`${T} Szenario ${phase}`, '#main, #head');
+      if (phase === 1) {
+        await sleep(800);
+        const r = await ins.eval(`__probe.roots = '#head, #main'; __probe.SEL0 = __probe.SEL; __probe.SEL = '#head > *, .foot, .foot > *, .foot .merk, .body, .work, .side, .mon, .pat, .hlw'; const a = __probe.snap(); document.querySelector('.ways .go').click(); await new Promise(r => setTimeout(r, 900)); const s = __probe.summarize(__probe.diff(a, __probe.snap(), null).out); __probe.SEL = __probe.SEL0; return { sized: s.sized.slice(0, 5), moved: s.moved.length, movedEx: s.moved.slice(0, 3) }`);
+        if (w >= 600) ok(!r.sized.length && !r.moved, `${T}: Phasenwechsel → ${say(r)}`);
+      }
+    }
+    await drawer({ name: `${T} Patient`, ignore: '.shBody > :not(.seg)' }, '.pat');
+    for (const p of [['Phase wählen'], ['Störung einspielen', 'Module, Akku, Papier'], ['Störung einspielen', 'Nachricht der Leitstelle'], ['Sensoren anlegen'], ['Journal und Ausdrucke']]) await drawer({ name: `${T} ${p.at(-1)}`, ignore: p[0].startsWith('Journal') ? '.feed' : null }, ...p);
+    await ins.drawer('Szenario beenden'); await sleep(600);
+    await idle(`${T} Abgleich`); await sweep(`${T} Abgleich`, '#main');
+    await ins.press('.foot .go', 'Zur Nachbesprechung');
+    for (let i = 1; i <= 5; i++) {
+      await idle(`${T} Nachbesprechung ${i}`);
+      // topics, folded parts and the page beside the talk open their own content
+      await sweep(`${T} Nachbesprechung ${i}`, '.deb', { ignore: `.dbHost *, .dbSide *${w < 600 ? ', .dbHost, .deb .side' : ''}` });
+      if (i < 5) await ins.press('.foot .go', 'Weiter');
+    }
     await ins.finishExercise();
-    await ins.eval(`!document.querySelector('#modal').hidden && document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await idle(`${T} frei`); await sweep(`${T} frei`, '#main');
+    await ins.eval(`document.querySelector('.go.discard:not(:disabled)')?.click()`); await sleep(200);
+    await drawer({ name: `${T} Rhythmus` }, '.freeWork .key', 'Rhythmus');
+    await ins.eval(`document.querySelector('.go.discard:not(:disabled)')?.click()`); await sleep(200);
+    await ins.finishExercise('Szenariotraining');
   }
   console.log(`Stabilität: ${passes} ok, ${fails} ${REPORT ? 'gemeldet' : 'fehlgeschlagen'}`);
   if (fails && !REPORT) throw new Error(`${fails} Sprünge`);

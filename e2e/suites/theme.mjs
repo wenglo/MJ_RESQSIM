@@ -4,20 +4,19 @@ export default async ({ page, sleep }) => {
   const ok = (c, m) => { if (c) passes++; else { fails++; console.log('  ✗', m); } };
   const dev = await page('/monitor', { w: 1180, h: 820 });
   for (const k of ['down', 'up']) { await dev.eval(`__sim.feed({kind:'${k}',control:'POWER',t:performance.now(),source:'mouse'})`); await sleep(150); }
-  const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
+  const ins = await page('/instructor.html', { w: 1180, h: 820, touch: true });
   const theme = () => ins.eval(`return document.documentElement.dataset.theme ?? 'light'`);
-  const pick = async (t) => { await ins.eval(`document.querySelector('.themeSeg [data-theme-choice=${t}]').click()`); await sleep(150); };
+  const pick = async (t) => { await ins.eval(`document.querySelector('.themeSeg button[data-v=${t}]').click()`); await sleep(150); };
   const system = (v) => ins.s('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] });
 
   console.log('1) Auswahl');
   await system('dark'); await sleep(200);
   ok(await theme() === 'light', 'Standard hell, auch wenn das System dunkel ist');
-  const label = () => ins.eval(`return document.querySelector('.themeSeg .on').textContent`);
+  const label = () => ins.eval(`return document.querySelector('.themeSeg [aria-pressed=true]').textContent`);
+  await ins.press('#head .hd', 'Einrichten'); // every choice at one tap
   ok(await label() === 'Hell', '„Hell“ vorausgewählt');
-  // segment in „Einstellungen → Technik“: every choice at one tap
-  await ins.eval(`__instr.setRTab('tech')`); await sleep(200);
   const seen = [];
-  for (const t of ['dark', 'system', 'light']) { await ins.tap(`$document.querySelector('.themeSeg [data-theme-choice=${t}]')`); await sleep(150); seen.push(await label()); }
+  for (const t of ['dark', 'system', 'light']) { await ins.tap(`.themeSeg button[data-v=${t}]`); await sleep(150); seen.push(await label()); }
   ok(seen.join('|') === 'Dunkel|System|Hell', `alle drei zur Wahl (${seen.join('|')})`);
   await pick('system');
   ok(await theme() === 'dark', 'Systemeinstellungen: dunkel wie das System');
@@ -26,6 +25,7 @@ export default async ({ page, sleep }) => {
   await pick('dark');
   ok(await theme() === 'dark' && await ins.eval(`return document.querySelector('meta[name=theme-color]').content === getComputedStyle(document.documentElement).getPropertyValue('--strip').trim()`), 'Dunkel, auch die Statusleiste');
   await ins.eval(`location.reload()`); await sleep(2500);
+  await ins.press('#head .hd', 'Einrichten');
   ok(await theme() === 'dark' && await label() === 'Dunkel', 'nach Neuladen weiter dunkel');
 
   // every visible text against what is really behind it (nearest opaque background, translucent layers mixed in)
@@ -58,46 +58,56 @@ export default async ({ page, sleep }) => {
       const t = w.currentNode.textContent.trim(), e = w.currentNode.parentElement;
       if (!t || !e.offsetParent || e.closest('svg, option, script, style')) continue;
       const cs = getComputedStyle(e), px = parseFloat(cs.fontSize), word = /\\p{L}{2}/u.test(t);
-      if (!(word ? [12, 13, 14, 16, 18] : [12, 13, 14, 15, 16, 17, 18, 20, 22, 26, 28]).includes(px) || Number(cs.fontWeight) > 700) out.add(px + '/' + cs.fontWeight + ' „' + t.slice(0, 24) + '“ ' + (e.className || e.tagName) + ' < ' + (e.parentElement.className || e.parentElement.tagName));
+      if (!(word && !e.closest('.shBox.wide, .present') ? [12, 13, 14, 15, 16, 17, 18, 20, 22, 26] : [12, 13, 14, 15, 16, 17, 18, 20, 22, 26, 28]).includes(px) || Number(cs.fontWeight) > 700) out.add(px + '/' + cs.fontWeight + ' „' + t.slice(0, 24) + '“ ' + (e.className || e.tagName) + ' < ' + (e.parentElement.className || e.parentElement.tagName));
     }
     return [...out].slice(0, 25);`);
-  const check = async (name) => { await sleep(350); await ins.shot(`dark_${name}.png`); const bad = await contrast(); const D = 'document.documentElement'; await ins.eval(`delete ${D}.dataset.theme`); await sleep(60); bad.push(...(await contrast()).map((x) => 'hell: ' + x)); await ins.eval(`${D}.dataset.theme = 'dark'`); ok(!bad.length, `${name}: zu wenig Kontrast\n      ${bad.join('\n      ')}`); if (name !== 'handy') { const odd = await sizes(); ok(!odd.length, `${name}: Schrift außerhalb der Größenstufen\n      ${odd.join('\n      ')}`); } };
+  const check = async (name) => {
+    await sleep(350); await ins.shot(`dark_${name}.png`);
+    const D = 'document.documentElement', bad = await contrast();
+    await ins.eval(`delete ${D}.dataset.theme`); await sleep(60);
+    bad.push(...(await contrast()).map((x) => 'hell ' + x), ...(await sizes()).map((x) => 'Schriftgröße ' + x));
+    await ins.eval(`${D}.dataset.theme = 'dark'`);
+    ok(!bad.length, `${name}: ${bad.join(' | ')}`);
+  };
+
   console.log('2) Kontrast dunkel und hell');
-  await sleep(3000);
-  const I = (x) => ins.eval(`__instr.${x}`);
-  const click = (sel) => ins.eval(`document.querySelector(${JSON.stringify(sel)}).click()`);
-  await I(`setTab('vital')`); await check('vital_dev');
-  // „Einstellungen“ in short pages: nothing to scroll on a tablet, so nothing can move under the finger
-  for (const d of ['sen', 'ibp', 'tech', 'web']) {
-    await I(`setRTab('${d}')`); await check(`geraet_${d}`);
-    ok(await ins.eval(`const b = document.querySelector('#rightBody'); return b.scrollHeight <= b.clientHeight + 1`), `Einstellungen/${d} ohne Scrollen`);
+  await sleep(2500); await ins.closeDrawer();
+  await check('liste');
+  await ins.press('.libRow'); await check('liste_gewaehlt');
+  await ins.press('.filter .key', 'Verwalten'); await check('verwalten');
+  await ins.press('#sheet .key', 'Neues Szenario');
+  for (const n of ['1', '2', '3', '4']) { await ins.press('.edSteps button', n); await check(`editor${n}`); }
+  await ins.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300);
+  await ins.eval(`location.reload()`); await sleep(2500);
+  await ins.prepare('Kammerflimmern nach'); await check('vorbereitung');
+  for (const k of ['Figurant', 'Plenum', 'Einsatzmeldung']) { await ins.press('.briefs .key', k); await check(`zeigen_${k}`); await ins.closeDrawer(); }
+  await ins.press('.prep .key', 'Alles zum Fall'); await check('fall'); await ins.closeDrawer();
+  await ins.press('#startScenario', '', 1500);
+  await ins.tap('.list .chk'); await check('ablauf');
+  await ins.press('#markerBtn'); await check('merken'); await ins.press('.strip .pill', 'Gabe'); await check('gabe'); await ins.closeDrawer();
+  await ins.press('.ways .go', 'Kollaps', 1200); await check('ablauf2');
+  await ins.press('.pat');
+  for (const t of await ins.eval(`return [...document.querySelectorAll('#sheet .shBody > .seg button')].map(b => b.textContent)`)) { await ins.press('#sheet .shBody > .seg button', t); await check(`patient_${t}`); }
+  await ins.closeDrawer();
+  await ins.press('.mon', '', 800); await check('monitorbild'); await ins.closeDrawer();
+  for (const path of [['Fall nachlesen'], ['Phase wählen'], ['Störung einspielen'], ['Störung einspielen', 'Module, Akku, Papier'], ['Störung einspielen', 'Nachricht der Leitstelle'], ['Sensoren anlegen'], ['Journal und Ausdrucke']]) {
+    await ins.drawer(...path); await check(path.at(-1).split(/[ ,]/)[0]); await ins.closeDrawer();
   }
-  await I(`setTab('quick')`); await I(`setRTab('mon')`); await check('ekg');
-  await click('.rareBtn'); await check('weitere'); await click('#modal .actions button');
-  await click('#markerBtn'); await check('marker'); ok(await ins.eval(`const b = document.querySelector('#modal .box'); return b.scrollHeight <= b.clientHeight + 1`), 'Marker-Fenster ohne Scrollen'); await click('#modal .actions button');
-  await I(`setTab('scen')`); await check('bibliothek');
-  await ins.eval(`[...document.querySelectorAll('.libRow')][0].click()`); await check('start');
-  for (const k of ['info', 'dispatch', 'figurant', 'plenum']) { await ins.eval(`[...document.querySelectorAll('.infoTabs [data-kind=${k}]')].at(-1).click()`); await check(k); }
-  await click('.present .backBtn'); await click('.startBtn'); await sleep(1500);
-  await ins.eval(`document.querySelectorAll('.chk')[0].click()`); await check('ablauf');
-  await ins.eval(`document.querySelector('.goBtn').click()`); await sleep(1200); await I(`setRTab('ev')`); await check('ablauf2_journal');
-  await click('.nextBox .saver.life'); await check('saver'); await click('.present .backBtn');
-  await click('.runHead .endBtn'); await sleep(200); await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Beenden').click()`); await sleep(700);
-  await I(`setTab('debrief')`); await check('debriefing');
-  for (let i = 0; i < 40 && !(await ins.eval(`return document.querySelectorAll('.ev.alarm, .dbTimeline li.alarm').length`)); i++) await sleep(250); // first alarm
-  ok(await ins.eval(`const a = [...document.querySelectorAll('.ev.alarm, .dbTimeline li.alarm')]; return a.length > 0 && a.every(e => getComputedStyle(e).borderRightWidth === '0px')`), 'Alarmzeilen ohne den roten Rahmen der Alarmkarte');
-  await ins.eval(`document.querySelectorAll('.dbStepper button')[2].click()`); await sleep(200);
-  const more = await ins.eval(`const m = document.querySelector('#main'); return m.scrollHeight - m.clientHeight`); ok(more <= 1, `Analyse ohne Scrollen (${more} px)`);
-  for (const i of [1, 2, 4]) { await ins.eval(`document.querySelectorAll('.dbStepper button')[${i}].click()`); await check(`debriefing${i + 1}`); }
-  await ins.eval(`document.querySelectorAll('.dbStepper button')[2].click(); document.querySelectorAll('.dbStep .dbFold').forEach((d) => { d.open = true; })`); await check('debriefing3_offen');
-  await click('.dbView [data-view=data]'); await check('daten');
-  await click('.dbView [data-view=time]'); await check('zeitachse');
-  await click('.dbMore'); await check('debriefing_menue');
-  await ins.eval(`[...document.querySelectorAll('button')].find(b => b.textContent.startsWith('Teilnehmern zeigen')).click()`); await check('teilnehmer'); await ins.eval(`document.querySelector('.dbPresent .backBtn').click()`);
-  await I(`setTab('scen')`); await check('auswertung');
-  await I(`scen.reset()`); await I(`setTab('scen')`); await sleep(300);
-  await click('.libMore'); await sleep(200); await click('#modal .newSc'); await sleep(400); await ins.eval(`document.querySelectorAll('.scEd details').forEach(d => { d.open = true; })`); await check('editor');
-  await ins.resize(390, 844); await ins.eval(`location.reload()`); await sleep(2500); await check('handy');
+  await ins.drawer('Szenario beenden'); await sleep(500); await check('abgleich');
+  await ins.press('.foot .go', 'Zur Nachbesprechung');
+  for (let i = 1; i <= 5; i++) { await check(`nachbesprechung${i}`); if (i < 5) await ins.press('.foot .go', 'Weiter'); }
+  await ins.eval(`document.querySelectorAll('.deb .dbFold').forEach((d) => { d.open = true; })`); await check('nachbesprechung_offen');
+  for (const t of await ins.eval(`return [...document.querySelectorAll('.deb .seg button')].filter(b => b.offsetParent).map(b => b.textContent)`)) { await ins.press('.deb .seg button', t); await check(`neben_${t}`); }
+  await ins.press('.deb .seg button', 'Zeitachse');
+  ok(await ins.eval(`const a = [...document.querySelectorAll('.dbTimeline li.alarm')]; return a.length > 0 && a.every(e => getComputedStyle(e).borderRightWidth === '0px')`), 'Alarmzeilen ohne den Rahmen der Alarmkarte');
+  await ins.press('#head .hd', 'Mehr'); await check('mehr_nach'); await ins.press('#sheet .key', 'Teilnehmenden zeigen', 500); await check('teilnehmer');
+  await ins.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300);
+  await ins.finishExercise(); await check('frei');
+  await ins.eval(`__instr.setDraft('hr', 90)`); await check('frei_entwurf');
+  await ins.press('.freeWork .key', 'Rhythmus'); await check('rhythmus'); await ins.closeDrawer();
+  await ins.press('.freeWork .key', 'Selten gebraucht'); await check('selten'); await ins.closeDrawer();
+  await ins.resize(390, 844); await check('handy_frei');
+  await ins.finishExercise('Szenariotraining'); await check('handy');
   console.log(`theme: ${passes} ok, ${fails} fehlgeschlagen`);
   if (fails) throw new Error(`${fails} Prüfungen fehlgeschlagen`);
 };

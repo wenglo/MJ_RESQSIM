@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 ### Hinzugefügt
+- **Instruktor neu aufgebaut:** ein Weg statt vieler Reiter (Auswahl → Vorbereitung → Übung → Abgleich → Nachbesprechung). In der Übung stehen nur Lage, Maßnahmen, Patient und der nächste Schritt; Seltenes liegt hinter „Patient ändern“ und „Mehr“
+- **Abhaken genügt:** Eine abgehakte Gabe ist gegeben und wirkt (Zuordnung für alle mitgelieferten Maßnahmen, Dosen unverändert nach AML I/II). „Rückgängig“ nimmt Haken und Wirkung zurück; doppelte Einträge derselben Gabe zählen einmal
+- **Merken statt Marker-Dialog:** erst die Zeit festhalten, die Bedeutung später. Offenes aus früheren Phasen bleibt abhakbar, vom Monitor Erkanntes steht gesammelt in einer Zeile
+- **Abgleich vor der Nachbesprechung:** „Gemacht“ oder „Nicht gemacht“; Unbeantwortetes gilt als nicht beobachtet und wird nicht zur Kritik
+- **Szenario-Editor** in vier Schritten mit Probelauf
+- Behoben: Orange Rahmen um Alarmzeilen in Journal und Zeitachse; Zuschauende sahen „Notiz“; Filter am Handy abgeschnitten
+- Entfallen: Drehregler, Reiter und rechte Spalte, Sortieren der Bibliothek (dafür Suche, Fach, Schwierigkeit), Schalter für die Szenariozeit im Szenario
 - Kleinere Webseiten: Publikum und Instruktor laden nur noch die Teile des Simulationskerns, die sie brauchen (`sideEffects: false` in `packages/sim-core`, mit Unit-Test); RESQSIM-Logos und Raspberry-Symbol als verlustfreies WebP statt PNG
 - **Instruktor aufgeräumt:** Übergang, Verwerfen und Senden erscheinen nur mit Entwurf; „Weiter“ ist im Ablauf die Hauptaktion, „Ende …“ ruhig; Vitalwerte im Ablauf einklappbar; Rettungsanker heißen „Leichter“ und „Schwerer“; Hell/Dunkel/System jetzt unter Einstellungen → Technik. Jede Bedienung gibt es nur noch an einer Stelle (VF-Amplitude, VES, ST-Hebung im EKG; Perfusion und Obstruktion bei den Vitalwerten), HLW überall als dieselbe Taste. Kleinere Ringe, größere −/+. Debriefing am iPad quer über die ganze Breite. Browser-Suite `declutter`
 - Zentrale: Hauptaktionen orange statt rot; Rot nur noch für Gefahr und Fehler

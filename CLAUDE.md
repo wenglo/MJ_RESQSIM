@@ -38,6 +38,6 @@ Python läuft immer aus `apps/resqsim-hub/.venv` (über `scripts/hub-py.mjs`); L
 - **Gerätetreue:** Maßstab ist das Originalgerät (Aufnahmen, Fotos, GAN). Jeder Menüpunkt hat seine Funktion, kein „nicht nachgebildet“. Unbelegte Details im Code als `ANNAHME` markieren.
 - **Szenarien:** alle mitgelieferten Szenarien in `apps/instructor/src/scenarios.ts`, keine weiteren Dateien.
 - **Aussehen des Instruktors:** verbindlich ist `docs/UI_INSTRUKTOR.md` (Farben hell/dunkel, Schrift, Radien, Bausteine). Vor jeder Änderung an der Oberfläche lesen, vorhandene Bausteine nehmen, Abweichungen zuerst dort festhalten.
-- **Instruktor-Oberfläche:** kein Scrollen, kein Header, nichts verschiebt sich beim Antippen, Schalter flackern nicht.
+- **Instruktor-Oberfläche:** in der Übung kein Scrollen, kein Header außer der schmalen Kopfzeile (Fall, Fortschritt, Uhr, „Mehr“), nichts verschiebt sich beim Antippen, Schalter flackern nicht.
 - **Fehler:** Ein bemerkter Fehler wird an der Ursache behoben und mit einem Regressionstest abgesichert, nicht nur gemeldet.
 - **Commits:** `feat(<bereich>): …`, `fix(<bereich>): …`, `chore: …`, `docs: …`, Beschreibung auf Englisch (Branch-Namen ebenso, z. B. `refactor/split-apps`). Bereich = der Teil, der sich ändert: `c3sim` nur für die Gerätesimulation (sim-core, monitor, instructor), sonst `hub`, `center`, `audience`, `web-shared`, `cameras`, `mics` (betrifft Hub und Zentrale gemeinsam) oder `pi` (`scripts/pi`). Vorher `npm run check`.

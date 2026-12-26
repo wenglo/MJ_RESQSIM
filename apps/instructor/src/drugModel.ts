@@ -49,6 +49,20 @@ export function drugOf(text: string): Drug | null {
   return null;
 }
 
+/** Doses that share the event key at the device and count once when entered in several ways */
+export const drugFamily = (d: Drug): string => (d.startsWith('adrenalin') ? 'adrenalin' : d === 'sedierungMukosal' ? 'sedierung' : d);
+/** Drug given when an expected measure is ticked, null when the measure names a drug without being a dose
+ *  (handover, preparation, contraindication, no repetition, flushing the line) */
+export function doseOf(measure: string): Drug | null {
+  const t = measure.trim();
+  if (/^(keine?|strukturierte)\b|nicht gegeben:|zurückgenommen|zum nachspülen|\bnur bei\b|durch den notarzt/i.test(t)) return null;
+  if (/^(100 % )?sauerstoff|^o₂ |^(flach gelagert|oberkörper hoch)\b.*, o₂(?=[ ,]|$)/i.test(t)) return 'o2';
+  const dose = /^(schluckreflex geprüft, |bei anhaltendem anfall: |analgesie[^:]*: )?((adrenalin|amiodaron|ass|berodualin|flumazenil|urapidil|glu[ck]ose|diphenhydramin|diazepam|midazolam|paracetamol|methoxyfluran|isotone elektrolytlösung|volumen)\b.*)$/i.exec(t);
+  return dose ? drugOf(dose[2]) : null;
+}
+/** „falls noch nicht gegeben“: no second effect when the drug was already given in this exercise */
+export const onlyOnce = (measure: string) => /falls noch nicht gegeben/i.test(measure);
+
 const clamp = (v: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, v)));
 const pick = (s: P, keys: (keyof P)[]): Partial<P> => Object.fromEntries(keys.map((k) => [k, s[k]])) as Partial<P>;
 /** Sinusrhythmus folgt der Frequenz (SB < 60 ≤ SR ≤ 100 < ST); andere Rhythmen bleiben */
@@ -65,6 +79,9 @@ export function bzOf(text: string | undefined): number | null {
 
 /** Umstände der Gabe, die der Patientenzustand nicht enthält (Blutzucker der aktuellen Phase) */
 export interface DrugContext { bz?: number | null }
+
+/** first statement of a note, for the one line of the foot; the whole note is in the journal */
+export const briefNote = (note: string): string => note.replace(/ \([^)]*\)/g, '').split(/; |\. (?=[A-ZÄÖÜ])| – /)[0].replace(/\.$/, '');
 
 export function drugResponse(drug: Drug, s: P, ctx: DrugContext = {}): DrugResponse {
   const arrest = !s.pulse || s.rhythm === 'VF' || s.rhythm === 'ASY';

@@ -14,7 +14,7 @@
  */
 import { keyEvent, type KeyIcon } from '@resqsim/web-shared/control';
 import { cprTiming } from './cprTiming';
-import { ARREST, SHOCKABLE, short, timeBelow, type DebriefData, type VitalSample } from './debriefModel';
+import { ARREST, openChecks, SHOCKABLE, short, timeBelow, type DebriefData, type VitalSample } from './debriefModel';
 import { markerTone, mmss } from './instructorModel';
 
 export type SceneTone = 'neg' | 'pos' | 'dev';
@@ -55,13 +55,13 @@ export function sceneSuggestions(d: DebriefData): SceneSug[] {
   }
   // 2) nicht erledigte Maßnahmen: je Phase ab ihrem Beginn
   const byPhase = new Map<string, string[]>();
-  for (const c of d.checks) if (c.at === null) byPhase.set(c.phase, [...(byPhase.get(c.phase) ?? []), short(c.text)]);
+  for (const c of openChecks(d)) byPhase.set(c.phase, [...(byPhase.get(c.phase) ?? []), short(c.text)]);
   for (const [name, items] of byPhase) {
     const ph = d.phases.find((p) => p.name === name);
     if (!ph) continue;
     const stop = Math.min(ph.end ?? end, ph.at + PAD.openMax);
     const list = items.length > 2 ? `${items.slice(0, 2).join(', ')} + ${items.length - 2}` : items.join(', ');
-    out.push({ key: `open:${name}`, title: `Nicht gesehen: ${list}`, why: `${ph.no ? `Phase ${ph.no} ` : ''}„${name}“ ab ${rel(ph.at)}`, tone: 'neg', at: ph.at,
+    out.push({ key: `open:${name}`, title: `Nicht erledigt: ${list}`, why: `${ph.no ? `Phase ${ph.no} ` : ''}„${name}“ ab ${rel(ph.at)}`, tone: 'neg', at: ph.at,
       ...clip(ph.at - PAD.before, stop + PAD.after), pick: true });
   }
   // 3) Reanimation und Oxygenierung aus dem Vitalverlauf

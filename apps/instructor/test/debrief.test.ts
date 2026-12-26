@@ -36,7 +36,9 @@ describe('Debriefing-Daten aus einem Szenario', () => {
     expect(d.endedAt).toBe(T0 + 180_000);
     expect(d.events.some((e) => e.text === 'vor dem Szenario')).toBe(false);
     expect(d.checks.filter((c) => c.at !== null)).toHaveLength(1);
-    expect(openChecks(d).length).toBe(d.checks.length - 1);
+    // not ticked and not answered: only what the monitor would have seen counts as not done
+    expect(d.checks.filter((c) => c.state === 'unseen').length).toBeGreaterThan(5);
+    expect(openChecks(d).length + d.checks.filter((c) => c.state === 'unseen').length).toBe(d.checks.length - 1);
     const f = Object.fromEntries(facts(d, T0 + 999_000).map((x) => [x.label, x]));
     expect(f.Dauer.value).toBe('3:00');
     expect(f.NIBD.value).toBe('1×');
@@ -144,7 +146,7 @@ describe('Gesprächsthemen aus dem Verlauf', () => {
   it('höchstens drei, Verbesserbares zuerst, eines das gut lief', () => {
     // VF ab 0:00, HLW erst ab 1:00, dann lange Pause; kein Schock; zwei offene Maßnahmen; Marker „Gut gemacht“
     const v = [arrest(0, false), arrest(30_000, false), arrest(60_000, true), arrest(90_000, true), arrest(120_000, false), arrest(150_000, false), arrest(180_000, true), arrest(240_000, true)];
-    const d = base({ vitals: v, checks: [{ phase: 'VF', text: 'Pads kleben', at: null, auto: false }, { phase: 'VF', text: 'Atemweg', at: null, auto: false }],
+    const d = base({ vitals: v, checks: [{ phase: 'VF', text: 'Pads kleben', at: null, auto: false, state: 'missed' }, { phase: 'VF', text: 'Atemweg', at: null, auto: false, state: 'missed' }],
       events: [ev(200_000, 'marker', 'Marker 1: Gut gemacht', 'marker')] });
     const t = topics(d, T0 + 600_000);
     expect(t).toHaveLength(3);
@@ -156,7 +158,7 @@ describe('Gesprächsthemen aus dem Verlauf', () => {
     for (const x of t) { expect(x.ask.endsWith('?')).toBe(true); expect(x.judge.length && x.take.length).toBeTruthy(); }
   });
   it('Marker „verbesserbar“ des Instruktors wiegen am meisten', () => {
-    const d = base({ events: [ev(70_000, 'marker', 'Marker 2: HLW-Pause zu lang', 'marker')], checks: [{ phase: 'A', text: 'x', at: null, auto: false }] });
+    const d = base({ events: [ev(70_000, 'marker', 'Marker 2: HLW-Pause zu lang', 'marker')], checks: [{ phase: 'A', text: 'x', at: null, auto: false, state: 'missed' }] });
     const t = topics(d, T0);
     expect(t[0]).toMatchObject({ tone: 'neg', title: 'HLW-Pause zu lang' });
     expect(t[0].see).toContain('1:10');
@@ -180,9 +182,9 @@ describe('Gesprächsthemen aus dem Verlauf', () => {
   });
   it('offene Maßnahmen konkret nach Themenbereich, mit fachlicher Begründung', () => {
     const d = base({ checks: [
-      { phase: 'Hypoxie', text: 'Atemweg: Absaugen, Fremdkörper entfernt', at: null, auto: false },
-      { phase: 'Hypoxie', text: 'SGA bzw. Beutel-Maske, Beatmung mit O₂', at: null, auto: false },
-      { phase: 'Hypoxie', text: 'SpO₂ messen', at: null, auto: false },
+      { phase: 'Hypoxie', text: 'Atemweg: Absaugen, Fremdkörper entfernt', at: null, auto: false, state: 'missed' },
+      { phase: 'Hypoxie', text: 'SGA bzw. Beutel-Maske, Beatmung mit O₂', at: null, auto: false, state: 'missed' },
+      { phase: 'Hypoxie', text: 'SpO₂ messen', at: null, auto: false, state: 'missed' },
     ] });
     const t = topics(d, T0);
     expect(t[0].title).toBe('Atemweg und Beatmung: 2 Maßnahmen offen');
@@ -192,7 +194,7 @@ describe('Gesprächsthemen aus dem Verlauf', () => {
     expect(t[1].title).toBe('Monitoring: SpO₂ messen');
   });
   it('wechselt die Formulierung je Durchlauf, bleibt im selben Durchlauf gleich', () => {
-    const mk = (start: number) => base({ startedAt: start, checks: [{ phase: 'A', text: 'Defi-Pads aufgeklebt', at: null, auto: false }, { phase: 'A', text: 'Notarzt nachgefordert', at: null, auto: false }] });
+    const mk = (start: number) => base({ startedAt: start, checks: [{ phase: 'A', text: 'Defi-Pads aufgeklebt', at: null, auto: false, state: 'missed' }, { phase: 'A', text: 'Notarzt nachgefordert', at: null, auto: false, state: 'missed' }] });
     expect(topics(mk(T0), T0)).toEqual(topics(mk(T0), T0));
     const texts = new Set(Array.from({ length: 12 }, (_, i) => topics(mk(T0 + i * 7919), T0).map((x) => x.see + x.ask).join('|')));
     expect(texts.size).toBeGreaterThan(2);

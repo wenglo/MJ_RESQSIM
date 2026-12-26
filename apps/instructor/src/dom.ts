@@ -49,6 +49,7 @@ const ICONS: Record<string, string> = {
   phase: 'M12 3v18',
   play: 'M7 5l12 7-12 7z',
   pause: 'M8 5v14M16 5v14',
+  left: 'M15 5l-7 7 7 7',
   back: 'M11 7l-5 5 5 5M18 7l-5 5 5 5',
   stop: 'M6 6h12v12H6z',
   rec: 'M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12',

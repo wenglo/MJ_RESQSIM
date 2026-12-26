@@ -62,8 +62,8 @@ Windows fragt beim ersten Start nach der Firewall-Freigabe für Python und Media
 | Beobachter | `/observer.html` | Handys im Publikum: Rolle automatisch, „Gelungen“/„Ansprechen“ oder HLW-Uhr |
 | Zentrale | `/` (auch `/center.html`) | Aufbau: Geräte verbinden, Kameras/Mikrofone einrichten, Systemstatus |
 
-> Aufnahme, Marker, Szenen und Wiederholung am Beamer bedient die **Instruktor-Ansicht** (Fußleiste „Aufnahme“, Debriefing
-> → Video). Aufnahmeliste, Export, Bibliothek und Löschfrist liegen in der Zentrale (siehe *Schnittstellen für Aufnahme und Publikum*).
+> Aufnahme, Marker, Szenen und Wiederholung am Beamer bedient die **Instruktor-Ansicht** (Mehr → Aufnahme, Nachbesprechung
+> → Zum Schritt → Video). Aufnahmeliste, Export, Bibliothek und Löschfrist liegen in der Zentrale (siehe *Schnittstellen für Aufnahme und Publikum*).
 
 ### Zentrale (`center.html`)
 Zum **Aufbau und Einrichten** zu Beginn – öffnet sich beim Start automatisch. Danach läuft das Training über die Instruktor-Ansicht.
@@ -291,12 +291,10 @@ jedem Medien-Endpunkt und jeder WebSocket-Anmeldung (ein reiner Passwort-Bildsch
 - „Am Beamer zeigen“ gibt es nur für Publikum und Beobachter – die QR-Codes für Monitor und Instruktor melden an und bleiben am Laptop.
 - In der Zentrale ist die PIN verdeckt; das Auge zeigt sie 15 Sekunden lang.
 - **Nur ein Instruktor steuert** (`resqsim_hub/relay.py`): Das erste Instruktor-Gerät übernimmt die Steuerung, jedes weitere
-  sieht nur zu (Fußleiste „Nur ansehen · Es steuert …“). Dort sind alle Bedienelemente passiv und ausgegraut, auch rein lokale
-  wie Entwurf, Szenario, Notiz, Marker und Szenariouhr. Ansehen bleibt möglich: Reiter, Monitorbild, Verlauf, Protokoll-PDF und
-  Ausdrucke. Befehle zuschauender Geräte gibt der Hub nicht weiter. Ändernde
+  sieht nur zu: Livebild, Journal und Ausdrucke, dazu „Übernehmen“ (PIN). Bedienelemente gibt es dort keine. Befehle zuschauender Geräte gibt der Hub nicht weiter. Ändernde
   Schnittstellen der Stufe Instruktor (Bühne, Aufnahmen, Einstellungen) nimmt er nur vom steuernden Gerät
   (Kopfzeile `X-Resqsim-Client`) oder von der Zentrale an.
-  - **Übernehmen**: „Steuerung übernehmen“ mit der PIN aus der Zentrale (Fehlversuche wie bei der Anmeldung begrenzt);
+  - **Übernehmen**: „Übernehmen“ mit der PIN aus der Zentrale (Fehlversuche wie bei der Anmeldung begrenzt);
     am Laptop selbst und bei freier Steuerung ohne PIN.
   - Das Gerät wird an einer zufälligen Kennung im Browser erkannt. Nach dem Neuladen oder einem kurzen WLAN-Aussetzer steuert es
     weiter: Die Steuerung bleibt nach dem Trennen 30 Sekunden für dieses Gerät reserviert, danach ist sie frei.

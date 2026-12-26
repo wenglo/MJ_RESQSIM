@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PATIENT, normalizePatient, RHYTHMS, rhythmDef, Simulator, type PatientState } from '@resqsim/sim-core';
 import { applyCommand, describe as describeEvent, snapshot, tickTrend, type Command } from '@resqsim/web-shared/control';
 import { protocolPages, wrap } from '../src/debrief';
-import { alarmParams, MARKER_QUICK, MARKER_SUGGESTIONS, MAX_DOCS, mergeDocs,
+import { alarmParams, MARKER_SUGGESTIONS, MAX_DOCS, mergeDocs,
   changeText, cprToggle, DeviceFollower, Draft, EventStore, full, hasRate, hrRange, perfused, preset, PRESETS, presetFrom, presetTarget, presetUserSave, presetUserStore, protocolRows, QUICK, ScenarioClock, SPEC,
   type NumKey,
   isDoctorCall, markerTone,
@@ -664,11 +664,5 @@ describe('Minimal UI', () => {
     tick(sim, 15000, 100);
     const al = snapshot(sim.device, T).display.alarms;
     expect([...alarmParams(al)].sort(), JSON.stringify(al)).toEqual(['hr', 'spo2']);
-  });
-  it('marker dialog: frequent markers first, every suggestion exactly once', () => {
-    const all = MARKER_SUGGESTIONS.flatMap((g) => g.items);
-    for (const m of MARKER_QUICK) expect(all).toContain(m);
-    const rest = MARKER_SUGGESTIONS.flatMap((g) => g.items.filter((i) => !MARKER_QUICK.includes(i)));
-    expect(new Set([...MARKER_QUICK, ...rest]).size).toBe(all.length);
   });
 });
