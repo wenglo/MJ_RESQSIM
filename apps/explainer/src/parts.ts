@@ -7,7 +7,7 @@ import { frontLayout, MM_PER_U, SCREEN, SHOCK, WHEEL } from '../../monitor/src/f
 import { airy, box, cyl, fuse, group, lathe, mesh, poly, slab, tube, V } from './shapes';
 import { FACE, Patient, type FrontPicture } from './device';
 import spots from './instructor/spots.json';
-import { C, ease, instructorPage, instructorScreen, mirroredState, type MirroredState, SENT_AT, laptopScreen, audienceScreen, plate, Screen, text, type AudienceView, type LaptopView } from './screens';
+import { C, ease, instructorScreen, SENT_AT, laptopScreen, audienceScreen, plate, Screen, text, type AudienceView, type LaptopView } from './screens';
 import { mat, seeded } from './materials';
 import { said } from './narration';
 import { bodyGeometry, clothY, drape, hair, jacket, lining, panel, topY, WAIST, zipLines } from './sculpt';
@@ -258,7 +258,7 @@ function core(p: Patient): Part {
 
 // ───────────── tablet of the instructor ─────────────
 function instructor(p: Patient): Part {
-  const root = group(), v = { stage: 0, u: 0 }, scr = instructorScreen(v, p); let sent = false, shown: MirroredState = 'normal';
+  const root = group(), v = { stage: 0, u: 0 }, scr = instructorScreen(v, p); let sent = false;
   const display = mat.screen(scr.texture); display.emissiveIntensity = 0.58; // bright pages: small dark letters must survive the tone curve
   const glass = group(mesh(slab(2.45, 1.76, 0.03, 0.15, 0.01), mat.gloss()), mesh(new THREE.PlaneGeometry(2.27, 1.58), display, V(0, 0, 0.02)));
   const board = group(mesh(slab(1.1, 1.3, 0.03, 0.05, 0.01), mat.pcb(), V(-0.55, 0.05, 0)), mesh(slab(1.05, 1.5, 0.04, 0.06, 0.01), mat.graphite(), V(0.6, 0, 0)));
@@ -280,7 +280,6 @@ function instructor(p: Patient): Part {
     apart: [0.55, 0, 0, 0, 0],
     update(f) {
       v.stage = f.focus > 0.5 ? f.stage : 1; v.u = f.focus > 0.5 ? f.u : 0;
-      const state = mirroredState(instructorPage(v)); if (state !== shown) { shown = state; p.show(state); }
       const fps = f.focus > 0.5 ? 30 : 4; p.draw(fps); scr.draw(f.t, fps); // the monitor itself is hidden now and does not redraw its display
       const s = f.focus > 0.5 && f.stage === 2 ? f.u - SENT_AT + 0.4 : -1;
       if (s > 0.4 !== sent) { sent = s > 0.4; p.phys.set({ hr: sent ? 110 : 72 }, p.t); } // the mirrored monitor follows

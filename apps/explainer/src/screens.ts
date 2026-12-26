@@ -76,34 +76,28 @@ const pages: Record<string, HTMLImageElement> = {};
 export async function loadInstructorPages() {
   await Promise.all(Object.entries(files).map(async ([path, url]) => { const i = new Image(); i.src = url; await i.decode(); pages[path.replace(/^.*\/|\.webp$/g, '')] = i; }));
 }
-const tileOf = (name: string) => spots.tiles.find((t) => t.name.split(' ').includes(name))!.at;
 /** when the values are named in the second sentence */
-const NAMED = { bp: said('instructor', 1, 'Blutdruck'), hf: said('instructor', 1, 'Puls'), co2: said('instructor', 1, 'Atmung'), rhythm: said('instructor', 1, 'Herzrhythmus') };
+const NAMED = { bp: said('instructor', 1, 'Blutdruck'), hf: said('instructor', 1, 'Puls'), co2: said('instructor', 1, 'Atmung'), rhythm: said('instructor', 1, 'Herzrhythmus'), live: said('instructor', 1, 'Dabei') };
 const STEP = said('instructor', 3, 'Schritt');
 /** which page of the app belongs to the sentence, and since when */
 export function instructorPage({ stage, u }: InstructorView): string {
   const after = (steps: [number, string][]) => steps.reduce((page, [at, name]) => (u >= at ? name : page), steps[0][1]);
-  if (stage === 1) return after([[0, 'vital'], [NAMED.rhythm, 'rhythm']]);
+  if (stage === 1) return after([[0, 'vital'], [NAMED.rhythm, 'rhythm'], [NAMED.live, 'live']]);
   if (stage === 2) return after([[0, 'vital'], [0.4, 'draft1'], [0.7, 'draft2'], [1.0, 'draft3'], [1.3, 'draft4'], [SENT_AT, 'sent']]);
   if (stage === 3) return after([[0, 'library'], [0.9, 'prepare'], [STEP, 'run1'], [STEP + 0.9, 'run2'], [STEP + 1.6, 'run3']]);
   if (stage === 4) return after([[0, 'debrief1'], [0.8, 'debrief2'], [1.5, 'debrief3']]);
   return 'vital';
 }
-/** What the mirrored monitor shows on a page: the same as in the picture around it (cables, rhythm, alarms) */
-export type MirroredState = 'normal' | 'nothing attached' | 'VF' | 'ROSC';
-export function mirroredState(page: string): MirroredState {
-  return page === 'run1' || page === 'run2' ? 'nothing attached' : page === 'run3' ? 'VF' : page.startsWith('debrief') ? 'ROSC' : 'normal';
-}
 /** seconds into the third sentence at which the changed value is sent */
 export const SENT_AT = said('instructor', 2, 'gesendet') + 0.2;
 export function instructorScreen(v: InstructorView, p: Patient) {
   return new Screen(1475, 1025, (g, w, h) => {
-    g.drawImage(pages[instructorPage(v)], 0, 0, w, h);
-    // the mirrored monitor is live on every page as in the app; mirroredState() keeps the patient in step with the page
-    const [x, y, mw, mh] = spots.mirror; g.drawImage(p.canvas, x * w, y * h, mw * w, mh * h);
+    const page = instructorPage(v); g.drawImage(pages[page], 0, 0, w, h);
+    // the mirrored monitor runs where the app shows it: in the drawer that opens from the field of the patient
+    if (page === 'live') { const [x, y, mw, mh] = spots.mirror; g.drawImage(p.canvas, x * w, y * h, mw * w, mh * h); }
     if (v.stage === 1 && v.u > NAMED.bp && v.u < NAMED.rhythm) { // the values in the order in which they are named
-      const [x, y, tw, th] = tileOf(v.u < NAMED.hf ? 'bp' : v.u < NAMED.co2 ? 'hf' : 'co2');
-      g.beginPath(); g.roundRect(x * w, y * h, tw * w, th * h, 12); g.strokeStyle = C.accent; g.lineWidth = 7; g.stroke();
+      const { sys, dia, hr, etco2, rr } = spots.values;
+      for (const [x, y, tw, th] of v.u < NAMED.hf ? [sys, dia] : v.u < NAMED.co2 ? [hr] : [etco2, rr]) { g.beginPath(); g.roundRect(x * w, y * h, tw * w, th * h, 8); g.strokeStyle = C.accent; g.lineWidth = 7; g.stroke(); }
     }
   });
 }

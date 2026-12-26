@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Hinzugefügt
+- Instruktor: Die Temperatur steht nicht mehr bei den Werten, sondern bei Atemweg und Perfusion unter „Selten“
+- Projekt-Skills für Claude Code überarbeitet, mit dem Code abgeglichen und umbenannt: `verify-medical-accuracy` (bisher `medizin-check`), `author-training-scenario` (`szenario-erstellen`), `verify-change-before-commit` (`fertig-pruefen`); neu: `verify-device-fidelity` (Gerätetreue) und `design-instructor-ui` (Instruktor-Oberfläche)
 - **Instruktor neu aufgebaut:** ein Weg statt vieler Reiter (Auswahl → Vorbereitung → Übung → Abgleich → Nachbesprechung). In der Übung stehen nur Lage, Maßnahmen, Patient und der nächste Schritt; Seltenes liegt hinter „Patient ändern“ und „Mehr“
 - **Abhaken genügt:** Eine abgehakte Gabe ist gegeben und wirkt (Zuordnung für alle mitgelieferten Maßnahmen, Dosen unverändert nach AML I/II). „Rückgängig“ nimmt Haken und Wirkung zurück; doppelte Einträge derselben Gabe zählen einmal
 - **Merken statt Marker-Dialog:** erst die Zeit festhalten, die Bedeutung später. Offenes aus früheren Phasen bleibt abhakbar, vom Monitor Erkanntes steht gesammelt in einer Zeile
@@ -106,6 +108,9 @@
 - Doku: `TEST_PLAN.md` mit Ist-Stand (Testebenen, Umfang, alle Browser-Suites); jede Browser-Suite hat eine Kopfzeile mit ihrem Zweck
 - Doku: `ARCHITECTURE.md` mit Ist-Stand (Bausteine, Dateien, Abweichungen von der ursprünglichen Empfehlung)
 ### Behoben
+- Neue Übung und Szenariostart: Der Blutdruck des vorigen Patienten blieb am Monitor stehen und galt in der Instruktor-App als gemessen; auch eine laufende oder automatische Messung endet jetzt
+- Erklärseite: Das Tablet zeigt die neue Instruktor-App; das Monitorbild läuft dort, wo die App es öffnet
+- Erklärseite: In kleinen Fenstern und auf schmalen Handys ragten „Pause“, „Von vorn“ und „Stumm“ über ihre Tasten hinaus; dort steht jetzt nur das Wort ohne Symbol
 - Instruktor, Ablauf: der Zähler der Maßnahmen verschiebt beim Abhaken nichts mehr (Suite `stable`)
 - Instruktor im Safari-Tab (1180 × 690): „Kollaps in der Kirche“ (Ablauf) und „Bellender Husten in der Nacht“ (Startseite) und der Reiter EKG passen ohne Scrollen – neue engste Stufe `low3`, die engste Stufe der Startseite wirkt wieder (Suiten `fit`, `usability`)
 - Instruktor, Fußleiste: unter „Zuletzt gesendet“ schaute bei langen Texten der Rand einer abgeschnittenen dritten Zeile hervor (Prüfung in der Suite `layout`). Am iPhone rutschte „Senden“ über den Hub in eine zweite Zeile

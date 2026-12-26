@@ -59,6 +59,18 @@ describe('Steuerprotokoll: Befehle', () => {
     cmd(sim, { t: 'patientReset' });
     expect(d.physio.state).toMatchObject({ rhythm: 'SR', hr: 72 });
   });
+  it('new exercise: the blood pressure of the patient before is gone, also while a measurement runs', () => {
+    const sim = boot(), { monitor } = sim.device;
+    cmd(sim, { t: 'sensors', p: { nibdCuff: true } });
+    monitor.nibdStart(T / 1000); tick(sim, 60_000);
+    expect(snapshot(sim.device, T).display.nibd).not.toBeNull();
+    monitor.nibdSetAuto(true); monitor.nibdStart(T / 1000); tick(sim, 2000);
+    expect(monitor.nibd.phase).not.toBe('idle');
+    cmd(sim, { t: 'reset' });
+    expect(snapshot(sim.device, T).display).toMatchObject({ nibd: null, nibdRunning: false });
+    tick(sim, 60_000);
+    expect(monitor.nibd).toMatchObject({ last: null, history: [], auto: false, phase: 'idle' });
+  });
   it('„Neue Übung“ setzt Patient, Sensoren, Module, Umgebung und Schockreaktion zurück – das Gerät bleibt an', () => {
     const sim = boot();
     const d = sim.device;

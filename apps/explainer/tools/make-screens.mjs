@@ -17,47 +17,43 @@ export default async ({ page, sleep }) => {
   mkdirSync(OUT, { recursive: true });
   const dev = await page('/monitor', { w: W, h: H });
   const ins = await page('/instructor.html?start=frei', { w: W, h: H, touch: true, dpr: DPR });
-  await ins.eval(`localStorage.clear(); location.reload()`); await sleep(1500);
+  await ins.eval(`localStorage.clear(); location.reload()`); await sleep(2500);
   const shot = async (name) => {
     const r = await ins.s('Page.captureScreenshot', { format: 'webp', quality: 82 });
     writeFileSync(join(OUT, `${name}.webp`), Buffer.from(r.data, 'base64')); console.log(name, Math.round(r.data.length * 0.75 / 1024), 'kB');
   };
   const key = async (c, hold = 120) => { for (const kind of ['down', 'up']) { await dev.eval(`__sim.feed({kind:'${kind}',control:'${c}',t:performance.now(),source:'mouse'})`); await sleep(hold); } };
-  const tapText = (sel, text) => ins.tap(`$[...document.querySelectorAll(${JSON.stringify(sel)})].find(e => e.textContent.includes(${JSON.stringify(text)}) && e.offsetParent)`);
   await key('POWER', 150); await sleep(7500);
-  await ins.tap('#main .tabs button[data-tab=vital]'); await sleep(800); // the first touch switches the app to full screen
-  await tapText('.tile.bp button', 'Manschette'); await sleep(400);
-  await dev.eval(`const d = __sim.device; d.monitor.nibdStart(d.nowMs / 1000)`); // measured blood pressure on the mirrored monitor
+  // cuff on, one measured blood pressure: every value beside the exercise is known to the monitor
+  await ins.drawer('Sensoren anlegen'); await ins.eval(`const l = [...document.querySelectorAll('#sheet .sw')].find((e) => e.textContent.startsWith('NIBD-Manschette')); if (!l.querySelector('input').checked) l.click()`); await sleep(400); await ins.closeDrawer();
+  await dev.eval(`const d = __sim.device; d.monitor.nibdStart(d.nowMs / 1000)`);
   for (let i = 0; i < 60 && !(await dev.eval(`return !!__sim.device.monitor.nibd.last`)); i++) await sleep(1000);
   await sleep(1500);
+  const at = (sel) => ins.eval(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x / ${W}, r.y / ${H}, r.width / ${W}, r.height / ${H}].map((v) => +v.toFixed(4))`);
 
   if (PART !== 'scenario') {
-  await ins.eval(`__instr.setTab('vital')`); await sleep(500); await shot('vital');
-  const spots = await ins.eval(`const at = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x / ${W}, r.y / ${H}, r.width / ${W}, r.height / ${H}].map((v) => +v.toFixed(4)); };
-    return { tiles: [...document.querySelectorAll('.tile')].filter((t) => t.offsetParent).map((t) => { const r = t.getBoundingClientRect(); return { name: t.className, text: t.textContent.slice(0, 40), at: [r.x / ${W}, r.y / ${H}, r.width / ${W}, r.height / ${H}].map((v) => +v.toFixed(4)) }; }), send: at('#send'), mirror: at('.mon .screen canvas') };`);
-  writeFileSync(join(OUT, 'spots.json'), JSON.stringify(spots, null, 1) + '\n'); console.log(JSON.stringify(spots));
-  for (const [i, hr] of [80, 90, 100, 110].entries()) { await ins.eval(`__instr.setDraft('hr', ${hr})`); await sleep(250); await shot(`draft${i + 1}`); }
-  await ins.tap('#send'); await sleep(9000); // until the note with “Rückgängig” is gone
-  await shot('sent');
-  await ins.eval(`__instr.setTab('ext')`); await sleep(500); await shot('rhythm');
+    await shot('vital');
+    const values = {}; for (const k of ['sys', 'dia', 'hr', 'etco2', 'rr']) values[k] = await at(`.v[data-key=${k}]`);
+    const send = await at('.go.send');
+    await ins.press('.mon', '', 2500); await shot('live');
+    const spots = { values, send, mirror: await at('#sheet .screen canvas') };
+    writeFileSync(join(OUT, 'spots.json'), JSON.stringify(spots, null, 1) + '\n'); console.log(JSON.stringify(spots));
+    await ins.closeDrawer(); await ins.press('.freeWork .key', 'Rhythmus', 600); await shot('rhythm'); await ins.closeDrawer();
+    for (const [i, hr] of [80, 90, 100, 110].entries()) { await ins.eval(`__instr.setDraft('hr', ${hr})`); await sleep(250); await shot(`draft${i + 1}`); }
+    await ins.press('.go.send'); await sleep(9000); // until the note with “Rückgängig” is gone
+    await shot('sent'); return;
   }
-  if (PART === 'values') return;
 
-  await ins.finishExercise('Szenariotraining'); await sleep(1500); await shot('library');
-  await ins.eval(`const n = document.querySelector('.libNav button[data-cat=""]'); n?.click()`); await sleep(300);
-  await tapText('.libRow', SCENARIO); await sleep(700); await shot('prepare');
-  await ins.tap('.startBtn'); await sleep(9000); await shot('run1');
-  for (let i = 0; i < 2; i++) { await ins.eval(`[...document.querySelectorAll('.runChecks .chk')].filter((e) => e.offsetParent)[${i}]?.click()`); await sleep(500); }
+  await ins.finishExercise('Szenariotraining'); await sleep(4000); // until the note „Übung abgeschlossen“ is gone
+  await ins.press('.libRow', SCENARIO, 500); await shot('library');
+  await ins.press('.lib .key', 'Vorbereiten', 700); await shot('prepare');
+  await ins.press('#startScenario', '', 9000); await shot('run1');
+  for (let i = 0; i < 2; i++) await ins.press('.chk:not(.done):not([aria-pressed=true]):not([aria-checked=true])', '', 500);
   await shot('run2');
-  for (let i = 0; i < 8 && (await ins.eval(`return __instr.scen.stage()`)) !== 'ended'; i++) { // through all phases up to ROSC, then end
-    await ins.eval(`const b = [...document.querySelectorAll('.nextBox button')].filter((e) => e.offsetParent && /^(Weiter zu|Beenden|Ende)/.test(e.textContent.trim())); b[0]?.click()`); await sleep(1200);
-    await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find((e) => e.offsetParent && e.textContent === 'Beenden')?.click()`); await sleep(i ? 1200 : 4000);
-    if (i === 0) await shot('run3');
-  }
-  if ((await ins.eval(`return __instr.scen.stage()`)) !== 'ended') throw new Error('scenario did not end');
-  await ins.eval(`__instr.setTab('debrief')`); await sleep(9000); // until the note about the end is gone
-  await shot('debrief1');
-  for (let i = 2; i <= 3; i++) { await ins.eval(`document.querySelectorAll('.dbStepper button')[${i - 1}]?.click()`); await sleep(600); await shot(`debrief${i}`); }
+  for (let i = 0; i < 8 && (await ins.mode()) === 'run'; i++) { await ins.press('.ways .go', '', 2500); if (i === 0) await shot('run3'); } // through all phases up to ROSC and the end
+  if ((await ins.mode()) !== 'check') throw new Error('scenario did not end');
+  await ins.press('.foot .go', 'Zur Nachbesprechung', 9000); await shot('debrief1'); // until the note about the end is gone
+  for (let i = 2; i <= 3; i++) { await ins.press('.foot .go', 'Weiter', 700); await shot(`debrief${i}`); }
 };
 
 async function run(part) {

@@ -176,7 +176,7 @@ Stärken: **400, 600, 700** – keine anderen.
 | Ort | Inhalt |
 |---|---|
 | Übung | Lage, Maßnahmen, HLW, Merken, Wege |
-| **Patient ändern** | Verlauf (Leichter, Schwerer, andere Phase) · Werte · Rhythmus · Selten |
+| **Patient ändern** | Verlauf (Leichter, Schwerer, andere Phase) · Werte (HF, RR, SpO₂, etCO₂, AF) · Rhythmus · Selten (auch Temperatur, Atemweg, Perfusion) |
 | Monitorfeld | Livebild, Alarme |
 | **Mehr** (Übung) | Fall nachlesen, Phase wählen, Störung einspielen, Sensoren, Journal und Ausdrucke, Durchsage, Aufnahme, beenden |
 | **Einrichten** (Auswahl) | Module, Sensoren, Funknetz, Monitorbild, Aufnahme, Durchsage, Hell und Dunkel |

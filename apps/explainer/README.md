@@ -10,7 +10,7 @@ die anderen Apps brauchen die Seite nicht.
 |---|---|---|
 | Patientenmonitor | iPad 10,9"/11" im gedruckten corpuls3-Gehäuse (295 × 305 × 120 mm), Zubehörtaschen links und rechts | Die ganze Front mit Tasten und Drehrad ist Bild auf dem iPad: breite Anordnung aus `apps/monitor/src/front.ts`, Display = echter Simulator. Taschen nach GAN S. 8 und 16 und Foto im Schulungsdokument; Maße der Taschen und Rückseite `ANNAHME` |
 | Patient | Laerdal Resusci Anne (75 × 38 × 21 cm) | Herstellermaße und -bilder |
-| Übungsleitung | iPad (248,6 × 179,5 × 7 mm) | echte Bildschirme der Instruktor-App, gespiegelter Monitor live |
+| Übungsleitung | iPad (248,6 × 179,5 × 7 mm) | echte Bildschirme der Instruktor-App; das Monitorbild läuft live, solange es in der App geöffnet ist |
 | Netzwerk | TP-Link Archer AX53 (260 × 135 × 42 mm); PoE-Switch | Herstellermaße und -bilder; Switch neutral, `ANNAHME` |
 | Zentrale | Lenovo ThinkPad P16v Gen 2 (365 × 262 × 25 mm) | Datenblatt (PSREF) |
 | Kamera | Annke C300 (139 × 61 × 58 mm) | nur Datenblatt, genaue Form `ANNAHME` |
