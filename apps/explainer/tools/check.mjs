@@ -89,6 +89,12 @@ if (DEVICE) { // nothing covers anything else, on phones and tablets
       `${id}: clear of the text (${hid} of ${all})`); if (H > 500 && W >= 900) say(list === 0, `${by} stands clear of the list at ${id} (${list})`);
     say(names.length === 0, `${id}: buttons free (${names})`);
   }
+  // the words stay inside their buttons, whichever word is shown; also in small windows
+  if (DEVICE === 'phone upright') for (const [w, h] of [[320, 568], [360, 740], [390, 760], [568, 320], [667, 375], [900, 560], [1024, 768], [1100, 800], [1180, 746], [1280, 720], [1440, 860]]) {
+    await s('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+    const out = await ev(`const words={play:['Pause','Weiter'],replay:['Von vorn'],mute:['Stumm','Ton an']}, bad=[]; for (const b of document.querySelectorAll('#controls button')) { const t=b.querySelector('span'), keep=t.textContent; for (const word of words[b.id]) { t.textContent=word; const g=document.createRange(); g.selectNodeContents(t); const r=g.getBoundingClientRect(), o=b.getBoundingClientRect(); if (r.left<o.left+3||r.right>o.right-3) bad.push(word); } t.textContent=keep; } return bad`);
+    ok(out.length === 0, `${w}x${h}: words inside their buttons (${out})`);
+  }
   if (!failed) console.log(`✓ ${DEVICE}`); await end();
 }
 ok(await ev('return X.state.explode < 0.05'), 'starts assembled');

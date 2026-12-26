@@ -61,6 +61,7 @@ h2 { margin: 6px 0 0; font-size: 30px; line-height: 1.12; font-weight: 600; lett
 #note:empty { display: none; }
 #track { flex: none; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .16); margin: 10px 0 12px; overflow: hidden; }
 #bar { height: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
+#panel { container-type: inline-size; }
 #controls { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 [data-icon] { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 22px; font-size: 15px; white-space: nowrap; }
 #controls button { background: rgba(255, 255, 255, .08); border: 1px solid var(--edge); transition: background .2s; }
@@ -68,6 +69,8 @@ h2 { margin: 6px 0 0; font-size: 30px; line-height: 1.12; font-weight: 600; lett
 #back { align-self: flex-start; margin-left: -10px; padding: 0 14px 0 10px; color: var(--dim); }
 #back:hover { color: var(--ink); }
 [data-icon]::before { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+/* narrow text panel: the word alone, it would stick out of the button beside its symbol */
+@container (max-width: 319px) { #controls button { padding: 0 2px; font-size: 14px; } #controls button::before { display: none; } }
 [data-icon=back] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E"); }
 [data-icon=pause] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5' y='4' width='5' height='16' rx='1.5'/%3E%3Crect x='14' y='4' width='5' height='16' rx='1.5'/%3E%3C/svg%3E"); }
 [data-icon=play] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z'/%3E%3C/svg%3E"); }
