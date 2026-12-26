@@ -34,17 +34,17 @@ describe('Szenen-Vorschläge', () => {
       phases: [{ no: 1, name: 'Ankunft', at: T0, end: T0 + 30_000, via: 'Start' }, { no: 2, name: 'Kreislaufstillstand', at: T0 + 30_000, end: T0 + 400_000, via: 'manuell' }],
       checks: [
         { phase: 'Ankunft', text: 'ABCDE', at: T0 + 10_000, auto: false },
-        { phase: 'Kreislaufstillstand', text: 'Kreislaufstillstand erkannt', at: null, auto: false },
-        { phase: 'Kreislaufstillstand', text: 'Pads geklebt', at: null, auto: false },
-        { phase: 'Kreislaufstillstand', text: 'HLW sofort begonnen', at: null, auto: false },
+        { phase: 'Kreislaufstillstand', text: 'Kreislaufstillstand erkannt', at: null, auto: false, state: 'missed' },
+        { phase: 'Kreislaufstillstand', text: 'Pads geklebt', at: null, auto: false, state: 'missed' },
+        { phase: 'Kreislaufstillstand', text: 'HLW sofort begonnen', at: null, auto: false, state: 'missed' },
       ],
     }));
     expect(s).toHaveLength(1);
-    expect(s[0]).toMatchObject({ key: 'open:Kreislaufstillstand', tone: 'neg', pick: true, title: 'Nicht gesehen: Kreislaufstillstand erkannt, Pads geklebt + 1', why: 'Phase 2 „Kreislaufstillstand“ ab 0:30' });
+    expect(s[0]).toMatchObject({ key: 'open:Kreislaufstillstand', tone: 'neg', pick: true, title: 'Nicht erledigt: Kreislaufstillstand erkannt, Pads geklebt + 1', why: 'Phase 2 „Kreislaufstillstand“ ab 0:30' });
     expect([s[0].from - T0, s[0].to - T0]).toEqual([25_000, 95_000]);
   });
   it('kurze Phase: Szene endet mit der Phase; nie vor dem Beginn des Szenarios', () => {
-    const s = sceneSuggestions(data({ phases: [{ no: 1, name: 'A', at: T0, end: T0 + 20_000, via: 'Start' }], checks: [{ phase: 'A', text: 'NIBD', at: null, auto: false }] }));
+    const s = sceneSuggestions(data({ phases: [{ no: 1, name: 'A', at: T0, end: T0 + 20_000, via: 'Start' }], checks: [{ phase: 'A', text: 'NIBD', at: null, auto: false, state: 'missed' }] }));
     expect([s[0].from - T0, s[0].to - T0]).toEqual([-PAD.before, 25_000]);
   });
   it('Reanimation: später HLW-Beginn, lange Pause, später erster Schock; Schocks nur angeboten', () => {
@@ -108,7 +108,7 @@ describe('Spuren der Zeitleiste', () => {
     expect(lanes([{ from: 0, to: 10 }, { from: 1, to: 30 }, { from: 2, to: 3 }, { from: 5, to: 15 }, { from: 12, to: 20 }, { from: 13, to: 14 }])).toEqual([0, 1, 2, 2, 0, 2]);
   });
   it('Titel offener Maßnahmen gekürzt', () => {
-    const s = sceneSuggestions(data({ phases: [{ no: 1, name: 'A', at: T0, end: null, via: 'Start' }], checks: [{ phase: 'A', text: 'Lagerung mit erhöhtem Oberkörper, keine körperliche Anstrengung', at: null, auto: false }] }));
-    expect(s[0].title).toBe('Nicht gesehen: Lagerung mit erhöhtem Oberkörper');
+    const s = sceneSuggestions(data({ phases: [{ no: 1, name: 'A', at: T0, end: null, via: 'Start' }], checks: [{ phase: 'A', text: 'Lagerung mit erhöhtem Oberkörper, keine körperliche Anstrengung', at: null, auto: false, state: 'missed' }] }));
+    expect(s[0].title).toBe('Nicht erledigt: Lagerung mit erhöhtem Oberkörper');
   });
 });

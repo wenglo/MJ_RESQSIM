@@ -5,9 +5,8 @@ export default async ({ page, sleep }) => {
   await ins.eval(`localStorage.clear(); location.reload()`); await sleep(1500);
   await dev.eval(`__sim.feed({kind:'down',control:'POWER',t:performance.now(),source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:performance.now()+150,source:'mouse'})`);
   await sleep(7000);
-  await ins.tap('#main .tabs button[data-tab=scen]'); await sleep(300);
-  await ins.tap(`$[...document.querySelectorAll('.libRow')].find(c => c.querySelector('b').textContent.startsWith('Bradykardie'))`); await sleep(300);
-  await ins.tap(`$[...document.querySelectorAll('.startBtn')].find(b => b.offsetParent)`); await sleep(1500);
+  await ins.finishExercise('Szenariotraining');
+  await ins.startCase('Bradykardie');
   const a = await dev.eval(`return __sim.device.physio.state.rhythm + ' ' + __sim.device.physio.state.hr`);
   await dev.eval(`location.reload()`); await sleep(4000);
   await dev.eval(`__sim.feed({kind:'down',control:'POWER',t:performance.now(),source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:performance.now()+150,source:'mouse'})`);
@@ -20,10 +19,7 @@ export default async ({ page, sleep }) => {
   await dev.eval(`window.__send = WebSocket.prototype.send; WebSocket.prototype.send = function () {};`);
   await sleep(4500);
   if (await ins.eval(`return __instr.online()`)) throw new Error('Gerät sollte nicht erreichbar sein');
-  // run header: one „Ende …“ → „Übung abschließen …“ → confirm
-  await ins.eval(`[...document.querySelectorAll('.runHead .chip')].find(b => b.textContent.startsWith('Ende')).click()`); await sleep(300);
-  await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent.startsWith('Übung abschließen')).click()`); await sleep(300);
-  await ins.eval(`[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen').click()`); await sleep(1200);
+  await ins.finishExercise('Szenariotraining');
   const c = await dev.eval(`return __sim.device.physio.state.rhythm + ' ' + __sim.device.physio.state.hr`);
   await dev.eval(`WebSocket.prototype.send = window.__send;`);
   await sleep(3000);

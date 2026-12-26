@@ -244,7 +244,16 @@ export const mmss = (ms: number) => {
 
 // ───────── Verlauf ─────────
 export type FeedLevel = DeviceEvent['level'] | 'marker' | 'instr';
-export interface FeedItem { key: string; at: number; text: string; level: FeedLevel; type: string; k?: string }
+export interface FeedItem { key: string; at: number; text: string; level: FeedLevel; type: string; k?: string; /** markers: what the instructor said about it */ mark?: MarkInfo }
+/** Marker: the moment counts first, tone, dose and note may follow later */
+export interface MarkInfo { tone?: 'pos' | 'neg'; drug?: string; note?: string }
+export const TONE_LABEL = { pos: 'Gut', neg: 'Ansprechen' } as const;
+const markText = (n: number, m: MarkInfo) => {
+  const parts = [m.tone && TONE_LABEL[m.tone], m.drug, m.note].filter(Boolean);
+  return `Marker ${n}${parts.length ? `: ${parts.join(' · ')}` : ''}`;
+};
+/** parts of a marker text without number („Marker 3: Gut · Sauerstoff“ → Gut, Sauerstoff) */
+export const markParts = (text: string) => text.replace(/^Marker \d+(: |$)/, '').split(' · ').map((x) => x.trim()).filter(Boolean);
 export type FeedFilter = 'all' | 'therapy' | 'alarm' | 'instr';
 /** Journal display: instructor changes of the same value in quick succession (≤ windowMs apart, only one number
  *  differs) become one row „HF 120 → 125 → 130“ at the time of the latest; device events and everything else stay.
@@ -296,12 +305,27 @@ export class EventStore {
     return changed;
   }
   marker(at: number, note = '') {
+    this.classify(this.mark(at), DRUGS.includes(note) ? { drug: note } : note ? { note } : {});
+    return this.markerN;
+  }
+  /** only the moment; classified later. Returns the key of the entry */
+  mark(at: number): string {
     const n = ++this.markerN;
     const key = `m${n}|${at}`;
-    this.m.set(key, { key, at, text: note ? `Marker ${n}: ${note}` : `Marker ${n}`, level: 'marker', type: 'marker' });
+    this.m.set(key, { key, at, text: markText(n, {}), level: 'marker', type: 'marker', mark: {} });
     this.version++;
-    return n;
+    return key;
   }
+  classify(key: string, m: MarkInfo) {
+    const e = this.m.get(key);
+    if (!e) return;
+    const mark = Object.fromEntries(Object.entries(m).filter(([, v]) => v)) as MarkInfo;
+    this.m.set(key, { ...e, mark, text: markText(Number(/\d+/.exec(e.text)?.[0]), mark) });
+    this.version++;
+  }
+  get(key: string): FeedItem | undefined { return this.m.get(key); }
+  /** markers nothing was said about yet, oldest first */
+  openMarks(): FeedItem[] { return this.list().filter((e) => e.type === 'marker' && !markParts(e.text).length).reverse(); }
   /** Eingriff des Instruktors (Zustand gesendet, Sensor gelöst …) */
   instr(at: number, text: string) {
     const key = `i${at}|${text}|${this.version}`;
@@ -404,22 +428,19 @@ export const MARKER_SUGGESTIONS: readonly { group: string; items: readonly strin
   { group: 'Gut gelaufen', items: ['Gut gemacht', 'Gute Teamkommunikation'] },
   { group: 'Verbesserbar', items: ['HLW-Pause zu lang', 'Unklare Kommunikation', 'Nachbesprechen'] },
 ];
+/** what can be given: oxygen and the drugs of the ÖRK lists I and II */
+export const DRUGS: readonly string[] = ['Sauerstoff', ...MARKER_SUGGESTIONS.find((g) => g.group === 'Medikamente')!.items];
 /** Bewertung eines Markers für die Nachbesprechung: grün (positiv) oder rot (negativ) – in Übersicht, Journal, Debriefing */
 export type MarkerTone = 'pos' | 'neg' | '';
 const TONE: Record<string, MarkerTone> = Object.fromEntries([
+  [TONE_LABEL.pos, 'pos'], [TONE_LABEL.neg, 'neg'],
   ...MARKER_SUGGESTIONS.find((g) => g.group === 'Gut gelaufen')!.items.map((i) => [i, 'pos']),
   ...MARKER_SUGGESTIONS.find((g) => g.group === 'Verbesserbar')!.items.map((i) => [i, 'neg']),
 ]);
 /** Ton aus dem Eintragstext („Marker 3: Gut gemacht“) oder dem Vorschlag selbst */
-export const markerTone = (text: string): MarkerTone => TONE[text.replace(/^Marker \d+: /, '')] ?? '';
+export const markerTone = (text: string): MarkerTone => markParts(text).map((x) => TONE[x]).find(Boolean) ?? '';
 /** Notarzt-Alarmierung: als Marker „Notarzt alarmiert“ (ältere Sitzungen: eigener Eintragstyp) */
-export const isDoctorCall = (e: FeedItem) => e.type === 'notarzt' || (e.type === 'marker' && /^Marker \d+: Notarzt alarmiert$/.test(e.text));
-
-/** most frequent markers: first group in the marker dialog (button „Marker“ at the bottom), then all others and own text */
-export const MARKER_QUICK: readonly string[] = [
-  'Notarzt alarmiert', 'Kreislaufstillstand erkannt', 'HLW-Beginn', 'Rhythmuskontrolle', 'Helferwechsel', 'ROSC erkannt',
-  'Adrenalin 1 mg', 'Amiodaron 300 mg', 'Sauerstoff', 'i.v.-Zugang', 'Gut gemacht', 'Nachbesprechen',
-];
+export const isDoctorCall = (e: FeedItem) => e.type === 'notarzt' || (e.type === 'marker' && markParts(e.text).includes('Notarzt alarmiert'));
 
 /** Limit alarm texts of the device (sim-core alarms.ts, GAN Tab. 11-1: „HF > 120/min“, „NIBD sys < 90 mmHg“) → patient value */
 const ALARM_PARAM: [RegExp, NumKey][] = [

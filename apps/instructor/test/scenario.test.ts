@@ -9,7 +9,7 @@ import { EventStore, full, MARKER_SUGGESTIONS, perfused } from '../src/instructo
 import { protocolPages } from '../src/debrief';
 import {
   autoDone, BUILTIN, markerFits, MARKER_LINKS, normTeam, teamText, regular as isRegular, checkScenario, checkSensors, regular, copyScenario, emptyScenario, exportScenarios, importScenarios, loadScenarios, obsFrom, phaseShockOutcome,
-  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, triggerWait, nextGroups, nextText, stepLabel, sortScenarios, type Check, type Level, type Obs, type Scenario,
+  expected, REARM_MS, sanitizeScenario, saveScenarios, ScenarioRun, triggerProgress, triggerText, nextGroups, nextText, stepLabel, type Check, type Level, type Obs, type Scenario, findScenarios, OWN, RECENT,
 } from '../src/scenarioModel';
 
 let T = 0;
@@ -708,7 +708,7 @@ describe('Monitor → Szenario: jede Gerätehandlung hakt die passende Maßnahme
       r.observe(obs({ now: 5 }));
       expect(r.st.checks['p1#0']).toBeUndefined();
       r.observe(obs({ now: 20, ...o }));
-      expect(r.st.checks['p1#0']).toEqual({ at: 20, auto: true });
+      expect(r.st.checks['p1#0']).toMatchObject({ at: 20, auto: true });
     });
   }
   it('Ereignisse vor dem Phasenbeginn zählen nicht, die falsche Ereignisart auch nicht', () => {
@@ -846,12 +846,6 @@ describe('Wie geht es weiter: ein Eintrag je Ziel, Zeitautomatik anhalten', () =
     expect(nextText({ to: 'b', manual: [{ kind: 'manual', to: 'b', label: 'Beatmung wirksam' }], autos: [] }, 'Unter Beatmung')).toBe('Beatmung wirksam (durch Sie)');
     expect(nextText({ to: 'b', manual: [], autos: [{ kind: 'shock', to: 'b' }] }, 'ROSC')).toBe('nach Schock');
   });
-  it('Wartetext', () => {
-    expect(triggerWait({ kind: 'time', to: 'b', s: 300 }, [6000, 300_000])).toBe('von selbst in 4:54');
-    expect(triggerWait({ kind: 'time', to: 'b', s: 300 }, [6000, 300_000], true)).toBe('angehalten, noch 4:54');
-    expect(triggerWait({ kind: 'shock', to: 'b' }, [0, 1])).toBe('wartet auf Schock');
-    expect(triggerWait({ kind: 'shock', to: 'b', n: 3 }, [1, 3])).toBe('Schock 1 von 3');
-  });
   it('angehalten löst die Zeit nicht aus, Ereignisse schon; danach läuft die Restzeit weiter', () => {
     const sc: Scenario = { v: 1, id: 's', name: 'S', category: 'x', briefing: '', info: '', goals: [], sensorsOff: false, phases: [phase([{ kind: 'time', to: 'b', s: 10 }, { kind: 'shock', to: 'c' }]), { ...phase([]), id: 'b' }, { ...phase([]), id: 'c' }] };
     const run = new ScenarioRun(sc, 0);
@@ -868,16 +862,21 @@ describe('Wie geht es weiter: ein Eintrag je Ziel, Zeitautomatik anhalten', () =
   });
 });
 
-describe('Bibliothek sortieren', () => {
-  const sc = (name: string, difficulty?: Scenario['difficulty'], code?: string) => ({ name, difficulty, dispatch: code ? { code } : undefined }) as unknown as Scenario;
-  const l = [sc('Zebra', 'mittel', 'B1'), sc('Übelkeit', 'schwer', 'A1'), sc('Ohne'), sc('Atemnot', 'leicht', 'B1')];
-  const names = (by: Parameters<typeof sortScenarios>[1]) => sortScenarios(l, by).map((x) => x.name).join();
-  it('nach Name, Schwierigkeit und Einsatzcode; ohne Angabe am Ende; Vorlage bleibt unverändert', () => {
-    expect(names('')).toBe('Zebra,Übelkeit,Ohne,Atemnot');
-    expect(names('name')).toBe('Atemnot,Ohne,Übelkeit,Zebra');
-    expect(names('easy')).toBe('Atemnot,Zebra,Übelkeit,Ohne');
-    expect(names('hard')).toBe('Übelkeit,Zebra,Atemnot,Ohne');
-    expect(names('code')).toBe('Übelkeit,Atemnot,Zebra,Ohne');
-    expect(l[0].name).toBe('Zebra');
+describe('List of the scenarios', () => {
+  const names = (f: Partial<{ q: string; cat: string; diff: string }>, list = BUILTIN, recent: string[] = []) => findScenarios(list, { q: '', cat: '', diff: '', ...f }, recent).map((s) => s.name);
+  it('finds every word in name, message, code, field and difficulty', () => {
+    expect(names({ q: 'wespe' })).toEqual(['Wespenstich beim Kaffee']);
+    expect(names({ q: '  WESPE  kaffee ' })).toEqual(['Wespenstich beim Kaffee']);
+    expect(names({ q: 'gibtesnicht' })).toEqual([]);
+    expect(names({ q: '' })).toHaveLength(BUILTIN.length);
+    for (const n of names({ q: 'schwer' })) expect(n).toBeTruthy();
+  });
+  it('filters by field and difficulty together', () => {
+    for (const s of findScenarios(BUILTIN, { q: '', cat: 'Pädiatrisch', diff: 'leicht' })) expect([s.category, s.difficulty]).toEqual(['Pädiatrisch', 'leicht']);
+  });
+  it('keeps own scenarios in a field of their own and the last ones in their order', () => {
+    const own = copyScenario(BUILTIN[0]);
+    expect(findScenarios([...BUILTIN, own], { q: '', cat: OWN, diff: '' })).toEqual([own]);
+    expect(names({ cat: RECENT }, BUILTIN, [BUILTIN[3].id, 'deleted', BUILTIN[1].id])).toEqual([BUILTIN[3].name, BUILTIN[1].name]);
   });
 });

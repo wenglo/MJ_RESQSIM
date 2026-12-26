@@ -6,16 +6,16 @@ export default async ({ page, sleep }) => {
   const ins = await page('/instructor.html?start=frei', { w: 1180, h: 820, touch: true });
   await dev.eval(`const t=performance.now(); __sim.feed({kind:'down',control:'POWER',t,source:'mouse'}); __sim.feed({kind:'up',control:'POWER',t:t+150,source:'mouse'});`);
   await sleep(4000);
-  await ins.eval(`const r = document.querySelector('.trans input'); r.value = '4'; r.dispatchEvent(new Event('input'));`); // 30 s
+  await ins.press('.freeWork .trans button', '30 s');
   const st = () => dev.eval(`const p=__sim.device.physio, n=performance.now()/1000; const q=p.beatsBetween(n-2.5,n).filter(b=>b.kind!=='Pblocked').map(b=>b.t); return {hr:p.state.hr, mon: __sim.device.monitor.measured.hf, maxGap:+Math.max(0,...q.slice(1).map((x,i)=>x-q[i])).toFixed(2)}`);
-  const tile = () => ins.eval(`return document.querySelector('.tile.hf .val').textContent + ' / ' + document.querySelector('.tile.hf .now').textContent`);
-  await ins.eval(`__instr.setDraft('hr', 102)`); await ins.tap('#send');
+  const tile = () => ins.eval(`return document.querySelector('.v[data-key=hr] b').textContent + ' / ' + document.querySelector('.mon .vals b').textContent`);
+  await ins.eval(`__instr.setDraft('hr', 102)`); await ins.tap('.go.send');
   const seq = [];
   for (let i = 0; i < 5; i++) { await sleep(2000); seq.push(await st()); }
   console.log('Ziel 102:', seq.map((x) => x.hr).join(' '), '| Instruktor', await tile());
   await ins.eval(`__instr.setDraft('hr', 115)`);
   ok(await ins.eval(`return __instr.draft.d.hr`) === 115, 'Entwurf HF 115');
-  await ins.tap('#send');
+  await ins.tap('.go.send');
   const seq2 = [];
   for (let i = 0; i < 17; i++) { await sleep(2000); seq2.push(await st()); }
   console.log('Ziel 115:', seq2.map((x) => x.hr).join(' '), '| Monitor', seq2.map((x) => x.mon).join(' '));

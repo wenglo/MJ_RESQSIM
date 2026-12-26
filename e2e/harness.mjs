@@ -145,18 +145,45 @@ async function main() {
         await sleep(80);
       },
       async type(text) { await s('Input.insertText', { text }); },
-      /** Instruktor: Übung abschließen (Gerät ► Übung, aus jedem Zustand) und danach `start` wählen („Frei steuern“
-       *  oder „Szenariotraining“). Setzt Patient, Medikamentenwirkung, Szenario, Journal und Uhr zurück – damit kein
-       *  Abschnitt Zustand für den nächsten hinterlässt. */
+      // ───────── instructor app ─────────
+      /** click the first visible element whose text starts with `text` (throws when there is none) */
+      async press(sel, text = '', wait = 300) {
+        const find = `[...document.querySelectorAll(${JSON.stringify(sel)})].find(e => e.offsetParent && !e.disabled && e.textContent.trim().startsWith(${JSON.stringify(text)}))`;
+        // slow machine: give the page up to 3 s to draw it
+        await api.eval(`let b; for (let i = 0; i < 60 && !(b = ${find}); i++) await new Promise((r) => setTimeout(r, 50)); if (!b) throw new Error('not visible: ' + ${JSON.stringify(`${sel} „${text}“`)}); b.click();`);
+        await sleep(wait);
+      },
+      mode: () => api.eval('return __instr.mode'),
+      /** drawer „Mehr“ (or „Einrichten“ before the exercise), then the given entries in it */
+      async drawer(...items) {
+        await api.closeDrawer();
+        await api.press('#head .hd', ['lib', 'prep'].includes(await api.mode()) ? 'Einrichten' : 'Mehr');
+        for (const i of items) await api.press('#sheet .key', i);
+      },
+      async closeDrawer() { await api.eval(`const b = document.querySelector('#sheet:not([hidden]) .shClose'); if (b) b.click();`); await sleep(120); },
+      /** free exercise from the list */
+      async startFree() { await api.press('.lib .key', 'Ohne Szenario üben', 500); },
+      /** list → preparation of the first scenario whose name starts with `name` */
+      async prepare(name) { await api.press('.libRow', name); await api.press('.lib .key', 'Vorbereiten', 400); },
+      /** list → running scenario; `team`: highest competence (RS, NFS, NKA, NKV) */
+      async startCase(name, team = 'RS') { await api.prepare(name); await api.press('.prep .seg button', team, 200); await api.press('#startScenario', '', 1200); },
+      /** press „Merken“ and say which drug was given */
+      async dose(drug) { await api.press('#markerBtn'); await api.press('.strip .pill', 'Gabe'); await api.press('#sheet .key', drug); },
+      /** press „Merken“ and choose a ready-made note */
+      async note(text) { await api.press('#markerBtn'); await api.press('.strip .pill', 'Text'); await api.press('#sheet .key', text); },
+      /** close the exercise the way the instructor does it, from every page; then a free exercise or the list
+       *  („Szenariotraining“). Resets patient, drug effects, scenario, journal and clock: no section leaves state for the next. */
       async finishExercise(start = 'Frei steuern') {
-        const click = (what, js) => api.eval(`const b = ${js}; if (!b) throw new Error(${JSON.stringify(`finishExercise: ${what} nicht sichtbar`)}); b.click();`);
-        await api.eval(`__instr.setRTab('tech')`); await sleep(300);
-        // debriefing: the button is in the last step of the talk
-        await api.eval(`if (__instr.tab === 'debrief') { document.querySelector('.dbView [data-view=talk]').click(); [...document.querySelectorAll('.dbStepper button')].at(-1).click(); }`); await sleep(200);
-        // Gerät ► Übung; im Handy-Layout bzw. im Ablauf/Debriefing der dortige Abschließen-Knopf
-        await click('Abschließen-Knopf', `[...document.querySelectorAll('.mbtn, .chip')].find(b => /^(Übung abschließen|Abschließen)/.test(b.textContent.trim()) && b.offsetParent)`); await sleep(300);
-        await click('Rückfrage', `[...document.querySelectorAll('#modal .mbtn')].find(b => b.textContent === 'Abschließen')`); await sleep(1500);
-        await click(`Start „${start}“`, `[...document.querySelectorAll('#modal .startChoice')].find(b => b.textContent.includes(${JSON.stringify(start)}))`); await sleep(400);
+        if (await api.mode() === 'prep') await api.press('#head .hd', 'Zurück');
+        if (await api.mode() === 'lib') await api.startFree();
+        if (await api.mode() === 'run') await api.drawer('Szenario beenden');
+        if (await api.mode() === 'free') await api.drawer('Übung beenden');
+        if (await api.mode() === 'check') await api.press('.foot .go', 'Zur Nachbesprechung');
+        for (let i = 0; i < 4 && !(await api.eval(`return document.querySelector('.foot .go').textContent.startsWith('Übung abschließen')`)); i++) await api.press('.foot .go', 'Weiter', 150);
+        await api.press('.foot .go', 'Übung abschließen');
+        await api.press('#modal .mbtn', 'Abschließen', 1300);
+        if (await api.mode() !== 'lib') throw new Error('finishExercise: not back at the list');
+        if (start === 'Frei steuern') await api.startFree();
       },
     };
     return api;

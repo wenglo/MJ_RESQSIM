@@ -5,7 +5,7 @@ description: Verwenden, bevor in der RESQSIM-Instruktor-App (apps/instructor) et
 
 # Instruktor-Oberfläche gestalten
 
-Die App wird während einer laufenden Übung auf dem iPad mit dem Finger bedient. Der Blick gehört dem Team, nicht dem Tablet: Alles ist auf einen Blick da und bleibt an seinem Platz.
+Die App wird während einer laufenden Übung auf dem iPad mit dem Finger bedient. Der Blick gehört dem Team, nicht dem Tablet: Auf dem Bildschirm steht, was gerade gebraucht wird, und es bleibt an seinem Platz. Seltenes liegt eine Ebene tiefer in einer Seitenleiste.
 
 **Grundregel:** `docs/UI_INSTRUKTOR.md` ist verbindlich. Lies es vor der ersten Änderung. Soll etwas anders aussehen, änderst du zuerst dieses Dokument und dann den Code. Allgemeine Gestaltungsskills treten dahinter zurück.
 
@@ -14,8 +14,13 @@ Die App wird während einer laufenden Übung auf dem iPad mit dem Finger bedient
 | Was | Ort |
 |---|---|
 | Farben, gesamtes CSS | `apps/instructor/index.html` (`:root` hell, `:root[data-theme=dark]` dunkel) |
-| Aufbau, Reiter, Fußleiste, Vitalwerte, EKG, Einstellungen | `src/instructor.ts` |
-| Szenarien · Debriefing | `src/scenarioUi.ts`, `src/scenarioEditor.ts` · `src/debriefUi.ts` |
+| Zustand und Verbindung zum Gerät · Zusammenbau der Seite | `src/app.ts` · `src/instructor.ts` |
+| Auswahl und Vorbereitung · Editor | `src/library.ts` · `src/scenarioEditor.ts` |
+| Übung · Fußleiste (Merken, Meldung, Wege) | `src/runView.ts` · `src/foot.ts` |
+| „Patient ändern“: Werte, Rhythmus, Selten | `src/values.ts` |
+| Livebild, Journal, Sensoren, Einrichten | `src/deviceUi.ts` |
+| Nachbesprechung | `src/debriefUi.ts` |
+| Seitenleiste: `openSheet()`, `item()`, `choice()` | `src/sheet.ts` |
 | Elemente bauen: `h()`, `btn()`, `icon()` | `src/dom.ts` |
 | Fenster, Rückfrage, Kurzmeldung, Hilfe: `openModal()`, `confirmDo()`, `askText()`, `toast()`, `toastAction()`, `helpBtn()` | `src/modal.ts` |
 | Schieberegler | `packages/web-shared/src/slider.ts` |
@@ -33,7 +38,7 @@ Die App wird während einer laufenden Übung auf dem iPad mit dem Finger bedient
 - **Platz vorab reservieren.** Feste Breite für wechselnde Beschriftungen, feste Höhe für Hinweise, `visibility: hidden` statt Entfernen, wenn die Nachbarn sonst rücken.
 - **Laufende Werte flackerfrei schreiben:** mit `setText()`, `setCls()` und `show()` aus `dom.ts`. Sie ändern das DOM nur bei echter Änderung. Ganze Bereiche nicht im Takt neu aufbauen; das unterbricht auch eine Berührung.
 - **Schalter zeigen sofort den gewählten Zustand** und springen nicht zurück, während die Bestätigung vom Gerät noch unterwegs ist.
-- **Passt etwas nicht,** zuerst Text kürzen, dann Nebensächliches in ein Fenster verschieben. Schrift und Tippflächen nicht unter die Stufen des Dokuments verkleinern, keine Scrollfläche einführen.
+- **Passt etwas nicht,** zuerst Text kürzen, dann Nebensächliches in eine Seitenleiste verschieben. Schrift und Tippflächen nicht unter die Stufen des Dokuments verkleinern, in der Übung keine Scrollfläche einführen.
 - **Farben nur als Variable.** Eine neue bekommt sofort einen hellen und einen dunklen Wert und eine Zeile in Abschnitt 2.
 - **Texte** deutsch, „Sie“, kurz. Das simulierte Gerät heißt „Monitor“. Symbole aus `icon()`, keine Emojis.
 - **Bedienbar ohne Maus:** nichts nur über Hover zeigen, Symboltasten brauchen einen zugänglichen Namen.
@@ -48,8 +53,8 @@ export default async ({ page, sleep }) => {
   for (const [w, h, layout] of [[1180, 820, 'wide'], [820, 1180, 'tall'], [390, 844, 'phone']]) {
     await ins.resize(w, h);
     for (const theme of ['light', 'dark']) {
-      // Reiter: 'vital', 'quick' (EKG), 'scen', 'debrief'
-      await ins.eval(`document.documentElement.dataset.theme = '${theme}'; __instr.setTab('vital')`);
+      // ?start=frei = freie Übung; andere Ansichten vorher mit ins.press('<Selektor>', '<Beschriftung>') öffnen
+      await ins.eval(`document.documentElement.dataset.theme = '${theme}'`);
       await sleep(500);
       await ins.shot(`look-${layout}-${theme}.png`); // → e2e/out/
     }
@@ -66,7 +71,7 @@ Zeige dem Nutzer bei sichtbaren Änderungen die Bilder.
 1. `npm test -w apps/instructor`: `styleguide.test.ts` vergleicht Farben, Schriftgrößen, Stärken und Radien mit dem Dokument. Schlägt er an, die Abweichung beheben und nicht die erlaubten Werte erweitern.
 2. Browser-Suites nach der Tabelle in `verify-change-before-commit`; bei Layoutänderungen mindestens `stable layout touch`, bei Farben `theme`.
 3. Die Prüfliste in Abschnitt 9 des Dokuments durchgehen.
-4. Einen behobenen Anzeigefehler in der passenden Suite absichern, z. B. Springen in `stable`, Abgeschnittenes in `declutter`.
+4. Einen behobenen Anzeigefehler in der passenden Suite absichern, z. B. Springen in `stable`, Abgeschnittenes in `layout`.
 
 ## Häufige Fehler
 
@@ -74,7 +79,7 @@ Zeige dem Nutzer bei sichtbaren Änderungen die Bilder.
 |---|---|
 | Hinweis wird eingeblendet und schiebt den Inhalt nach unten | Zeile mit fester Höhe oder `toast()` |
 | Taste wird breiter, wenn ihr Text wechselt | Breite für den längsten Text reservieren (`altLabel()` in `dom.ts`) |
-| Zweite orange Taste in einer Ansicht | nur die Hauptaktion orange, der Rest `.mbtn` oder `.chip` |
+| Zweite orange Taste in einer Ansicht | nur die Hauptaktion orange, der Rest `.key` oder `.pill` |
 | Nur `wide` angesehen | auch `tall`, `phone` und wenig Höhe (`data-short`) |
 | Regler oder Ziehfläche am unteren Rand | über der Wischzone von iPadOS enden lassen |
 | Browser-Dialog (`alert`, `confirm`) | `confirmDo()` oder `openModal()` |

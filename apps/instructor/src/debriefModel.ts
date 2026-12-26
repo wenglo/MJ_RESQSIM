@@ -4,7 +4,7 @@
  * Reine Funktionen ohne DOM – testbar.
  */
 import type { FeedItem } from './instructorModel';
-import { isDoctorCall, markerTone, mmss } from './instructorModel';
+import { isDoctorCall, markerTone, markParts, mmss, TONE_LABEL } from './instructorModel';
 import type { Observation } from './observerModel';
 import { OBS_LABEL, roleInfo } from '@resqsim/web-shared/observers';
 import { cprTiming, SOURCE_LABEL } from './cprTiming';
@@ -13,6 +13,10 @@ import { ageYears, hypotensionSys, type ScenarioRun } from './scenarioModel';
 /** Vitalwerte im Abstand weniger Sekunden während des Szenarios (Patientenzustand der Simulation) */
 export interface VitalSample { t: number; hr: number; sys: number; dia: number; spo2: number; etco2: number; rr: number; pulse: boolean; cpr: boolean; rhythm: string }
 
+/** Expected measure: `at` null = not ticked; `state` unseen = nobody answered for it (never a point of criticism).
+ *  Data of older versions have no state: not ticked = not observed. */
+export interface DebriefCheck { phase: string; text: string; at: number | null; auto: boolean; state?: 'done' | 'missed' | 'unseen' }
+export const checkState = (c: DebriefCheck) => c.state ?? (c.at !== null ? 'done' : 'unseen');
 /** Grundlage eines Debriefings: Szenario oder freie Übung */
 export interface DebriefData {
   title: string;
@@ -21,7 +25,7 @@ export interface DebriefData {
   startedAt: number;
   endedAt: number | null;
   phases: { no: number; name: string; at: number; end: number | null; via: string }[];
-  checks: { phase: string; text: string; at: number | null; auto: boolean }[];
+  checks: DebriefCheck[];
   /** Ereignisse im Zeitraum, aufsteigend */
   events: FeedItem[];
   vitals: VitalSample[];
@@ -81,7 +85,7 @@ export function fromRun(run: ScenarioRun, events: readonly FeedItem[], vitals: r
     ph.checks.forEach((c, i) => {
       if (!run.expects(c)) return; // Kompetenz nicht im Team: nicht erwartet
       const d = st.checks[`${ph.id}#${i}`];
-      checks.push({ phase: ph.name, text: c.text, at: d?.at ?? null, auto: !!d?.auto });
+      checks.push({ phase: ph.name, text: c.text, at: d?.at ?? null, auto: !!d?.auto, state: run.stateOf({ phase: ph.id, i, c }) });
     });
   }
   const to = end ?? now;
@@ -115,8 +119,8 @@ export function facts(d: DebriefData, now: number): Fact[] {
   const count = (f: (e: FeedItem) => boolean) => d.events.filter(f).length;
   const out: Fact[] = [{ label: 'Dauer', value: mmss(durationMs(d, now)) }];
   if (d.checks.length) {
-    const done = d.checks.filter((c) => c.at !== null).length;
-    out.push({ label: 'Maßnahmen', value: `${done}/${d.checks.length}`, hint: 'erwartete erledigt' });
+    const n = (s: string) => d.checks.filter((c) => checkState(c) === s).length;
+    out.push({ label: 'Maßnahmen', value: `${n('done')}/${d.checks.length}`, hint: n('unseen') ? `${n('unseen')} nicht beobachtet` : 'erwartete erledigt' });
   }
   const shocks = count((e) => e.type === 'defi.shock');
   const sh = first((e) => e.type === 'defi.shock');
@@ -304,14 +308,18 @@ export function topics(d: DebriefData, now: number): Topic[] {
   const pos: Cand[] = [];
   // 1) Beobachtungen des Instruktors (Marker „Nachbesprechen“ / „Gut gemacht“ und Freitext) – wiegen am meisten
   const byText = new Map<string, number[]>();
+  const toneOf = new Map<string, string>();
   for (const e of d.events) {
     if (e.level !== 'marker' || !markerTone(e.text)) continue;
-    const t = e.text.replace(/^Marker \d+: /, '');
+    // „Ansprechen · Übergabe unklar“: the note is the topic; without one the mark itself
+    const parts = markParts(e.text);
+    const t = parts.filter((x) => !Object.values(TONE_LABEL).includes(x as 'Gut')).join(' · ') || `${parts[0]}, ohne Notiz`;
+    toneOf.set(t, markerTone(e.text));
     byText.set(t, [...(byText.get(t) ?? []), e.at]);
   }
   for (const [t, ats] of byText) {
     const when = ats.slice(0, 3).map(rel).join(', ') + (ats.length > 3 ? ' …' : '');
-    if (markerTone(t) === 'neg') {
+    if (toneOf.get(t) === 'neg') {
       neg.push({ tone: 'neg', cat: `m:${t}`, w: 100 + ats.length, title: t,
         see: pick([`Ich habe bei ${when} „${t}“ markiert.`, `Bei ${when} habe ich mir „${t}“ notiert.`], t),
         judge: 'Das war mir während des Szenarios wichtig genug, um es festzuhalten.',
@@ -381,7 +389,7 @@ export function topics(d: DebriefData, now: number): Topic[] {
       see: pick([`„${x.c.text}“ war ${mmss(Math.max(0, x.dt))} nach Beginn von „${x.c.phase}“ erledigt.`, `Bei ${rel(x.c.at!)} war „${x.c.text}“ schon erledigt.`], x.c.text),
       judge: pick(x.cat.judge, 'j'), ask: pick(['Was hat euch geholfen, daran so früh zu denken?', 'Wie habt ihr das im Team verteilt?', 'Woran habt ihr erkannt, dass das jetzt dran ist?'], x.c.text), take: x.cat.take });
   }
-  if (!open.length && d.checks.length >= 3) pos.push({ tone: 'pos', cat: 'all', w: 45, title: 'Alle erwarteten Maßnahmen erledigt',
+  if (d.checks.length >= 3 && d.checks.every((c) => checkState(c) === 'done')) pos.push({ tone: 'pos', cat: 'all', w: 45, title: 'Alle erwarteten Maßnahmen erledigt',
     see: `Alle ${d.checks.length} erwarteten Maßnahmen wurden erledigt.`, judge: 'Vollständigkeit unter Zeitdruck gelingt nur mit Struktur und guter Aufgabenverteilung.', ask: 'Wie habt ihr den Überblick behalten und die Aufgaben verteilt?', take: 'Struktur (ABCDE) und klare Rollen tragen auch unter Druck.' });
   // 4) Oxygenierung und Kreislauf (nur mit Puls – sonst gelten die Werte nicht)
   const hypox = timeBelow(v, (s) => !ARREST(s) && s.spo2 < 90);
@@ -411,8 +419,8 @@ export function topics(d: DebriefData, now: number): Topic[] {
   return out.slice(0, 3).map(({ w: _w, cat: _c, ...t }) => t);
 }
 
-/** offene (nicht erledigte) Maßnahmen besuchter Phasen */
-export const openChecks = (d: DebriefData) => d.checks.filter((c) => c.at === null);
+/** nicht erledigte Maßnahmen besuchter Phasen: vom Instruktor bestätigt oder vom Monitor nicht erkannt */
+export const openChecks = (d: DebriefData) => d.checks.filter((c) => checkState(c) === 'missed');
 
 /** Richtwert: Debriefing mindestens doppelt so lang wie das Szenario (mind. 10 min) */
 export const debriefTargetMs = (d: DebriefData, now: number) => Math.max(10 * 60_000, Math.round((durationMs(d, now) * 2) / 60_000) * 60_000);
